@@ -120,6 +120,62 @@ The shared list contains references, not Scripture text. Its MIT license does no
 
 To use the existing passage component, resolve the daily selection, then set its `passage-id` to `daily.passage.passageId`. Use the same provider and version on the component. The data API does not register components or start an automatic midnight refresh; call it again when your app needs a new day's verse.
 
+### Audio and media
+
+These provider-specific operations return metadata and provider URLs, not media bytes. They aren't part of the shared `createScriptureClient()` contract. The existing passage and input components don't render audio, verse art, or video; an app can use these results in its own player or image display. Review the rights for the specific recording, image, or video before using it.
+
+**YouVersion images and videos.** Use [verse art](https://developers.youversion.com/guides/images) by passage or language, or browse the [videos](https://developers.youversion.com/api/videos) licensed to your app.
+
+```ts
+import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
+
+const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });
+const page = await provider.media.listImages({ passageId: "JHN.3.16", languageRanges: ["en"] });
+const image = page.data[0] && await provider.media.getImage(page.data[0].id);
+
+const videos = await provider.media.listVideos({ acceptLanguage: "en", pageSize: 10 });
+const video = videos.data[0] && await provider.media.getVideo(videos.data[0].id, { acceptLanguage: "en" });
+```
+
+`provider.effects.media` exposes the same calls as lazy Effects. `listImages` filters by a verse or same-chapter verse range, not a whole chapter. `listVideos` also accepts `organizationIds`, `playlistIds`, `languageRanges`, and `runtimeRanges`. Pass the returned `next_page_token` as `pageToken` with the same filters and language preferences; follow the token even when a page has fewer items than requested. A `null` token ends pagination. IDs are opaque: pass them unchanged and don't use video IDs as stable catalog keys. Display the image's `attribution` with its `image_url`; video `playback_sources` contains the HLS playback URL for a licensed player. The SDK doesn't cache these responses or pass the public app key to the media CDN. Follow [YouVersion's key and content requirements](#youversion-requirements).
+
+**AO Lab verse timings.** Discover narrators for a chapter, then fetch timings for the exact recording that has them.
+
+```ts
+import { aoLabProvider } from "@faith-tools/bible-sdk/providers/ao-lab";
+
+const chapter = { versionId: "BSB", chapterId: "GEN.1" };
+const narrators = await aoLabProvider.audio.listChapterAudio(chapter);
+const narrator = narrators.find((candidate) => candidate.hasTimings);
+if (narrator) {
+  const timings = await aoLabProvider.audio.getAudioTimings({ ...chapter, reader: narrator.reader });
+  console.log(timings.audioLink, timings.verses[0]); // First verse's start, in seconds.
+}
+```
+
+`provider.effects.audio` exposes the same calls as lazy Effects. Not all translations, chapters, or narrators have [timings](https://bible.helloao.org/docs/reference/translations/standard.html#get-the-audio-timings-for-a-chapter). The array contains start times in verse order. Each verse ends when the next starts; the final verse ends with the recording. The SDK does not substitute a different reader when a timing file is unavailable.
+
+**API.Bible audio (server only).** With the [official client configured on your server](#apibible-your-own-server-side-client), `createApiBibleProvider(...).audio` provides lazy Effects: `listBibles(options?)`, `getBible(audioBibleId)`, `listBooks(audioBibleId)`, `getBook(audioBibleId, bookId)`, `listChapters(audioBibleId, bookId)`, and `getChapter(audioBibleId, chapterId)`. Use `Effect.runPromise` to await them:
+
+```ts
+// Server only: provider is the result of createApiBibleProvider().
+const editions = await Effect.runPromise(provider.audio.listBibles({ language: "eng" }));
+const edition = editions[0];
+if (edition) {
+  const books = await Effect.runPromise(provider.audio.listBooks(edition.id));
+  const book = books[0];
+  if (book) {
+    const chapters = await Effect.runPromise(provider.audio.listChapters(edition.id, book.id));
+    if (chapters[0]) {
+      const chapter = await Effect.runPromise(provider.audio.getChapter(edition.id, chapters[0].id));
+      // Use chapter.resourceUrl and chapter.expiresAt in your authorized audio delivery path.
+    }
+  }
+}
+```
+
+Audio editions require [separate licensing](https://docs.api.bible/guides/audio-bibles/) and have their own IDs; don't use the provider's default text edition ID. A chapter returns a fresh presigned `resourceUrl` and `expiresAt` (Unix seconds). Follow API.Bible's media delivery guidance and your license; don't use an expired link or expose the private API key. Preserve its copyright and any FUMS token in `reporting` for applicable usage reporting. For section-based editions the optional `section` identifies the audio's actual verse coverage. `timecodes` are preserved when the official client returns them; the pinned official SDK doesn't expose REST's `include-timecodes` switch. A custom text-only client without an `audioBibles` resource returns `unsupported` for audio.
+
 ## Getting started
 
 ### Add the script
