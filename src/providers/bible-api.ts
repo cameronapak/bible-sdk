@@ -22,9 +22,11 @@ const translation = Schema.Struct({
 const catalogResponse = decodeResponse(Schema.Struct({ translations: Schema.Array(translation) }));
 const booksResponse = decodeResponse(Schema.Struct({ translation, books: Schema.Array(Schema.Struct({ id: Schema.NonEmptyString, name: Schema.String })) }));
 const chaptersResponse = decodeResponse(Schema.Struct({ translation, chapters: Schema.Array(Schema.Struct({ book_id: Schema.String, chapter: positive })) }));
-const chapterResponse = decodeResponse(Schema.Struct({ translation, verses: Schema.Array(Schema.Struct({
+const verse = Schema.Struct({
   book_id: Schema.String, book: Schema.NonEmptyString, chapter: positive, verse: positive, text: Schema.String,
-})) }));
+});
+const chapterResponse = decodeResponse(Schema.Struct({ translation, verses: Schema.Array(verse) }));
+const randomResponse = decodeResponse(Schema.Struct({ translation, random_verse: verse }));
 const version = (item: typeof translation.Type) => ({
   id: item.identifier, title: item.name, abbreviation: item.identifier,
   language: new Intl.Locale(item.language_code).toString(), languageName: item.language,
@@ -43,9 +45,9 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
   const versionId = (id: string) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)
     ? Effect.void : Effect.fail(new ScriptureError({ code: "unavailable", message: "Use a Bible API translation identifier." }));
   const url = (...parts: (string | number)[]) => `${endpoint}/data${parts.map((part) => `/${encodeURIComponent(part)}`).join("")}`;
-  const load = <A>(sourceUrl: string, decode: (value: unknown) => Effect.Effect<A, ScriptureError>) => cache.get(sourceUrl, () => Effect.gen(function*() {
-    const value = yield* request("bibleApi.fetch", async (signal) => {
-      const response = await fetch(sourceUrl, { signal });
+  const fetchData = (sourceUrl: string, cacheMode?: RequestCache) =>
+    request("bibleApi.fetch", async (signal) => {
+      const response = await fetch(sourceUrl, cacheMode ? { signal, cache: cacheMode } : { signal });
       if (!response.ok) {
         // The public service needs no credential; its abuse middleware may return 403.
         if (response.status === 401 || response.status === 403) throw new ScriptureError({ code: "unavailable", message: "Bible API denied this request. Check access and hosted-service limits." });
@@ -53,6 +55,8 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
       }
       return response.json();
     }, false);
+  const load = <A>(sourceUrl: string, decode: (value: unknown) => Effect.Effect<A, ScriptureError>) => cache.get(sourceUrl, () => Effect.gen(function*() {
+    const value = yield* fetchData(sourceUrl);
     const data = yield* decode(value);
     return { data, expiresAt: (yield* Clock.currentTimeMillis) + ttlMillis };
   }));
@@ -73,21 +77,18 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
     const verses = payload.data.verses.filter((verse) => range.first === undefined || (verse.verse >= range.first && verse.verse <= range.last!));
     return { ...payload, range, verses };
   });
-  const passage = Effect.fnUntraced(function*(id: string, passageId: string) {
-    const { data, expiresAt, range, verses } = yield* selection(id, passageId);
-    const item = data.translation;
+  const passageData = (item: typeof translation.Type, sourceUrl: string, passageId: string, reference: string, text: string, expiresAt?: number): ScripturePassage => {
     const licenseLinks = [...item.license.matchAll(/https?:\/\/[^\s)]+/g)].map(([link]) => link);
     const hebrew = item.identifier === "leningrad";
     const attribution = `${item.name}. ${item.license} · Source: Bible API${hebrew ? ` · ${hebrewWarning}` : ""}`;
-    const result: ScripturePassage = {
-      provider: "bible-api", source: { url: url(id, range.book, range.chapter), versionId: id },
+    return {
+      provider: "bible-api", source: { url: sourceUrl, versionId: item.identifier },
       requestedPassageId: passageId, passageId,
-      reference: `${verses[0].book} ${range.chapter}${range.first === undefined ? "" : `:${range.first}${range.last === range.first ? "" : `-${range.last}`}`}`,
-      text: verses.map((verse) => verse.text).join("\n"),
+      reference, text,
       version: { ...version(item), sourceLanguage: item.language_code },
       attribution: { text: attribution, urls: [...new Set([endpoint, rightsUrl, ...licenseLinks])] },
       licenses: [{ name: item.license, url: licenseLinks[0] || rightsUrl }],
-      cache: { expiresAt }, numbering: "unknown",
+      ...(expiresAt === undefined ? {} : { cache: { expiresAt } }), numbering: "unknown",
       display: { format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage", language: version(item).language, direction: new Intl.Locale(item.language_code).language === "he" ? "rtl" : "ltr" },
       instructions: [
         ...textInstructions(),
@@ -97,7 +98,11 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
         ...(hebrew ? [{ code: "bible-api-hebrew-source", level: "notice" as const, appliesTo: "all" as const, text: hebrewWarning, urls: ["https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"] }] : []),
       ],
     };
-    return { data: result, verses };
+  };
+  const passage = Effect.fnUntraced(function*(id: string, passageId: string) {
+    const { data, expiresAt, range, verses } = yield* selection(id, passageId);
+    const reference = `${verses[0].book} ${range.chapter}${range.first === undefined ? "" : `:${range.first}${range.last === range.first ? "" : `-${range.last}`}`}`;
+    return { data: passageData(data.translation, url(id, range.book, range.chapter), passageId, reference, verses.map((verse) => verse.text).join("\n"), expiresAt), verses };
   });
   const effects: BibleDisplayProvider = {
     id: "bible-api", defaultVersionId: "web", cacheTimeToLive: ttl, clearCache: cache.clear,
@@ -119,6 +124,25 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
     }),
     getPassageData: Effect.fn("bibleApi.getPassageData")(function*(id, passageId) {
       return (yield* passage(id, passageId)).data;
+    }),
+    getRandomVerse: Effect.fn("bibleApi.getRandomVerse")(function*(id, bookIds) {
+      yield* versionId(id);
+      let sourceUrl = url(id, "random");
+      if (bookIds === "OT" || bookIds === "NT") {
+        sourceUrl = url(id, "random", bookIds);
+      } else if (bookIds !== undefined) {
+        if (!Array.isArray(bookIds) || !bookIds.length) {
+          return yield* new ScriptureError({ code: "invalid_reference", message: "Use a nonempty list of book IDs, 'OT', or 'NT'." });
+        }
+        for (const book of bookIds) yield* bookId(book);
+        sourceUrl = url(id, "random", bookIds.join(","));
+      }
+      const { translation: item, random_verse: selected } = yield* fetchData(sourceUrl, "no-store").pipe(Effect.flatMap(randomResponse));
+      yield* checkTranslation(item.identifier, id);
+      yield* bookId(selected.book_id).pipe(Effect.mapError(invalidResponse));
+      if (Array.isArray(bookIds) && !bookIds.includes(selected.book_id)) return yield* invalidResponse();
+      const passageId = `${selected.book_id}.${selected.chapter}.${selected.verse}`;
+      return passageData(item, sourceUrl, passageId, `${selected.book} ${selected.chapter}:${selected.verse}`, selected.text);
     }),
     getPassageDisplay: Effect.fn("bibleApi.getPassageDisplay")(function*(id, passageId) {
       const { data, verses } = yield* passage(id, passageId);

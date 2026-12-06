@@ -238,6 +238,7 @@ const passage = await scripture.getPassage({ passageId: "JUD.1" }); // Whole cha
 console.log(passage.text, passage.attribution, passage.instructions);</textarea>
             </sensible-code>
             <p>The same provider works with <code>createScriptureClient</code> from <code>/data/effect</code>. It discovers live translations, books, and chapters and selects verses from parameterized chapter responses. Version IDs such as <code>web</code>, <code>pddpt</code>, and <code>leningrad</code> belong to this provider. Source numbering is preserved, not mapped to other editions. No private key or proxy is required; <code>baseUrl</code> accepts an HTTP(S) self-hosted origin and optional path without credentials, query, or fragment.</p>
+            <p>Check <code>scripture.capabilities.randomVerse</code> for random selection. Call <code>getRandomVerse()</code> to draw from the whole version, or pass <code>{ bookIds: ["MAT", "MRK", "LUK", "JHN"] }</code> for selected books or <code>{ bookIds: "OT" }</code> or <code>{ bookIds: "NT" }</code> for a testament. Each call makes a new, uncached request and returns one verse with attribution and display instructions. This is separate from the daily calendar.</p>
             <p>With a bundler, pass the same object to the existing components and reference finder:</p>
             <sensible-code language="js" data-wrap="true">
               <textarea readonly>import { defineScripturePassage, defineVersionInput, scriptureInline } from "@faith-tools/bible-sdk";
@@ -435,7 +436,7 @@ scriptureInline({ provider });</textarea>
             <tbody>
               <tr><td><code>text</code></td><td>Plain Scripture without verse numbers, editorial headings, notes, or attribution. Meaningful breaks and wording remain; rich formatting does not.</td></tr>
               <tr><td><code>notes</code></td><td>Only with <code>includeNotes: true</code>: publisher footnotes as <code>{ passageId, offset, text }</code>, where <code>offset</code> is the note's position in <code>text</code>. <code>capabilities.notes</code> says whether the provider supplies them; AO Lab and YouVersion do.</td></tr>
-              <tr><td><code>provider</code>, <code>source</code></td><td>Provider ID, source version ID, and URL: the AO Lab or bible-api.com chapter endpoint, fetch.bible TXT book endpoint, YouVersion HTTPS API base, or API.Bible website. Not a complete request log.</td></tr>
+              <tr><td><code>provider</code>, <code>source</code></td><td>Provider ID, source version ID, and URL: the AO Lab chapter endpoint, bible-api.com chapter or random endpoint, fetch.bible TXT book endpoint, YouVersion HTTPS API base, or API.Bible website. Not a complete request log.</td></tr>
               <tr><td><code>requestedPassageId</code>, <code>passageId</code>, <code>reference</code></td><td>Requested and resolved USFM IDs and a readable reference.</td></tr>
               <tr><td><code>version</code></td><td>ID, title, abbreviation, available language metadata, and the source language identifier.</td></tr>
               <tr><td><code>attribution</code>, <code>licenses</code></td><td>Attribution text, source/license URLs, and available restrictions. Missing metadata is not permission.</td></tr>
