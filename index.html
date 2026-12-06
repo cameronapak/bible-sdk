@@ -32,6 +32,7 @@
               <ul>
                 <li><a href="#data-sdk">Async/await</a></li>
                 <li><a href="#native-effect">Native Effect</a></li>
+                <li><a href="#bible-search">Bible search</a></li>
                 <li><a href="#verse-of-the-day">Verse of the day</a></li>
                 <li><a href="#providers">Choose a provider</a></li>
                 <li><a href="#passage-data">Passage data</a></li>
@@ -124,6 +125,13 @@ const program = Effect.gen(function*() {
 await Effect.runPromise(program);</textarea>
         </sensible-code>
         <p>Use <code>Effect.catchTag("ScriptureError", ...)</code> for expected failures. Layers, <code>RequestPolicy</code>, and service-based <code>scripture</code> programs are exported from <code>/data/effect</code>, not <code>/data</code>. See <a href="#advanced-effect">Effect configuration and custom providers</a> for composition and testing.</p>
+      </section>
+
+      <section class="stack" id="bible-search">
+        <h2>Bible search</h2>
+        <p>Use <code>client.search({ query, versionId? })</code> from <code>/data</code> or <code>/data/effect</code> to search one version. If you omit the version, the client uses its default. Check <code>client.capabilities.search</code>: the <a href="https://developers.youversion.com/api/search">YouVersion Platform</a> and the server-only <a href="https://docs.api.bible/guides/search/">API.Bible</a> providers support search. Other providers return <code>unsupported</code> without falling back.</p>
+        <p>For YouVersion, set <code>youVersion: { pageSize?, pageToken?, userIntent? }</code> and pass the returned cursor as <code>pageToken</code> for the next page. For API.Bible, set <code>apiBible: { limit?, offset?, sort?, range?, fuzziness? }</code>; keyword results include offset pagination, while reference queries can return an unpaginated list of passages.</p>
+        <p>Search returns passage IDs rather than Scripture text or HTML. Fetch a selected passage with <code>getPassage({ versionId, passageId })</code> using the same provider and version to get its normal attribution and display guidance. Cross-chapter search hits are not accepted by <code>getPassage</code>.</p>
       </section>
 
       <section class="stack" id="verse-of-the-day">

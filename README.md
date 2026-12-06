@@ -120,6 +120,30 @@ The shared list contains references, not Scripture text. Its MIT license does no
 
 To use the existing passage component, resolve the daily selection, then set its `passage-id` to `daily.passage.passageId`. Use the same provider and version on the component. The data API does not register components or start an automatic midnight refresh; call it again when your app needs a new day's verse.
 
+### Bible search
+
+Use `search({ query, versionId? })` in `/data` or `/data/effect` (including the service-based `scripture.search(options)` program). It searches one version through the selected provider and defaults to that client's version. Check `client.capabilities.search`: YouVersion and the server-only API.Bible provider with the official client support search. Other providers return `unsupported` without falling back or downloading chapters.
+
+```ts
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
+
+const client = createScriptureClient({
+  provider: createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" }),
+});
+const page = await client.search({ query: "faith", youVersion: { pageSize: 10 } });
+
+if (page.hits[0]) {
+  const passage = await client.getPassage({ versionId: page.versionId, passageId: page.hits[0].passageId });
+  console.log(passage.reference);
+}
+```
+
+- **[YouVersion verse search](https://developers.youversion.com/api/search):** use `youVersion: { pageSize?, pageToken?, userIntent? }`. The query can be up to 100 characters; `pageSize` is 1–99, and intent is `"unknown"`, `"topical"`, `"text"`, or `"reference"`. Pass `pagination.nextPageToken` as `pageToken` for the next page with the same query, version, page size, and intent. A null token ends pagination. The result can include `userIntent`, `didYouMean`, and `searchInsteadFor`.
+- **[API.Bible search](https://docs.api.bible/guides/search/):** with the [server-side provider](#apibible-your-own-server-side-client), use `apiBible: { limit?, offset?, sort?, range?, fuzziness? }`. Keyword results include `pagination: { kind: "offset", limit, offset, total }`; advance the offset by the limit to request the next page. A Bible reference query can instead return passage hits without pagination. Cross-chapter or other provider-native IDs outside the SDK's passage format are preserved in search results but aren't accepted by `getPassage`.
+
+Each hit contains a passage ID and, when supplied, a display reference. Search returns references only, not Scripture text or HTML snippets. Retrieve Scripture through `getPassage` with the same client and version so the normal attribution, licensing, and reporting requirements apply. Search pages are not cached by the SDK.
+
 ## Getting started
 
 ### Add the script

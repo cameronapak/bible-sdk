@@ -111,6 +111,41 @@ export type VerseOfTheDayOptions = {
   calendarSource?: "provider" | "ao-lab" | "helloao";
 };
 
+export const SearchCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const SearchOptions = Schema.Struct({
+  query: Schema.String,
+  versionId: Schema.optional(Schema.String),
+  youVersion: Schema.optional(Schema.Struct({
+    pageSize: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 99 }))),
+    pageToken: Schema.optional(Schema.String),
+    userIntent: Schema.optional(Schema.Literals(["unknown", "topical", "text", "reference"])),
+  })),
+  apiBible: Schema.optional(Schema.Struct({
+    limit: Schema.optional(SearchCount),
+    offset: Schema.optional(SearchCount),
+    sort: Schema.optional(Schema.Literals(["relevance", "canonical", "reverse-canonical"])),
+    range: Schema.optional(Schema.NonEmptyString),
+    fuzziness: Schema.optional(Schema.Literals(["AUTO", "0", "1", "2"])),
+  })),
+});
+export type SearchOptions = typeof SearchOptions.Type;
+
+export const ScriptureSearchResult = Schema.Struct({
+  versionId: Schema.NonEmptyString,
+  hits: Schema.Array(Schema.Struct({
+    passageId: Schema.NonEmptyString,
+    reference: Schema.optional(Schema.String),
+  })),
+  pagination: Schema.optional(Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("cursor"), nextPageToken: Schema.NullOr(Schema.String) }),
+    Schema.Struct({ kind: Schema.Literal("offset"), total: SearchCount, limit: SearchCount, offset: SearchCount }),
+  ])),
+  userIntent: Schema.optional(Schema.String),
+  didYouMean: Schema.optional(Schema.Array(Schema.String)),
+  searchInsteadFor: Schema.optional(Schema.String),
+});
+export type ScriptureSearchResult = typeof ScriptureSearchResult.Type;
+
 /** Data capabilities are separate from the existing custom display-provider contract. */
 export interface BibleDataProvider {
   readonly id: string;
@@ -126,6 +161,8 @@ export interface BibleDataProvider {
   getPassageData(versionId: string, passageId: string, options?: { includeNotes?: boolean }): Effect.Effect<ScripturePassage, ScriptureError>;
   /** Optional native reference calendar. Text is always resolved through getPassageData. */
   getVerseOfTheDay?(date: string): Effect.Effect<DailyVerseReference, ScriptureError>;
+  /** Optional native search. Returns references, not licensed verse content. */
+  search?(versionId: string, query: string, options: Omit<SearchOptions, "versionId" | "query">): Effect.Effect<ScriptureSearchResult, ScriptureError>;
   readonly clearCache: Effect.Effect<void>;
 }
 

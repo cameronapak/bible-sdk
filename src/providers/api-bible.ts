@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
-import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
+import { ScriptureError, SearchCount, type BibleDisplayProvider, type SearchOptions } from "../data-types.js";
 import { bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request } from "../runtime.js";
 
@@ -26,6 +26,7 @@ export interface ApiBibleClient {
     get(id: string, chapter: string, params: Rendering, signal?: AbortSignal): Promise<unknown>;
   };
   passages: { get(id: string, passage: string, params: Rendering, signal?: AbortSignal): Promise<unknown> };
+  search?: { search(id: string, params: { query: string } & NonNullable<SearchOptions["apiBible"]>, signal?: AbortSignal): Promise<unknown> };
 }
 
 const sourceUrl = "https://api.bible/";
@@ -60,6 +61,17 @@ const HtmlContent = Schema.Struct({
   }),
   meta: Schema.Struct({ fumsToken: Schema.NonEmptyString }),
 });
+const SearchHit = Schema.Struct({ id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.optional(Schema.String) });
+const SearchResponse = Schema.Struct({
+  data: Schema.Struct({
+    verses: Schema.optional(Schema.Array(SearchHit)),
+    passages: Schema.optional(Schema.Array(SearchHit)),
+    limit: Schema.optional(SearchCount),
+    offset: Schema.optional(SearchCount),
+    total: Schema.optional(SearchCount),
+  }),
+});
+const invalidSearch = () => new ScriptureError({ code: "invalid_response", message: "API.Bible returned incomplete or inconsistent search data." });
 const scriptureStyles = "https://cdn.jsdelivr.net/gh/americanbible/scripture-styles@c82a1c7aa888963259bb925c4a61a082a54b6c9e/dist/css/scripture-styles.css";
 const plainNotice = (html: string) => sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} })
   .replace(/&(?:amp|lt|gt);/g, (entity) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">" })[entity]!);
@@ -138,6 +150,7 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
     throw new ScriptureError({ code: "unsupported", message: "Use an HTTP(S) or relative copyright page URL." });
   }
   const cache = requestCache(ttl);
+  const search = client.search;
   const details = (id: string) => cache.get(id, () => Effect.gen(function*() {
     const fetchedAt = yield* Clock.currentTimeMillis;
     const { data } = yield* load("apiBible.version", (signal) => client.bibles.get(id, signal)).pipe(
@@ -148,6 +161,18 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
   }));
   return {
     id: "api-bible", defaultVersionId, cacheTimeToLive: ttl, clearCache: cache.clear,
+    search: search && Effect.fn("apiBible.search")(function*(id, query, { apiBible, youVersion }) {
+      if (youVersion) return yield* new ScriptureError({ code: "unsupported", message: "Use API.Bible search options with this provider." });
+      const { data } = yield* load("apiBible.search", (signal) => search.search(id, { ...apiBible, query }, signal)).pipe(
+        Effect.flatMap((value) => Schema.decodeUnknownEffect(SearchResponse)(value).pipe(Effect.mapError(invalidSearch))),
+      );
+      const hits = data.passages?.length ? data.passages : data.verses ?? data.passages;
+      if (!hits || hits.some((hit) => hit.bibleId !== id)) return yield* invalidSearch();
+      const pagination = hits === data.verses && data.total !== undefined ? {
+        kind: "offset" as const, total: data.total, limit: data.limit ?? apiBible?.limit ?? 10, offset: data.offset ?? apiBible?.offset ?? 0,
+      } : undefined;
+      return { versionId: id, hits: hits.map((hit) => ({ passageId: compactId(hit.id), reference: hit.reference })), pagination };
+    }),
     listVersions: Effect.fn("apiBible.listVersions")(function*() {
       const { data } = yield* load("apiBible.versions", (signal) => client.bibles.list({ includeFullDetails: true }, signal)).pipe(
         Effect.flatMap(response(Schema.Struct({ data: Schema.Array(Bible) }))),

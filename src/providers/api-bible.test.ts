@@ -3,8 +3,9 @@ import { it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import { FreeUseBibleApi } from "free-use-bible-api";
 import { TestClock } from "effect/testing";
+import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { createScriptureClient } from "../data.js";
-import { createScriptureClient as createEffectClient, RequestPolicy } from "../data-effect.js";
+import { createScriptureClient as createEffectClient, RequestPolicy, scripture } from "../data-effect.js";
 import { createApiBibleProvider, type ApiBibleClient } from "./api-bible.js";
 import { fetchDisplayEffect } from "../providers.js";
 
@@ -46,6 +47,46 @@ it("discovers provider-specific editions and numbered chapters through both data
   expect(await client.listVersions()).toEqual([{ id: "edition", title: "Test Bible", abbreviation: "TB", language: "he", languageName: "Hebrew" }]);
   expect(await client.listBooks()).toEqual([{ id: "PSA", title: "Psalms" }]);
   expect(await Effect.runPromise(native.listChapters({ bookId: "PSA" }))).toEqual([{ passageId: "PSA.3", number: 3 }]);
+});
+
+it("uses the official API.Bible search resource for keyword and reference matches", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const url = new URL(String(input));
+    expect(url.origin + url.pathname).toBe("https://rest.api.bible/v1/bibles/edition/search");
+    expect(new Headers(init?.headers).get("api-key")).toBe("test-server-key");
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    if (url.searchParams.get("query") === "John 3:16-18") {
+      return Response.json({ data: { passages: [{ id: "JHN.3.16-JHN.3.18", bibleId: "edition", reference: "John 3:16-18", content: "<p>Passage</p>" }] } });
+    }
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      query: "love & peace", limit: "2", offset: "2", sort: "canonical", range: "JHN.3", fuzziness: "0",
+    });
+    return Response.json({
+      data: { total: 5, limit: 2, offset: 2, verses: [{ id: "JHN.3.16", orgId: "JHN.3.16", bibleId: "edition", bookId: "JHN", chapterId: "JHN.3", reference: "John 3:16", text: "Verse" }] },
+      meta: { fumsToken: "test-token" },
+    });
+  });
+  const provider = createApiBibleProvider({ client: createBibleClient({ apiKey: "test-server-key", fetch, retry: { maxAttempts: 1 } }), defaultVersionId: "edition" });
+  const client = createScriptureClient({ provider });
+  const native = createEffectClient({ provider });
+  expect(client.capabilities.search).toBe(true);
+  expect(await client.search({ query: "love & peace", apiBible: { limit: 2, offset: 2, sort: "canonical", range: "JHN.3", fuzziness: "0" } })).toEqual({
+    versionId: "edition", hits: [{ passageId: "JHN.3.16", reference: "John 3:16" }], pagination: { kind: "offset", total: 5, offset: 2, limit: 2 },
+  });
+  expect(await Effect.runPromise(scripture.search({ query: "John 3:16-18" }).pipe(Effect.provide(native.layer)))).toEqual({
+    versionId: "edition", hits: [{ passageId: "JHN.3.16-18", reference: "John 3:16-18" }],
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("keeps API.Bible clients without search compatible and rejects wrong-edition search results", async () => {
+  const { upstream, client } = setup();
+  expect(client.capabilities.search).toBe(false);
+  await expect(client.search({ query: "love" })).rejects.toMatchObject({ code: "unsupported" });
+  const search = vi.fn(async () => ({ data: { passages: [{ id: "JHN.3.16", bibleId: "another-edition" }] } }));
+  const provider = createApiBibleProvider({ client: { ...upstream, search: { search } }, defaultVersionId: "edition" });
+  await expect(createScriptureClient({ provider }).search({ query: "John 3:16" })).rejects.toMatchObject({ code: "invalid_response" });
+  expect(search).toHaveBeenCalledWith("edition", { query: "John 3:16" }, expect.any(AbortSignal));
 });
 
 it("preserves superscriptions, poetry, publisher notices and FUMS through the shared passage schema", async () => {

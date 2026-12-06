@@ -449,6 +449,37 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     cacheTimeToLive: Duration.zero,
     notes: true,
     clearCache: Effect.void,
+    search: Effect.fn("youversion.search")(function*(versionId, query, { youVersion, apiBible }) {
+      if (apiBible) return yield* new ScriptureError({ code: "unsupported", message: "Use YouVersion search options with this provider." });
+      const { sdk, client } = yield* connection(versionId);
+      if (sdk.clampSearchText(query) !== query) return yield* new ScriptureError({ code: "invalid_reference", message: "YouVersion search queries can contain at most 100 characters." });
+      const params = {
+        query, bible_id: Number(versionId),
+        ...(youVersion?.pageSize !== undefined ? { page_size: youVersion.pageSize } : {}),
+        ...(youVersion?.pageToken !== undefined ? { page_token: youVersion.pageToken } : {}),
+        ...(youVersion?.userIntent !== undefined ? { user_intent: youVersion.userIntent } : {}),
+      };
+      const result = yield* request("youversion.searchVerses", () => client.get("/v1/search-verses", params)).pipe(
+        Effect.flatMap(decodeResponse(Schema.Struct({
+          verses: Schema.Array(Schema.Struct({ reference: Schema.NonEmptyString })),
+          next_page_token: Schema.optional(Schema.NullOr(Schema.String)),
+          user_intent: Schema.optional(Schema.NullOr(Schema.String)),
+          did_you_mean: Schema.Array(Schema.String),
+          search_instead_for: Schema.optional(Schema.NullOr(Schema.String)),
+        }))),
+      );
+      const hits = [];
+      for (const { reference: passageId } of result.verses) {
+        yield* passageRange(passageId).pipe(Effect.mapError(() => new ScriptureError({ code: "invalid_response", message: "YouVersion search returned an invalid passage ID." })));
+        hits.push({ passageId });
+      }
+      return {
+        versionId, hits,
+        pagination: { kind: "cursor" as const, nextPageToken: result.next_page_token ?? null },
+        userIntent: result.user_intent ?? undefined, didYouMean: result.did_you_mean,
+        searchInsteadFor: result.search_instead_for ?? undefined,
+      };
+    }),
     getVerseOfTheDay: Effect.fn("youversion.getVerseOfTheDay")(function*(date) {
       yield* Schema.decodeUnknownEffect(CalendarDate)(date).pipe(Effect.mapError((cause) => new ScriptureError({ code: "invalid_reference", message: "Use a valid YYYY-MM-DD calendar date.", cause })));
       const now = new Date(yield* Clock.currentTimeMillis);

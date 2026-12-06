@@ -15,6 +15,55 @@ vi.mock("@youversion/platform-core", async (original) => ({
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("searches one YouVersion edition and continues with the opaque cursor", async () => {
+  const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    expect(url.origin + url.pathname).toBe("https://search.example.com/v1/search-verses");
+    expect(new Headers(init?.headers).get("x-yvp-app-key")).toBe("test-public-key");
+    expect(url.searchParams.get("bible_id")).toBe("111");
+    expect(url.searchParams.get("query")).toBe("grace & peace");
+    expect(url.searchParams.get("page_size")).toBe("2");
+    expect(url.searchParams.get("user_intent")).toBe("text");
+    if (url.searchParams.has("page_token")) {
+      expect(url.searchParams.get("page_token")).toBe("next+/=");
+      return Response.json({ verses: [], did_you_mean: [], next_page_token: null });
+    }
+    return Response.json({
+      verses: [{ reference: "JHN.3.16-18", text: "Not part of the search contract" }],
+      user_intent: "text", did_you_mean: ["grace and peace"], search_instead_for: "peace", next_page_token: "next+/=",
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test-public-key", yvpApiHost: "search.example.com" }) });
+  const options = { query: " grace & peace ", versionId: "111", youVersion: { pageSize: 2, userIntent: "text" as const } };
+  expect(client.capabilities.search).toBe(true);
+  const first = await client.search(options);
+  expect(first).toEqual({
+    versionId: "111", hits: [{ passageId: "JHN.3.16-18" }], pagination: { kind: "cursor", nextPageToken: "next+/=" },
+    userIntent: "text", didYouMean: ["grace and peace"], searchInsteadFor: "peace",
+  });
+  const pageToken = first.pagination?.kind === "cursor" ? first.pagination.nextPageToken ?? undefined : undefined;
+  expect(await client.search({ ...options, youVersion: { ...options.youVersion, pageToken } })).toMatchObject({
+    hits: [], pagination: { kind: "cursor", nextPageToken: null },
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("rejects unsupported search, invalid input, and malformed YouVersion hits", async () => {
+  const fetch = vi.fn(async () => Response.json({ verses: [{ reference: "not-usfm" }], did_you_mean: [] }));
+  vi.stubGlobal("fetch", fetch);
+  const unsupported = createAsyncClient();
+  expect(unsupported.capabilities.search).toBe(false);
+  await expect(unsupported.search({ query: "love" })).rejects.toMatchObject({ code: "unsupported" });
+  const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test-public-key" }) });
+  await expect(client.search({ query: "  " })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.search({ query: "love", youVersion: { pageSize: 100 } })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.search({ query: "a".repeat(101) })).rejects.toMatchObject({ code: "invalid_reference" });
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(client.search({ query: "love" })).rejects.toMatchObject({ code: "invalid_response" });
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
 it("resolves AO Lab's holiday range through the selected version with full passage guidance", async () => {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
     if (String(input).endsWith("/verses.json")) return Response.json({
