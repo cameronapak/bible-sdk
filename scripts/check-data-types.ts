@@ -28,6 +28,10 @@ export function checkDataTypes(error: unknown) {
   const bibleApiEffect: Effect.Effect<ScripturePassage, ScriptureError> = createEffectClient({ provider: bibleApi }).getPassage({ passageId: "JUD.1" });
   const apiPromise: Promise<ScripturePassage> = createScriptureClient({ provider: apiBible }).getPassage({ passageId: "JHN.3.16" });
   const apiEffect: Effect.Effect<ScripturePassage, ScriptureError> = createEffectClient({ provider: apiBible }).getPassage({ passageId: "JHN.3.16" });
+  void createScriptureClient({ provider: apiBible }).search({ query: "love", apiBible: { fuzziness: "0" } });
+  void createEffectClient({ provider: aoLab }).search({ query: "love", pageSize: 10 });
+  // @ts-expect-error API.Bible options are not part of a YouVersion client's search API.
+  void createScriptureClient({ provider: youversion }).search({ query: "love", apiBible: { fuzziness: "0" } });
   const dailyPromise: Promise<VerseOfTheDay> = regular.getVerseOfTheDay({ calendarSource: "ao-lab", date: "2026-12-25" });
   const dailyEffect: Effect.Effect<VerseOfTheDay, ScriptureError> = native.getVerseOfTheDay();
   const nativeCalendar: boolean = regular.capabilities.verseOfTheDay;

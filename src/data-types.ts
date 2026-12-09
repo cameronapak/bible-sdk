@@ -111,6 +111,66 @@ export type VerseOfTheDayOptions = {
   calendarSource?: "provider" | "ao-lab" | "helloao";
 };
 
+export const SearchCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const SearchIntent = Schema.Literals(["unknown", "topical", "text", "reference"]);
+const SearchSort = Schema.Literals(["relevance", "canonical", "reverse-canonical"]);
+const SearchSettings = Schema.Struct({
+  pageSize: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+  intent: Schema.optional(SearchIntent),
+  sort: Schema.optional(SearchSort),
+  range: Schema.optional(Schema.NonEmptyArray(Schema.String.check(Schema.isPattern(/^[^,\s]+$/)))),
+  apiBible: Schema.optional(Schema.Struct({
+    fuzziness: Schema.optional(Schema.Literals(["AUTO", "0", "1", "2"])),
+    includeVerseText: Schema.optional(Schema.Boolean),
+  })),
+});
+export type SearchSettings = typeof SearchSettings.Type;
+export const SearchOptions = Schema.Struct({
+  query: Schema.String,
+  versionId: Schema.optional(Schema.String),
+  cursor: Schema.optional(Schema.NonEmptyString),
+  ...SearchSettings.fields,
+});
+export type SearchOptions<ProviderId extends string = string> = Omit<typeof SearchOptions.Type, "apiBible"> & {
+  readonly apiBible?: "api-bible" extends ProviderId ? SearchSettings["apiBible"] : never;
+};
+
+export type SearchCapabilities = {
+  readonly source: "native" | "local-index";
+  readonly referenceQueries: "hint" | "auto" | false;
+  readonly intents: readonly (typeof SearchIntent.Type)[];
+  readonly sorts: readonly (typeof SearchSort.Type)[];
+  readonly rangeFilter: boolean;
+  readonly spellingFeedback: boolean;
+  readonly total: "when-available" | "never";
+  readonly maxPageSize?: number;
+  readonly maxQueryLength?: number;
+  readonly providerOptions?: readonly "apiBible"[];
+};
+
+export const ScriptureSearchResult = Schema.Struct({
+  versionId: Schema.NonEmptyString,
+  hits: Schema.Array(Schema.Struct({
+    sourceId: Schema.NonEmptyString,
+    passageId: Schema.optional(Schema.NonEmptyString),
+    reference: Schema.optional(Schema.String),
+    extra: Schema.optional(Schema.Struct({
+      apiBible: Schema.optional(Schema.Struct({
+        verseText: Schema.String,
+        fumsToken: Schema.NonEmptyString,
+      })),
+    })),
+  })),
+  nextCursor: Schema.NullOr(Schema.String),
+  total: Schema.optional(SearchCount),
+  queryFeedback: Schema.optional(Schema.Struct({
+    resolvedIntent: Schema.optional(Schema.String),
+    suggestions: Schema.optional(Schema.Array(Schema.String)),
+    correctedQuery: Schema.optional(Schema.String),
+  })),
+});
+export type ScriptureSearchResult = typeof ScriptureSearchResult.Type;
+
 /** Data capabilities are separate from the existing custom display-provider contract. */
 export interface BibleDataProvider {
   readonly id: string;
@@ -126,6 +186,9 @@ export interface BibleDataProvider {
   getPassageData(versionId: string, passageId: string, options?: { includeNotes?: boolean }): Effect.Effect<ScripturePassage, ScriptureError>;
   /** Optional native reference calendar. Text is always resolved through getPassageData. */
   getVerseOfTheDay?(date: string): Effect.Effect<DailyVerseReference, ScriptureError>;
+  readonly searchCapabilities?: SearchCapabilities;
+  /** Internal continuation is opaque to the client facade. */
+  search?(versionId: string, query: string, options: SearchSettings, continuation?: string): Effect.Effect<ScriptureSearchResult, ScriptureError>;
   readonly clearCache: Effect.Effect<void>;
 }
 

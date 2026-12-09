@@ -32,6 +32,7 @@
               <ul>
                 <li><a href="#data-sdk">Async/await</a></li>
                 <li><a href="#native-effect">Native Effect</a></li>
+                <li><a href="#bible-search">Bible search</a></li>
                 <li><a href="#verse-of-the-day">Verse of the day</a></li>
                 <li><a href="#providers">Choose a provider</a></li>
                 <li><a href="#passage-data">Passage data</a></li>
@@ -124,6 +125,25 @@ const program = Effect.gen(function*() {
 await Effect.runPromise(program);</textarea>
         </sensible-code>
         <p>Use <code>Effect.catchTag("ScriptureError", ...)</code> for expected failures. Layers, <code>RequestPolicy</code>, and service-based <code>scripture</code> programs are exported from <code>/data/effect</code>, not <code>/data</code>. See <a href="#advanced-effect">Effect configuration and custom providers</a> for composition and testing.</p>
+      </section>
+
+      <section class="stack" id="bible-search">
+        <h2>Bible search</h2>
+        <p>Use <code>client.search(options)</code> from <code>/data</code> or <code>/data/effect</code> to search one version. <code>client.capabilities.search</code> describes supported options, or is <code>false</code>. Unsupported options fail without falling back to another provider.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Option</th><th scope="col">Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>query</code>, <code>versionId?</code></td><td>Non-empty text and optional provider version ID. Defaults to the client's version.</td></tr>
+              <tr><td><code>pageSize?</code>, <code>cursor?</code></td><td>Positive page size and opaque continuation. Pass <code>nextCursor</code> back with the same query and options; null means done.</td></tr>
+              <tr><td><code>intent?</code></td><td>YouVersion supports unknown, text, topical, or reference hints. AO Lab supports text.</td></tr>
+              <tr><td><code>sort?</code>, <code>range?</code></td><td>API.Bible supports relevance and canonical ordering in either direction, plus provider-native ranges. AO Lab supports canonical ordering in either direction and chapter or same-chapter verse scopes.</td></tr>
+              <tr><td><code>apiBible?</code></td><td>Server-only API.Bible options: <code>fuzziness</code> and <code>includeVerseText</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Each hit has a provider <code>sourceId</code>, and a <code>passageId</code> when the ID fits the SDK's passage format. Use it with <code>getPassage</code> for Scripture and its normal display guidance. <a href="https://developers.youversion.com/api/search">YouVersion</a> may return spelling feedback; <a href="https://docs.api.bible/guides/search/">API.Bible</a> may return a keyword total. If opted into API.Bible keyword verse text, configure a copyright URL, use the supplied FUMS token for actual web views, and render the text as text, not HTML.</p>
+        <p>Opt into <a href="https://bible.helloao.org/docs/reference/translations/simplified.html">AO Lab</a> keyword search with <code>createAOLabProvider({ search: true })</code>. The first search per version downloads the complete simplified corpus (BSB: 2.20 MB Brotli, 8.06 MB decoded) and indexes its verses. It matches all words in one verse, not reference or topical queries. At most two indexes are retained for one day or until cleared.</p>
       </section>
 
       <section class="stack" id="verse-of-the-day">
