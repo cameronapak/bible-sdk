@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
-import { ScriptureError, SearchCount, type BibleDisplayProvider, type SearchOptions } from "../data-types.js";
+import { ScriptureError, SearchCount, type BibleDisplayProvider, type SearchSettings } from "../data-types.js";
 import { bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request } from "../runtime.js";
 
@@ -26,7 +26,10 @@ export interface ApiBibleClient {
     get(id: string, chapter: string, params: Rendering, signal?: AbortSignal): Promise<unknown>;
   };
   passages: { get(id: string, passage: string, params: Rendering, signal?: AbortSignal): Promise<unknown> };
-  search?: { search(id: string, params: { query: string } & NonNullable<SearchOptions["apiBible"]>, signal?: AbortSignal): Promise<unknown> };
+  search?: { search(id: string, params: {
+    query: string; limit?: number; offset?: number; sort?: SearchSettings["sort"]; range?: string;
+    fuzziness?: NonNullable<SearchSettings["apiBible"]>["fuzziness"];
+  }, signal?: AbortSignal): Promise<unknown> };
 }
 
 const sourceUrl = "https://api.bible/";
@@ -64,12 +67,13 @@ const HtmlContent = Schema.Struct({
 const SearchHit = Schema.Struct({ id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.optional(Schema.String) });
 const SearchResponse = Schema.Struct({
   data: Schema.Struct({
-    verses: Schema.optional(Schema.Array(SearchHit)),
+    verses: Schema.optional(Schema.Array(Schema.Struct({ ...SearchHit.fields, text: Schema.optional(Schema.String) }))),
     passages: Schema.optional(Schema.Array(SearchHit)),
     limit: Schema.optional(SearchCount),
     offset: Schema.optional(SearchCount),
     total: Schema.optional(SearchCount),
   }),
+  meta: Schema.optional(Schema.Struct({ fumsToken: Schema.optional(Schema.NonEmptyString) })),
 });
 const invalidSearch = () => new ScriptureError({ code: "invalid_response", message: "API.Bible returned incomplete or inconsistent search data." });
 const scriptureStyles = "https://cdn.jsdelivr.net/gh/americanbible/scripture-styles@c82a1c7aa888963259bb925c4a61a082a54b6c9e/dist/css/scripture-styles.css";
@@ -144,7 +148,7 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
   defaultVersionId: string;
   /** App-owned page preserving full publisher notices and rights-holder links. Required for display. */
   copyrightUrl?: string;
-}): BibleDisplayProvider {
+}): BibleDisplayProvider & { id: "api-bible" } {
   if (typeof window !== "undefined") throw new ScriptureError({ code: "unsupported", message: "API.Bible requires a server-side client. Never expose its private key in a browser." });
   if (copyrightUrl !== undefined && !/^https?:$/.test(new URL(copyrightUrl, "https://example.invalid").protocol)) {
     throw new ScriptureError({ code: "unsupported", message: "Use an HTTP(S) or relative copyright page URL." });
@@ -161,17 +165,46 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
   }));
   return {
     id: "api-bible", defaultVersionId, cacheTimeToLive: ttl, clearCache: cache.clear,
-    search: search && Effect.fn("apiBible.search")(function*(id, query, { apiBible, youVersion }) {
-      if (youVersion) return yield* new ScriptureError({ code: "unsupported", message: "Use API.Bible search options with this provider." });
-      const { data } = yield* load("apiBible.search", (signal) => search.search(id, { ...apiBible, query }, signal)).pipe(
+    searchCapabilities: search && {
+      source: "native", referenceQueries: "auto", intents: [], sorts: ["relevance", "canonical", "reverse-canonical"],
+      rangeFilter: true, spellingFeedback: false, total: "when-available", providerOptions: ["apiBible"],
+    },
+    search: search && Effect.fn("apiBible.search")(function*(id, query, { apiBible, pageSize, sort, range }, continuation) {
+      const offset = continuation === undefined ? undefined : Number(continuation);
+      if (offset !== undefined && (!/^[1-9]\d*$/.test(continuation!) || !Number.isSafeInteger(offset))) {
+        return yield* new ScriptureError({ code: "invalid_reference", message: "Invalid API.Bible search cursor." });
+      }
+      if (apiBible?.includeVerseText && !copyrightUrl) {
+        return yield* new ScriptureError({ code: "unsupported", message: "Set copyrightUrl before requesting API.Bible verse text in search." });
+      }
+      const { data, meta } = yield* load("apiBible.search", (signal) => search.search(id, {
+        query, limit: pageSize, offset, sort, range: range?.join(","), fuzziness: apiBible?.fuzziness,
+      }, signal)).pipe(
         Effect.flatMap((value) => Schema.decodeUnknownEffect(SearchResponse)(value).pipe(Effect.mapError(invalidSearch))),
       );
-      const hits = data.passages?.length ? data.passages : data.verses ?? data.passages;
-      if (!hits || hits.some((hit) => hit.bibleId !== id)) return yield* invalidSearch();
-      const pagination = hits === data.verses && data.total !== undefined ? {
-        kind: "offset" as const, total: data.total, limit: data.limit ?? apiBible?.limit ?? 10, offset: data.offset ?? apiBible?.offset ?? 0,
-      } : undefined;
-      return { versionId: id, hits: hits.map((hit) => ({ passageId: compactId(hit.id), reference: hit.reference })), pagination };
+      if (!data.verses && !data.passages) return yield* invalidSearch();
+      const hits = new Map<string, (typeof import("../data-types.js").ScriptureSearchResult.Type)["hits"][number]>();
+      const fumsToken = meta?.fumsToken;
+      for (const hit of [...data.verses ?? [], ...data.passages ?? []]) {
+        if (hit.bibleId !== id) return yield* invalidSearch();
+        const compact = compactId(hit.id);
+        if (hits.has(compact)) continue;
+        const valid = yield* passageRange(compact).pipe(Effect.as(true), Effect.orElseSucceed(() => false));
+        const verseText = "text" in hit && typeof hit.text === "string" && apiBible?.includeVerseText ? hit.text : undefined;
+        if (verseText !== undefined && !fumsToken) return yield* invalidSearch();
+        hits.set(compact, {
+          sourceId: hit.id, passageId: valid ? compact : undefined, reference: hit.reference,
+          extra: verseText !== undefined && fumsToken ? { apiBible: { verseText, fumsToken } } : undefined,
+        });
+      }
+      const total = data.verses ? data.total : undefined;
+      const position = data.offset ?? offset ?? 0;
+      const step = data.limit ?? pageSize ?? 10;
+      if ((data.offset !== undefined && data.offset !== (offset ?? 0)) || (data.passages?.length && data.verses?.length && total !== undefined && position + step < total)) {
+        return yield* invalidSearch();
+      }
+      const nextCursor = total !== undefined && step > 0 && position + step < total ? String(position + step) : null;
+      return { versionId: id, hits: [...hits.values()], nextCursor, total };
     }),
     listVersions: Effect.fn("apiBible.listVersions")(function*() {
       const { data } = yield* load("apiBible.versions", (signal) => client.bibles.list({ includeFullDetails: true }, signal)).pipe(

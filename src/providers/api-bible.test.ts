@@ -56,27 +56,41 @@ it("uses the official API.Bible search resource for keyword and reference matche
     expect(new Headers(init?.headers).get("api-key")).toBe("test-server-key");
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     if (url.searchParams.get("query") === "John 3:16-18") {
-      return Response.json({ data: { passages: [{ id: "JHN.3.16-JHN.3.18", bibleId: "edition", reference: "John 3:16-18", content: "<p>Passage</p>" }] } });
+      return Response.json({ data: { passages: [
+        { id: "JHN.3.16-JHN.3.18", bibleId: "edition", reference: "John 3:16-18", content: "<p>Passage</p>" },
+        { id: "JHN.3.16-JHN.4.2", bibleId: "edition", reference: "John 3:16–4:2" },
+      ] } });
     }
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      query: "love & peace", limit: "2", offset: "2", sort: "canonical", range: "JHN.3", fuzziness: "0",
+      query: "love & peace", limit: "2", ...(url.searchParams.has("offset") ? { offset: "2" } : {}), sort: "canonical", range: "JHN.3", fuzziness: "0",
     });
+    const offset = Number(url.searchParams.get("offset"));
+    const verse = { id: "JHN.3.16", orgId: "JHN.3.16", bibleId: "edition", bookId: "JHN", chapterId: "JHN.3", reference: "John 3:16", text: "Verse" };
     return Response.json({
-      data: { total: 5, limit: 2, offset: 2, verses: [{ id: "JHN.3.16", orgId: "JHN.3.16", bibleId: "edition", bookId: "JHN", chapterId: "JHN.3", reference: "John 3:16", text: "Verse" }] },
+      data: { total: 3, limit: 2, offset, verses: offset ? [] : [verse] },
       meta: { fumsToken: "test-token" },
     });
   });
-  const provider = createApiBibleProvider({ client: createBibleClient({ apiKey: "test-server-key", fetch, retry: { maxAttempts: 1 } }), defaultVersionId: "edition" });
+  const provider = createApiBibleProvider({ client: createBibleClient({ apiKey: "test-server-key", fetch, retry: { maxAttempts: 1 } }), defaultVersionId: "edition", copyrightUrl: "/copyright" });
   const client = createScriptureClient({ provider });
   const native = createEffectClient({ provider });
-  expect(client.capabilities.search).toBe(true);
-  expect(await client.search({ query: "love & peace", apiBible: { limit: 2, offset: 2, sort: "canonical", range: "JHN.3", fuzziness: "0" } })).toEqual({
-    versionId: "edition", hits: [{ passageId: "JHN.3.16", reference: "John 3:16" }], pagination: { kind: "offset", total: 5, offset: 2, limit: 2 },
+  expect(client.capabilities.search).toMatchObject({ referenceQueries: "auto", providerOptions: ["apiBible"] });
+  const options = { query: "love & peace", pageSize: 2, sort: "canonical", range: ["JHN.3"], apiBible: { fuzziness: "0" } } as const;
+  const first = await client.search(options);
+  expect(first).toEqual({
+    versionId: "edition", hits: [{ sourceId: "JHN.3.16", passageId: "JHN.3.16", reference: "John 3:16" }], nextCursor: expect.any(String), total: 3,
+  });
+  expect(await client.search({ ...options, cursor: first.nextCursor! })).toMatchObject({ hits: [], nextCursor: null, total: 3 });
+  expect(await client.search({ ...options, apiBible: { ...options.apiBible, includeVerseText: true } })).toMatchObject({
+    hits: [{ extra: { apiBible: { verseText: "Verse", fumsToken: "test-token" } } }],
   });
   expect(await Effect.runPromise(scripture.search({ query: "John 3:16-18" }).pipe(Effect.provide(native.layer)))).toEqual({
-    versionId: "edition", hits: [{ passageId: "JHN.3.16-18", reference: "John 3:16-18" }],
+    versionId: "edition", nextCursor: null, hits: [
+      { sourceId: "JHN.3.16-JHN.3.18", passageId: "JHN.3.16-18", reference: "John 3:16-18" },
+      { sourceId: "JHN.3.16-JHN.4.2", reference: "John 3:16–4:2" },
+    ],
   });
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(4);
 });
 
 it("keeps API.Bible clients without search compatible and rejects wrong-edition search results", async () => {
@@ -86,7 +100,9 @@ it("keeps API.Bible clients without search compatible and rejects wrong-edition 
   const search = vi.fn(async () => ({ data: { passages: [{ id: "JHN.3.16", bibleId: "another-edition" }] } }));
   const provider = createApiBibleProvider({ client: { ...upstream, search: { search } }, defaultVersionId: "edition" });
   await expect(createScriptureClient({ provider }).search({ query: "John 3:16" })).rejects.toMatchObject({ code: "invalid_response" });
-  expect(search).toHaveBeenCalledWith("edition", { query: "John 3:16" }, expect.any(AbortSignal));
+  expect(search).toHaveBeenCalledWith("edition", expect.objectContaining({ query: "John 3:16" }), expect.any(AbortSignal));
+  await expect(createScriptureClient({ provider }).search({ query: "John 3:16", apiBible: { includeVerseText: true } })).rejects.toMatchObject({ code: "unsupported" });
+  expect(search).toHaveBeenCalledOnce();
 });
 
 it("preserves superscriptions, poetry, publisher notices and FUMS through the shared passage schema", async () => {

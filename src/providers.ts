@@ -4,6 +4,7 @@ import { BibleVersion, CalendarDate, ScriptureError, type BibleDisplayProvider, 
 import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
 import { decodeResponse, request, withPromises } from "./runtime.js";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
+import { createAOLabSearch } from "./providers/ao-lab-search.js";
 
 export type { BibleVersion } from "./data-types.js";
 
@@ -264,18 +265,21 @@ function verseHtml(content: readonly VersePart[], verseNumber: number): string {
   }).join("");
 }
 
-export function createAOLabProvider() {
+export function createAOLabProvider({ search = false }: { search?: boolean } = {}) {
   const api = new FreeUseBibleApi({ useCache: false });
   const cache = requestCache();
   const books = (versionId: string) => cache.get(JSON.stringify(["books", versionId]), () =>
     request("helloao.books", (signal) => api.getTranslationBooks(versionId, undefined, { signal })).pipe(Effect.flatMap(helloaoBooks)));
   const effectsChapter = (versionId: string, book: string, number: number) => cache.get(JSON.stringify(["chapter", versionId, book, number]), () =>
     request("helloao.chapter", (signal) => api.getTranslationBookChapter(versionId, book, number, undefined, { signal })).pipe(Effect.flatMap(helloaoChapter)));
-  const effects: BibleDisplayProvider = {
+  const index = search ? createAOLabSearch(api) : undefined;
+  const effects: BibleDisplayProvider & { id: "helloao" } = {
     id: "helloao",
     defaultVersionId: "BSB",
     notes: true,
-    clearCache: cache.clear,
+    clearCache: index ? cache.clear.pipe(Effect.andThen(index.clearCache)) : cache.clear,
+    searchCapabilities: index?.searchCapabilities,
+    search: index?.search,
     getVerseOfTheDay: Effect.fn("helloao.getVerseOfTheDay")(function*(date) {
       yield* Schema.decodeUnknownEffect(CalendarDate)(date).pipe(Effect.mapError((cause) => new ScriptureError({ code: "invalid_reference", message: "Use a valid YYYY-MM-DD calendar date.", cause })));
       const selected = yield* request("helloao.verseOfTheDay", (signal) => api.getVerseOfTheDay(date, undefined, undefined, { signal })).pipe(
@@ -443,21 +447,24 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     const sdk = yield* request("youversion.loadSdk", () => import("@youversion/platform-core"));
     return { sdk, client: new sdk.ApiClient({ appKey: yvpPublicAppKey, apiHost: yvpApiHost }) };
   });
-  const effects: BibleDisplayProvider = {
+  const effects: BibleDisplayProvider & { id: "youversion" } = {
     id: "youversion",
     defaultVersionId: "3034",
     cacheTimeToLive: Duration.zero,
     notes: true,
     clearCache: Effect.void,
-    search: Effect.fn("youversion.search")(function*(versionId, query, { youVersion, apiBible }) {
-      if (apiBible) return yield* new ScriptureError({ code: "unsupported", message: "Use YouVersion search options with this provider." });
+    searchCapabilities: {
+      source: "native", referenceQueries: "hint", intents: ["unknown", "text", "topical", "reference"],
+      sorts: [], rangeFilter: false, spellingFeedback: true, total: "never", maxPageSize: 99, maxQueryLength: 100,
+    },
+    search: Effect.fn("youversion.search")(function*(versionId, query, { pageSize, intent }, continuation) {
       const { sdk, client } = yield* connection(versionId);
       if (sdk.clampSearchText(query) !== query) return yield* new ScriptureError({ code: "invalid_reference", message: "YouVersion search queries can contain at most 100 characters." });
       const params = {
         query, bible_id: Number(versionId),
-        ...(youVersion?.pageSize !== undefined ? { page_size: youVersion.pageSize } : {}),
-        ...(youVersion?.pageToken !== undefined ? { page_token: youVersion.pageToken } : {}),
-        ...(youVersion?.userIntent !== undefined ? { user_intent: youVersion.userIntent } : {}),
+        ...(pageSize !== undefined ? { page_size: pageSize } : {}),
+        ...(continuation !== undefined ? { page_token: continuation } : {}),
+        ...(intent !== undefined ? { user_intent: intent } : {}),
       };
       const result = yield* request("youversion.searchVerses", () => client.get("/v1/search-verses", params)).pipe(
         Effect.flatMap(decodeResponse(Schema.Struct({
@@ -471,13 +478,15 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       const hits = [];
       for (const { reference: passageId } of result.verses) {
         yield* passageRange(passageId).pipe(Effect.mapError(() => new ScriptureError({ code: "invalid_response", message: "YouVersion search returned an invalid passage ID." })));
-        hits.push({ passageId });
+        hits.push({ sourceId: passageId, passageId });
       }
       return {
         versionId, hits,
-        pagination: { kind: "cursor" as const, nextPageToken: result.next_page_token ?? null },
-        userIntent: result.user_intent ?? undefined, didYouMean: result.did_you_mean,
-        searchInsteadFor: result.search_instead_for ?? undefined,
+        nextCursor: result.next_page_token ?? null,
+        queryFeedback: {
+          resolvedIntent: result.user_intent ?? undefined, suggestions: result.did_you_mean,
+          correctedQuery: result.search_instead_for ?? undefined,
+        },
       };
     }),
     getVerseOfTheDay: Effect.fn("youversion.getVerseOfTheDay")(function*(date) {

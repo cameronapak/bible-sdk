@@ -49,7 +49,7 @@ export const request = Effect.fn("scripture.request")(function*<A>(
 });
 
 /** Promise methods are compatibility edges, not the implementation of built-in providers. */
-export function withPromises(effects: BibleDisplayProvider): BibleProvider & { readonly effects: BibleDisplayProvider } {
+export function withPromises<P extends BibleDisplayProvider>(effects: P): BibleProvider & { readonly id: P["id"]; readonly effects: P } {
   return {
     id: effects.id,
     defaultVersionId: effects.defaultVersionId,

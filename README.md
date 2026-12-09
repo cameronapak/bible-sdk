@@ -122,7 +122,7 @@ To use the existing passage component, resolve the daily selection, then set its
 
 ### Bible search
 
-Use `search({ query, versionId? })` in `/data` or `/data/effect` (including the service-based `scripture.search(options)` program). It searches one version through the selected provider and defaults to that client's version. Check `client.capabilities.search`: YouVersion and the server-only API.Bible provider with the official client support search. Other providers return `unsupported` without falling back or downloading chapters.
+Use `client.search(options)` in `/data` or `/data/effect`, or the service-based `scripture.search(options)` Effect. It searches one version through the selected provider. `client.capabilities.search` is `false` without search support, or describes supported intents, sorts, range filtering, totals, spelling feedback, limits, and provider-specific options. Unsupported options return `unsupported`; there is no fallback to another provider or version.
 
 ```ts
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -131,18 +131,36 @@ import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youve
 const client = createScriptureClient({
   provider: createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" }),
 });
-const page = await client.search({ query: "faith", youVersion: { pageSize: 10 } });
+const options = { query: "faith", pageSize: 10 };
+const page = await client.search(options);
+const next = page.nextCursor === null ? undefined : await client.search({ ...options, cursor: page.nextCursor });
 
-if (page.hits[0]) {
-  const passage = await client.getPassage({ versionId: page.versionId, passageId: page.hits[0].passageId });
+const passageId = page.hits[0]?.passageId;
+if (passageId) {
+  const passage = await client.getPassage({ versionId: page.versionId, passageId });
   console.log(passage.reference);
 }
 ```
 
-- **[YouVersion verse search](https://developers.youversion.com/api/search):** use `youVersion: { pageSize?, pageToken?, userIntent? }`. The query can be up to 100 characters; `pageSize` is 1–99, and intent is `"unknown"`, `"topical"`, `"text"`, or `"reference"`. Pass `pagination.nextPageToken` as `pageToken` for the next page with the same query, version, page size, and intent. A null token ends pagination. The result can include `userIntent`, `didYouMean`, and `searchInsteadFor`.
-- **[API.Bible search](https://docs.api.bible/guides/search/):** with the [server-side provider](#apibible-your-own-server-side-client), use `apiBible: { limit?, offset?, sort?, range?, fuzziness? }`. Keyword results include `pagination: { kind: "offset", limit, offset, total }`; advance the offset by the limit to request the next page. A Bible reference query can instead return passage hits without pagination. Cross-chapter or other provider-native IDs outside the SDK's passage format are preserved in search results but aren't accepted by `getPassage`.
+| Option | Meaning |
+| --- | --- |
+| `query`, `versionId?` | Non-empty search text and optional provider-specific version ID. The client uses its default version when omitted. |
+| `pageSize?`, `cursor?` | Positive page size and opaque continuation. Pass `nextCursor` back unchanged with the same provider, version, query and options. `null` means done, including unpaginated reference matches. |
+| `intent?` | A hint, not an exact lookup. YouVersion accepts `unknown`, `text`, `topical`, and `reference`; AO Lab accepts `text`. |
+| `sort?`, `range?` | API.Bible supports `relevance`, `canonical`, and `reverse-canonical`, and accepts provider passage IDs as a range array. AO Lab supports canonical/reverse-canonical ordering and chapter or same-chapter verse ranges. |
+| `apiBible?` | API.Bible-only options: `fuzziness` (`AUTO`, `0`, `1`, `2`) and `includeVerseText` (off by default). |
 
-Each hit contains a passage ID and, when supplied, a display reference. Search returns references only, not Scripture text or HTML snippets. Retrieve Scripture through `getPassage` with the same client and version so the normal attribution, licensing, and reporting requirements apply. Search pages are not cached by the SDK.
+| Provider | Search behavior |
+| --- | --- |
+| [YouVersion](https://developers.youversion.com/api/search) | Up to 100 characters and page sizes 1–99. Reference and topical intents are hints. Returns `queryFeedback` when provided, never Scripture text or total hits. |
+| [API.Bible](https://docs.api.bible/guides/search/) | Server-only. Returns a total for keyword pages when provided; reference queries can return unpaginated passage matches. |
+| [AO Lab](https://bible.helloao.org/docs/reference/translations/simplified.html) | Opt in via `createAOLabProvider({ search: true })`. Matches all query words within one verse, case-insensitively, in canonical order by default. No topical search, exact phrase, fuzzy matching or reference interpretation. |
+
+Every hit has a provider-native `sourceId`; `passageId` is present only for IDs in the SDK's supported chapter or same-chapter passage format. Cross-chapter matches can still carry a display `reference`. Use `getPassage` with the same client and version for Scripture and normal attribution, licensing and reporting.
+
+API.Bible can return plain keyword verse text in `hit.extra.apiBible` only if you explicitly request `includeVerseText: true` and configure the provider's `copyrightUrl`. It includes the upstream `fumsToken`; the host must follow the [API.Bible display requirements](#apibible-your-own-server-side-client), apply attribution and report actual web views, not searches or prefetches. Do not render the verse text as HTML. The SDK does not cache remote search pages.
+
+AO Lab downloads `complete.simple.json` only on the first search for an enabled version (BSB measured 2.20 MB Brotli, 8.06 MB decoded). It keeps at most two per-version indexes per provider instance for up to one day; `clearCache()` drops them. No translation is downloaded during setup or ordinary passage browsing. Restart a search if its cursor's index expired or was evicted. Review the edition's terms before indexing and consider server-side use to avoid the cold download and indexing cost on mobile.
 
 ## Getting started
 

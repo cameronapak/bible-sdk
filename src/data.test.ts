@@ -6,7 +6,7 @@ import { FreeUseBibleApi, type ApiTranslationBookChapter } from "free-use-bible-
 import * as youversion from "@youversion/platform-core";
 import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
-import { createYouVersionProvider, type BibleProvider } from "./providers";
+import { createAOLabProvider, createYouVersionProvider, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
 
 vi.mock("@youversion/platform-core", async (original) => ({
@@ -35,16 +35,17 @@ it("searches one YouVersion edition and continues with the opaque cursor", async
   });
   vi.stubGlobal("fetch", fetch);
   const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test-public-key", yvpApiHost: "search.example.com" }) });
-  const options = { query: " grace & peace ", versionId: "111", youVersion: { pageSize: 2, userIntent: "text" as const } };
-  expect(client.capabilities.search).toBe(true);
+  const options = { query: " grace & peace ", versionId: "111", pageSize: 2, intent: "text" as const };
+  expect(client.capabilities.search).toMatchObject({ source: "native", referenceQueries: "hint", maxPageSize: 99 });
   const first = await client.search(options);
   expect(first).toEqual({
-    versionId: "111", hits: [{ passageId: "JHN.3.16-18" }], pagination: { kind: "cursor", nextPageToken: "next+/=" },
-    userIntent: "text", didYouMean: ["grace and peace"], searchInsteadFor: "peace",
+    versionId: "111", hits: [{ sourceId: "JHN.3.16-18", passageId: "JHN.3.16-18" }], nextCursor: expect.any(String),
+    queryFeedback: { resolvedIntent: "text", suggestions: ["grace and peace"], correctedQuery: "peace" },
   });
-  const pageToken = first.pagination?.kind === "cursor" ? first.pagination.nextPageToken ?? undefined : undefined;
-  expect(await client.search({ ...options, youVersion: { ...options.youVersion, pageToken } })).toMatchObject({
-    hits: [], pagination: { kind: "cursor", nextPageToken: null },
+  const cursor = first.nextCursor!;
+  await expect(client.search({ ...options, query: "different", cursor })).rejects.toMatchObject({ code: "invalid_reference" });
+  expect(await client.search({ ...options, cursor })).toMatchObject({
+    hits: [], nextCursor: null,
   });
   expect(fetch).toHaveBeenCalledTimes(2);
 });
@@ -57,11 +58,49 @@ it("rejects unsupported search, invalid input, and malformed YouVersion hits", a
   await expect(unsupported.search({ query: "love" })).rejects.toMatchObject({ code: "unsupported" });
   const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test-public-key" }) });
   await expect(client.search({ query: "  " })).rejects.toMatchObject({ code: "invalid_reference" });
-  await expect(client.search({ query: "love", youVersion: { pageSize: 100 } })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.search({ query: "love", pageSize: 100 })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.search({ query: "love", sort: "canonical" })).rejects.toMatchObject({ code: "unsupported" });
+  await expect(client.search({ query: "love", cursor: "%" })).rejects.toMatchObject({ code: "invalid_reference" });
+  const dynamicProvider: BibleProvider = createYouVersionProvider({ yvpPublicAppKey: "test-public-key" });
+  await expect(createAsyncClient({ provider: dynamicProvider }).search({ query: "love", apiBible: { fuzziness: "AUTO" } })).rejects.toMatchObject({ code: "unsupported" });
   await expect(client.search({ query: "a".repeat(101) })).rejects.toMatchObject({ code: "invalid_reference" });
   expect(fetch).not.toHaveBeenCalled();
   await expect(client.search({ query: "love" })).rejects.toMatchObject({ code: "invalid_response" });
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("opts into lazy, version-scoped AO Lab search with a cached canonical keyword index", async () => {
+  const fetch = vi.fn(async (input: string | URL | Request) => {
+    const id = new URL(String(input)).pathname.split("/")[2];
+    expect(String(input)).toBe(`https://bible.helloao.org/api/${id}/complete.simple.json`);
+    const book = (id: string, order: number, texts: string[]) => ({
+      id, order, chapters: [{ chapter: { number: 1, content: [
+        { type: "heading", text: "peace from a heading" },
+        ...texts.map((text, i) => ({ type: "verse", number: i + 1, text })),
+      ] } }],
+    });
+    return Response.json({ translation: { id, language: "eng" }, books: id === "BSB"
+      ? [book("JHN", 43, ["grace and peace"]), book("GEN", 1, ["Peace and grace", "grace"])]
+      : [book("GEN", 1, ["grace alone"])] });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const client = createAsyncClient({ provider: createAOLabProvider({ search: true }) });
+  expect(client.capabilities.search).toMatchObject({ source: "local-index", rangeFilter: true });
+  expect(fetch).not.toHaveBeenCalled();
+  const options = { query: "GRACE Peace", pageSize: 1 };
+  const first = await client.search(options);
+  expect(first).toEqual({ versionId: "BSB", hits: [{ sourceId: "GEN.1.1", passageId: "GEN.1.1" }], nextCursor: expect.any(String), total: 2 });
+  expect(await client.search({ ...options, cursor: first.nextCursor! })).toMatchObject({
+    hits: [{ passageId: "JHN.1.1" }], nextCursor: null, total: 2,
+  });
+  expect(await client.search({ ...options, range: ["JHN.1"] })).toMatchObject({ hits: [{ passageId: "JHN.1.1" }], total: 1, nextCursor: null });
+  expect(await client.search({ ...options, sort: "reverse-canonical" })).toMatchObject({ hits: [{ passageId: "JHN.1.1" }], total: 2 });
+  expect(await client.search({ query: "heading" })).toMatchObject({ hits: [], total: 0, nextCursor: null });
+  expect(await client.search({ ...options, versionId: "other" })).toMatchObject({ hits: [], total: 0 });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await client.clearCache();
+  await expect(client.search({ ...options, cursor: first.nextCursor! })).rejects.toMatchObject({ code: "invalid_reference" });
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it("resolves AO Lab's holiday range through the selected version with full passage guidance", async () => {
