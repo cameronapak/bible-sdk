@@ -1,5 +1,11 @@
 # @faith-tools/bible-sdk
 
+## 0.12.2
+
+### Patch Changes
+
+- 77092ef: Update the YouVersion adapter's upstream client to pick up the patched Zod dependency. Refresh Effect, Bible reference parsing, and HTML sanitization dependencies without changing the public SDK API.
+
 ## 0.12.1
 
 ### Patch Changes
