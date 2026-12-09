@@ -75,21 +75,21 @@
   },
   "dependencies": {
     "@gracious.tech/fetch-client": "2.6.0",
-    "@youversion/platform-core": "^3.0.0",
-    "effect": "^4.1.4",
+    "@youversion/platform-core": "^3.2.0",
+    "effect": "^4.2.0",
     "free-use-bible-api": "^1.16.0",
-    "grab-bcv": "^0.1.8",
-    "sanitize-html": "^2.18.1"
+    "grab-bcv": "^0.1.11",
+    "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
     "@americanbible/api-bible-sdk": "2.0.2",
-    "@changesets/cli": "3.0.3",
-    "@effect/vitest": "4.1.4",
+    "@changesets/cli": "3.1.0",
+    "@effect/vitest": "4.2.0",
     "@faith-tools/sensible-ui": "1.8.2",
     "@types/sanitize-html": "^2.16.2",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
