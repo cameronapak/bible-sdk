@@ -32,6 +32,12 @@ export const passageRange = Effect.fnUntraced(function*(passageId: string) {
   return yield* Schema.decodeUnknownEffect(Range)({ book, chapter, first, last }).pipe(Effect.mapError(invalidReference));
 });
 
+export const chapterRange = Effect.fnUntraced(function*(chapterId: string) {
+  const { book, chapter, first } = yield* passageRange(chapterId);
+  if (first !== undefined) return yield* new ScriptureError({ code: "invalid_reference", message: "Use a whole chapter ID, such as JHN.3." });
+  return { book, chapter };
+});
+
 export const bookId = (value: string) => Schema.decodeUnknownEffect(BookId)(value).pipe(Effect.mapError(invalidReference));
 
 export function validateVerses(numbers: readonly number[], first?: number, last?: number): Effect.Effect<void, ScriptureError> {

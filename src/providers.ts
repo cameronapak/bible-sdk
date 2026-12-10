@@ -1,9 +1,10 @@
 import { FreeUseBibleApi, type ApiTranslation, type ChapterVerse } from "free-use-bible-api";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { BibleVersion, CalendarDate, ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
-import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
+import { attributionLink, bookId, chapterRange, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
 import { decodeResponse, request, withPromises } from "./runtime.js";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
+import { youVersionMedia, type YouVersionImagesOptions, type YouVersionVideoOptions, type YouVersionVideosOptions } from "./providers/youversion-media.js";
 
 export type { BibleVersion } from "./data-types.js";
 
@@ -81,7 +82,20 @@ const helloaoChapter = decodeResponse(Schema.Struct({
   }),
   book: Schema.Struct({ name: Schema.String }),
   chapter: Schema.Struct({ content: chapterContent, footnotes: Schema.optional(Schema.Array(Schema.Struct({ noteId: Schema.Number, text: Schema.String }))) }),
+  thisChapterAudioLinks: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
+  thisChapterAudioTimings: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
 }));
+const audioTimings = Schema.Struct({
+  translationId: Schema.NonEmptyString, bookId: Schema.NonEmptyString, chapterNumber: Schema.Int,
+  reader: Schema.NonEmptyString, audioLink: Schema.NonEmptyString,
+  thisChapterLink: Schema.NonEmptyString, nextChapterLink: Schema.NullOr(Schema.String), previousChapterLink: Schema.NullOr(Schema.String),
+  thisChapterAudioTimingsLink: Schema.NonEmptyString, nextChapterAudioTimingsLink: Schema.NullOr(Schema.String),
+  previousChapterAudioTimingsLink: Schema.NullOr(Schema.String),
+  verses: Schema.Array(Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0))),
+});
+export type AOLabAudioTimings = typeof audioTimings.Type;
+export type AOLabChapterAudioOptions = { versionId?: string; chapterId: string };
+export type AOLabAudioTimingsOptions = AOLabChapterAudioOptions & { reader: string };
 const youversionList = <S extends Schema.Constraint & { DecodingServices: never }>(item: S) => decodeResponse(Schema.Struct({ data: Schema.Array(item) }));
 
 function helloaoAttribution(translation: Pick<ApiTranslation, "name" | "licenseNotice" | "licenseUrl"> & { website?: string }) {
@@ -423,7 +437,35 @@ export function createAOLabProvider() {
       };
     }),
   };
-  return withPromises(effects);
+  const audio = {
+    listChapterAudio: Effect.fn("helloao.listChapterAudio")(function*({ versionId = effects.defaultVersionId, chapterId }: AOLabChapterAudioOptions) {
+      const { book, chapter } = yield* chapterRange(chapterId);
+      const result = yield* effectsChapter(versionId, book, chapter);
+      return Object.entries(result.thisChapterAudioLinks ?? {}).map(([reader, audioLink]) => ({
+        reader, audioLink, hasTimings: Object.hasOwn(result.thisChapterAudioTimings ?? {}, reader),
+      }));
+    }),
+    getAudioTimings: Effect.fn("helloao.getAudioTimings")(function*({ versionId = effects.defaultVersionId, chapterId, reader }: AOLabAudioTimingsOptions) {
+      const { book, chapter } = yield* chapterRange(chapterId);
+      if (!reader.trim()) return yield* new ScriptureError({ code: "invalid_reference", message: "Set an AO Lab audio reader ID." });
+      const result = yield* request("helloao.audioTimings", (signal) => api.getTranslationBookChapterAudioTimings(versionId, book, chapter, reader, undefined, { signal })).pipe(
+        Effect.flatMap(decodeResponse(audioTimings)),
+      );
+      if (result.translationId !== versionId || result.bookId !== book || result.chapterNumber !== chapter || result.reader !== reader
+        || result.verses.some((start, i) => i > 0 && start < result.verses[i - 1])) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab returned inconsistent audio timings." });
+      }
+      return result;
+    }),
+  };
+  return {
+    ...withPromises(effects),
+    effects: { ...effects, audio },
+    audio: {
+      listChapterAudio: (options: AOLabChapterAudioOptions) => Effect.runPromise(audio.listChapterAudio(options)),
+      getAudioTimings: (options: AOLabAudioTimingsOptions) => Effect.runPromise(audio.getAudioTimings(options)),
+    },
+  };
 }
 
 export const aoLabProvider = createAOLabProvider();
@@ -559,7 +601,17 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       };
     }),
   };
-  return withPromises(effects);
+  const media = youVersionMedia(connection);
+  return {
+    ...withPromises(effects),
+    effects: { ...effects, media },
+    media: {
+      listImages: (options?: YouVersionImagesOptions) => Effect.runPromise(media.listImages(options)),
+      getImage: (id: string) => Effect.runPromise(media.getImage(id)),
+      listVideos: (options?: YouVersionVideosOptions) => Effect.runPromise(media.listVideos(options)),
+      getVideo: (id: string, options?: YouVersionVideoOptions) => Effect.runPromise(media.getVideo(id, options)),
+    },
+  };
 }
 
 const youversionProviders = new Map<string, BibleProvider>();
