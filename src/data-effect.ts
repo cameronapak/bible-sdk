@@ -1,11 +1,11 @@
 import { Clock, Effect, Layer, Schema } from "effect";
 import { createAOLabProvider, aoLabProvider, type BibleProvider } from "./providers.js";
-import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
+import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, type BibleDataProvider, type GetPassageOptions, type GetRandomVerseOptions, type VerseOfTheDayOptions } from "./data-types.js";
 import { bookId, passageRange, providerCache } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
 
 export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay } from "./data-types.js";
-export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
+export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, GetRandomVerseOptions, VerseOfTheDayOptions } from "./data-types.js";
 export { RequestPolicy } from "./runtime.js";
 
 const VersionId = Schema.NonEmptyString.check(Schema.isTrimmed());
@@ -37,6 +37,13 @@ export const scripture = {
     const id = yield* version(source, versionId);
     const passage = yield* source.getPassageData(id, passageId, { includeNotes }).pipe(Effect.flatMap(response(ScripturePassage)));
     return includeNotes ? { ...passage, notes: passage.notes ?? [] } : withoutNotes(passage);
+  }),
+  getRandomVerse: Effect.fn("scripture.getRandomVerse")(function*({ versionId, bookIds }: GetRandomVerseOptions = {}) {
+    const source = yield* BibleSource;
+    const id = yield* version(source, versionId);
+    if (!source.getRandomVerse) return yield* new ScriptureError({ code: "unsupported", message: "This provider does not support random verse selection." });
+    const passage = yield* source.getRandomVerse(id, bookIds).pipe(Effect.flatMap(response(ScripturePassage)));
+    return withoutNotes(passage);
   }),
   getVerseOfTheDay: Effect.fn("scripture.getVerseOfTheDay")(function*({ versionId, date, calendarSource = "provider" }: VerseOfTheDayOptions = {}) {
     const now = new Date(yield* Clock.currentTimeMillis);
@@ -77,16 +84,18 @@ export function createScriptureClient({ provider = createAOLabProvider() }: { pr
     listBooks: (id) => cache.get(JSON.stringify(["books", id]), () => source.listBooks(id).pipe(Effect.tap(response(Schema.Array(BibleBook))))),
     listChapters: (id, book) => cache.get(JSON.stringify(["chapters", id, book]), () => source.listChapters(id, book).pipe(Effect.tap(response(Schema.Array(BibleChapter))))),
     getPassageData: (id, passageId, options) => source.getPassageData(id, passageId, options),
+    getRandomVerse: source.getRandomVerse ? (id, bookIds) => source.getRandomVerse!(id, bookIds) : undefined,
     getVerseOfTheDay: source.getVerseOfTheDay ? (date) => source.getVerseOfTheDay!(date) : undefined,
     clearCache: cache.clear.pipe(Effect.andThen(source.clearCache)),
   });
   return {
     provider: source.id, layer,
-    capabilities: { verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true },
+    capabilities: { verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true, randomVerse: typeof source.getRandomVerse === "function" },
     listVersions: () => scripture.listVersions().pipe(Effect.provide(layer)),
     listBooks: (options: { versionId?: string } = {}) => scripture.listBooks(options).pipe(Effect.provide(layer)),
     listChapters: (options: { versionId?: string; bookId: string }) => scripture.listChapters(options).pipe(Effect.provide(layer)),
     getPassage: (options: GetPassageOptions) => scripture.getPassage(options).pipe(Effect.provide(layer)),
+    getRandomVerse: (options: GetRandomVerseOptions = {}) => scripture.getRandomVerse(options).pipe(Effect.provide(layer)),
     getVerseOfTheDay: (options: VerseOfTheDayOptions = {}) => scripture.getVerseOfTheDay(options).pipe(Effect.provide(layer)),
     clearCache: () => scripture.clearCache.pipe(Effect.provide(layer)),
   };

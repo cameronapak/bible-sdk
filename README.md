@@ -78,6 +78,12 @@ await Effect.runPromise(program);
 
 Use `Effect.catchTag("ScriptureError", ...)` for expected failures. Layers, `RequestPolicy`, and service-based `scripture` programs are exported from `/data/effect`, not `/data`. See [Effect configuration and custom providers](#effect-configuration-and-custom-providers) for composition and testing.
 
+### Random verse
+
+`getRandomVerse({ versionId?, bookIds? })` returns a single-verse `ScripturePassage` with attribution, licenses, and display instructions. It is available in both `/data` and `/data/effect`; Effect consumers can also use `scripture.getRandomVerse()` with a `BibleSource` Layer.
+
+Check `scripture.capabilities.randomVerse` before offering this option. Only [bible-api.com](#bible-apicom-key-free-or-self-hosted) implements it; other providers fail with `unsupported`. Random selection is independent of the daily calendar.
+
 ### Verse of the day
 
 `getVerseOfTheDay({ date?, versionId?, calendarSource? })` returns `{ date, calendarSource: { provider, sourceUrl }, passage }`. `calendarSource` chooses the daily reference calendar, not the Bible text provider; it defaults to `"provider"`, the selected provider's native calendar. `passage` is the full `ScripturePassage`, including attribution, licenses, source limitations, and display instructions. Available in both `/data` and `/data/effect`; Effect consumers can also use `scripture.getVerseOfTheDay()` with a `BibleSource` Layer.
@@ -389,6 +395,8 @@ console.log(passage.text, passage.attribution, passage.instructions);
 
 The same provider works with `createScriptureClient` from `/data/effect`. It discovers the live translations, books, and chapters and selects verses from parameterized chapter responses. Version IDs such as `web`, `pddpt`, and `leningrad` belong to this provider. Source numbering is preserved, not mapped to other editions. No private key or proxy is required; `baseUrl` accepts an HTTP(S) self-hosted origin and optional path, without credentials, query, or fragment.
 
+To draw a random verse, call `await scripture.getRandomVerse()` for the whole version, `await scripture.getRandomVerse({ bookIds: ["MAT", "MRK", "LUK", "JHN"] })` for one or more books, or set `bookIds` to `"OT"` or `"NT"` for a testament. Each call makes a new, uncached request to the provider's random endpoint and may select the same verse again. It uses the returned text directly and counts toward the hosted rate limit.
+
 With a bundler, pass the same object to the existing components and reference finder:
 
 ```ts
@@ -618,7 +626,7 @@ Running `getPassage()` produces a Schema-validated, serializable `ScripturePassa
 | --- | --- |
 | `text` | Plain Scripture, without verse numbers, editorial headings, notes, or attribution. Meaningful breaks and wording remain. This is not a rich-text or lossless source model. |
 | `notes` | Only with `includeNotes: true`: publisher footnotes as `{ passageId, offset, text }`, where `offset` is the note's position in `text`. `capabilities.notes` says whether the provider supplies them; AO Lab and YouVersion do. Custom display providers can render notes with the exported `noteHtml(label, text)`. |
-| `provider`, `source` | Provider ID, source version ID, and source URL: the AO Lab or bible-api.com chapter endpoint, fetch.bible TXT book endpoint, YouVersion HTTPS API base, or API.Bible website. Not a complete request log. |
+| `provider`, `source` | Provider ID, source version ID, and source URL: the AO Lab chapter endpoint, bible-api.com chapter or random endpoint, fetch.bible TXT book endpoint, YouVersion HTTPS API base, or API.Bible website. Not a complete request log. |
 | `requestedPassageId`, `passageId`, `reference` | Requested and resolved USFM IDs and a readable reference. |
 | `version` | ID, title, abbreviation, available language metadata, and the source language identifier. |
 | `attribution`, `licenses` | Attribution text, source/license URLs, and available license restrictions. Empty license metadata does not grant permission. |

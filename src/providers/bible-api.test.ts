@@ -220,3 +220,77 @@ it("has no native daily calendar and only uses AO Lab's calendar when explicitly
   expect(daily.calendarSource.provider).toBe("helloao");
   expect(daily.passage).toMatchObject({ provider: "bible-api", passageId: "JHN.3.2-4", text: "<script>literal</script> & words.\nLast." });
 });
+
+it("runs a fresh random selection for each Promise or Effect call without requesting a chapter", async () => {
+  const { client, native, transport } = setup();
+  const [first, second] = chapter().verses;
+  transport.mockResolvedValueOnce(Response.json({ translation: web, random_verse: first }));
+  transport.mockResolvedValueOnce(Response.json({ translation: web, random_verse: second }));
+  expect(client.capabilities.randomVerse).toBe(true);
+  const next = native.getRandomVerse();
+  expect(transport).not.toHaveBeenCalled();
+  const passage = await client.getRandomVerse();
+  expect(passage).toMatchObject({
+    provider: "bible-api", source: { url: "https://bible-api.com/data/web/random", versionId: "web" },
+    requestedPassageId: "JHN.3.1", passageId: "JHN.3.1", reference: "John 3:1", text: first.text,
+    attribution: { text: "World English Bible. Public Domain · Source: Bible API" },
+    instructions: expect.arrayContaining([expect.objectContaining({ code: "bible-api-license" })]),
+  });
+  expect(passage.cache).toBeUndefined();
+  expect((await Effect.runPromise(next)).passageId).toBe("JHN.3.2");
+  expect(transport).toHaveBeenCalledTimes(2);
+  expect(transport).toHaveBeenNthCalledWith(1, passage.source.url, { signal: expect.any(AbortSignal), cache: "no-store" });
+  expect(transport).toHaveBeenNthCalledWith(2, passage.source.url, { signal: expect.any(AbortSignal), cache: "no-store" });
+});
+
+it.each([
+  { bookIds: ["GEN"], suffix: "GEN" },
+  { bookIds: ["GEN", "EXO"], suffix: "GEN%2CEXO" },
+  { bookIds: "OT", suffix: "OT" },
+  { bookIds: "NT", suffix: "NT" },
+] as const)("passes $suffix to a self-hosted endpoint and preserves edition metadata", async ({ bookIds, suffix }) => {
+  const { transport } = setup();
+  const client = createScriptureClient({ provider: createBibleApiProvider({ baseUrl: "https://example.com/mount/" }) });
+  const text = "בְּ/רֵאשִׁ֖יתבָּרָ֣א\n";
+  transport.mockResolvedValueOnce(Response.json({
+    translation: hebrew,
+    random_verse: { book_id: bookIds === "NT" ? "JHN" : "GEN", book: "בראשית", chapter: 1, verse: 1, text },
+  }));
+  const passage = await client.getRandomVerse({ versionId: "leningrad", bookIds });
+  expect(passage.source.url).toBe(`https://example.com/mount/data/leningrad/random/${suffix}`);
+  expect(transport).toHaveBeenCalledWith(passage.source.url, expect.any(Object));
+  expect(passage.text).toBe(text);
+  expect(passage.display.direction).toBe("rtl");
+  expect(passage.attribution.text).toContain("Source text warning:");
+  expect(passage.licenses[0].name).toBe(hebrew.license);
+});
+
+it("rejects invalid random verse filters and unsupported providers before requesting data", async () => {
+  const { client, transport } = setup();
+  await expect(client.getRandomVerse({ bookIds: [] })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.getRandomVerse({ bookIds: ["JHN/.."] })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.getRandomVerse({ versionId: ".." })).rejects.toMatchObject({ code: "unavailable" });
+  const unsupported = createScriptureClient();
+  expect(unsupported.capabilities.randomVerse).toBe(false);
+  await expect(unsupported.getRandomVerse()).rejects.toMatchObject({ code: "unsupported" });
+  expect(transport).not.toHaveBeenCalled();
+});
+
+it.each([
+  { translation: spanish, random_verse: chapter().verses[0] },
+  { translation: web, random_verse: { ...chapter().verses[0], book_id: "not-USFM" } },
+  { translation: web, random_verse: { ...chapter().verses[0], book_id: "ROM" } },
+  { translation: web, random_verse: { ...chapter().verses[0], verse: 0 } },
+  { translation: web },
+])("rejects inconsistent or malformed random verse data", async (payload) => {
+  const { client, transport } = setup();
+  transport.mockResolvedValueOnce(Response.json(payload));
+  await expect(client.getRandomVerse({ bookIds: ["JHN"] })).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it("reports random verse rate limits without retrying or falling back", async () => {
+  const { client, transport } = setup();
+  transport.mockResolvedValueOnce(new Response("Too many requests", { status: 429 }));
+  await expect(client.getRandomVerse()).rejects.toMatchObject({ code: "rate_limit" });
+  expect(transport).toHaveBeenCalledTimes(1);
+});

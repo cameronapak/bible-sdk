@@ -103,6 +103,12 @@ export type GetPassageOptions = {
   includeNotes?: boolean;
 };
 
+export type GetRandomVerseOptions = {
+  versionId?: string;
+  /** Restrict selection to provider book IDs, or to the Old or New Testament. */
+  bookIds?: readonly string[] | "OT" | "NT";
+};
+
 export type VerseOfTheDayOptions = {
   versionId?: string;
   /** YYYY-MM-DD. Defaults to the runtime's local calendar date when executed. */
@@ -124,6 +130,8 @@ export interface BibleDataProvider {
   listChapters(versionId: string, bookId: string): Effect.Effect<BibleChapter[], ScriptureError>;
   /** Providers with `notes` return `notes` when `includeNotes` is set; others ignore the option. */
   getPassageData(versionId: string, passageId: string, options?: { includeNotes?: boolean }): Effect.Effect<ScripturePassage, ScriptureError>;
+  /** Optional native random selection, including the selected verse's Scripture text. */
+  getRandomVerse?(versionId: string, bookIds?: GetRandomVerseOptions["bookIds"]): Effect.Effect<ScripturePassage, ScriptureError>;
   /** Optional native reference calendar. Text is always resolved through getPassageData. */
   getVerseOfTheDay?(date: string): Effect.Effect<DailyVerseReference, ScriptureError>;
   readonly clearCache: Effect.Effect<void>;
