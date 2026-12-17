@@ -321,6 +321,36 @@ const versions = await listBibleVersions(); // AO Lab, unless page defaults sele
 const english = versions.filter((version) => version.language === "en");
 ```
 
+### Effect UI (experimental)
+
+In a browser app, install `effect@^4.2.1` alongside `@faith-tools/bible-sdk` and enable `strict` and `exactOptionalPropertyTypes` in TypeScript. Effect UI is in preview. Only the `/ui/effect` entry imports it. Register the elements once before mounting into `<div id="app"></div>`:
+
+```ts
+import { Effect, Layer, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { BrowserHost, Html } from "effect/ui/html";
+import { definePassageInput, defineScripturePassage } from "@faith-tools/bible-sdk";
+import { Passage, PassageInput } from "@faith-tools/bible-sdk/ui/effect";
+
+definePassageInput();
+defineScripturePassage();
+
+const Message = UiSchema.TaggedEnum({ Selected: { passageId: Schema.String } });
+const Reader = Html.component({ name: "Reader", model: Schema.String, message: Message }).make({
+  init: () => "JHN.3.16",
+  update: { Selected: (_, { passageId }) => passageId },
+  view: (h, passageId) => h.section(
+    PassageInput(h).attr("aria-label", "Bible passage").attr("value", passageId)
+      .on("change", ({ passageId }) => Message.Selected({ passageId })),
+    passageId ? Passage(h).attr("passage-id", passageId).attr("bible-version-id", "BSB") : null,
+  ),
+});
+
+BrowserHost.mount(Reader, {}, document.getElementById("app")!).pipe(Layer.launch, Effect.runFork);
+```
+
+Type `Romans 8:28` and press Enter. The `change` handler receives the decoded detail `{ passageId: "ROM.8.28", label: "Romans 8:28" }` directly. Clearing the field commits two empty strings. Use `.attr()` for the attributes in the component tables above. The web components still handle autocomplete, loading, errors and attribution.
+
 ## Choose a Bible provider
 
 Use AO Lab by default, or select an optional provider below. Providers support the same data API subject to their runtime boundaries; API.Bible runs only on your server. Each client uses one provider; it never substitutes a translation or falls back to another source.
