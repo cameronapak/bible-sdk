@@ -5,10 +5,8 @@ import { FreeUseBibleApi, type ApiTranslationBookChapter } from "free-use-bible-
 import type { BibleProvider } from "./providers";
 import { createScriptureClient } from "./data";
 import { createBibleApiProvider } from "./providers/bible-api";
+import { BIBLE_TOKENS, defineScripturePassage } from "./scripture-passage";
 
-// jsdom has no matchMedia, which the passage module reads when it loads.
-window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
-const { BIBLE_TOKENS, defineScripturePassage } = await import("./scripture-passage");
 defineScripturePassage();
 
 afterEach(() => {
@@ -121,13 +119,6 @@ it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s lo
 });
 
 it("removes the spinner before showing Scripture, even while the entrance animation is running", async () => {
-  // jsdom cannot resolve direct :scope children within a shadow root as browsers do.
-  const querySelector = Element.prototype.querySelector;
-  vi.spyOn(Element.prototype, "querySelector").mockImplementation(function(this: Element, selector: string) {
-    return selector.startsWith(":scope > ")
-      ? [...this.children].find((child) => child.matches(selector.slice(9))) ?? null
-      : querySelector.call(this, selector);
-  });
   vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(() => ({
     finished: new Promise(() => {}), cancel() {},
   }) as unknown as Animation);
