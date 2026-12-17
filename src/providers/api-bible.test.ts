@@ -184,6 +184,45 @@ const displayContent = (html = '<p class="s1">Editorial</p><p class="d">Scriptur
   data: { ...content("PSA.3.1-PSA.3.2", []).data, copyright: '<p>Publisher &amp; partners <a href="https://example.com">notice</a></p>', content: html },
 });
 
+it("anchors only identified publisher footnotes after poetry and whitespace normalization", async () => {
+  const { client, native, upstream } = setup();
+  const note = (style: string, verseId?: string) => ({ type: "tag", name: "note", attrs: { style, verseId }, items: [
+    { type: "tag", name: "char", attrs: { style: "fr" }, items: [text("3:2 ")] },
+    { type: "tag", name: "char", attrs: { style: "xt" }, items: [text("See Psalm 91")] },
+  ] });
+  upstream.chapters.get.mockImplementation(async (_, id, params) => content(id, [
+    para("s1", text("Editorial")), para("q1", text("  First.  ", "PSA.3.1"), ...(params.includeNotes ? [note("f", "PSA.3.1")] : [])),
+    para("q2", text("שלום🌍", "PSA.3.2"), ...(params.includeNotes ? [note("f", "PSA.3.2"), note("x", "PSA.3.2"), note("f"), note("f", "PSA.3.1")] : []), text("!", "PSA.3.2")),
+  ]));
+  const plain = await client.getPassage({ passageId: "PSA.3" });
+  expect(plain).not.toHaveProperty("notes");
+  const noted = await Effect.runPromise(native.getPassage({ passageId: "PSA.3", includeNotes: true }));
+  expect(noted.text).toBe("First.\nשלום🌍!");
+  expect(noted.text).toBe(plain.text);
+  expect(noted.notes).toEqual([
+    { passageId: "PSA.3.1", offset: "First.".length, text: "See Psalm 91" },
+    { passageId: "PSA.3.2", offset: "First.\nשלום🌍".length, text: "See Psalm 91" },
+  ]);
+  expect(client.capabilities.notes).toBe(true);
+  expect(upstream.chapters.get.mock.calls.map((call) => call[2].includeNotes)).toEqual([false, true]);
+  expect(noted.reporting).toEqual(plain.reporting);
+  expect(noted.cache).toEqual(plain.cache);
+});
+
+it("replaces API.Bible footnotes with escaped buttons, excluding reference labels and cross references", async () => {
+  const { provider, upstream } = setup({ copyrightUrl: "/copyright" });
+  upstream.passages.get.mockResolvedValue(displayContent(displayContent().data.content +
+    '<span class="f" data-verse-id="PSA.3.2"><span class="fr">3:2 </span><span class="ft">Or &lt;img onerror=bad&gt; &amp; </span><em>more</em></span>' +
+    '<span class="x" data-verse-id="PSA.3.2">Cross reference</span><span class="f">Ambiguous</span>'));
+  const display = await Effect.runPromise(provider.getPassageDisplay("edition", "PSA.3.1-2"));
+  expect(upstream.passages.get.mock.calls.map((call) => call[2].includeNotes)).toEqual([true]);
+  expect(display.html).toContain('role="note">Or &lt;img onerror=bad&gt; &amp; more</span>');
+  expect(display.html).not.toMatch(/<img|Cross reference|Ambiguous|class="fr"/);
+  expect(display.reporting?.token).toBe("invented-reporting-token");
+  upstream.passages.get.mockResolvedValue(displayContent('<span data-verse-id="PSA.3.1">First</span><span class="f" data-verse-id="PSA.3.2">Note only</span>'));
+  await expect(Effect.runPromise(provider.getPassageDisplay("edition", "PSA.3.1-2"))).rejects.toMatchObject({ code: "unavailable" });
+});
+
 it("returns safe native Scripture HTML, official styles, copyright links and reporting from one display request", async () => {
   const { provider, upstream } = setup({ copyrightUrl: "/copyright/bible" });
   upstream.passages.get.mockImplementation(async (_id, passageId, params) => {
