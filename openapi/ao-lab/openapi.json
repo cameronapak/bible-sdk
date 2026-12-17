@@ -1,0 +1,1379 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Free Use Bible API",
+    "version": "1.0.0",
+    "description": "An API for accessing over 1000 different Bible translations.",
+    "contact": {
+      "name": "HelloAO",
+      "url": "https://bible.helloao.org",
+      "email": "hello@helloao.org"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://bible.helloao.org",
+      "description": "Free Use Bible API production server"
+    }
+  ],
+  "paths": {
+    "/api/available_translations.json": {
+      "get": {
+        "operationId": "getAvailableTranslations",
+        "description": "Get the list of available Bible translations.",
+        "responses": {
+          "200": {
+            "description": "200 OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAvailableTranslations"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/{translation}/books.json": {
+      "get": {
+        "operationId": "getTranslationBooks",
+        "description": "Get the list of books available for a specific translation.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "translation",
+            "schema": {
+              "type": "string",
+              "description": "The translation ID of the Bible translation to get the books for. For example, \"eng_kjv\" for the King James Version."
+            },
+            "required": true,
+            "description": "The translation ID of the Bible translation to get the books for. For example, \"eng_kjv\" for the King James Version."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "200 OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTranslationBooks"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 Not Found - The specified translation was not found."
+          }
+        }
+      }
+    },
+    "/api/{translation}/{book}/{chapter}.json": {
+      "get": {
+        "operationId": "getTranslationBookChapter",
+        "description": "Get the content of a specific chapter of a specific book for a specific translation.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "translation",
+            "schema": {
+              "type": "string",
+              "description": "The translation ID of the Bible translation to get the books for. For example, \"eng_kjv\" for the King James Version."
+            },
+            "required": true,
+            "description": "The translation ID of the Bible translation to get the books for. For example, \"eng_kjv\" for the King James Version."
+          },
+          {
+            "in": "path",
+            "name": "book",
+            "schema": {
+              "$ref": "#/components/schemas/BookId"
+            },
+            "required": true,
+            "description": "IDs for books. Follows the USFM standard (https://ubsicap.github.io/usfm/identification/books.html)"
+          },
+          {
+            "in": "path",
+            "name": "chapter",
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The chapter number to get the content for. This should be a positive integer."
+            },
+            "required": true,
+            "description": "The chapter number to get the content for. This should be a positive integer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "200 OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTranslationBookChapter"
+                }
+              }
+            },
+            "links": {
+              "nextChapter": {
+                "operationId": "getTranslationBookChapter",
+                "description": "Gets the chapter that follows the current chapter in the translation.",
+                "parameters": {
+                  "translation": "$response.body#/nextChapterReference/translationId",
+                  "book": "$response.body#/nextChapterReference/book",
+                  "chapter": "$response.body#/nextChapterReference/chapter"
+                }
+              },
+              "previousChapter": {
+                "operationId": "getTranslationBookChapter",
+                "description": "Gets the chapter that precedes the current chapter in the translation.",
+                "parameters": {
+                  "translation": "$response.body#/previousChapterReference/translationId",
+                  "book": "$response.body#/previousChapterReference/book",
+                  "chapter": "$response.body#/previousChapterReference/chapter"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 Not Found - The specified translation, book, or chapter was not found."
+          }
+        }
+      }
+    },
+    "/api/d/{dataset}/verses.json": {
+      "get": {
+        "operationId": "getDatasetVerses",
+        "description": "Get every verse in a specific dataset, with the categories that each verse belongs to, in canonical order. Only available for datasets whose verses have categories, such as the verse-of-the-day dataset.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset",
+            "schema": {
+              "type": "string",
+              "description": "The dataset ID of the dataset to get the books or chapter content for."
+            },
+            "required": true,
+            "description": "The dataset ID of the dataset to get the books or chapter content for."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "200 OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiDatasetVerses"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 Not Found - The specified dataset was not found or its verses don't have categories."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BookId": {
+        "type": "string",
+        "enum": [
+          "GEN",
+          "EXO",
+          "LEV",
+          "NUM",
+          "DEU",
+          "JOS",
+          "JDG",
+          "RUT",
+          "1SA",
+          "2SA",
+          "1KI",
+          "2KI",
+          "1CH",
+          "2CH",
+          "EZR",
+          "NEH",
+          "EST",
+          "JOB",
+          "PSA",
+          "PRO",
+          "ECC",
+          "SNG",
+          "ISA",
+          "JER",
+          "LAM",
+          "EZK",
+          "DAN",
+          "HOS",
+          "JOL",
+          "AMO",
+          "OBA",
+          "JON",
+          "MIC",
+          "NAM",
+          "HAB",
+          "ZEP",
+          "HAG",
+          "ZEC",
+          "MAL",
+          "MAT",
+          "MRK",
+          "LUK",
+          "JHN",
+          "ACT",
+          "ROM",
+          "1CO",
+          "2CO",
+          "GAL",
+          "EPH",
+          "PHP",
+          "COL",
+          "1TH",
+          "2TH",
+          "1TI",
+          "2TI",
+          "TIT",
+          "PHM",
+          "HEB",
+          "JAS",
+          "1PE",
+          "2PE",
+          "1JN",
+          "2JN",
+          "3JN",
+          "JUD",
+          "REV",
+          "TOB",
+          "JDT",
+          "ESG",
+          "WIS",
+          "SIR",
+          "BAR",
+          "LJE",
+          "S3Y",
+          "SUS",
+          "BEL",
+          "1MA",
+          "2MA",
+          "3MA",
+          "4MA",
+          "1ES",
+          "2ES",
+          "MAN",
+          "PS2",
+          "ODA",
+          "PSS",
+          "EZA",
+          "5EZ",
+          "6EZ",
+          "DAG",
+          "PS3",
+          "2BA",
+          "LBA",
+          "JUB",
+          "ENO",
+          "1MQ",
+          "2MQ",
+          "3MQ",
+          "REP",
+          "4BA",
+          "LAO"
+        ],
+        "description": "IDs for books. Follows the USFM standard (https://ubsicap.github.io/usfm/identification/books.html)"
+      },
+      "ApiAvailableTranslations": {
+        "type": "object",
+        "properties": {
+          "translations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTranslation"
+            },
+            "description": "The list of translations that are available in the API."
+          }
+        },
+        "required": [
+          "translations"
+        ],
+        "additionalProperties": false,
+        "description": "The list of available translations. Maps to the /api/available-translations.json endpoint."
+      },
+      "ApiTranslation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of the translation."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the translation."
+          },
+          "website": {
+            "type": "string",
+            "description": "The website for the translation."
+          },
+          "licenseUrl": {
+            "type": "string",
+            "description": "The URL that the license for the translation can be found."
+          },
+          "licenseNotes": {
+            "description": "The API-added notes for the license.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "licenseNotice": {
+            "description": "The notice that should be displayed when displaying content from the translation.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "license": {
+            "description": "The structured license terms that were detected for the translation, if any.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/License"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shortName": {
+            "description": "The short name for the translation.",
+            "type": "string"
+          },
+          "englishName": {
+            "type": "string",
+            "description": "The English name for the translation."
+          },
+          "language": {
+            "type": "string",
+            "description": "The ISO 639 3-letter language tag that the translation is primarily in."
+          },
+          "textDirection": {
+            "type": "string",
+            "enum": [
+              "ltr",
+              "rtl"
+            ],
+            "description": "The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left."
+          },
+          "listOfBooksApiLink": {
+            "type": "string",
+            "description": "The API link for the list of books for this translation. Relative to the API origin."
+          },
+          "availableFormats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "json",
+                "usfm"
+              ]
+            }
+          },
+          "numberOfBooks": {
+            "type": "number",
+            "description": "The number of books that are contained in this translation. Complete translations should have the same number of books as the Bible (66)."
+          },
+          "totalNumberOfChapters": {
+            "type": "number",
+            "description": "The total number of chapters that are contained in this translation. Complete translations should have the same number of chapters as the Bible (1,189)."
+          },
+          "totalNumberOfVerses": {
+            "type": "number",
+            "description": "The total number of verses that are contained in this translation. Complete translations should have the same number of verses as the Bible (around 31,102 - some translations exclude verses based on the aparent likelyhood of existing in the original source texts)."
+          },
+          "numberOfApocryphalBooks": {
+            "description": "The total number of apocryphal books that are contained in this translation.",
+            "type": "number"
+          },
+          "totalNumberOfApocryphalChapters": {
+            "description": "The total number of apocryphal chapters that are contained in this translation.",
+            "type": "number"
+          },
+          "totalNumberOfApocryphalVerses": {
+            "description": "The total number of apocryphal verses that are contained in this translation.",
+            "type": "number"
+          },
+          "languageName": {
+            "description": "Gets the name of the language that the translation is in. Null or undefined if the name of the language is not known.",
+            "type": "string"
+          },
+          "languageEnglishName": {
+            "description": "Gets the name of the language in English. Null or undefined if the language doesn't have an english name.",
+            "type": "string"
+          },
+          "completeTranslationApiLink": {
+            "description": "The API link for downloading the complete translation as a single JSON file. Relative to the API origin. Undefined if complete translation files are not available.",
+            "type": "string"
+          },
+          "simpleCompleteTranslationApiLink": {
+            "description": "The API link for downloading the complete translation as a single JSON file, using the simplified chapter format. Relative to the API origin. Undefined if complete translation files are not available.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "website",
+          "licenseUrl",
+          "englishName",
+          "language",
+          "textDirection",
+          "listOfBooksApiLink",
+          "availableFormats",
+          "numberOfBooks",
+          "totalNumberOfChapters",
+          "totalNumberOfVerses"
+        ],
+        "additionalProperties": false,
+        "description": "Defines a translation that is used in the API."
+      },
+      "License": {
+        "type": "object",
+        "properties": {
+          "attribution": {
+            "type": "string",
+            "enum": [
+              "required",
+              "not-required"
+            ],
+            "description": "Whether attribution to the original source is required when using the translation."
+          },
+          "commercialUse": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "not-allowed"
+            ],
+            "description": "Whether commercial use of the translation is allowed."
+          },
+          "derivatives": {
+            "type": "string",
+            "enum": [
+              "allowed",
+              "not-allowed"
+            ],
+            "description": "Whether creating and distributing derivative works of the translation is allowed."
+          },
+          "copyleft": {
+            "type": "boolean",
+            "description": "Whether derivative works must be distributed under the same license (i.e. a \"share-alike\" requirement)."
+          },
+          "publicDomain": {
+            "type": "boolean",
+            "description": "Whether the translation has been dedicated to the public domain."
+          }
+        },
+        "required": [
+          "attribution",
+          "commercialUse",
+          "derivatives",
+          "copyleft",
+          "publicDomain"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the structured license terms that were detected for a translation."
+      },
+      "ApiTranslationBooks": {
+        "type": "object",
+        "properties": {
+          "translation": {
+            "description": "The translation information for the books.",
+            "$ref": "#/components/schemas/ApiTranslation"
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTranslationBook"
+            },
+            "description": "The list of books that are available for the translation."
+          }
+        },
+        "required": [
+          "translation",
+          "books"
+        ],
+        "additionalProperties": false,
+        "description": "Defines an interface that contains information about the books that are available for a translation."
+      },
+      "ApiTranslationBook": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BookId"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name that the translation provided for the book."
+          },
+          "commonName": {
+            "type": "string",
+            "description": "The common name for the book."
+          },
+          "shortName": {
+            "description": "The short name (abbreviation) that the translation provided for the book. If not available, then one was not provided by the translation.",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The title of the book. This is usually a more descriptive version of the book name. If not available, then one was not provided by the translation."
+          },
+          "order": {
+            "type": "number",
+            "description": "The numerical order of the book in the translation."
+          },
+          "isApocryphal": {
+            "description": "Whether the book is an apocryphal book.",
+            "type": "boolean"
+          },
+          "firstChapterNumber": {
+            "type": "number",
+            "description": "The number of the first chapter in the book."
+          },
+          "firstChapterApiLink": {
+            "type": "string",
+            "description": "The link to the first chapter of the book."
+          },
+          "firstChapterReference": {
+            "$ref": "#/components/schemas/TranslationChapterReference"
+          },
+          "lastChapterNumber": {
+            "type": "number",
+            "description": "The number of the last chapter in the book."
+          },
+          "lastChapterApiLink": {
+            "type": "string",
+            "description": "The link to the last chapter of the book."
+          },
+          "lastChapterReference": {
+            "$ref": "#/components/schemas/TranslationChapterReference"
+          },
+          "numberOfChapters": {
+            "type": "number",
+            "description": "The number of chapters that the book contains."
+          },
+          "totalNumberOfVerses": {
+            "type": "number",
+            "description": "The number of verses that the book contains."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "commonName",
+          "title",
+          "order",
+          "firstChapterNumber",
+          "firstChapterApiLink",
+          "firstChapterReference",
+          "lastChapterNumber",
+          "lastChapterApiLink",
+          "lastChapterReference",
+          "numberOfChapters",
+          "totalNumberOfVerses"
+        ],
+        "additionalProperties": false,
+        "description": "Defines a schema that contains information about a translation book."
+      },
+      "TranslationChapterReference": {
+        "type": "object",
+        "properties": {
+          "translationId": {
+            "type": "string",
+            "description": "The ID of the translation that the chapter reference is for."
+          },
+          "book": {
+            "$ref": "#/components/schemas/BookId"
+          },
+          "chapter": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The chapter number of the chapter reference."
+          }
+        },
+        "required": [
+          "translationId",
+          "book",
+          "chapter"
+        ],
+        "additionalProperties": false,
+        "description": "Defines a reference to a chapter in a translation."
+      },
+      "ApiTranslationBookChapter": {
+        "type": "object",
+        "properties": {
+          "chapter": {
+            "description": "The information for the chapter.",
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "number",
+                "description": "The number of the chapter."
+              },
+              "content": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChapterContent"
+                },
+                "description": "The content of the chapter."
+              },
+              "footnotes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChapterFootnote"
+                },
+                "description": "The list of footnotes for the chapter."
+              }
+            },
+            "required": [
+              "number",
+              "content",
+              "footnotes"
+            ],
+            "additionalProperties": false
+          },
+          "thisChapterAudioLinks": {
+            "description": "The links to different audio versions for the chapter.",
+            "$ref": "#/components/schemas/TranslationBookChapterAudioLinks"
+          },
+          "thisChapterAudioTimings": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The links to the audio timings for different audio versions for the chapter. Relative to the API origin."
+          },
+          "translation": {
+            "description": "The translation information for the book chapter.",
+            "$ref": "#/components/schemas/ApiTranslation"
+          },
+          "book": {
+            "description": "The book information for the book chapter.",
+            "$ref": "#/components/schemas/ApiTranslationBook"
+          },
+          "thisChapterLink": {
+            "type": "string",
+            "description": "The API link for this chapter. Relative to the API origin."
+          },
+          "thisChapterReference": {
+            "$ref": "#/components/schemas/TranslationChapterReference"
+          },
+          "nextChapterApiLink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The API link to the next chapter. Relative to the API origin. Null if this is the last chapter in the translation."
+          },
+          "nextChapterReference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranslationChapterReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reference for the next chapter. Null if this is the last chapter in the translation."
+          },
+          "nextChapterAudioLinks": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The links to the audio versions for the next chapter. Relative to the API origin. Null if this is the last chapter in the translation."
+          },
+          "nextChapterAudioTimings": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The links to the audio timings for different audio versions for the next chapter. Relative to the API origin. Null if this is the last chapter in the translation."
+          },
+          "previousChapterAudioTimings": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The links to the audio timings for different audio versions for the previous chapter. Relative to the API origin. Null if this is the first chapter in the translation."
+          },
+          "previousChapterApiLink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The API link to the previous chapter. Relative to the API origin. Null if this is the first chapter in the translation."
+          },
+          "previousChapterReference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranslationChapterReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reference for the previous chapter. Null if this is the first chapter in the translation."
+          },
+          "previousChapterAudioLinks": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The links to the audio versions for the previous chapter. Relative to the API origin. Null if this is the first chapter in the translation."
+          },
+          "thisChapterWordsLink": {
+            "description": "The link to the word-level annotations for this chapter. Relative to the API origin. Omitted if the chapter doesn't have any word-level annotations.",
+            "type": "string"
+          },
+          "nextChapterWordsLink": {
+            "description": "The link to the word-level annotations for the next chapter. Relative to the API origin. Omitted if this is the last chapter in the translation, or if the next chapter doesn't have any word-level annotations.",
+            "type": "string"
+          },
+          "previousChapterWordsLink": {
+            "description": "The link to the word-level annotations for the previous chapter. Relative to the API origin. Omitted if this is the first chapter in the translation, or if the previous chapter doesn't have any word-level annotations.",
+            "type": "string"
+          },
+          "numberOfVerses": {
+            "type": "number",
+            "description": "The number of verses that the chapter contains."
+          },
+          "simpleChapterApiLink": {
+            "description": "The API link to the simplified version of this chapter. Relative to the API origin. Omitted if simplified chapters are not available.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chapter",
+          "thisChapterAudioLinks",
+          "thisChapterAudioTimings",
+          "translation",
+          "book",
+          "thisChapterLink",
+          "thisChapterReference",
+          "nextChapterApiLink",
+          "nextChapterReference",
+          "nextChapterAudioLinks",
+          "nextChapterAudioTimings",
+          "previousChapterAudioTimings",
+          "previousChapterApiLink",
+          "previousChapterReference",
+          "previousChapterAudioLinks",
+          "numberOfVerses"
+        ],
+        "additionalProperties": false,
+        "description": "Defines an interface that contains information about a book chapter in a translation."
+      },
+      "ChapterContent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ChapterHeading"
+          },
+          {
+            "$ref": "#/components/schemas/ChapterLineBreak"
+          },
+          {
+            "$ref": "#/components/schemas/ChapterVerse"
+          },
+          {
+            "$ref": "#/components/schemas/ChapterHebrewSubtitle"
+          }
+        ],
+        "description": "Defines a union type that represents a single piece of chapter content. A piece of chapter content can be one of the following things: A heading, a line break, a verse, or a Hebrew Subtitle.",
+        "type": "object",
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "heading": "#/components/schemas/ChapterHeading",
+            "line_break": "#/components/schemas/ChapterLineBreak",
+            "verse": "#/components/schemas/ChapterVerse",
+            "hebrew_subtitle": "#/components/schemas/ChapterHebrewSubtitle"
+          }
+        }
+      },
+      "ChapterHeading": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "heading"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The content for the heading. If multiple strings are included in the array, they should be concatenated with a space."
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for a heading in a chapter."
+      },
+      "ChapterLineBreak": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "line_break"
+          },
+          "paragraph": {
+            "description": "The source paragraph marker (without its backslash) when the line break starts a new paragraph, for example `p`, `m`, `pi1` or `mi`. Omitted for plain line breaks.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for a line break in a chapter."
+      },
+      "ChapterVerse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "verse"
+          },
+          "number": {
+            "type": "number",
+            "description": "The number of the verse."
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/FormattedText"
+                },
+                {
+                  "$ref": "#/components/schemas/InlineHeading"
+                },
+                {
+                  "$ref": "#/components/schemas/InlineLineBreak"
+                },
+                {
+                  "$ref": "#/components/schemas/VerseFootnoteReference"
+                }
+              ]
+            },
+            "description": "The list of content for the verse. Each element in the list could be a string, formatted text, or a footnote reference."
+          }
+        },
+        "required": [
+          "type",
+          "number",
+          "content"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for a verse in a chapter."
+      },
+      "FormattedText": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The text that is formatted."
+          },
+          "poem": {
+            "description": "Whether the text represents a poem. The number indicates the level of indent. Common in Psalms.",
+            "type": "number"
+          },
+          "wordsOfJesus": {
+            "description": "Whether the text represents the Words of Jesus.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for formatted text. That is, text that is formatted in a particular manner."
+      },
+      "InlineHeading": {
+        "type": "object",
+        "properties": {
+          "heading": {
+            "type": "string",
+            "description": "The text of the heading."
+          }
+        },
+        "required": [
+          "heading"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for a heading that is embedded in a verse."
+      },
+      "InlineLineBreak": {
+        "type": "object",
+        "properties": {
+          "lineBreak": {
+            "type": "boolean",
+            "const": true
+          },
+          "paragraph": {
+            "description": "The source paragraph marker (without its backslash) when the line break starts a new paragraph, for example `p`, `m`, `pi1` or `mi`. Omitted for plain line breaks.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lineBreak"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for a line break that is embedded in a verse."
+      },
+      "VerseFootnoteReference": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "number",
+            "description": "The ID of the note."
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for a footnote reference in a verse or a Hebrew Subtitle."
+      },
+      "ChapterHebrewSubtitle": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "hebrew_subtitle"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/FormattedText"
+                },
+                {
+                  "$ref": "#/components/schemas/VerseFootnoteReference"
+                }
+              ]
+            },
+            "description": "The content that is contained in the subtitle. Each element in the list could be a string, formatted text, or a footnote reference."
+          }
+        },
+        "required": [
+          "type",
+          "content"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for a Hebrew Subtitle in a chapter."
+      },
+      "ChapterFootnote": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "number",
+            "description": "The ID of the note that is referenced."
+          },
+          "text": {
+            "type": "string",
+            "description": "The text of the footnote."
+          },
+          "reference": {
+            "description": "The verse reference for the footnote. Undefined if the footnote isn't associated with a specific verse.",
+            "type": "object",
+            "properties": {
+              "chapter": {
+                "type": "number"
+              },
+              "verse": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "chapter",
+              "verse"
+            ],
+            "additionalProperties": false
+          },
+          "caller": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "+"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The caller that should be used for the footnote. For footnotes, a \"caller\" is the character that is used in the text to reference to footnote. For example, in the text: Hello (a) World ---- (a) This is a footnote. The \"(a)\" is the caller. If \"+\", then the caller should be autogenerated. If null, then the caller should be empty. If a string, then the caller should be that string."
+          }
+        },
+        "required": [
+          "noteId",
+          "text",
+          "caller"
+        ],
+        "additionalProperties": false,
+        "description": "Defines the schema for information about a footnote."
+      },
+      "TranslationBookChapterAudioLinks": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Defines the schema for the audio links for a book chapter."
+      },
+      "ApiDataset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of the dataset."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the dataset."
+          },
+          "website": {
+            "type": "string",
+            "description": "The website for the dataset."
+          },
+          "licenseUrl": {
+            "type": "string",
+            "description": "The URL that the license for the dataset can be found."
+          },
+          "licenseNotes": {
+            "description": "The API-added notes for the license.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "englishName": {
+            "type": "string",
+            "description": "The English name for the dataset."
+          },
+          "language": {
+            "type": "string",
+            "description": "The ISO 639 3-letter language tag that the dataset is primarily in."
+          },
+          "textDirection": {
+            "type": "string",
+            "enum": [
+              "ltr",
+              "rtl"
+            ],
+            "description": "The direction that the language is written in."
+          },
+          "listOfBooksApiLink": {
+            "type": "string",
+            "description": "The API link for the list of books for this dataset. Relative to the API origin."
+          },
+          "availableFormats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "json"
+            }
+          },
+          "numberOfBooks": {
+            "type": "number",
+            "description": "The number of books that are contained in this dataset."
+          },
+          "totalNumberOfChapters": {
+            "type": "number",
+            "description": "The total number of chapters that are contained in this dataset."
+          },
+          "totalNumberOfVerses": {
+            "type": "number",
+            "description": "The total number of verses that are contained in this dataset."
+          },
+          "totalNumberOfReferences": {
+            "type": "number",
+            "description": "The total number of references that are contained in this dataset."
+          },
+          "totalNumberOfWords": {
+            "description": "The total number of interlinear words that are contained in this dataset. Omitted if the dataset doesn't contain interlinear words.",
+            "type": "number"
+          },
+          "languageName": {
+            "description": "Gets the name of the language that the dataset is in. Null or undefined if the name of the language is not known.",
+            "type": "string"
+          },
+          "languageEnglishName": {
+            "description": "Gets the name of the language in English. Null or undefined if the language doesn't have an english name.",
+            "type": "string"
+          },
+          "listOfPeopleApiLink": {
+            "description": "The API link for the list of people for this dataset. Relative to the API origin. Omitted if the dataset doesn't contain people.",
+            "type": "string"
+          },
+          "listOfPlacesApiLink": {
+            "description": "The API link for the list of places for this dataset. Relative to the API origin. Omitted if the dataset doesn't contain places.",
+            "type": "string"
+          },
+          "listOfEventsApiLink": {
+            "description": "The API link for the list of events for this dataset. Relative to the API origin. Omitted if the dataset doesn't contain events.",
+            "type": "string"
+          },
+          "listOfPeopleGroupsApiLink": {
+            "description": "The API link for the list of people groups for this dataset. Relative to the API origin. Omitted if the dataset doesn't contain people groups.",
+            "type": "string"
+          },
+          "listOfLexiconApiLink": {
+            "description": "The API link for the list of lexicon entries for this dataset. Relative to the API origin. Omitted if the dataset doesn't contain lexicon entries.",
+            "type": "string"
+          },
+          "listOfVersesApiLink": {
+            "description": "The API link for the list of every verse in this dataset, with its categories. Relative to the API origin. Omitted if the verses of the dataset don't have categories.",
+            "type": "string"
+          },
+          "listOfCategoriesApiLink": {
+            "description": "The API link for the list of verse categories for this dataset. Relative to the API origin. Omitted if the dataset doesn't contain verse categories.",
+            "type": "string"
+          },
+          "totalNumberOfPeople": {
+            "description": "The total number of people that are contained in this dataset. Omitted if the dataset doesn't contain people.",
+            "type": "number"
+          },
+          "totalNumberOfPlaces": {
+            "description": "The total number of places that are contained in this dataset. Omitted if the dataset doesn't contain places.",
+            "type": "number"
+          },
+          "totalNumberOfEvents": {
+            "description": "The total number of events that are contained in this dataset. Omitted if the dataset doesn't contain events.",
+            "type": "number"
+          },
+          "totalNumberOfPeopleGroups": {
+            "description": "The total number of people groups that are contained in this dataset. Omitted if the dataset doesn't contain people groups.",
+            "type": "number"
+          },
+          "totalNumberOfLexicon": {
+            "description": "The total number of lexicon entries that are contained in this dataset. Omitted if the dataset doesn't contain lexicon entries.",
+            "type": "number"
+          },
+          "totalNumberOfCategories": {
+            "description": "The total number of verse categories that are contained in this dataset. Omitted if the dataset doesn't contain verse categories.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "website",
+          "licenseUrl",
+          "englishName",
+          "language",
+          "textDirection",
+          "listOfBooksApiLink",
+          "availableFormats",
+          "numberOfBooks",
+          "totalNumberOfChapters",
+          "totalNumberOfVerses",
+          "totalNumberOfReferences"
+        ],
+        "additionalProperties": false,
+        "description": "Defines a dataset that is used in the API."
+      },
+      "ApiDatasetVerses": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "description": "The dataset information for the verses.",
+            "$ref": "#/components/schemas/ApiDataset"
+          },
+          "verses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiDatasetCategorizedVerse"
+            },
+            "description": "Every verse (or short passage) in the dataset, with its categories, in canonical order."
+          },
+          "holidays": {
+            "description": "The holidays that have their own verses, with their dates. On a holiday, the verse of the day is one of the verses in the holiday's category, and those verses aren't used on other days. Omitted if the dataset has no holidays.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiDatasetVersesHoliday"
+            }
+          }
+        },
+        "required": [
+          "dataset",
+          "verses"
+        ],
+        "additionalProperties": false,
+        "description": "The list of every verse in a dataset whose verses have categories. Maps to the /api/d/:datasetId/verses.json endpoint."
+      },
+      "ApiDatasetCategorizedVerse": {
+        "type": "object",
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/BookId"
+          },
+          "chapter": {
+            "type": "number",
+            "description": "The chapter number."
+          },
+          "verse": {
+            "type": "number",
+            "description": "The verse number. If `endVerse` is present, then this is the verse that the passage starts at."
+          },
+          "endVerse": {
+            "description": "The verse that the passage ends at. Omitted if the entry is a single verse.",
+            "type": "number"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The IDs of the categories that the verse belongs to, most relevant first. Each ID matches a category in the `categories` collection of the dataset (`/api/d/{dataset}/categories/{id}.json`)."
+          },
+          "addedIn": {
+            "description": "The first year that the verse can be the verse of the day. Omitted if the verse has always been in the list.",
+            "type": "number"
+          },
+          "removedIn": {
+            "description": "The first year that the verse can no longer be the verse of the day. Removed verses stay in the dataset so that the verses of earlier years can still be picked. Omitted if the verse hasn't been removed from the list.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "book",
+          "chapter",
+          "verse",
+          "categories"
+        ],
+        "additionalProperties": false,
+        "description": "Defines a verse (or short passage) in a dataset, with the categories it belongs to."
+      },
+      "ApiDatasetVersesHoliday": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "description": "The month of a holiday that falls on the same date every year (1 for January). Omitted for holidays whose date changes every year.",
+            "type": "number"
+          },
+          "day": {
+            "description": "The day of the month of a holiday that falls on the same date every year. Omitted for holidays whose date changes every year.",
+            "type": "number"
+          },
+          "dates": {
+            "description": "The dates of a holiday whose date changes every year (such as Resurrection Sunday), as `YYYY-MM-DD` strings in the Gregorian calendar, in order. They are precomputed for a range of years, so the holiday is only observed in the years that are listed. Omitted for holidays that fall on the same date every year.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "description": "The ID of the holiday's category, such as `christmas`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The English name of the holiday, such as `Christmas`."
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "description": "Defines a holiday that has its own verses, with its dates. It either falls on the same `month` and `day` every year, or lists its `dates`."
+      }
+    }
+  }
+}
