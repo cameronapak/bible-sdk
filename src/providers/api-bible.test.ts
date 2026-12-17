@@ -2,6 +2,7 @@ import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import { FreeUseBibleApi } from "free-use-bible-api";
+import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { TestClock } from "effect/testing";
 import { createScriptureClient } from "../data.js";
 import { createScriptureClient as createEffectClient, RequestPolicy } from "../data-effect.js";
@@ -183,6 +184,28 @@ it("distinguishes documented 403 messages, keeps 429 retries and does not retry 
     expect([upstreamMessage, error.code, error.message, error.cause]).toEqual([upstreamMessage, code, message, undefined]);
     expect([upstreamMessage, upstream.books.list.mock.calls.length]).toEqual([upstreamMessage, calls]);
     expect(JSON.stringify(error)).not.toContain("secret-diagnostic");
+  }
+});
+
+it("does not retry failures the official SDK treats as final, and still retries transient ones", async () => {
+  const policy = Effect.provideService(RequestPolicy, { timeout: "2 seconds", retries: 2 });
+  const json = { "content-type": "application/json" };
+  for (const [label, respond, code, calls] of [
+    ["redirect", () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } }), "invalid_response", 1],
+    ["HTML 200", () => new Response("<html></html>", { headers: { "content-type": "text/html" } }), "invalid_response", 1],
+    ["empty 200", () => new Response("", { headers: json }), "invalid_response", 1],
+    ["oversized 200", () => new Response("{}", { headers: { ...json, "content-length": String(11 * 1024 * 1024) } }), "invalid_response", 1],
+    ["oversized 500", () => new Response("{}", { status: 500, headers: { ...json, "content-length": String(11 * 1024 * 1024) } }), "invalid_response", 1],
+    ["oversized 429", () => new Response("{}", { status: 429, headers: { ...json, "content-length": String(11 * 1024 * 1024) } }), "invalid_response", 1],
+    ["405", () => new Response("{}", { status: 405, headers: json }), "unavailable", 1],
+    ["500", () => new Response("{}", { status: 500, headers: json }), "network", 3],
+    ["429", () => new Response("{}", { status: 429, headers: json }), "rate_limit", 3],
+    ["transport", () => Promise.reject(new TypeError("fetch failed")), "network", 3],
+  ] as const) {
+    const fetch = vi.fn(async () => respond());
+    const client = createBibleClient({ apiKey: "invented-key", retry: { maxAttempts: 1 }, fetch });
+    const error = await Effect.runPromise(Effect.flip(createEffectClient({ provider: createApiBibleProvider({ client, defaultVersionId: "edition" }) }).listBooks().pipe(policy)));
+    expect([label, error.code, error.retryable, fetch.mock.calls.length]).toEqual([label, code, calls > 1, calls]);
   }
 });
 
