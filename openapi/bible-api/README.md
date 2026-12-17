@@ -1,6 +1,6 @@
 # bible-api.com API description
 
-**Verdict: bible-api.com suits an open-source Effect client as an optional, key-free, plain-text provider, not as a default or a source of record.** No open-source Effect client for it exists. The npm search on 2026-12-17 found only plain clients, such as `the-holy-bible-api` (MIT, Promise-based), and MCP wrappers. `openapi.json` generates an Effect `HttpClient` that typechecks and decodes live payloads (see [Checks](#checks)), so it can back an internal Effect-native provider. **There is no official SDK to keep:** the adapter already calls these routes directly through the shared `request` helper, so this contract documents the existing transport, as [ADR 0002](../../docs/decisions/0002-effect-native-architecture.md) describes. The four `/data` routes are documented, stable in the service source, open to browsers, and need no credentials. The public host allows 15 requests per 30 seconds per IP and guarantees nothing. It returns plain verse strings with structure removed, and its rights strings are shorter than the source notices they summarize.
+**Verdict: bible-api.com suits an open-source Effect client as an optional, key-free, plain-text provider, not as a default or a source of record.** No open-source Effect client for it exists. The npm search on 2026-12-17 found only plain clients, such as `the-holy-bible-api` (MIT, Promise-based), and MCP wrappers. The adapter calls these routes through Effect `HttpClient` (`httpGetJson` in `src/runtime.ts`), and one test serves each operation's documented example and fails on any route outside `openapi.json`. `openapi.json` also generates a client that typechecks and decodes live payloads, but the adapter keeps its own schemas (see [Generated client](#generated-client)). **There is no official SDK to keep,** as [ADR 0002](../../docs/decisions/0002-effect-native-architecture.md) describes. The four `/data` routes are documented, stable in the service source, open to browsers, and need no credentials. The public host allows 15 requests per 30 seconds per IP and guarantees nothing. It returns plain verse strings with structure removed, and its rights strings are shorter than the source notices they summarize.
 
 bible-api.com publishes no OpenAPI or other machine-readable spec, so [`openapi.json`](openapi.json) is an independent OpenAPI 3.1 description. It covers only the documented HTTP routes that Bible SDK's adapter calls. Everything here was checked on 2026-12-17 against the sources linked below. Nothing in this folder ships with the npm package, which publishes only `dist`.
 
@@ -27,7 +27,7 @@ Bible text has separate rights per edition. The only Scripture in this folder is
 | Description version | `2026-12-17` (`info.version`) |
 | Service code reviewed | `bible_api` `86d091e`. `app.rb` last changed in [`8e669ab`](https://github.com/seven1m/bible_api/commit/8e669ab) (2026-11-07, favicon route) |
 | Data reviewed | `open-bibles` `3c3298f`. The live catalog lists 44 translations |
-| Bible SDK adapter | `src/providers/bible-api.ts` at `origin/main` [`6f85e81`](https://github.com/cameronapak/bible-sdk/commit/6f85e81f10bf51a2c82db9bc5ff8fd4b13dd87a9), unchanged since `a185544`. `src/runtime.ts` changed in `0dfd90e` without changing bible-api.com's no-retry path |
+| Bible SDK adapter | `src/providers/bible-api.ts` on Effect `HttpClient` through `httpGetJson` in `src/runtime.ts`, replacing the `fetch` call in `request` from `b044c89`. Routes, schemas, and the no-retry path are unchanged |
 | Live responses | Six: `GET /data`, `/data/web`, `/data/web/JHN`, and `/data/web/JHN/3` returned 200; `/data/web/XYZ/1` and `/data/nope` returned 404, under the 10-per-30-second 404 limit |
 | Middleware | `rack-attack` 6.8.0 (default 429 responder), local `Rack::AbuseMiddleware` |
 
@@ -57,7 +57,8 @@ Documented but deliberately not described: the user-input reference route `/{ref
 - Accept a self-hosted base URL (origin plus optional path). Response `url` fields use the responding host.
 - Percent-encode every path segment. The adapter's `url()` uses `encodeURIComponent`, and the generated client encodes segments too.
 - Do not retry automatically. Independent clients behind one IP share the quota, and retries hasten the abuse block.
-- For Promise and component access, keep the Effect provider as the source and expose Promises at the edge, as the adapter does through `request` and `withPromises` in `src/runtime.ts`. A generated client needs a base URL (`HttpClientRequest.prependUrl`), since `servers` alone does not set one.
+- For Promise and component access, keep the Effect provider as the source and expose Promises at the edge, as the adapter does through `httpGetJson` and `withPromises` in `src/runtime.ts`. A generated client needs a base URL (`HttpClientRequest.prependUrl`), since `servers` alone does not set one.
+- Send no trace headers. Effect's `HttpClient` adds `traceparent` and `b3` by default, which makes a browser request non-simple and triggers a CORS preflight. `httpGetJson` turns propagation off.
 
 ## Authentication
 
@@ -98,6 +99,20 @@ Verse `text` is plain text from the importer. Psalm superscriptions, headings, n
 - **Limits can change without notice.** The docs say the 15-per-30-second limit "may change", and the hosting proxy may enforce more. Error bodies (`Retry later`, `Forbidden`) come from source defaults, not documentation, so the spec types them only as `text/plain` strings.
 - **Upstream tests check shapes loosely.** `spec/requests/data_api_spec.rb` pins the translation list, the 404 bodies, and CORS headers, and checks key presence and types on the first item of each route. It would not catch added fields or problems in other translations.
 
+## Generated client
+
+`@effect/openapi-generator` 4.2.1 (`httpclient` format) turns `openapi.json` into 309 lines. Two runs produced identical output (SHA-256 `a80627d609db3643fc572a0303434d5ba58ec2335fe64e7858aad13e68bcad75`). The adapter does not ship it. On the same fixtures, the adapter's schemas and consistency checks compare like this:
+
+| Fixture | Generated schemas | Adapter |
+| --- | --- | --- |
+| Catalog or book list without `url` | Rejects | Accepts; it never reads `url` |
+| Chapter 4 returned for a chapter 3 request | Accepts | Rejects as `invalid_response` |
+| Returned translation differs from the request | Accepts | Rejects |
+| Verses out of order, or none | Accepts | Rejects |
+| Empty translation name, or a language code `Intl.Locale` rejects | Accepts | Rejects |
+
+`url` is an incidental field: the SDK builds its own URLs from the base URL, so requiring it would only break self-hosted or forked deployments that omit it. The generated schemas catch nothing the adapter misses, and their descriptions would add browser bytes. The generated typed 404 error also maps to the same `unavailable` code the adapter already returns. Regenerate with the script in the [contract index](../README.md#how-to-check-drift) when the spec changes, and adopt the output only if that comparison changes.
+
 ## Checks
 
 Ran on 2026-12-17 in a scratch directory outside the package. The only network use was the six live responses above; every check below reused those captures.
@@ -111,6 +126,7 @@ Ran on 2026-12-17 in a scratch directory outside the package. The only network u
 | Ajv negative controls: string `chapter`, catalog entry without `url` | Both rejected |
 | `@effect/openapi-generator` 4.2.1 (`httpclient`, matching the repo's `effect` 4.2.1) | Generates all four operations; `tsc --strict` passes |
 | Generated client over a stub `HttpClient` serving the captures | Decodes 44 translations, 66 books, 21 chapters, and John 3:16 with `Public Domain`. The 404 becomes a typed `GetChapter404`, a plain-text 429 becomes `StatusCodeError`, and `a/b` is sent as `a%2Fb` |
-| `createBibleApiProvider` with `fetch` stubbed to the captures | Decodes 44 versions, 66 books, 21 chapters, and John 3:16 with `Public Domain` |
+| `createBibleApiProvider` with `fetch` stubbed to the captures (before the move to `HttpClient`; `FetchHttpClient` still calls `globalThis.fetch`) | Decodes 44 versions, 66 books, 21 chapters, and John 3:16 with `Public Domain` |
+| `src/providers/bible-api.test.ts` (runs in `pnpm check`) | Serves each operation's 200 example and answers 418 for any undocumented path. All four adapter operations hit documented routes and decode the examples |
 
 Not checked: live 403 or 429 responses, editions other than `web`, and the open-bibles rights notes beyond the README sections cited.
