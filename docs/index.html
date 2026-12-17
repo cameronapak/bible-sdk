@@ -958,6 +958,7 @@ const program = Effect.gen(function*() {
 await Effect.runPromise(program);</textarea>
         </sensible-code>
         <p>Use <code>Effect.catchTag("ScriptureError", ...)</code> for expected failures. Layers, <code>RequestPolicy</code>, and service-based <code>scripture</code> programs are exported from <code>/data/effect</code>, not <code>/data</code>. See <a href="#advanced-effect">Effect configuration and custom providers</a> for composition and testing.</p>
+        <p>The async API, the Effect API and the web components all run one Effect implementation. <a href="https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0002-effect-native-architecture.md">ADR 0002</a> records how providers are built and what is planned, such as Effect UI for component internals. Planned work keeps these APIs compatible.</p>
       </section>
 
       <footer class="stack text-muted-foreground" style="--layout-gap: 0.5rem">

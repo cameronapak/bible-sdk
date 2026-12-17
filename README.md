@@ -767,6 +767,10 @@ You need Node and pnpm. The docs and demos use AO Lab and need no app key.
 | `pnpm build:site` | Builds the docs and demo page into `dist-site`. |
 | `pnpm check` | Runs the typecheck, tests, and both builds, as CI does. |
 
+### Architecture
+
+One Effect implementation runs the async functions, the native Effect API, and the web components. Providers are built in this package and move to direct, documented upstream APIs only when that keeps every licensing, attribution, reporting, privacy, caching, display, and credential obligation of the official SDK. [ADR 0002](https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0002-effect-native-architecture.md) records the rationale, each provider's current transport, and planned work such as Effect UI for component internals, kept apart from what ships today. [CONTEXT.md](https://github.com/cameronapak/bible-sdk/blob/main/CONTEXT.md) defines the project's terms.
+
 ### Deploying the website to Cloudflare Workers
 
 Connect this repository to your Worker. In **Settings > Build**, use:

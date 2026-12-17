@@ -18,7 +18,17 @@ Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messa
 - `src/scripture-passage.ts` - `<bible-sdk-passage>`. `src/passage-input.ts` - `<bible-sdk-passage-input>`.
 - `src/version-input.ts` - `<bible-sdk-version-input>`, the translation picker using the provider's shared catalog.
 - `src/card.ts` - The popover card. It renders `<si-passage>` inside a shadow root.
+- `src/runtime.ts` - The shared Effect request path (`request`, `RequestPolicy`) and `withPromises`, the Promise edge for built-in providers.
+- `src/ui-effect.ts` - The experimental `/ui/effect` bindings, the only module that imports `effect/ui`.
+- `openapi/<provider>/` - HTTP contracts. Each README gives provenance, rights, drift, and whether the adapter keeps the official SDK.
+- `docs/decisions/` - Architecture decision records. [ADR 0002](docs/decisions/0002-effect-native-architecture.md) is the source of truth for the Effect architecture and provider transports.
 - `index.html` - Homepage. `docs/index.html` - Docs and demos. Both use Sensible UI.
+
+## Effect architecture
+- Build new providers as Effect-native adapters in `src/providers/` behind a `/providers/*` subpath. Never publish a provider client as a separate npm package.
+- To replace an official SDK with direct HTTP calls, first record the HTTP contract and verdict in `openapi/<provider>/README.md`. Replace it only when that README shows the direct path keeps every obligation ADR 0002 lists; otherwise keep the SDK.
+- Write provider and async behavior once in Effect and expose it through `/data/effect`, `/data`, and, where a component can use it, the components. Users of `/data`, the root entry, components, and the script tag must never need to install or import Effect; keep it out of their examples.
+- Keep components as hand-written custom elements. Moving their internals to Effect UI, or importing `effect/ui` outside `src/ui-effect.ts`, needs a new decision record; ADR 0002 lists the blockers.
 
 ## Conventions
 - New markup uses the `bible-sdk-` prefix. Keep the deprecated `bible-sk-*` names (a published rebrand typo), their exported tag-constant values, and `si-*` compatibility names working. Custom element names need separate constructors, so use thin subclasses. Never use `bs-` or `yvp-`.
