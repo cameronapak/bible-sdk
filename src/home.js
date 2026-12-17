@@ -36,25 +36,162 @@ for (let j = 0; j < 4; j++) {
 document.querySelector("#hills").innerHTML =
   drawing + '<path fill="var(--background)" d="M292 123C160 164 424 140 215 225H305C440 135 200 159 292 123Z"/>';
 
+// Only offer editions reviewed for this public demo. Catalog membership alone is not permission.
+const sources = {
+  "ao-lab": {
+    name: "AO Lab",
+    editions: [
+      ["BSB", "Berean Standard Bible", "https://berean.bible/terms.htm"],
+      ["eng_asv", "American Standard Version", "https://ebible.org/Scriptures/details.php?id=eng-asv"],
+      ["eng_web", "World English Bible Classic", "https://ebible.org/Scriptures/details.php?id=eng-web"],
+    ],
+  },
+  "bible-api": {
+    name: "bible-api.com",
+    editions: [
+      ["web", "World English Bible"],
+      ["asv", "American Standard Version"],
+      ["bsb", "Berean Standard Bible"],
+    ],
+  },
+};
+const form = document.querySelector("#translations");
+const select = form.querySelector("select");
+const load = form.querySelector("button");
+const status = form.querySelector('[role="status"]');
+const live = document.querySelector("#live-passage");
+let provider;
+let request = 0;
+let expiry;
+
+function showCode(versionId) {
+  const api = provider === "bible-api";
+  const code = document.createElement("sensible-code");
+  code.setAttribute("language", "javascript");
+  code.dataset.wrap = document.querySelector("#example-code sensible-code")?.dataset.wrap ?? "true";
+  const source = document.createElement("textarea");
+  source.readOnly = true;
+  source.textContent = `import { createScriptureClient }
+  from "@faith-tools/bible-sdk/data";
+${api ? 'import { createBibleApiProvider }\n  from "@faith-tools/bible-sdk/providers/bible-api";\n' : ""}
+const bible = createScriptureClient(${api ? "{\n  provider: createBibleApiProvider(),\n}" : ""});
+const p = await bible.getPassage({
+  versionId: "${versionId}",
+  passageId: "PSA.119.105"
+});
+console.log(p.text, p.attribution,
+  p.licenses, p.instructions);`;
+  code.append(source);
+  document.querySelector("#example-code").replaceChildren(code);
+}
+
+function showTerms() {
+  const source = sources[provider];
+  const terms = document.createElement("a");
+  terms.href =
+    source.editions[select.selectedIndex][2] ?? "https://github.com/seven1m/open-bibles#translation-details";
+  terms.textContent = "Edition terms";
+  document.querySelector("#privacy").replaceChildren(terms, ` · Loading shares your IP with ${source.name}.`);
+}
+select.onchange = () => {
+  showTerms();
+  status.textContent = "";
+};
+
+function chooseProvider(value) {
+  if (value === provider) return;
+  provider = value;
+  request++;
+  clearTimeout(expiry);
+  clearPassage();
+  status.textContent = "";
+  load.disabled = select.disabled = false;
+  load.ariaBusy = "false";
+  for (const control of document.querySelectorAll(".choices button"))
+    control.ariaPressed = String(control.value === value);
+  for (const sample of document.querySelectorAll("[data-sample]")) sample.hidden = sample.dataset.sample !== value;
+  select.replaceChildren(...sources[value].editions.map(([id, title]) => new Option(title, id)));
+  showTerms();
+  showCode(select.value);
+}
+
 for (const group of document.querySelectorAll(".choices")) {
-  for (const [value, label] of [
-    ["ao-lab", "AO Lab"],
-    ["bible-api", "bible-api.com"],
-  ]) {
+  for (const [value, { name }] of Object.entries(sources)) {
     const button = document.createElement("button");
-    button.textContent = label;
+    button.textContent = name;
     button.value = value;
     button.dataset.variant = "ghost";
-    button.ariaPressed = String(value === "ao-lab");
-    button.onclick = () => {
-      for (const control of document.querySelectorAll(".choices button"))
-        control.ariaPressed = String(control.value === value);
-      for (const sample of document.querySelectorAll("[data-sample]"))
-        sample.hidden = sample.dataset.sample !== value;
-    };
+    button.onclick = () => chooseProvider(value);
     group.append(button);
   }
 }
+chooseProvider("ao-lab");
+
+function clearPassage() {
+  live.hidden = true;
+  for (const element of live.children) element.replaceChildren();
+}
+
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  const current = ++request;
+  const versionId = select.value;
+  select.disabled = load.disabled = true;
+  load.ariaBusy = "true";
+  status.textContent = "Loading Psalm 119:105…";
+  try {
+    const { createScriptureClient } = await import("./data.ts");
+    const adapter =
+      provider === "bible-api" ? (await import("./providers/bible-api.ts")).createBibleApiProvider() : undefined;
+    if (current !== request) return;
+    const bible = createScriptureClient({ provider: adapter });
+    const passage = await bible.getPassage({ versionId, passageId: "PSA.119.105" });
+    if (current !== request) return;
+    clearTimeout(expiry);
+    for (const sample of document.querySelectorAll("#reading [data-sample]")) sample.hidden = true;
+    const quote = live.querySelector("blockquote");
+    quote.textContent = passage.text;
+    quote.dir = passage.display.direction ?? "auto";
+    document.querySelector("#credit").textContent = `Psalm 119:105 · ${passage.attribution.text}`;
+    const rights = document.querySelector("#rights");
+    const license = passage.licenses[0];
+    const publicDomain = license?.restrictions?.publicDomain === true || license?.name === "Public Domain";
+    const notes = [];
+    if (license?.name !== "Public Domain")
+      notes.push(publicDomain ? "Public domain per source" : "Review edition rights");
+    if (passage.instructions.some(({ code }) => code === "plain-text-limits")) notes.push("Plain text only");
+    rights.replaceChildren(notes.join(" · "));
+    for (const url of new Set([...passage.attribution.urls, license?.url])) {
+      if (!url?.startsWith("https://")) continue;
+      const link = document.createElement("a");
+      link.href = url;
+      if (passage.attribution.text.includes(url)) {
+        const [before, after] = passage.attribution.text.split(url);
+        link.textContent = url;
+        document.querySelector("#credit").replaceChildren(`Psalm 119:105 · ${before}`, link, after);
+      } else {
+        link.textContent = url === license?.url ? "Edition" : "Source";
+        rights.append(" · ", link);
+      }
+    }
+    live.hidden = false;
+    showCode(versionId);
+    status.textContent = "";
+    if (passage.cache)
+      expiry = setTimeout(() => {
+        clearPassage();
+        status.textContent = "This reading expired. Load the verse again.";
+      }, passage.cache.expiresAt - Date.now());
+  } catch {
+    if (current === request)
+      status.textContent = "Couldn’t load this edition. The reading hasn’t changed. Try again.";
+  } finally {
+    if (current === request) {
+      select.disabled = load.disabled = false;
+      load.ariaBusy = "false";
+    }
+  }
+};
 
 const filters = document.querySelectorAll("[data-filter]");
 for (const button of filters) {
@@ -62,24 +199,14 @@ for (const button of filters) {
   button.onclick = () => {
     const filter = button.dataset.filter;
     for (const control of filters) control.ariaPressed = String(control === button);
-    for (const row of document.querySelectorAll("#comparison .grid")) {
-      const offline = row.querySelector('[data-key="Offline"]');
-      row.hidden = filter === "offline" ? !offline : filter === "keyless" && !row.hasAttribute("data-keyless");
-      if (offline) {
-        offline.hidden = filter !== "offline";
-        row.querySelector('[data-key="Storage"]').hidden = !offline.hidden;
-      }
-    }
-    document.querySelector("#caveat").textContent =
-      filter === "offline"
-        ? "Offline permission depends on the edition. A self-hosted server must still be reachable. Privacy notes cover hosted services."
-        : "Hosted providers see network details such as IP addresses. Offline reading requires local data and edition permission.";
+    for (const row of document.querySelectorAll("#comparison .grid:not([data-keyless])"))
+      row.hidden = filter === "keyless";
   };
 }
 
-const message = document.querySelector("output");
-let timer;
 for (const button of document.querySelectorAll("[data-copy]")) {
+  const message = document.querySelector(`output[for="${button.dataset.copy}"]`);
+  let timer;
   button.onclick = async () => {
     const source = document.getElementById(button.dataset.copy);
     try {

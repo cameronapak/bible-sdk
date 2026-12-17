@@ -1,5 +1,7 @@
 @import "@fontsource-variable/geist";
-@import "@faith-tools/sensible-ui/button";
+@import "@faith-tools/sensible-ui/button-group";
+@import "@faith-tools/sensible-ui/badge";
+@import "@faith-tools/sensible-ui/spinner";
 @import "@faith-tools/sensible-ui/accordion";
 @import "@faith-tools/sensible-ui/code/css";
 
@@ -37,7 +39,7 @@ a.button { border-radius: 40px; min-height: 44px; padding-inline: 17px; gap: 8px
 a { color: inherit; text-underline-offset: 4px; }
 a:hover { text-decoration: underline; }
 a.button:hover { text-decoration: none; }
-button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+sensible-button-group button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
 :focus-visible { outline: 2px solid #4885b3; outline-offset: 3px; }
 svg {
   width: 20px;
@@ -98,7 +100,14 @@ small { display: block; color: var(--sub); font-size: 14px; }
   margin: 16px 0 9px;
 }
 .verse small { font-size: 13px; }
-.verse .choices { justify-content: center; margin-top: 8px; }
+.verse .choices { margin: 12px auto 8px; }
+#translations { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 370px; margin: auto; }
+#translations select { min-width: 0; height: 44px; border-radius: 24px; padding-left: 14px; font: inherit; font-size: 14px; }
+#translations button { min-width: 116px; padding-inline: 10px; }
+#translations small { grid-column: 1 / -1; font-size: 12px; }
+#translations [role=status] { min-height: 18px; }
+#live-passage { overflow-wrap: anywhere; }
+#live-passage blockquote { white-space: pre-wrap; text-wrap: balance; }
 .verse .limitation { min-height: 20px; margin-top: 3px; font-size: 12px; }
 .choices button { font-size: 14px; }
 .choices button[aria-pressed="false"] { color: var(--sub); }
@@ -156,7 +165,8 @@ small { display: block; color: var(--sub); font-size: 14px; }
 }
 .install code { font: 13px var(--font-mono); overflow-wrap: anywhere; }
 .install button { padding: 0 12px; }
-.install + small { margin-top: 12px; }
+.demo details { margin-top: 18px; }
+.demo details a { display: block; padding: 10px 0; font-size: 14px; }
 sensible-code {
   --code-surface: var(--sheet);
   --code-foreground: var(--foreground);
@@ -167,7 +177,6 @@ sensible-code {
 .dark sensible-code { --code-surface: var(--sheet); --code-foreground: var(--foreground); }
 sensible-code .sensible-code-toolbar { padding: 4px 13px 4px 17px; background: var(--tint); }
 sensible-code .sensible-code-actions button { min-height: 40px; padding-inline: 12px; font: 500 13px "Geist Variable"; }
-.panel pre { min-height: 314px; }
 .panel pre,
 .panel pre code { line-height: 21px; }
 .panel pre code { font-size: 13px; }
@@ -177,17 +186,8 @@ details p { max-width: 72ch; margin-bottom: 12px; }
 footer { padding: 20px 0 38px; }
 footer small { font-size: 13px; }
 #agents { margin: 12px 0; }
-output:not(:empty) {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--primary);
-  color: var(--primary-foreground);
-  padding: 10px 16px;
-  border-radius: 24px;
-  white-space: nowrap;
-}
+output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
+.demo output { text-align: right; max-width: 425px; }
 
 @media (max-width: 940px) {
   .split,
@@ -226,7 +226,7 @@ output:not(:empty) {
   .panel small { min-height: 86px; }
   .verse { width: 100%; }
   .verse .art { max-height: 182px; }
-  .verse small:first-of-type { min-height: 36px; text-wrap: balance; }
+  .verse small { text-wrap: balance; }
   footer { gap: 4px; }
 }
 
@@ -245,13 +245,11 @@ button, a.button { transition: none; }
 .hero { padding: 30px 0 54px; }
 .hero .verse { width: 100%; }
 .intro p { max-width: 43ch; }
-.quick { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 22px; }
-.quick a { font-size: 13px; text-decoration: none; font-weight: 540; color: var(--foreground); }
-.quick a:hover { text-decoration: underline; }
-.quick small { display: inline; font-size: 12px; margin-left: 3px; }
+.quick { display: inline-block; font-size: 14px; padding-block: 12px; margin-top: 8px; color: var(--sub); }
 .demo p { margin: 16px 0; font-size: 17px; max-width: 44ch; }
 .demo .install { margin-top: 28px; }
 .panel .sensible-code-actions button { min-height: 44px; }
+.panel .sensible-code-actions [aria-pressed="true"] { background: var(--sheet); color: var(--foreground); border-color: var(--sub); }
 .compare h2 { font-size: clamp(27px, 3vw, 36px); }
 .compare .grid strong a { text-decoration-color: var(--border); }
 .compare .grid strong a:hover { text-decoration-color: currentColor; }
@@ -264,7 +262,8 @@ button, a.button { transition: none; }
 .explore p { font-size: 14px; }
 #agents { border-block: 1px solid var(--border); border-radius: 0; }
 #agents summary { min-height: 52px; }
-#agents button { margin-bottom: 14px; }
+#agents button { margin-right: 12px; vertical-align: middle; }
+#agents a { font-size: 14px; }
 .steps a { padding: 6px 0; }
 .verse blockquote { min-height: 2.65em; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
@@ -284,15 +283,11 @@ button, a.button { transition: none; }
   .demo p { max-width: 58ch; }
   .guide-head { gap: 20px; }
   .hero .verse { max-width: 385px; }
-  .quick { margin-top: 16px; }
 }
 
 @media (max-width: 650px) {
-  nav { gap: 10px; }
-  #theme { width: 34px; }
-  .quick { gap: 24px; }
-  .quick a { display: grid; gap: 1px; }
-  .quick small { margin-left: 0; }
+  nav { gap: 12px; }
+  .quick { font-size: 13px; }
   .hero { padding: 18px 0 32px; }
   .hero .art { max-height: 160px; }
   .demo p { font-size: 16px; }
@@ -302,7 +297,6 @@ button, a.button { transition: none; }
   .explore { padding: 32px 0 0; }
   .explore .status { position: absolute; right: 0; top: 16px; }
   .explore p { margin-block: 10px 4px; }
-  .panel pre { min-height: 348px; }
   .verse small { font-size: 12px; }
   .demo .install { margin-top: 18px; }
   .actions a.button { padding-inline: 13px; font-size: 13px; }
@@ -313,21 +307,20 @@ button, a.button { transition: none; }
 }
 
 @media (max-width: 370px) {
+  #translations { grid-template-columns: 1fr; }
+  #translations button { justify-self: center; }
   .verse blockquote { font-size: 18px; }
-  .verse .limitation { min-height: 36px; text-wrap: balance; }
-  nav { gap: 7px; }
+  nav { width: 100%; justify-content: space-between; }
   nav a { font-size: 12px; }
   .brand { font-size: 16px; }
   .brand svg { width: 20px; }
   .actions { gap: 6px; }
   .actions a.button { padding-inline: 10px; font-size: 13px; }
-  .quick { gap: 8px; }
 }
 
 .guide-head > * { max-width: 100%; }
 .filter { flex-shrink: 1; }
 .grid strong a { text-underline-offset: 3px; }
-.quick a { padding: 5px 0; }
 .explore .status { font-weight: 520; }
 .choices button { min-height: 44px; }
 

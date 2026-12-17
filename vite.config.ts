@@ -3,7 +3,8 @@ import { defineConfig } from "vite";
 // `vite build` makes the drop-in browser script for script tags and CDNs.
 // `vite build --mode lib` makes the ES module for bundlers, leaving dependencies to the bundler.
 // `vite build --mode site` builds the homepage and docs separately from the published package.
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode, command }) => ({
+  publicDir: mode === "site" || command === "serve" ? "public" : false,
   envPrefix: ["VITE_", "YVP_"],
   server: { host: true, allowedHosts: true },
   plugins: [{
