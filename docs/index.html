@@ -384,7 +384,7 @@ scriptureInline({ provider });</textarea>
 >&lt;/script></textarea>
             </sensible-code>
             <p>A standalone passage can set <code>provider="youversion"</code> and <code>yvp-public-app-key="YOUR_PUBLIC_APP_KEY"</code>. With JavaScript, the equivalent options are <code>{ provider: "youversion", yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" }</code>.</p>
-            <p>All built-in display providers add linked source credits. The fetch.bible adapter sanitizes native HTML, omits notes, loads its required stylesheet, and displays attribution separately.</p>
+            <p>All built-in display providers add linked source credits. The fetch.bible adapter sanitizes native HTML, turns publisher footnotes into buttons, loads its required stylesheet, and displays attribution separately.</p>
           </div>
         </details>
         <details>
@@ -483,7 +483,7 @@ console.log(daily.passage.attribution.text);</textarea>
             <thead><tr><th scope="col">Passage field</th><th scope="col">Meaning</th></tr></thead>
             <tbody>
               <tr><td><code>text</code></td><td>Plain Scripture without verse numbers, editorial headings, notes, or attribution. Meaningful breaks and wording remain; rich formatting does not.</td></tr>
-              <tr><td><code>notes</code></td><td>Only with <code>includeNotes: true</code>: publisher footnotes as <code>{ passageId, offset, text }</code>, where <code>offset</code> is the note's position in <code>text</code>. <code>capabilities.notes</code> says whether the provider supplies them; AO Lab and YouVersion do.</td></tr>
+              <tr><td><code>notes</code></td><td>Only with <code>includeNotes: true</code>: publisher footnotes as <code>{ passageId, offset, text }</code>. Use <code>text.slice(0, offset)</code> for the Scripture before the note. <code>capabilities.notes</code> is true for AO Lab, YouVersion, fetch.bible, and API.Bible.</td></tr>
               <tr><td><code>provider</code>, <code>source</code></td><td>Provider ID, source version ID, and URL: the AO Lab or bible-api.com chapter endpoint, fetch.bible TXT book endpoint, YouVersion HTTPS API base, or API.Bible website. Not a complete request log.</td></tr>
               <tr><td><code>requestedPassageId</code>, <code>passageId</code>, <code>reference</code></td><td>Requested and resolved USFM IDs and a readable reference.</td></tr>
               <tr><td><code>version</code></td><td>ID, title, abbreviation, available language metadata, and the source language identifier.</td></tr>
@@ -720,7 +720,7 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>reference</code></td><td><code>heading</code></td><td>Where the reference shows: <code>heading</code>, <code>citation</code>, <code>quote</code>, or <code>none</code>.</td></tr>
             <tr><td><code>verse-numbers</code></td><td>Shown</td><td><code>hide</code> removes verse numbers.</td></tr>
             <tr><td><code>headings</code></td><td>Shown</td><td><code>hide</code> removes section headings.</td></tr>
-            <tr><td><code>notes</code></td><td>Shown</td><td><code>hide</code> removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. AO Lab and YouVersion supply notes.</td></tr>
+            <tr><td><code>notes</code></td><td>Shown</td><td><code>hide</code> removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. AO Lab, YouVersion, fetch.bible, and API.Bible supply notes.</td></tr>
             <tr><td><code>red-letter</code></td><td>Provider styling</td><td><code>on</code> colors marked words of Jesus red; <code>off</code> uses the text color. Omitted: red for AO Lab, YouVersion, and fetch.bible; official muted styling for API.Bible. Requires source markers.</td></tr>
             <tr><td><code>theme</code></td><td><code>light</code></td><td><code>light</code>, <code>dark</code>, or <code>auto</code> to follow the system.</td></tr>
             <tr><td><code>direction</code></td><td>From the passage</td><td><code>ltr</code> or <code>rtl</code>.</td></tr>
