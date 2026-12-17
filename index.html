@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Bible SDK | Integrate Scripture and compare Bible APIs</title>
+    <meta
+      name="description"
+      content="Bring Scripture to your app with one JavaScript SDK. Compare five Bible APIs, translation permissions, reader privacy and offline options."
+    />
+    <link rel="canonical" href="https://bible-sdk.com/" />
+    <link rel="stylesheet" href="/src/home.css" />
+    <script>
+      document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches);
+    </script>
+    <script type="module" src="/src/home.js"></script>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 32 32">
+            <path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" />
+          </svg>
+          Bible SDK
+        </div>
+        <nav>
+          <a href="/docs/">Docs</a>
+          <a href="#agents">For agents</a>
+          <a href="https://github.com/cameronapak/bible-sdk">GitHub ↗</a>
+          <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
+            <svg class="moon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg
+            ><svg class="sun" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+            </svg>
+          </button>
+        </nav>
+      </header>
+      <main>
+        <div class="hero split">
+          <section class="intro">
+            <h1>
+              Bring Scripture to your app
+              <span>with confidence.</span>
+            </h1>
+            <p>
+              Help people read the Bible in a translation they know. Compare usage rights and privacy, then connect
+              to five Bible providers through one JavaScript SDK.
+            </p>
+            <div class="actions">
+              <a class="button" href="#example">Try the example ↓</a>
+              <a class="button" data-variant="outline" href="#compare">Compare providers</a>
+            </div>
+            <div class="quick">
+              <a href="#features">
+                Bible reading
+                <small>Available</small>
+              </a>
+              <a href="#features">
+                Search
+                <small>In review</small>
+              </a>
+              <a href="#features">
+                Audio
+                <small>In review</small>
+              </a>
+            </div>
+          </section>
+          <div class="verse">
+            <svg class="art" viewBox="0 0 500 228" aria-hidden="true">
+              <defs>
+                <clipPath id="cut"><path d="M5 154Q65 4 250 4T495 154Q378 222 250 222T5 154" /></clipPath>
+              </defs>
+              <g clip-path="url(#cut)" id="hills"></g>
+            </svg>
+            <div aria-live="polite">
+              <div data-sample="ao-lab">
+                <blockquote>
+                  Your word is a lamp to my feet
+                  <br />
+                  and a light to my path.
+                </blockquote>
+                <small>Psalm 119:105 · Berean Standard Bible. <a href="https://berean.bible/">https://berean.bible/</a></small>
+                <small class="limitation">
+                  <a href="https://berean.bible/">Translation website</a> ·
+                  Source: <a href="https://bible.helloao.org/docs/">AO Lab Free Use Bible API</a>
+                </small>
+              </div>
+              <div data-sample="bible-api" hidden>
+                <blockquote>
+                  Your word is a lamp to my feet,
+                  <br />
+                  and a light for my path.
+                </blockquote>
+                <small>
+                  Psalm 119:105 · World English Bible.
+                  <a href="https://github.com/seven1m/open-bibles#translation-details">Public Domain</a> ·
+                  Source: <a href="https://bible-api.com/">Bible API</a>
+                </small>
+                <small class="limitation">
+                  Plain text may omit publisher formatting.
+                </small>
+              </div>
+            </div>
+            <div class="choices" role="group" aria-label="Passage provider"></div>
+          </div>
+        </div>
+        <div class="steps">
+          <section>
+            <svg viewBox="0 0 24 24"><path d="M2 4q6 0 10 3 4-3 10-3v15q-6 0-10 3-4-3-10-3ZM12 7v15" /></svg>
+            <h2>Access Scripture</h2>
+            <p>Read a verse, range, or chapter. Switch providers without rewriting the passage request.</p>
+            <a href="#example">See the code ↓</a>
+          </section>
+          <section>
+            <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v6h5M8 14l3 3 5-5" /></svg>
+            <h2>Understand permissions</h2>
+            <p>
+              Check the edition’s terms before you fetch. Keep its attribution and display instructions with the
+              text.
+            </p>
+            <a href="/docs/#display-guidance">Read the usage guide ↗</a>
+          </section>
+          <section>
+            <svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6" /></svg>
+            <h2>Respect your readers</h2>
+            <p>See who receives each request, what gets stored, and which sources allow offline reading.</p>
+            <a href="#compare">Compare privacy ↓</a>
+          </section>
+        </div>
+        <section class="demo" id="example">
+          <div class="split">
+            <div>
+              <h2>
+                One passage.
+                <br />
+                Two sources.
+              </h2>
+              <p>
+                Switch providers to see how to fetch Psalm 119:105. The setup changes, but the passage request
+                stays the same.
+              </p>
+              <div class="install">
+                <code id="command">pnpm add @faith-tools/bible-sdk</code>
+                <button data-copy="command" aria-label="Copy install command">Copy</button>
+              </div>
+              <small>
+                Neither example needs an API key. Check the
+                <a href="#compare">edition’s terms</a>
+                before using its text.
+              </small>
+            </div>
+            <div class="panel">
+              <div class="choices" role="group" aria-label="Example provider"></div>
+              <div data-sample="ao-lab">
+                <sensible-code language="javascript" data-wrap="true">
+                  <textarea readonly>
+import { createScriptureClient }
+  from "@faith-tools/bible-sdk/data";
+
+const bible = createScriptureClient();
+const p = await bible.getPassage({
+  passageId: "PSA.119.105"
+});
+console.log(p.text, p.attribution,
+  p.instructions);</textarea>
+                </sensible-code>
+                <small>
+                  BSB · No key or SDK telemetry. AO Lab receives the request, including the reader’s IP on direct
+                  browser calls.
+                </small>
+              </div>
+              <div data-sample="bible-api" hidden>
+                <sensible-code language="javascript" data-wrap="true">
+                  <textarea readonly>
+import { createScriptureClient }
+  from "@faith-tools/bible-sdk/data";
+import { createBibleApiProvider }
+  from "@faith-tools/bible-sdk/providers/bible-api";
+
+const bible = createScriptureClient({
+  provider: createBibleApiProvider(),
+});
+const p = await bible.getPassage({
+  passageId: "PSA.119.105"
+});
+console.log(p.text, p.attribution,
+  p.instructions);</textarea>
+                </sensible-code>
+                <small>
+                  WEB · Plain text may omit formatting. Keep source notices. Hosted requests are logged.
+                </small>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="compare" id="compare">
+          <div class="guide-head">
+            <div>
+              <h2>Which Bible provider fits your app?</h2>
+              <p>See what you can store and what each service learns about your readers.</p>
+            </div>
+            <div class="filter" role="group" aria-label="Filter providers">
+              <button data-filter="all" aria-pressed="true">All five</button>
+              <button data-filter="keyless" aria-pressed="false">No API key</button>
+              <button data-filter="offline" aria-pressed="false">Offline options</button>
+            </div>
+          </div>
+          <div class="grid head">
+            <b>Provider</b>
+            <b>Access</b>
+            <b>Storage &amp; permissions</b>
+            <b>Reader privacy</b>
+          </div>
+          <div id="comparison" aria-live="polite">
+            <div class="grid" data-keyless>
+              <strong><a href="https://bible.helloao.org/docs/terms.html">AO Lab ↗</a></strong>
+              <span data-key="Access">No key · BSB</span>
+              <span data-key="Storage">The service allows persistent caching and downloads.</span>
+              <span data-key="Offline" hidden>Download permitted data and use a custom provider.</span>
+              <span data-key="Privacy">No SDK telemetry. AO Lab receives request metadata.</span>
+            </div>
+            <div class="grid" data-keyless>
+              <strong><a href="https://fetch.bible/legal/terms/">fetch.bible ↗</a></strong>
+              <span data-key="Access">No key · declare usage</span>
+              <span data-key="Storage">Allows downloads and persistent caching.</span>
+              <span data-key="Offline" hidden>Use a local collection with a custom provider.</span>
+              <span data-key="Privacy">Logs IP, browser version and time.</span>
+            </div>
+            <div class="grid" data-keyless>
+              <strong><a href="https://bible-api.com/">bible-api.com ↗</a></strong>
+              <span data-key="Access">No key · WEB</span>
+              <span data-key="Storage">Self-host source data for offline use. No bulk API downloads.</span>
+              <span data-key="Offline" hidden>Run your own server and set baseUrl. No bulk API downloads.</span>
+              <span data-key="Privacy">Hosted logs include IP and URL for 30 days.</span>
+            </div>
+            <div class="grid">
+              <strong><a href="https://platform.youversion.com/terms">YouVersion ↗</a></strong>
+              <span data-key="Access">Public app key</span>
+              <span data-key="Storage">Respect cache headers. No permanent copies or bulk downloads.</span>
+              <span data-key="Privacy">Keep usage reporting enabled. Newer clients store an installation ID.</span>
+            </div>
+            <div class="grid">
+              <strong><a href="https://api.bible/terms-and-conditions">API.Bible ↗</a></strong>
+              <span data-key="Access">Private server key</span>
+              <span data-key="Storage">Refresh within 30 days. Earlier deletion may apply.</span>
+              <span data-key="Privacy">Report every web view via FUMS, including cached views.</span>
+            </div>
+          </div>
+          <small id="caveat">
+            Hosted providers see network details such as IP addresses. Offline reading requires local data and
+            edition permission.
+          </small>
+          <small>
+            Each translation has its own license. Check
+            <a href="/docs/#providers">provider and edition terms</a>
+            before commercial use, redistribution, or sending text to an AI model.
+          </small>
+        </section>
+        <section class="explore" id="features">
+          <h2>What can you build?</h2>
+          <div class="steps">
+            <section>
+              <span class="status">Available</span>
+              <h3>Bible reading</h3>
+              <p>
+                Browse books and chapters, then read a passage with attribution from any of the five providers.
+              </p>
+              <a href="/docs/#passage-data">Passage data ↗</a>
+            </section>
+            <section>
+              <span class="status">Available</span>
+              <h3>Browser components</h3>
+              <p>Add a passage, a translation picker, or a Scripture card to a web page without a framework.</p>
+              <a href="/docs/#getting-started">Try the components ↗</a>
+            </section>
+            <section>
+              <span class="status">In review</span>
+              <h3>Search</h3>
+              <p>The proposal covers YouVersion and API.Bible search, plus optional local indexing for AO Lab.</p>
+              <a href="https://github.com/cameronapak/bible-sdk/pull/57">Search proposal ↗</a>
+            </section>
+            <section>
+              <span class="status">In review</span>
+              <h3>Audio</h3>
+              <p>The proposal covers API.Bible chapter audio and AO Lab narrators and verse timings.</p>
+              <a href="https://github.com/cameronapak/bible-sdk/pull/58">Audio proposal ↗</a>
+            </section>
+          </div>
+        </section>
+      </main>
+      <details id="agents">
+        <summary>For agents · Copy setup guidance</summary>
+        <p id="guide">
+          Use @faith-tools/bible-sdk/data for async JavaScript. Start with AO Lab, BSB and PSA.119.105. Use
+          provider-specific version IDs. Review edition rights before fetching or sending text to a model. Preserve
+          attribution and instructions. Keep API.Bible on the server. See https://bible-sdk.com/docs/#providers
+        </p>
+        <button data-copy="guide">Copy guidance</button>
+      </details>
+      <footer>
+        <small>Independent community project · @faith-tools/bible-sdk</small>
+        <a href="/docs/#getting-started">Explore browser components →</a>
+      </footer>
+      <output></output>
+    </div>
+  </body>
+</html>
