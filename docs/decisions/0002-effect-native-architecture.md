@@ -35,7 +35,7 @@ One gap exists today: `createApiBibleProvider` returns only Effect operations, s
 | --- | --- | --- | --- |
 | AO Lab (default) | `free-use-bible-api` 1.16.0, MIT, with its cache off | [Official subset](../../openapi/ao-lab/README.md), MIT | Candidate for a direct Effect HTTP adapter: the spec, code, and content terms permit it. The spec is a guide, not a strict validator: sampled live responses include fields its schemas reject. |
 | YouVersion | `@youversion/platform-core` ^3.4.0, Apache-2.0, loaded on demand | [Independent description](../../openapi/youversion/README.md) | Keep the SDK. Replace it only if YouVersion confirms in writing that a client without it meets the usage-reporting condition and display requirements. |
-| fetch.bible | `@gracious.tech/fetch-client` 2.6.0, the official client | [Independent description](../../openapi/fetch-bible/README.md) | Keep the client for now. A direct Effect adapter is permitted and carries no reporting or credential obligation, but it must first port the MIT-0 client logic the README lists: license filtering, manifest repair, verse ranges, and attribution formats. |
+| fetch.bible | Effect `HttpClient` through `httpGetJson`, with the official client's MIT-0 logic ported | [Independent description](../../openapi/fetch-bible/README.md) | Direct. The port keeps license filtering, manifest repair, verse ranges, and attribution formats, and matched the official client 2.6.0 on recorded live files. |
 | bible-api.com | Effect `HttpClient` through `httpGetJson`, no retries | [Independent description](../../openapi/bible-api/README.md) | Direct. The adapter keeps its own response schemas instead of generated ones; the [README](../../openapi/bible-api/README.md#generated-client) gives the comparison. [ADR 0001](0001-bible-api-plain-text.md) covers its text limits. |
 | API.Bible (server-only) | The host application's own `@americanbible/api-bible-sdk` client, passed in | [Independent subset](../../openapi/api-bible/README.md) | Keep the SDK. The official spec has no license, the adapter must keep the private key on the host's server, and FUMS reporting stays host-owned. |
 
@@ -68,7 +68,7 @@ Revisit when `effect/ui` leaves experimental status, or when a spike on one comp
 
 - **Separate npm client packages per provider:** a reusable Effect client for each upstream API. Rejected: it adds releases and a version matrix while the only consumer is this SDK, and it splits the shared request policy, caching, and attribution contract.
 - **Generate a full client from each upstream spec:** most specs are unlicensed or private, and full coverage drags in operations the adapter never calls. Rejected in favor of scoped contracts for the operations in use.
-- **Keep every official SDK permanently:** simplest, but upstream fixes then wait for SDK releases, and SDK transports often ignore cancellation, as the YouVersion and fetch.bible clients do today. Rejected as a default; kept where an SDK carries an obligation.
+- **Keep every official SDK permanently:** simplest, but upstream fixes then wait for SDK releases, and SDK transports often ignore cancellation, as the YouVersion client does today. Rejected as a default; kept where an SDK carries an obligation.
 - **Expose only Effect APIs:** forces every user to learn and install Effect. Rejected; the Promise functions and web components remain first-class.
 - **Rewrite components in a UI framework now:** breaks the framework-free boundary and the compatibility contract, and Effect UI is still experimental. Deferred, as above.
 

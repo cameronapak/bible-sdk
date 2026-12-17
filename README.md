@@ -727,7 +727,7 @@ Shared facade discovery/display caches and built-in adapter payload caches each 
 
 ### Effect configuration and custom providers
 
-Effects support fiber interruption and `Effect.runPromise(program, { signal })`. The simple async API does not expose an interruption option. AO Lab and API.Bible receive the transport's abort signal. YouVersion and fetch.bible SDKs do not expose transport cancellation; interruption stops waiting and ignores their late results, but does not claim to stop their underlying downloads. Components interrupt obsolete loads and use scoped listener/timer cleanup.
+Effects support fiber interruption and `Effect.runPromise(program, { signal })`. The simple async API does not expose an interruption option. AO Lab, fetch.bible, and API.Bible receive the transport's abort signal. The YouVersion SDK does not expose transport cancellation; interruption stops waiting and ignores its late results, but does not claim to stop its underlying downloads. Components interrupt obsolete loads and use scoped listener/timer cleanup.
 
 Named spans connect client operations, provider operations, and upstream requests to your application's Effect tracer. The SDK does not choose a telemetry backend or export content, credentials, or errors to a hosted service. Configure an Effect tracer or OTLP layer in your application.
 

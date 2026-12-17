@@ -564,7 +564,7 @@ console.log(daily.passage.attribution.text);</textarea>
         <details id="advanced-effect">
           <summary>Layers, tracing, cancellation, and custom data providers</summary>
           <div class="stack">
-        <p>Effects support fiber interruption and <code>Effect.runPromise(program, { signal })</code>. The simple async API does not expose an interruption option. AO Lab and API.Bible receive transport cancellation. YouVersion and fetch.bible SDKs do not expose transport cancellation: interruption stops waiting and ignores late results, not their underlying downloads. Components interrupt obsolete loads and use scoped listener/timer cleanup.</p>
+        <p>Effects support fiber interruption and <code>Effect.runPromise(program, { signal })</code>. The simple async API does not expose an interruption option. AO Lab, fetch.bible, and API.Bible receive transport cancellation. The YouVersion SDK does not expose transport cancellation: interruption stops waiting and ignores late results, not its underlying downloads. Components interrupt obsolete loads and use scoped listener/timer cleanup.</p>
         <p>Named spans connect SDK, provider, and request operations to your application's Effect tracer. The SDK does not choose a telemetry backend or export to a hosted service. Inject providers through the <code>BibleSource</code> service and Layers for deterministic tests:</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { Effect } from "effect";

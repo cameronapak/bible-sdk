@@ -368,6 +368,70 @@ it.live("deduplicates book downloads, retries failures, and clears caches", () =
   expect(resources.counts.get(url)).toBe(3);
 }));
 
+it.live("requests fetch.bible files directly: simple GETs, aborts on interruption, and the CDN's HTML page means missing", () => Effect.gen(function*() {
+  const resources = fetchResources();
+  Object.assign(resources.manifest.bibles, { eng_broken: { name: 5 }, eng_html: resources.manifest.bibles.eng_bsb });
+  const transport = vi.mocked(globalThis.fetch);
+  const serve = transport.getMockImplementation()!;
+  const client = createScriptureClient({ provider: createFetchBibleProvider({ usage: { commercial: true } }) });
+  // One malformed manifest entry is dropped without hiding the rest.
+  expect((yield* client.listVersions()).map((version) => version.id)).toEqual(["eng_bsb", "eng_html"]);
+  expect((yield* client.getPassage({ passageId: "3JN.1.2" })).text).toBe("Selected words.");
+  // Browsers preflight any custom header, such as traceparent, and fetch.bible rejects every preflight.
+  for (const [, init] of transport.mock.calls) expect([...new Headers(init?.headers).keys()]).toEqual([]);
+
+  transport.mockImplementation(async (input, init) => String(input).includes("/eng_html/")
+    ? new Response("<!DOCTYPE html><title>fetch.bible</title>", { headers: { "content-type": "Text/HTML; charset=utf-8" } })
+    : serve(input, init));
+  const calls = transport.mock.calls.length;
+  expect(yield* Effect.flip(client.getPassage({ versionId: "eng_html", passageId: "3JN.1.2" }))).toMatchObject({ code: "unavailable", retryable: false });
+  expect(transport.mock.calls.length).toBe(calls + 1);
+
+  let signal: AbortSignal | undefined;
+  transport.mockImplementation((_input, init) => new Promise((_, reject) => {
+    signal = init!.signal!;
+    signal.addEventListener("abort", () => reject(signal!.reason));
+  }));
+  const fiber = yield* Effect.forkChild(client.getPassage({ passageId: "PSA.1.2" }));
+  while (!signal) yield* Effect.sleep("1 millis");
+  yield* Fiber.interrupt(fiber);
+  expect(signal.aborted).toBe(true);
+}));
+
+it.effect("ports fetch.bible's license filter, manifest repair, book-name fallback, and attribution formats", () => Effect.gen(function*() {
+  const resources = fetchResources();
+  const base = resources.manifest.bibles.eng_bsb;
+  const restrictions = { forbid_limitless: false, forbid_commercial: true, forbid_derivatives: "same-license", forbid_attributionless: false, forbid_other: true };
+  Object.assign(resources.manifest.bibles, {
+    eng_custom: { ...base, books_nt: true, copyright: { attribution: "A&B", attribution_url: 'https://example.com/"owner', licenses: [{ license: restrictions, url: "https://example.com/custom" }] } },
+    eng_partial: { ...base, books_ot: ["psa", "zzz"], books_nt: [], partial: ["psa"] },
+    eng_nobooks: { ...base, books_ot: ["zzz"], books_nt: [] },
+    zzz_unknown: base,
+  });
+  const versions = (usage: Parameters<typeof createFetchBibleProvider>[0]["usage"]) => Effect.map(createScriptureClient({ provider: createFetchBibleProvider({ usage }) }).listVersions(), (list) => list.map((version) => version.id).sort());
+  // Defaults: limitless true, derivatives false; forbid_other never filters; "same-license" allows only same-license licenses.
+  expect(yield* versions({ commercial: false })).toEqual(["eng_bsb", "eng_custom", "eng_nc", "eng_partial"]);
+  expect(yield* versions({ commercial: true })).toEqual(["eng_bsb", "eng_partial"]);
+  expect(yield* versions({ commercial: false, derivatives: "same-license" })).toEqual(["eng_bsb", "eng_custom", "eng_nc", "eng_partial"]);
+  expect(yield* versions({ commercial: false, derivatives: true })).toEqual(["eng_bsb", "eng_nc", "eng_partial"]);
+  const provider = createFetchBibleProvider({ usage: { commercial: false } });
+  const client = createScriptureClient({ provider });
+  expect((yield* client.listVersions()).find((version) => version.id === "eng_bsb")?.languageName).toBe("English");
+  // Unknown book codes are dropped; partial books stay available.
+  expect(yield* client.listBooks({ versionId: "eng_partial" })).toEqual([{ id: "PSA", title: "Psalms" }]);
+  // A whole testament expands to the bundled books, and a malformed local name falls back to English.
+  vi.mocked(globalThis.fetch).mockImplementationOnce(async () => Response.json({ book_names: { "3jn": { normal: null }, mat: "bad" } }));
+  const books = yield* client.listBooks({ versionId: "eng_custom" });
+  expect(books).toHaveLength(28);
+  expect(books.slice(0, 2)).toEqual([{ id: "PSA", title: "Psalms" }, { id: "MAT", title: "Matthew" }]);
+  expect(books.slice(-3)).toEqual([{ id: "3JN", title: "3 John" }, { id: "JUD", title: "Jude" }, { id: "REV", title: "Revelation" }]);
+  const passage = yield* client.getPassage({ versionId: "eng_custom", passageId: "3JN.1.2" });
+  expect(passage.attribution.text).toBe("[Custom license - A&B] · Source: fetch.bible");
+  const display = yield* provider.effects.getPassageDisplay("eng_custom", "3JN.1.2");
+  expect(display.html).toMatch(/^<div class="fb-chapter" data-c="1">/);
+  expect(display.attributionHtml).toBe('<a href="https://example.com/&quot;owner">A&amp;B</a>\n                (<a href="https://example.com/custom">Custom license</a>) · Source: <a href="https://fetch.bible/">fetch.bible</a>');
+}));
+
 it.effect("rejects malformed, descending, unsafe, and cross-chapter references before requesting data", () => Effect.gen(function*() {
   const client = createScriptureClient();
   for (const passageId of ["JHN.3.0", "JHN.3.3-2", "JHN.3.2-4.1", "JHN.3.9007199254740992", "jhn.3.1", "../JHN.3.1"]) {
