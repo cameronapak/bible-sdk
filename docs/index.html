@@ -235,7 +235,7 @@ scriptureInline({ root: document.querySelector("article"), provider });</textare
           <summary>API.Bible: your own server-side client</summary>
           <div class="stack">
             <p><strong>Browser components use your server.</strong> Create an endpoint on your backend or a compatible serverless function. The component requests passages from that endpoint; only your server sends the private key to API.Bible. See the <a href="#api-bible-components">passage component example</a>.</p>
-            <p>Install the <a href="https://api.bible/sdk">official SDK</a> alongside Bible SDK on a Node 20+ or Bun server. This adapter uses the <code>node</code> export condition; other server runtimes need Node-compatible package resolution:</p>
+            <p>Install the <a href="https://api.bible/sdk">official SDK</a> alongside Bible SDK on a Node 22.12.0+ or Bun server. This adapter uses the <code>node</code> export condition; other server runtimes need Node-compatible package resolution:</p>
             <sensible-code language="sh" data-wrap="true">
               <textarea readonly>pnpm add @faith-tools/bible-sdk @americanbible/api-bible-sdk</textarea>
             </sensible-code>

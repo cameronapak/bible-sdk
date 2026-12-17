@@ -19,17 +19,17 @@ jobs:
     outputs:
       mode: ${{ steps.changesets.outputs.mode }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6.1.0
-      - uses: actions/setup-node@v6
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - id: changesets
-        uses: changesets/action/select-mode@v2.0.0
+        uses: changesets/action/select-mode@v2.2.0
 
   version:
     if: needs.select-mode.outputs.mode == 'version'
@@ -39,17 +39,17 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6.1.0
-      - uses: actions/setup-node@v6
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       # The docs' pinned CDN URLs stay on the published version here; the publish job moves them.
-      - uses: changesets/action/version@v2.0.0
+      - uses: changesets/action/version@v2.2.0
         with:
           # The GitHub API mode pushes a temporary changesets-ghcommit-temp/* branch first.
           # Cloudflare starts a preview build for it, then cancels it when the branch is
@@ -64,18 +64,18 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6.1.0
-      - uses: actions/setup-node@v6
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - id: changesets
-        uses: changesets/action/publish@v2.0.0
+        uses: changesets/action/publish@v2.2.0
       # Cloudflare deploys every push to main, so the docs' copy-paste CDN URLs move to the new
       # version only after jsDelivr serves it. A push with this job's token starts no workflows.
       - if: steps.changesets.outputs.published == 'true'

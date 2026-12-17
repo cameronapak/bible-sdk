@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-
-// jsdom has no matchMedia, which the passage component reads when it loads.
-window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
-const { scriptureInline } = await import("./index");
+import { scriptureInline } from "./index";
 
 // MutationObserver callbacks run as a microtask after the change.
 const settle = () => new Promise((resolve) => setTimeout(resolve));

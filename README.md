@@ -453,7 +453,7 @@ There is no native daily calendar: `capabilities.verseOfTheDay` is `false`. Rand
 
 **Browser components use your server.** Create an endpoint on your backend or a compatible serverless function. The component requests passages from that endpoint; only your server sends the private key to API.Bible.
 
-Install the [official SDK](https://api.bible/sdk) alongside Bible SDK on a Node 20+ or Bun server. This adapter uses the `node` export condition; other server runtimes need Node-compatible package resolution:
+Install the [official SDK](https://api.bible/sdk) alongside Bible SDK on a Node 22.12.0+ or Bun server. This adapter uses the `node` export condition; other server runtimes need Node-compatible package resolution:
 
 ```sh
 pnpm add @faith-tools/bible-sdk @americanbible/api-bible-sdk

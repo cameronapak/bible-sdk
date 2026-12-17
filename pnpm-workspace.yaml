@@ -1,0 +1,3 @@
+minimumReleaseAgeExclude:
+  - launder@1.7.3
+  - sanitize-html@2.19.0
