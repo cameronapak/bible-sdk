@@ -483,7 +483,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 // and reports passage.reporting.token on each actual web display.
 ```
 
-Set upstream `maxAttempts: 1` so Effect owns retries and deadlines, and avoid SDK hooks/custom transports that log credentials or response bodies. Choose `defaultVersionId` from your account's `listVersions()` results, not an AO Lab or YouVersion ID. No edition is chosen automatically. Chapters exclude intro entries. Plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes and does not claim KJV numbering. Incomplete endpoint coverage fails rather than silently claiming the whole requested range; the upstream passage endpoint can limit results to 200 verses.
+Set upstream `maxAttempts: 1` so Effect owns retries and deadlines. The adapter cannot change a client you pass in; without that setting, the SDK makes up to three total attempts per call for 429, 5xx, and network failures, beneath Effect's own retries. Avoid SDK hooks/custom transports that log credentials or response bodies. Choose `defaultVersionId` from your account's `listVersions()` results, not an AO Lab or YouVersion ID. No edition is chosen automatically. Chapters exclude intro entries. Plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes and does not claim KJV numbering. Incomplete endpoint coverage fails rather than silently claiming the whole requested range; the upstream passage endpoint can limit results to 200 verses.
 
 **Application obligations:** review the [Terms](https://api.bible/terms-and-conditions), [AUP and account agreements](https://care.api.bible/article/392-how-to-create-a-new-app), and each translation's metadata. Returned instructions are guidance, not certification of compliance.
 
@@ -700,7 +700,7 @@ An overlapping range does not establish why a particular verse is empty. Psalm r
 
 ### Errors, caching, and custom providers
 
-Async methods reject with the original `ScriptureError` for expected failures. Its `code` distinguishes `invalid_reference`, `unavailable`, `unsupported`, `authentication`, `rate_limit`, `network`, `timeout`, and `invalid_response`. Upstream HTTP errors are classified when their status is available; other source failures use `network`. The original error can remain in `cause`, which can contain sensitive provider diagnostics, so do not expose it to readers. API.Bible discards upstream diagnostics and response-validation causes. Programming defects are not converted to expected errors.
+Async methods reject with the original `ScriptureError` for expected failures. Its `code` distinguishes `invalid_reference`, `unavailable`, `unsupported`, `authentication`, `rate_limit`, `network`, `timeout`, and `invalid_response`. Upstream HTTP errors are classified when their status is available; other source failures use `network`. The original error can remain in `cause`, which can contain sensitive provider diagnostics, so do not expose it to readers. API.Bible discards upstream diagnostics and response-validation causes. It classifies documented 403 messages: an unknown or unlicensed Bible is `unavailable`, an exhausted daily or monthly quota is `rate_limit`, and an invalid key or inactive application is `authentication`. Other 401 and 403 responses remain `authentication`. Programming defects are not converted to expected errors.
 
 ```ts
 import { createScriptureClient, ScriptureError } from "@faith-tools/bible-sdk/data";
@@ -715,7 +715,7 @@ try {
 }
 ```
 
-Built-in source requests except bible-api.com retry network and rate-limit failures twice, with exponential delays starting at 100ms. A 15-second deadline bounds each request's entire retry sequence. Authentication, unavailable content, invalid references, and invalid responses do not retry. bible-api.com never retries automatically. Override `RequestPolicy` with `Effect.provideService` for a program. Legacy Promise-only custom providers have a deadline but no automatic retries.
+Built-in source requests except bible-api.com retry network and rate-limit failures twice, with exponential delays starting at 100ms. A 15-second deadline bounds each request's entire retry sequence. Two rate limits do not retry: YouVersion rate limits and blocked browser requests, and API.Bible's exhausted daily or monthly quota, which lasts until it resets. API.Bible 429 responses still retry. Authentication, unavailable content, invalid references, and invalid responses do not retry. bible-api.com never retries automatically. Override `RequestPolicy` with `Effect.provideService` for a program. Legacy Promise-only custom providers have a deadline but no automatic retries.
 
 Shared facade discovery/display caches and built-in adapter payload caches each hold at most 256 entries, not a byte limit. Upstream response memoization is disabled; failed or malformed payloads can be downloaded again.
 

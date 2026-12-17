@@ -1,0 +1,664 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "API.Bible subset used by Bible SDK",
+    "version": "2026-12-17",
+    "description": "Independently written description of the six API.Bible v1 HTTP operations that Bible SDK's server-only API.Bible adapter calls through @americanbible/api-bible-sdk 2.0.2. It is not the official API.Bible specification, it covers no other endpoints, and it grants no right to API.Bible content. See README.md for sources, rights, and known drift.",
+    "termsOfService": "https://api.bible/terms-and-conditions",
+    "license": {
+      "name": "MIT (this description only)",
+      "url": "https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md"
+    }
+  },
+  "externalDocs": {
+    "description": "Official API.Bible OpenAPI document (authoritative)",
+    "url": "https://rest.api.bible/v1/swagger.json"
+  },
+  "servers": [
+    {
+      "url": "https://rest.api.bible/v1"
+    }
+  ],
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "discovery",
+      "description": "Bible, book, and chapter lists."
+    },
+    {
+      "name": "content",
+      "description": "Scripture content. Each response carries a FUMS token."
+    }
+  ],
+  "paths": {
+    "/bibles": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "operationId": "listBibles",
+        "summary": "List the Bibles the key can access",
+        "description": "Adapter: listVersions, with include-full-details=true.",
+        "parameters": [
+          {
+            "name": "include-full-details",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "When true, each Bible also carries copyright and info."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accessible Bibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BibleListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bibles/{bibleId}": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "operationId": "getBible",
+        "summary": "Get one Bible with its publisher notices",
+        "description": "Adapter: cached Bible details used for attribution, direction, and language.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bibleId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BibleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bibles/{bibleId}/books": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "operationId": "listBooks",
+        "summary": "List the books in a Bible",
+        "description": "Adapter: listBooks, with no query parameters.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bibleId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Books",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bibles/{bibleId}/books/{bookId}/chapters": {
+      "get": {
+        "tags": [
+          "discovery"
+        ],
+        "operationId": "listChapters",
+        "summary": "List the chapters in a book",
+        "description": "Adapter: listChapters. The list can include a book introduction whose number is \"intro\"; the adapter skips it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bibleId"
+          },
+          {
+            "name": "bookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{3}$"
+            },
+            "description": "USFM book code.",
+            "example": "JHN"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chapters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChapterListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bibles/{bibleId}/chapters/{chapterId}": {
+      "get": {
+        "tags": [
+          "content"
+        ],
+        "operationId": "getChapter",
+        "summary": "Get a whole chapter's content",
+        "description": "Adapter: getPassageData (content-type=json) and getPassageDisplay (content-type=html) for whole-chapter passage IDs.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bibleId"
+          },
+          {
+            "name": "chapterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Book code and chapter number.",
+            "example": "JHN.3"
+          },
+          {
+            "$ref": "#/components/parameters/contentType"
+          },
+          {
+            "$ref": "#/components/parameters/includeNotes"
+          },
+          {
+            "$ref": "#/components/parameters/includeTitles"
+          },
+          {
+            "$ref": "#/components/parameters/includeChapterNumbers"
+          },
+          {
+            "$ref": "#/components/parameters/includeVerseNumbers"
+          },
+          {
+            "$ref": "#/components/parameters/includeVerseSpans"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chapter content with a FUMS token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bibles/{bibleId}/passages/{passageId}": {
+      "get": {
+        "tags": [
+          "content"
+        ],
+        "operationId": "getPassage",
+        "summary": "Get a verse or verse range",
+        "description": "Adapter: getPassageData and getPassageDisplay for verse passage IDs. The adapter sends a single verse ID or a same-chapter range written as two full verse IDs. API.Bible returns at most 200 verses and reports the range actually returned in data.id.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bibleId"
+          },
+          {
+            "name": "passageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A verse ID, or two verse IDs joined by a hyphen.",
+            "example": "JHN.3.16-JHN.3.18"
+          },
+          {
+            "$ref": "#/components/parameters/contentType"
+          },
+          {
+            "$ref": "#/components/parameters/includeNotes"
+          },
+          {
+            "$ref": "#/components/parameters/includeTitles"
+          },
+          {
+            "$ref": "#/components/parameters/includeChapterNumbers"
+          },
+          {
+            "$ref": "#/components/parameters/includeVerseNumbers"
+          },
+          {
+            "$ref": "#/components/parameters/includeVerseSpans"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Passage content with a FUMS token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "api-key",
+        "description": "Each application's own private key. Server-side only."
+      }
+    },
+    "parameters": {
+      "bibleId": {
+        "name": "bibleId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "API.Bible Bible ID.",
+        "example": "bba9f40183526463-01"
+      },
+      "contentType": {
+        "name": "content-type",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "html",
+            "json",
+            "text"
+          ],
+          "default": "html"
+        },
+        "description": "The adapter sends json for data and html for displays."
+      },
+      "includeNotes": {
+        "name": "include-notes",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "includeTitles": {
+        "name": "include-titles",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "includeChapterNumbers": {
+        "name": "include-chapter-numbers",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "includeVerseNumbers": {
+        "name": "include-verse-numbers",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "includeVerseSpans": {
+        "name": "include-verse-spans",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Error. 401 means no key was sent. 403 covers an invalid key, an unlicensed or unknown Bible, exhausted quota, and inactive applications; read message to tell them apart.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Language": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ISO 639-3 code."
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameLocal": {
+            "type": "string",
+            "nullable": true
+          },
+          "script": {
+            "type": "string",
+            "nullable": true
+          },
+          "scriptDirection": {
+            "type": "string",
+            "nullable": true,
+            "description": "Observed and officially documented as LTR or RTL (upper case)."
+          }
+        }
+      },
+      "Bible": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "abbreviation",
+          "language"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameLocal": {
+            "type": "string",
+            "nullable": true
+          },
+          "abbreviation": {
+            "type": "string"
+          },
+          "abbreviationLocal": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          },
+          "copyright": {
+            "type": "string",
+            "nullable": true,
+            "description": "Untrusted publisher HTML. Present on getBible and on listBibles with include-full-details=true."
+          },
+          "info": {
+            "type": "string",
+            "nullable": true,
+            "description": "Untrusted publisher HTML."
+          }
+        }
+      },
+      "BibleListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bible"
+            }
+          }
+        }
+      },
+      "BibleResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Bible"
+          }
+        }
+      },
+      "BookListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChapterListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "number"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "string",
+                  "description": "A chapter number, or \"intro\"."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ContentResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "bibleId",
+              "reference",
+              "content",
+              "copyright"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The range actually returned."
+              },
+              "bibleId": {
+                "type": "string"
+              },
+              "reference": {
+                "type": "string"
+              },
+              "copyright": {
+                "type": "string",
+                "description": "Untrusted notice for this text."
+              },
+              "content": {
+                "description": "A string for html and text; an array of nodes for json. The node structure is not described by the official specification.",
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "meta": {
+            "type": "object",
+            "required": [
+              "fumsToken"
+            ],
+            "properties": {
+              "fumsToken": {
+                "type": "string",
+                "description": "Report on each actual web view, including cached views."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

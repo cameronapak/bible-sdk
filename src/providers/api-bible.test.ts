@@ -161,6 +161,42 @@ it.effect("classifies SDK statusCode failures without retaining private diagnost
   }
 }));
 
+it("distinguishes documented 403 messages, keeps 429 retries and does not retry an exhausted quota", async () => {
+  const { native, upstream } = setup();
+  const policy = Effect.provideService(RequestPolicy, { timeout: "1 second", retries: 2 });
+  const quota = "API.Bible quota exceeded. Requests fail until the quota resets or the plan changes.";
+  for (const [statusCode, upstreamMessage, code, message, calls] of [
+    [403, "You are not authorized to access that bible", "unavailable", "API.Bible refused this Bible: the ID is unknown or not licensed for this key.", 1],
+    [403, "You are not authorized to access that bible (secret-diagnostic)", "unavailable", "API.Bible refused this Bible: the ID is unknown or not licensed for this key.", 1],
+    [403, "Daily limit exceeded", "rate_limit", quota, 1],
+    [403, "Monthly limit exceeded", "rate_limit", quota, 1],
+    [403, "Monthly limit exceeded. secret-diagnostic", "rate_limit", quota, 1],
+    [403, "Monthly overage limit exceeded for secret-diagnostic", "rate_limit", quota, 1],
+    [403, "Invalid API key: secret-diagnostic", "authentication", "API.Bible rejected the API key.", 1],
+    [403, "Application is suspended. secret-diagnostic", "authentication", "API.Bible application is not active.", 1],
+    [403, "Forbidden: secret-diagnostic", "authentication", "API.Bible request failed (authentication).", 1],
+    [401, "You are not authorized to access that bible", "authentication", "API.Bible request failed (authentication).", 1],
+    [429, "Daily limit exceeded", "rate_limit", "API.Bible request failed (rate_limit).", 3],
+  ] as const) {
+    upstream.books.list.mockReset().mockRejectedValue({ name: "AuthError", statusCode, message: upstreamMessage, body: "secret-diagnostic", cause: new Error("secret-diagnostic") });
+    const error = await Effect.runPromise(Effect.flip(native.listBooks().pipe(policy)));
+    expect([upstreamMessage, error.code, error.message, error.cause]).toEqual([upstreamMessage, code, message, undefined]);
+    expect([upstreamMessage, upstream.books.list.mock.calls.length]).toEqual([upstreamMessage, calls]);
+    expect(JSON.stringify(error)).not.toContain("secret-diagnostic");
+  }
+});
+
+it("reads API.Bible's uppercase script direction in passage data and displays, keeping lowercase support", async () => {
+  for (const [scriptDirection, expected] of [["RTL", "rtl"], ["LTR", "ltr"], ["rtl", "rtl"], ["ltr", "ltr"], [null, undefined]] as const) {
+    const { client, provider, upstream } = setup({ copyrightUrl: "/copyright" });
+    upstream.bibles.get.mockResolvedValue({ data: { ...bible, language: { ...bible.language, scriptDirection: scriptDirection as string } } });
+    upstream.passages.get.mockResolvedValueOnce(content("JHN.3.16-JHN.3.18", [para("p", text("Selected. ", "JHN.3.16"), text("Last.", "JHN.3.18"))]));
+    expect((await client.getPassage({ passageId: "JHN.3.16-18" })).display.direction).toBe(expected);
+    upstream.passages.get.mockResolvedValueOnce(displayContent());
+    expect((await Effect.runPromise(provider.getPassageDisplay("edition", "PSA.3.1-2"))).direction).toBe(expected);
+  }
+});
+
 it.effect("propagates interruption to the upstream AbortSignal", () => Effect.gen(function*() {
   const { native, upstream } = setup();
   let aborted = false;

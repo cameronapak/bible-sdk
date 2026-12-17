@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
-import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
+import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
 import { bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
@@ -74,12 +74,30 @@ const invalid = () => new ScriptureError({ code: "invalid_response", message: "A
 const response = <S extends Schema.Constraint & { DecodingServices: never }>(schema: S) => (value: unknown) =>
   Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(invalid));
 
+// API.Bible returns 403 for most refusals; the official SDK's AuthError carries the API's message.
+// Only documented messages are classified. Other 403s keep the status-based authentication code.
+const forbidden: ReadonlyArray<{ pattern: RegExp; code: ScriptureErrorCode; message: string; quota?: true }> = [
+  { pattern: /^You are not authorized to access that bible\b/i, code: "unavailable", message: "API.Bible refused this Bible: the ID is unknown or not licensed for this key." },
+  { pattern: /^(?:Daily|Monthly)(?: overage)? limit exceeded\b/i, code: "rate_limit", message: "API.Bible quota exceeded. Requests fail until the quota resets or the plan changes.", quota: true },
+  { pattern: /^Invalid API key\b/i, code: "authentication", message: "API.Bible rejected the API key." },
+  { pattern: /^Application is (?:canceled|cancelled|unpaid|suspended|deleted)\b/i, code: "authentication", message: "API.Bible application is not active." },
+];
+// A quota stays exhausted until it resets, so an immediate retry cannot succeed. 429s still retry.
+const quotaErrors = new WeakSet<ScriptureError>();
+
 // SDK diagnostics can contain response bodies or a custom transport's credentials.
 // Retain only a classified error, never the original message, body, or cause.
 const upstreamError = (cause: unknown) => {
   const status = Schema.decodeUnknownOption(Schema.Struct({ statusCode: Schema.Number }))(cause);
   const name = Schema.decodeUnknownOption(Schema.Struct({ name: Schema.String }))(cause);
+  const text = Schema.decodeUnknownOption(Schema.Struct({ message: Schema.String }))(cause);
   const n = status._tag === "Some" ? status.value.statusCode : 0;
+  const known = n === 403 && text._tag === "Some" ? forbidden.find(({ pattern }) => pattern.test(text.value.message)) : undefined;
+  if (known) {
+    const error = new ScriptureError({ code: known.code, message: known.message });
+    if (known.quota) quotaErrors.add(error);
+    return error;
+  }
   const code = name._tag === "Some" && name.value.name === "ValidationError" ? "invalid_response"
     : n === 401 || n === 403 ? "authentication" : n === 429 ? "rate_limit"
     : n >= 400 && n < 500 ? "unavailable" : "network";
@@ -87,7 +105,11 @@ const upstreamError = (cause: unknown) => {
 };
 const load = <A>(operation: string, read: (signal: AbortSignal) => Promise<A>) => request(operation, async (signal) => {
   try { return await read(signal); } catch (cause) { throw upstreamError(cause); }
-});
+}, (error) => !quotaErrors.has(error));
+const direction = (bible: typeof Bible.Type) => {
+  const value = bible.language.scriptDirection?.toLowerCase();
+  return value === "rtl" || value === "ltr" ? value : undefined;
+};
 
 /** Compact only a repeated same-chapter prefix, never organizational verse IDs. */
 const compactId = (id: string) => id.replace(/^([A-Z0-9]{3}\.[1-9]\d*\.)([1-9]\d*)-\1([1-9]\d*)$/, "$1$2-$3");
@@ -154,7 +176,8 @@ function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
 
 /**
  * Server-only data and display adapter. Each application supplies its own official SDK
- * client, configured with its private key and retry: { maxAttempts: 1 }.
+ * client, configured with its private key and retry: { maxAttempts: 1 }. The SDK otherwise
+ * makes up to three total attempts per call beneath Effect's own retries.
  * Fetching does not report a display. The host must report every actual web view.
  */
 export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl }: {
@@ -225,7 +248,7 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
         licenses: [{ url: termsUrl }], numbering: "unknown",
         display: {
           format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage",
-          direction: bible.language.scriptDirection === "rtl" ? "rtl" : bible.language.scriptDirection === "ltr" ? "ltr" : undefined,
+          direction: direction(bible),
           language: version(bible).language,
         },
         instructions: [
@@ -260,7 +283,7 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
         html, version: version(bible),
         attribution: `${notice} · ${label} · Copyright information · Source: API.Bible`,
         attributionHtml: `${escapeHtml(notice)} · ${escapeHtml(label)} · <a href="${escapeHtml(copyrightUrl)}">Copyright information</a> · Source: <a href="${sourceUrl}">API.Bible</a>`,
-        direction: bible.language.scriptDirection === "rtl" ? "rtl" : bible.language.scriptDirection === "ltr" ? "ltr" : undefined,
+        direction: direction(bible),
         containerAttributes: { class: "scripture-bible api-bible scripture-styles", lang: version(bible).language },
         stylesheets: [{ kind: "bible", href: scriptureStyles }],
         reporting: { kind: "api-bible-fums", token: meta.fumsToken }, cache: { expiresAt },
