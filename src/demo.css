@@ -28,6 +28,10 @@
 .docs-content section > :not(:first-child):is(h2,h3) { margin-top: 1.5rem; }
 .docs-content section + section, .docs-content footer { padding-top: 3rem; border-top: 1px solid var(--border); }
 .docs-content p { line-height: 1.65; overflow-wrap: anywhere; text-wrap: pretty; }
+.docs-content section > :is(ol,ul).stack { padding-inline-start: 1.4rem; line-height: 1.65; }
+.docs-content ol.stack > li { list-style: decimal; }
+.docs-content ul.stack > li { list-style: disc; }
+.docs-content li { overflow-wrap: anywhere; }
 .docs-content a { text-underline-offset: 3px; }
 #data-sdk > .cluster { color: var(--sub); font-size: 14px; font-weight: 500; gap: 10px; }
 #data-sdk h1 + p { font-size: 18px; color: var(--sub); }
@@ -57,9 +61,12 @@
 .skip-link:focus { transform: none; }
 @media (width < 64rem) {
   .docs-layout { display: block; padding-block: 1rem 3rem; }
-  .docs-sidebar { position: static; max-height: none; overflow: visible; margin-bottom: 2rem; }
+  .docs-sidebar { top: 0; z-index: 5; max-height: none; overflow: visible; background: var(--background); padding-block: 8px; margin-bottom: 1rem; }
+  .docs-content [id], .docs-content { scroll-margin-top: 5rem; }
   #contents { border: 1px solid var(--border); border-radius: 16px; background: var(--sheet); }
-  #contents nav { padding: 0 8px 8px; }
+  #contents > sensible-sidebar { position: absolute; inset: 100% 0 auto; background: var(--sheet); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shade); }
+  #contents nav { padding: 8px; overflow-y: auto; max-height: 70dvh; overscroll-behavior: contain; }
+  #contents a { min-height: 44px; }
   #contents > summary { display: grid; }
   .docs-content { gap: 2rem; }
   .docs-content section + section { padding-top: 2rem; }
@@ -70,11 +77,16 @@
   .brand { font-size: 18px; gap: 6px; }
   .brand svg { width: 25px; }
   #data-sdk h1 + p { font-size: 16px; }
-  .table-scroll table { min-width: 34rem; }
-  #data-reference table { min-width: 0; }
-  #data-reference tr { display: grid; }
-  #data-reference :is(th,td) { padding: 8px 12px; min-width: 0; }
-  #data-reference td:first-child { font-weight: 600; padding-bottom: 0; }
+  .table-scroll table { width: 100%; table-layout: fixed; }
+  .table-scroll tr { display: grid; grid-template-columns: minmax(0,1fr); }
+  .table-scroll :is(th,td) { padding: 6px 14px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .table-scroll td:first-child { font-weight: 600; padding-top: 14px; }
+  .table-scroll td:last-child { padding-bottom: 14px; }
+  .table-scroll table:has([data-column]) thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .table-scroll [data-column]::before { content: attr(data-column) ": "; color: var(--sub); }
+  #layout-picker, #mode-picker { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #mode-picker button:last-child { grid-column: 1 / -1; }
+  .demo .demo-controls { padding: 10px; }
 }
 
 /* Sensible UI spaces a label above a following input or select; give the passage input the same. */
@@ -133,6 +145,8 @@ html[data-loading] main {
 }
 
 /* Controls sit on a muted panel so the live component stands apart from them. */
+.demo-controls button { min-height: 44px; border-radius: 24px; }
+.demo-controls button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 .demo-controls {
   padding: 1rem;
   border-radius: calc(var(--radius) - 2px);

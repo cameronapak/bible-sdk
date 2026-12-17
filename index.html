@@ -107,7 +107,7 @@
           <section>
             <svg viewBox="0 0 24 24"><path d="M2 4q6 0 10 3 4-3 10-3v15q-6 0-10 3-4-3-10-3ZM12 7v15" /></svg>
             <h2>Access Scripture</h2>
-            <p>Read a verse, range, or chapter. Switch providers without rewriting the passage request.</p>
+            <p>Read a verse, range, or chapter. Use the same method across five providers.</p>
             <a href="#example">See the code ↓</a>
           </section>
           <section>
@@ -116,7 +116,7 @@
             <p>
               Review the publisher’s terms first. The SDK returns attribution and display guidance with the passage, not permission to use it.
             </p>
-            <a href="/docs/#display-guidance">Read the usage guide ↗</a>
+            <a href="/docs/#permissions">Before you publish ↗</a>
           </section>
           <section>
             <svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6" /></svg>
@@ -134,8 +134,7 @@
                 Two sources.
               </h2>
               <p>
-                Switch providers to see how to fetch Psalm 119:105. The setup changes, but the passage request
-                stays the same.
+                Switch providers to fetch Psalm 119:105. The setup and version ID change. The passage ID and result format stay the same.
               </p>
               <div class="install">
                 <code id="command">pnpm add @faith-tools/bible-sdk</code>
@@ -197,7 +196,7 @@
               <strong><a href="https://fetch.bible/legal/terms/">fetch.bible ↗</a></strong>
               <span data-key="Access">No key · declare usage</span>
               <span data-key="Storage">Allows persistent caching. Use a downloaded collection offline with a custom provider.</span>
-              <span data-key="Privacy">Logs IP, browser version and time.</span>
+              <span data-key="Privacy">The collection host receives your IP address and requested file.</span>
             </div>
             <div class="grid" data-keyless>
               <strong><a href="https://bible-api.com/">bible-api.com ↗</a></strong>
@@ -219,8 +218,8 @@
             </div>
           </div>
           <small id="caveat">
-            Hosted providers see network details such as IP addresses. Offline reading requires local data and
-            edition permission.
+            <a href="/docs/#reader-privacy">Check what providers receive</a> and
+            <a href="/docs/#offline">what you can store for offline reading</a>.
           </small>
           <small>
             Each translation has its own license. Check

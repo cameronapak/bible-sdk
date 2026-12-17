@@ -146,9 +146,6 @@ sensible-code {
   border-block: 1px solid var(--border);
   border-radius: 0;
 }
-.dark sensible-code { --code-surface: var(--sheet); --code-foreground: var(--foreground); }
-sensible-code .sensible-code-toolbar { padding: 4px 13px 4px 17px; background: var(--tint); }
-sensible-code .sensible-code-actions button { min-height: 40px; padding-inline: 12px; font: 500 13px "Geist Variable"; }
 .panel pre,
 .panel pre code { line-height: 21px; }
 .panel pre code { font-size: 13px; }
@@ -216,8 +213,6 @@ button, a.button { transition: none; }
 .quick { display: inline-block; font-size: 14px; padding-block: 12px; margin-top: 8px; color: var(--sub); }
 .demo p { margin: 16px 0; font-size: 17px; max-width: 44ch; }
 .demo .install { margin-top: 28px; }
-.panel .sensible-code-actions button { min-height: 44px; }
-.panel .sensible-code-actions [aria-pressed="true"] { background: var(--sheet); color: var(--foreground); border-color: var(--sub); }
 .compare h2 { font-size: clamp(27px, 3vw, 36px); }
 .compare .grid strong a { text-decoration-color: var(--border); }
 .compare .grid strong a:hover { text-decoration-color: currentColor; }
