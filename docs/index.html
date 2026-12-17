@@ -356,6 +356,7 @@ console.log(passage.text, passage.attribution);</textarea>
               <li>AI-assisted engineering and content generation have separate permissions and conditions in those terms.</li>
               <li>Official browser examples expose an app key, while general terms require confidential credentials. Confirm the policy for your browser-intended public app key; never expose private credentials. The public-app-key name is not contractual clearance.</li>
               <li>Each data/display request refreshes attribution, following the official client's approach; browser displays are not reused across requests. This grants no persistent/offline rights or positive retention period. Preserve built-in reporting and confirm application reporting/installation identity requirements.</li>
+              <li id="youversion-installation-id"><strong>Installation ID in the browser:</strong> on the first YouVersion request in a browser, YouVersion's client (<code>@youversion/platform-core</code> 3.2.0 or later, bundled in the script tag from 0.13.0) creates a random ID, saves it in local storage under <code>x-yvp-installation-id</code>, and sends it to YouVersion's API in the <code>X-YVP-Installation-Id</code> header with every YouVersion request. The ID stays until the reader clears site data. When storage is unavailable or blocked, nothing is saved or sent. Bible SDK has no setting to turn this off, and YouVersion documents no opt-out. Pages that use only AO Lab, fetch.bible, or bible-api.com never load YouVersion's client. Sites that use the YouVersion provider can describe this in their privacy policy.</li>
             </ul>
             <p>These requirements also appear in returned YouVersion <code>instructions</code>.</p>
           </div>
@@ -415,7 +416,7 @@ scriptureInline({ provider });</textarea>
         <ul class="stack">
           <li><a href="#ao-lab">AO Lab</a> receives chapter requests. <a href="#fetch-bible">fetch.bible</a> serves collection files, including whole books. Check the host’s current logging policy.</li>
           <li>Hosted <a href="#bible-api">bible-api.com</a> logs IP addresses and URLs for 30 days. Self-hosting puts you in charge of your own logs.</li>
-          <li><a href="#youversion">YouVersion</a> requires usage reporting. Its browser client (<code>@youversion/platform-core</code> 3.2.0) stores an installation ID in local storage and sends it in the <code>x-yvp-installation-id</code> header.</li>
+          <li><a href="#youversion">YouVersion</a> requires usage reporting. On the first YouVersion request, its browser client saves a random <a href="#youversion-installation-id">installation ID</a> in local storage and sends it with every YouVersion request. There is no documented opt-out. Pages that use only other providers never load it.</li>
           <li><a href="#api-bible">API.Bible</a> requests go through your server. Your web app must report actual views through FUMS, including cached views. Never send raw personal identifiers.</li>
         </ul>
         <p>Need zero external requests? Bundle the SDK locally, use a <a href="#offline">permitted local source</a> without reporting obligations and check network traffic on a fresh launch. Include scripts, fonts and any app analytics in that check.</p>
