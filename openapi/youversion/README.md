@@ -18,6 +18,7 @@
 | --- | --- |
 | Bible SDK adapter, [`src/providers.ts`](../../src/providers.ts) `createYouVersionProvider` | `origin/main` a185544 |
 | `@youversion/platform-core` (Apache-2.0, npm `latest`) | 3.4.0, published 2026-12-15. Read from `node_modules/@youversion/platform-core/dist` |
+| [`youversion/platform-sdk-react`](https://github.com/youversion/platform-sdk-react) source, as an optional reference for reporting, installation ID, and display | `324af21` (core 3.4.0) and `9a181e8` (`main`, 2026-12-17) |
 | [API Usage](https://developers.youversion.com/api-usage), [Bibles API](https://developers.youversion.com/api/bibles), [Verse of the day API](https://developers.youversion.com/api/verse-of-the-days), [Fonts API](https://developers.youversion.com/api/fonts), [Error Codes](https://developers.youversion.com/error-codes), [Caching](https://developers.youversion.com/guides/caching), [Display Bible HTML](https://developers.youversion.com/guides/display-bible-html) | Read 2026-12-17. Most pages say they were last modified 2026-12-17 |
 | [Platform Terms of Use](https://platform.youversion.com/terms) and [Platform FAQ](https://www.youversion.com/platform) | Read 2026-12-17. Terms last modified 2026-08-17 |
 
@@ -82,6 +83,45 @@ The Terms' License Conditions require developers to "enable and maintain any usa
 
 When showing native HTML, apply the returned container attributes and load both stylesheets. Load Untitled Serif only through the Fonts API, never self-hosted. Keep attribution as escaped text. A strict CSP needs `cdn.youversion.com` in `style-src` and `font-src`, and `api.youversion.com` in `style-src`. The adapter's `youversion-native-html` instruction already says this.
 
+## A direct Effect transport works but cannot replace the SDK yet
+
+An offline prototype on Effect 4.2.1's `HttpClient` covered all eight requests in this description and matched SDK 3.4.0 on synthetic fixtures. **It changes nothing in production. `@youversion/platform-core` stays the transport**, because the one obligation a direct client cannot meet on its own is usage reporting. The prototype stays private scratch code. It made no real requests, used no credentials, and sent no SDK identity.
+
+### What the direct path already matches
+
+Both clients answered the same fixtures, and their decoded data and request URLs matched for every operation:
+
+- **Pagination:** the catalog followed `next_page_token` across two pages with the same query, including `language_ranges[]=*` and `fields[]`. A repeated token fails as `invalid_response`.
+- **204:** an empty chapter list decodes as an empty collection.
+- **Errors:** 401 and 403 map to `authentication`, other 4xx to `unavailable`, and 5xx to `network`. 5xx retries twice, then fails.
+- **429:** on a server, the direct client reads the status and `Retry-After` (7 seconds in the fixture), which the SDK hides. It does not retry. A rejected fetch, which is how a browser sees a 429 without CORS headers, maps to `network` and is not retried either. That keeps the adapter's current rule.
+- **Cancellation:** when an Effect timeout or interruption ends a request, the direct client aborts the in-flight `fetch`. The SDK takes no caller signal and aborts only on its own 10-second timer, so the production adapter's `request` cannot cancel it.
+- **Notes:** the raw HTML request (`format=html&include_notes=true`, untransformed) is identical, so the adapter's note placement would not change.
+- **Display:** raw HTML passed through the SDK's exported `transformBibleHtml` (with jsdom on servers) equals `getPassageDisplay`'s HTML, including script removal and footnote anchors.
+- **Attribution:** `getPassageAttribution` on the direct client's version metadata gives the same result, including the `promotional_content` fallback and no attribution when both fields are blank.
+- **Fonts and CSS:** the font stylesheet URL, `BIBLE_CSS_STYLESHEET_URL`, and `BIBLE_CONTAINER_ATTRIBUTES` match. The SDK exports these as plain values, so a direct transport could keep YouVersion's display code under Apache-2.0 without its HTTP client.
+- **Composition:** a provider built on the direct client runs through `createScriptureClient` from `/data/effect` with no extra services. The HTTP client is provided inside the provider.
+
+### What the SDK must still own
+
+- **Usage reporting.** The SDK sends `X-YVP-Sdk: ReactSDK=<version>` on every request and `X-YVP-Installation-Id` when storage allows. The upstream repository's own records explain why. Its ADR 0002 says the header exists "so platform telemetry can attribute traffic to the SDK", and changelog entry `02c2330` lets wrappers replace it with their own identifier through `additionalHeaders`. A direct client that omits these headers may breach the reporting condition in the Terms. One that copies them would report a false identity.
+- **The installation ID and its storage.** It is part of the same reporting signal, and its lifetime rules live in the SDK. These include `localStorage` only, no ID when storage is blocked, and none shared across server requests.
+- **Display transform updates.** The SDK changes its sanitizer and transform between minor releases. A direct transport would still import them from the SDK, so the SDK would stay a dependency either way.
+
+### What would unblock replacement
+
+All of these are needed, and the first two must come from YouVersion in writing:
+
+1. Confirmation that a client without the official SDK meets the Terms' usage-reporting condition, and which signal it must send. For example, its own `X-YVP-Sdk` value such as `BibleSDK=<version>`, or no header at all.
+2. Confirmation of how such a client may handle `X-YVP-Installation-Id`: send its own ID, send none, or follow the SDK's storage rules.
+3. A check of the direct transport through the Promise, Effect, and component surfaces, as ADR 0002 requires. This must use the same fixtures as the SDK and must not change the adapter's public output.
+
+Until then, the cancellation and `Retry-After` gains above are the main benefits a direct transport would bring.
+
+### Published Effect surface checks out
+
+The packed 0.13.1 tarball was installed into a scratch app and driven offline through public imports only. `createYouVersionProvider` from `/providers/youversion` returns `.effects` typed as `BibleDisplayProvider`, and it composes with `createScriptureClient`, `scripture`, and `BibleSource` from `/data/effect`. Pagination, 204, notes, verse of the day, and display all worked there, and strict `tsc` accepted the consumer. No export is missing. The gaps the check found are the drift entries below.
+
 ## Gaps and drift
 
 - **The 429 response has no CORS headers** (Error Codes guide). In a browser, `fetch` fails with a `TypeError`, so neither the status nor `Retry-After` is readable, and Bible SDK reports `network`. The SDK doesn't expose `Retry-After` on servers either. So the adapter retries neither `rate_limit` nor rejected fetches. It still retries 5xx and timeouts. The browser case comes from the docs and was not reproduced.
@@ -90,6 +130,9 @@ When showing native HTML, apply the returned container attributes and load both 
 - **The verse-of-the-day path has no year**, so the adapter rejects other years. It sends no `language_ranges[]`, so `image_id` is always null.
 - **Book introductions** (`GEN.INTRO`) are valid upstream passage IDs. Bible SDK's `PassageId` pattern rejects them.
 - **Parameter names differ from the official reference.** Path parameters are named `bible_id` here but `bible_id_path` there. That does not affect requests, but tools that compare names will report a difference.
+- **The SDK's display path validates more of the version than this description requires.** `getPassageDisplay` parses the full `BibleVersionSchema`, so `abbreviation`, `title`, `books`, and `youversion_deep_link` must be present, or the display fails as `invalid_response`. The data path accepts the shorter shape documented here. The live API is expected to send those fields. Mocks and fixtures must include them.
+- **Fresh installs resolve the newest SDK.** The `^3.4.0` range installed 3.5.0, published 2026-12-17, while this repository's lockfile pins 3.4.0. 3.5.0 changes only USFM reference helpers in core and the `X-YVP-Sdk` version string. Its request headers, installation ID handling, and display code are unchanged since 3.4.0 (upstream `youversion/platform-sdk-react` `324af21` to `9a181e8`).
+- **The SDK's optional jsdom peer range is `^24 || ^28`.** This repository's dev dependency is jsdom 31. Server display worked with both 28 and 31 in the scratch check, but npm reports the peer as invalid.
 - **Drift to watch:** new SDK headers, SDK minor releases (it moves fast: 3.4.0 renamed parameters), required fields becoming optional, and new error shapes. The SDK's changelog is the best early signal.
 
 ## Validation
@@ -103,5 +146,6 @@ Everything below ran locally on 2026-12-17. Nothing was added to the repository'
   - The live unauthenticated 401 body validates as `GatewayFault`.
   - Four wrong shapes are rejected: day 0, a missing `image_id`, a string version ID, and a missing `reference`.
 - No request used a real app key, so authenticated responses were not compared against the spec.
+- The direct-transport prototype ran 26 checks against SDK 3.4.0 on synthetic fixtures, through a stubbed `fetch`. All 26 passed, and every request went to a placeholder host. The prototype and its fixtures are kept out of the repository.
 
 Examples use made-up titles and notices, plus the placeholder "Exact Scripture." from the repository's tests. They contain no publisher text.
