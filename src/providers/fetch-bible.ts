@@ -5,6 +5,7 @@ import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
 import type { BibleProvider } from "../providers.js";
 import { attributionLink, bookId, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
 import { decodeResponse, request, withPromises } from "../runtime.js";
+import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 
 export type FetchBibleOptions = {
   /** Explicitly declare commercial use; the upstream default is noncommercial. */
@@ -72,7 +73,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions): BibleProvi
     return yield* readSource(() => collection.bibles.get_books(versionId));
   }));
   const effects: BibleDisplayProvider = {
-    id: "fetch-bible", defaultVersionId: "eng_bsb",
+    id: "fetch-bible", defaultVersionId: "eng_bsb", notes: true,
     clearCache: cache.clear.pipe(Effect.andThen(Effect.sync(() => { client = new FetchClient(config); }))),
     listVersions: Effect.fn("fetchBible.listVersions")(function*() {
       const { collection, resources } = yield* catalog();
@@ -88,13 +89,13 @@ export function createFetchBibleProvider(options: FetchBibleOptions): BibleProvi
       const { contents } = yield* textBook(versionId, id.toLowerCase());
       return [...new Set(contents.get_list().map((verse) => verse.chapter))].map((number) => ({ number, passageId: `${book}.${number}` }));
     }),
-    getPassageData: Effect.fn("fetchBible.getPassageData")(function*(versionId: string, passageId: string) {
+    getPassageData: Effect.fn("fetchBible.getPassageData")(function*(versionId, passageId, options) {
       const { book, chapter, first, last } = yield* passageRange(passageId);
       const nativeBook = book.toLowerCase();
       const { collection, item, contents } = yield* textBook(versionId, nativeBook);
       const numbers = contents.get_list(chapter, 1, chapter).map((verse) => verse.verse);
       yield* validateVerses(numbers, first, last);
-      let text = contents.get_passage(chapter, first ?? 1, chapter, last ?? numbers.at(-1)!, { attribute: false, headings: false, notes: false, verse_nums: false });
+      let text = "";
       // TXT conflates editorial headings with canonical Psalm superscriptions.
       // Native HTML identifies the latter as USFM descriptive titles (.fb-d).
       if (book === "PSA" && (first === undefined || first === 1)) {
@@ -109,8 +110,21 @@ export function createFetchBibleProvider(options: FetchBibleOptions): BibleProvi
             return frame.tag === "sup" || classes.includes("fb-note");
           },
         });
-        if (titles.length) text = `${titles.join("\n")}\n\n${text}`;
+        if (titles.length) text = `${titles.join("\n")}\n\n`;
       }
+      // get_passage turns notes into Markdown. Read the same parts before formatting.
+      const notes: PublisherNote[] = [];
+      for (const { verse, content } of contents.get_list(chapter, first ?? 1, chapter, last)) {
+        for (const part of content) {
+          if (typeof part === "string") text += part;
+          else if (options?.includeNotes && part.type === "note") {
+            const body = part.contents.trim().replace(new RegExp(`^${chapter}:${verse}\\s+`), "");
+            if (body) notes.push({ passageId: `${book}.${chapter}.${verse}`, offset: text.trimStart().length, text: body });
+          }
+        }
+      }
+      text = text.trim();
+      for (const note of notes) note.offset = Math.min(note.offset, text.length);
       const attribution = contents.get_attribution(item.licenses[0]).trim();
       if (!attribution) return yield* new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
       const sourceUrl = collection.bibles.get_book_url(versionId, nativeBook, "txt");
@@ -130,7 +144,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions): BibleProvi
         provider: "fetch-bible", source: { url: sourceUrl, versionId: item.id },
         requestedPassageId: passageId, passageId,
         reference: `${name} ${chapter}${first === undefined ? "" : `:${first}${last !== first ? `-${last}` : ""}`}`,
-        text: text.trim(), version: { ...version(item), sourceLanguage: item.language },
+        text, ...(options?.includeNotes && { notes }), version: { ...version(item), sourceLanguage: item.language },
         attribution: { text: `${attribution} · Source: fetch.bible`, urls: [item.attribution_url, ...item.licenses.map((license) => license.url), "https://fetch.bible/"].filter(Boolean) },
         licenses: item.licenses.map((license) => ({ name: license.name, url: license.url, restrictions: { ...license.restrictions } })),
         numbering: "kjv", sourceLimitations,
@@ -150,12 +164,11 @@ export function createFetchBibleProvider(options: FetchBibleOptions): BibleProvi
       const { item } = yield* resource(versionId);
       const html = first === undefined ? contents.get_chapter(chapter, { attribute: false }) : contents.get_passage(chapter, first, chapter, last!, { attribute: false });
       return {
-        html: sanitizeHtml(html, {
+        html: sanitizePassage(html, {
           allowedTags: sanitizeHtml.defaults.allowedTags,
           allowedAttributes: { "*": ["class", "data-c", "data-v", "dir", "lang"], a: ["href"] },
           allowedSchemes: ["http", "https"],
-          exclusiveFilter: (frame) => frame.attribs.class?.split(/\s+/).includes("fb-note") || false,
-        }),
+        }, "fetch-bible", book).html,
         version: data.version, attribution: data.attribution.text,
         attributionHtml: `${sanitizeHtml(contents.get_attribution(item.licenses[0]), { allowedTags: ["a"], allowedAttributes: { a: ["href"] }, allowedSchemes: ["http", "https"] }).trim()} · Source: ${attributionLink("fetch.bible", "https://fetch.bible/")}`,
         instructions: data.instructions, licenses: data.licenses,
