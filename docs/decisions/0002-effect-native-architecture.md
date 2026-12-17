@@ -23,7 +23,7 @@ Contributors and agents add providers, replace transports, and touch components 
 
 ## Current state
 
-Checked on 2026-12-17 against `origin/main` at `0dfd90e` and package version 0.13.0.
+Checked on 2026-12-17 against `origin/main` at `1b02ea7` and package version 0.13.0. The [HTTP contract index](../../openapi/README.md) covers all five providers and how to check for drift.
 
 ### Every provider already runs on Effect
 
@@ -36,7 +36,7 @@ One gap exists today: `createApiBibleProvider` returns only Effect operations, s
 | AO Lab (default) | `free-use-bible-api` 1.16.0, MIT, with its cache off | [Official subset](../../openapi/ao-lab/README.md), MIT | Candidate for a direct Effect HTTP adapter: the spec, code, and content terms permit it. The spec is a guide, not a strict validator: sampled live responses include fields its schemas reject. |
 | YouVersion | `@youversion/platform-core` ^3.4.0, Apache-2.0, loaded on demand | [Independent description](../../openapi/youversion/README.md) | Keep the SDK. Replace it only if YouVersion confirms in writing that a client without it meets the usage-reporting condition and display requirements. |
 | fetch.bible | `@gracious.tech/fetch-client` 2.6.0, the official client | [Independent description](../../openapi/fetch-bible/README.md) | Keep the client for now. A direct Effect adapter is permitted and carries no reporting or credential obligation, but it must first port the MIT-0 client logic the README lists: license filtering, manifest repair, verse ranges, and attribution formats. |
-| bible-api.com | Direct `fetch` through `request` | None; the API is documented at bible-api.com | Already direct. [ADR 0001](0001-bible-api-plain-text.md) covers its text limits. |
+| bible-api.com | Direct `fetch` through `request` | [Independent description](../../openapi/bible-api/README.md) | Already direct. [ADR 0001](0001-bible-api-plain-text.md) covers its text limits. |
 | API.Bible (server-only) | The host application's own `@americanbible/api-bible-sdk` client, passed in | [Independent subset](../../openapi/api-bible/README.md) | Keep the SDK. The official spec has no license, the adapter must keep the private key on the host's server, and FUMS reporting stays host-owned. |
 
 ### Web components use Effect inside plain custom elements

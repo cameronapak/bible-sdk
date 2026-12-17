@@ -1,0 +1,40 @@
+# Bible provider HTTP contracts
+
+**Start with bible-api.com for contract tests.** The [data API](../src/data-effect.ts) already runs on Effect. [ADR 0002](../docs/decisions/0002-effect-native-architecture.md) explains when to replace an upstream SDK with direct HTTP. Generated clients can catch response changes, but each adapter still has to turn those responses into safe passages.
+
+Checked against `origin/main` at `1b02ea7` on 2026-12-17. Each row links to the evidence and the HTTP operations used by the adapter. The deprecated HelloAO name identifies AO Lab, not a sixth provider. None of these files ship in the npm package.
+
+| Provider and evidence | HTTP coverage | Recommendation |
+| --- | --- | --- |
+| [bible-api.com](bible-api/README.md) | [4 GETs](bible-api/openapi.json), independent. Live catalog, books, chapters, chapter text and two 404s matched. | Start here. No key or SDK to displace. The hosted limit is 15 requests per 30 seconds per IP. Use offline examples by default. |
+| [AO Lab](ao-lab/README.md) | [4 GETs](ao-lab/openapi.json), official subset with [MIT notice](ao-lab/LICENSE-AO-Lab.txt). All 10 sampled responses failed strict validation because of extra fields. | Keep the upstream snapshot unchanged for comparison. Tolerate extra fields in the adapter and keep the SDK's local daily verse selection. |
+| [fetch.bible](fetch-bible/README.md) | [4 static GETs](fetch-bible/openapi.json), independent. Three documented paths plus `extra.json` confirmed in the official client and on the CDN. All 16 samples matched. | Keep the client for usage filtering, manifest cleanup and passage extraction. A missing file can return HTML with status 200. |
+| [API.Bible](api-bible/README.md) | [6 GETs](api-bible/openapi.json), independent. No redistribution grant found for the official spec. Tested SDK recordings with a placeholder for stripped reporting tokens and a synthetic node array, no authenticated live calls. | Keep each application's official server client and private key on its server. Hosts report actual web views through FUMS, including cache hits. |
+| [YouVersion](youversion/README.md) | [7 JSON routes and a font stylesheet](youversion/openapi.json), independent MIT description. Examples, mocks and unauthenticated 401 only. No reusable official spec found. | Keep the SDK for reporting signals and HTML transformation. Retain the source credit. Check browser policy for the public app key and disclose installation ID storage and transmission. |
+
+## What generated clients proved
+
+Swagger Parser 13.1.0 validated all five documents. Ajv 8.20.0 checked the 13 inline JSON success examples. `@effect/openapi-generator` 4.2.1 generated `httpclient` output for all five that passed strict TypeScript 7.0.2 against the locked Effect 4.2.1. These checks establish compatibility with the toolchain, not live service parity. The generator and its `@effect/platform-node` peer stayed in a scratch project.
+
+With an injected mock `FetchHttpClient`, the generated bible-api.com client preserved a self-hosted path prefix, encoded a slash, decoded all four examples, returned a typed 404 and rejected verse zero. **It accepted chapter 4 in response to a chapter 3 request.** The [adapter](../src/providers/bible-api.ts) rejects that mismatch. The generated catalog also requires `url`, which the adapter does not need. Replacing the fetch call would add 309 generated lines and change what self-hosted responses work.
+
+For a pilot, run the draft and the existing adapter against the same synthetic fixtures. Include mismatched IDs, verse gaps, missing optional metadata and status errors. Keep generated output disposable. Adopt it only if it catches drift that adapter tests miss without narrowing supported inputs. Preserve cancellation, `ScriptureError`, no automatic retries here, original 24-hour cache deadlines, edition notices and the Leningrad warning.
+
+## How to check drift
+
+On an adapter or SDK change, compare its calls with the operation table in the corresponding provider notes. Check upstream revisions, hashes where available, and terms separately. Recheck required fields, nulls, auth, status codes and content types with permitted fixtures before updating a snapshot. Keep additive upstream fields visible in comparisons without rejecting otherwise usable data. Never save credentials, user identifiers, reporting tokens or restricted Bible text in fixtures or logs.
+
+To repeat the generation check, set `repo` to the absolute checkout path and run in an empty scratch directory with Node and npm:
+
+```sh
+set -eu
+npm init -y
+npm install --ignore-scripts --no-audit @apidevtools/swagger-parser@13.1.0 @effect/openapi-generator@4.2.1 @effect/platform-node@4.2.1 effect@4.2.1 typescript@7.0.2
+for spec in "$repo"/openapi/*/openapi.json; do
+  node -e 'require("@apidevtools/swagger-parser").validate(process.argv[1]).catch(e => { console.error(e); process.exitCode = 1 })' "$spec"
+  ./node_modules/.bin/openapigen -f httpclient -s "$spec" -n Client > "$(basename "$(dirname "$spec")").ts"
+done
+./node_modules/.bin/tsc --ignoreConfig --strict --noEmit --skipLibCheck --module esnext --moduleResolution bundler --target es2022 --isolatedModules ./*.ts
+```
+
+Keep credentials and base URLs in the host transport. Generated `httpclient` methods use relative URLs and do not implement OpenAPI security schemes. The provider and host still own cache invalidation, privacy, reporting, HTML sanitization, attribution and publisher-specific display rules. A license for an interface description grants no rights to Scripture or service access.

@@ -92,7 +92,7 @@ Verse `text` is plain text from the importer. Psalm superscriptions, headings, n
 
 ## Gaps and drift
 
-- **ADR 0001 pins older commits.** It cites `bible_api` `a8531e0` as the latest commit and `open-bibles` `8b33065`. Upstream is now `86d091e` and `3c3298f`. Routes and response shapes are unchanged (`app.rb` untouched since `8e669ab`). The data changed: `bible_api` [`540b0a6`](https://github.com/seven1m/bible_api/commit/540b0a6) (2026-11-27) imported seven Portuguese editions added to open-bibles on 2026-11-25 to 2026-11-27 (`arc1911`, `bdl`, `blivre`, `blt`, `bpm`, `onbv`, `tftp`). Updating the ADR is outside this folder.
+- **The catalog changed after the ADR 0001 audit.** The November audit used `bible_api` `a8531e0` and `open-bibles` `8b33065`. The December review used `86d091e` and `3c3298f`. Routes and response shapes are unchanged (`app.rb` untouched since `8e669ab`). On 2026-11-27, `bible_api` [imported seven Portuguese editions](https://github.com/seven1m/bible_api/commit/540b0a6): `arc1911`, `bdl`, `blivre`, `blt`, `bpm`, `onbv`, `tftp`.
 - **Book discovery hides some books.** `/data/{translationId}` lists only Protestant-canon books. Open-bibles notes say `bpm` includes extra books, which this route cannot list.
 - **Verse numbering varies by edition.** `tftp` combined ranges, `arc1911` source numbering, and `blt` empty verses were not exercised live. The adapter may report missing verses for some requests in these editions. This is unverified.
 - **Limits can change without notice.** The docs say the 15-per-30-second limit "may change", and the hosting proxy may enforce more. Error bodies (`Retry later`, `Forbidden`) come from source defaults, not documentation, so the spec types them only as `text/plain` strings.

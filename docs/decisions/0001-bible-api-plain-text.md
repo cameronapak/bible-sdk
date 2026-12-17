@@ -6,6 +6,8 @@
 
 ## Context and evidence
 
+The commits below identify the evidence used for the November rendering audit. For the later service and data revisions checked on 2026-12-17, see the [bible-api.com contract](../../openapi/bible-api/README.md#provenance-and-revisions).
+
 The SDK must preserve the selected provider's text and identity without presenting a flattened extract as the publisher's full edition. The same contract serves async clients, native Effect clients and passage components. A better font cannot restore missing content.
 
 The [documented API](https://bible-api.com/) exposes chapter JSON, reference JSON and JSONP, not native Scripture HTML or a rich document tree. The [service source at a8531e0](https://github.com/seven1m/bible_api/blob/a8531e082dc14df5ee3f5b91756b9f520204a853/app.rb), still its latest commit when checked, reads the same verse records for these routes. JSONP only wraps JSON in a callback. The reference route's space-joined `text` is not a richer alternative to the chapter route.
