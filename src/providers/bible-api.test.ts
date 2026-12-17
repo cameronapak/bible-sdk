@@ -1,11 +1,12 @@
 import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { FreeUseBibleApi } from "free-use-bible-api";
 import { createScriptureClient } from "../data.js";
-import { createScriptureClient as createEffectClient } from "../data-effect.js";
+import { createScriptureClient as createEffectClient, RequestPolicy } from "../data-effect.js";
 import { createBibleApiProvider } from "./bible-api.js";
+import spec from "../../openapi/bible-api/openapi.json";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -18,7 +19,7 @@ const chapter = (item = web, book = "JHN", number = 3) => ({
   verses: [1, 2, 4].map((verse) => ({ book_id: book, book: item.identifier === "pddpt" ? "Juan" : book === "JUD" ? "Jude" : "John", chapter: number, verse, text: ({ 1: "First.\nSecond line.", 2: "<script>literal</script> & words.", 4: "Last." })[verse] })),
 });
 function setup() {
-  const transport = vi.fn(async (input: string | URL | Request) => {
+  const transport = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
     const path = new URL(String(input)).pathname.replace(/^\/mount/, "");
     const [, , id, book, number] = path.split("/");
     if (!id) return Response.json({ translations: [web, spanish, hebrew] });
@@ -31,6 +32,22 @@ function setup() {
   const provider = createBibleApiProvider();
   return { transport, provider, client: createScriptureClient({ provider }), native: createEffectClient({ provider }) };
 }
+
+it("requests only the routes in openapi/bible-api and decodes their documented examples", async () => {
+  const { transport, client } = setup();
+  const routes = Object.entries(spec.paths).map(([path, { get }]) => ({
+    pattern: new RegExp(`^${path.replace(/\{[^}]+\}/g, "[^/]+")}$`), body: get.responses["200"].content["application/json"].example,
+  }));
+  transport.mockImplementation(async (input) => {
+    const route = routes.find(({ pattern }) => pattern.test(new URL(String(input)).pathname));
+    return route ? Response.json(route.body) : new Response("Undocumented route", { status: 418 });
+  });
+  expect((await client.listVersions()).map(({ id }) => id)).toEqual(["web"]);
+  expect(await client.listBooks()).toEqual([{ id: "JHN", title: "John" }]);
+  expect(await client.listChapters({ bookId: "JHN" })).toEqual([{ number: 3, passageId: "JHN.3" }]);
+  expect((await client.getPassage({ passageId: "JHN.3.16" })).text).toMatch(/^For God so loved the world/);
+  expect(transport).toHaveBeenCalledTimes(4);
+});
 
 it("discovers actual versions, localized books and chapters through both data surfaces", async () => {
   const { client, native } = setup();
@@ -160,7 +177,7 @@ it.each([
   expect((await client.getPassage({ passageId: "JHN.3.1" })).text).toBe("First.\nSecond line.");
 });
 
-it.each([[429, "rate_limit"], [404, "unavailable"], [403, "unavailable"], [500, "network"]] as const)("classifies HTTP %s before decoding HTML, without automatic retries", async (status, code) => {
+it.each([[429, "rate_limit"], [404, "unavailable"], [401, "unavailable"], [403, "unavailable"], [500, "network"]] as const)("classifies HTTP %s before decoding HTML, without automatic retries", async (status, code) => {
   const { client, transport } = setup();
   transport.mockImplementation(async () => new Response("<h1>Upstream failure</h1>", { status }));
   await expect(client.getPassage({ passageId: "JHN.3.1" })).rejects.toMatchObject({ code });
@@ -174,6 +191,15 @@ it("does not retry opaque CORS errors or cache malformed JSON", async () => {
   expect(transport).toHaveBeenCalledTimes(1);
   transport.mockResolvedValueOnce(new Response("not json"));
   await expect(client.getPassage({ passageId: "JHN.3.1" })).rejects.toMatchObject({ code: "invalid_response" });
+  transport.mockResolvedValueOnce(new Response(""));
+  await expect(client.getPassage({ passageId: "JHN.3.1" })).rejects.toMatchObject({ code: "invalid_response" });
+  // A connection dropped mid-body is a network failure, not bad data.
+  transport.mockResolvedValueOnce(new Response(new ReadableStream({ start(controller) {
+    controller.enqueue(new TextEncoder().encode('{"translation"'));
+    controller.error(new TypeError("terminated"));
+  } })));
+  await expect(client.getPassage({ passageId: "JHN.3.1" })).rejects.toMatchObject({ code: "network" });
+  expect(transport).toHaveBeenCalledTimes(4);
   expect((await client.getPassage({ passageId: "JHN.3.1" })).text).toBe("First.\nSecond line.");
 });
 
@@ -198,11 +224,38 @@ it.effect("coalesces data and display requests with an original deadline, then r
   expect(transport).toHaveBeenCalledTimes(3);
 }));
 
-it("preserves self-hosted base paths and isolates provider instances", async () => {
+it("aborts the upstream request when interrupted or past the request deadline, without caching either", async () => {
+  const { client, native, transport } = setup();
+  const signals: AbortSignal[] = [];
+  transport.mockImplementation((_input, init) => new Promise<Response>((_resolve, reject) => {
+    const signal = init!.signal!;
+    signals.push(signal);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  }));
+  const fiber = Effect.runFork(native.getPassage({ passageId: "JHN.3.1" }));
+  await vi.waitFor(() => expect(signals).toHaveLength(1));
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  expect(signals[0].aborted).toBe(true);
+  const timedOut = native.getPassage({ passageId: "JHN.3.1" }).pipe(Effect.provideService(RequestPolicy, { timeout: "20 millis", retries: 2 }));
+  await expect(Effect.runPromise(Effect.flip(timedOut))).resolves.toMatchObject({ code: "timeout" });
+  expect(signals[1].aborted).toBe(true);
+  expect(transport).toHaveBeenCalledTimes(2);
+  transport.mockImplementation(async () => Response.json(chapter()));
+  expect((await client.getPassage({ passageId: "JHN.3.1" })).text).toBe("First.\nSecond line.");
+});
+
+it("preserves self-hosted base paths, tolerates catalogs without urls and isolates provider instances", async () => {
   const { transport, client } = setup();
   const hosted = createScriptureClient({ provider: createBibleApiProvider({ baseUrl: "https://example.com/mount/" }) });
   const first = await hosted.getPassage({ passageId: "JHN.3.1" });
   expect(first.source.url).toBe("https://example.com/mount/data/web/JHN/3");
+  const [input, init] = transport.mock.lastCall!;
+  expect(String(input)).toBe("https://example.com/mount/data/web/JHN/3");
+  // A plain GET without trace headers stays a CORS simple request.
+  expect(init).toMatchObject({ method: "GET" });
+  expect(Object.keys(init!.headers!)).toEqual([]);
+  expect(await hosted.listVersions()).toHaveLength(3);
+  expect(String(transport.mock.lastCall![0])).toBe("https://example.com/mount/data");
   transport.mockResolvedValue(Response.json({ ...chapter(), verses: [{ ...chapter().verses[0], text: "A separate source." }] }));
   expect((await client.getPassage({ passageId: "JHN.3.1" })).text).toBe("A separate source.");
   expect((await hosted.getPassage({ passageId: "JHN.3.1" })).text).toBe("First.\nSecond line.");

@@ -23,11 +23,11 @@ Contributors and agents add providers, replace transports, and touch components 
 
 ## Current state
 
-Checked on 2026-12-17 against `origin/main` at `1b02ea7` and package version 0.13.0. The [HTTP contract index](../../openapi/README.md) covers all five providers and how to check for drift.
+Checked on 2026-12-17 against `origin/main` at `1b02ea7` and package version 0.13.0; the bible-api.com transport row and the request path description were updated when it moved to `httpGetJson`. The [HTTP contract index](../../openapi/README.md) covers all five providers and how to check for drift.
 
 ### Every provider already runs on Effect
 
-All built-in providers implement the Effect contracts and run requests through the shared `request` helper in `src/runtime.ts`, which applies `RequestPolicy`, error classification, and tracing. The AO Lab, YouVersion, fetch.bible, and bible-api.com providers get their Promise methods from `withPromises`, a thin compatibility edge. What differs between providers is the transport underneath.
+All built-in providers implement the Effect contracts and run requests through `src/runtime.ts`, which applies `RequestPolicy`, error classification, and tracing. SDK-backed providers use `request`, which wraps a Promise and passes it an abort signal. Direct HTTP providers use `httpGetJson`, an Effect `HttpClient` JSON GET over `FetchHttpClient` without trace headers, so browser GETs stay CORS simple requests. The AO Lab, YouVersion, fetch.bible, and bible-api.com providers get their Promise methods from `withPromises`, a thin compatibility edge. What differs between providers is the transport underneath.
 
 One gap exists today: `createApiBibleProvider` returns only Effect operations, so the documented server bridge for API.Bible displays calls `Effect.runPromise` itself. Reading API.Bible data through `/data` needs no Effect import.
 
@@ -36,7 +36,7 @@ One gap exists today: `createApiBibleProvider` returns only Effect operations, s
 | AO Lab (default) | `free-use-bible-api` 1.16.0, MIT, with its cache off | [Official subset](../../openapi/ao-lab/README.md), MIT | Candidate for a direct Effect HTTP adapter: the spec, code, and content terms permit it. The spec is a guide, not a strict validator: sampled live responses include fields its schemas reject. |
 | YouVersion | `@youversion/platform-core` ^3.4.0, Apache-2.0, loaded on demand | [Independent description](../../openapi/youversion/README.md) | Keep the SDK. Replace it only if YouVersion confirms in writing that a client without it meets the usage-reporting condition and display requirements. |
 | fetch.bible | `@gracious.tech/fetch-client` 2.6.0, the official client | [Independent description](../../openapi/fetch-bible/README.md) | Keep the client for now. A direct Effect adapter is permitted and carries no reporting or credential obligation, but it must first port the MIT-0 client logic the README lists: license filtering, manifest repair, verse ranges, and attribution formats. |
-| bible-api.com | Direct `fetch` through `request` | [Independent description](../../openapi/bible-api/README.md) | Already direct. [ADR 0001](0001-bible-api-plain-text.md) covers its text limits. |
+| bible-api.com | Effect `HttpClient` through `httpGetJson`, no retries | [Independent description](../../openapi/bible-api/README.md) | Direct. The adapter keeps its own response schemas instead of generated ones; the [README](../../openapi/bible-api/README.md#generated-client) gives the comparison. [ADR 0001](0001-bible-api-plain-text.md) covers its text limits. |
 | API.Bible (server-only) | The host application's own `@americanbible/api-bible-sdk` client, passed in | [Independent subset](../../openapi/api-bible/README.md) | Keep the SDK. The official spec has no license, the adapter must keep the private key on the host's server, and FUMS reporting stays host-owned. |
 
 ### Web components use Effect inside plain custom elements

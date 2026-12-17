@@ -1,7 +1,7 @@
 import { Clock, Effect, Schema } from "effect";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
 import { attributionLink, bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
-import { decodeResponse, request, withPromises } from "../runtime.js";
+import { decodeResponse, httpGetJson, withPromises } from "../runtime.js";
 
 export type BibleApiOptions = {
   /** HTTP(S) origin and optional path of a self-hosted Bible API deployment. */
@@ -29,6 +29,9 @@ const version = (item: typeof translation.Type) => ({
   id: item.identifier, title: item.name, abbreviation: item.identifier,
   language: new Intl.Locale(item.language_code).toString(), languageName: item.language,
 });
+// The public service needs no credential; its abuse middleware may return 403.
+const denied = ({ status }: { status: number }) => status === 401 || status === 403
+  ? new ScriptureError({ code: "unavailable", message: "Bible API denied this request. Check access and hosted-service limits." }) : undefined;
 const invalidResponse = () => new ScriptureError({ code: "invalid_response", message: "Bible API returned inconsistent passage or discovery data." });
 
 /** Key-free JSON provider. Shared by DOM-free data clients and browser displays. */
@@ -44,15 +47,8 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
     ? Effect.void : Effect.fail(new ScriptureError({ code: "unavailable", message: "Use a Bible API translation identifier." }));
   const url = (...parts: (string | number)[]) => `${endpoint}/data${parts.map((part) => `/${encodeURIComponent(part)}`).join("")}`;
   const load = <A>(sourceUrl: string, decode: (value: unknown) => Effect.Effect<A, ScriptureError>) => cache.get(sourceUrl, () => Effect.gen(function*() {
-    const value = yield* request("bibleApi.fetch", async (signal) => {
-      const response = await fetch(sourceUrl, { signal });
-      if (!response.ok) {
-        // The public service needs no credential; its abuse middleware may return 403.
-        if (response.status === 401 || response.status === 403) throw new ScriptureError({ code: "unavailable", message: "Bible API denied this request. Check access and hosted-service limits." });
-        throw { status: response.status };
-      }
-      return response.json();
-    }, false);
+    // No retries: independent clients can share one IP quota.
+    const value = yield* httpGetJson("bibleApi.fetch", sourceUrl, { retry: false, check: denied });
     const data = yield* decode(value);
     return { data, expiresAt: (yield* Clock.currentTimeMillis) + ttlMillis };
   }));

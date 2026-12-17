@@ -18,7 +18,7 @@ Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messa
 - `src/scripture-passage.ts` - `<bible-sdk-passage>`. `src/passage-input.ts` - `<bible-sdk-passage-input>`.
 - `src/version-input.ts` - `<bible-sdk-version-input>`, the translation picker using the provider's shared catalog.
 - `src/card.ts` - The popover card. It renders `<si-passage>` inside a shadow root.
-- `src/runtime.ts` - The shared Effect request path (`request`, `RequestPolicy`) and `withPromises`, the Promise edge for built-in providers.
+- `src/runtime.ts` - The shared Effect request path (`request` for SDK Promises, `httpGetJson` for direct HTTP, `RequestPolicy`) and `withPromises`, the Promise edge for built-in providers.
 - `src/ui-effect.ts` - The experimental `/ui/effect` bindings, the only module that imports `effect/ui`.
 - `openapi/<provider>/` - HTTP contracts. Each README gives provenance, rights, drift, and whether the adapter keeps the official SDK.
 - `docs/decisions/` - Architecture decision records. [ADR 0002](docs/decisions/0002-effect-native-architecture.md) is the source of truth for the Effect architecture and provider transports.

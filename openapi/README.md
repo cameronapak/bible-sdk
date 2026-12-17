@@ -2,7 +2,7 @@
 
 **Start with bible-api.com for contract tests.** The [data API](../src/data-effect.ts) already runs on Effect. [ADR 0002](../docs/decisions/0002-effect-native-architecture.md) explains when to replace an upstream SDK with direct HTTP. Generated clients can catch response changes, but each adapter still has to turn those responses into safe passages.
 
-Checked against `origin/main` at `1b02ea7` on 2026-12-17. Each row links to the evidence and the HTTP operations used by the adapter. The deprecated HelloAO name identifies AO Lab, not a sixth provider. None of these files ship in the npm package.
+Checked against `origin/main` at `1b02ea7` on 2026-12-17; the bible-api.com notes were updated when its adapter moved to `httpGetJson`. Each row links to the evidence and the HTTP operations used by the adapter. The deprecated HelloAO name identifies AO Lab, not a sixth provider. None of these files ship in the npm package.
 
 | Provider and evidence | HTTP coverage | Recommendation |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Checked against `origin/main` at `1b02ea7` on 2026-12-17. Each row links to the 
 
 Swagger Parser 13.1.0 validated all five documents. Ajv 8.20.0 checked the 13 inline JSON success examples. `@effect/openapi-generator` 4.2.1 generated `httpclient` output for all five that passed strict TypeScript 7.0.2 against the locked Effect 4.2.1. These checks establish compatibility with the toolchain, not live service parity. The generator and its `@effect/platform-node` peer stayed in a scratch project.
 
-With an injected mock `FetchHttpClient`, the generated bible-api.com client preserved a self-hosted path prefix, encoded a slash, decoded all four examples, returned a typed 404 and rejected verse zero. **It accepted chapter 4 in response to a chapter 3 request.** The [adapter](../src/providers/bible-api.ts) rejects that mismatch. The generated catalog also requires `url`, which the adapter does not need. Replacing the fetch call would add 309 generated lines and change what self-hosted responses work.
+With an injected mock `FetchHttpClient`, the generated bible-api.com client preserved a self-hosted path prefix, encoded a slash, decoded all four examples, returned a typed 404 and rejected verse zero. **It accepted chapter 4 in response to a chapter 3 request.** The [adapter](../src/providers/bible-api.ts) rejects that mismatch. The generated catalog also requires `url`, which the adapter does not need. The adapter now runs on Effect `HttpClient` through `httpGetJson` in `src/runtime.ts` but keeps its own schemas, because the generated ones would add 309 lines and narrow which self-hosted responses work without catching anything the adapter misses. One test serves this spec's examples and fails on any request outside its paths.
 
 For a pilot, run the draft and the existing adapter against the same synthetic fixtures. Include mismatched IDs, verse gaps, missing optional metadata and status errors. Keep generated output disposable. Adopt it only if it catches drift that adapter tests miss without narrowing supported inputs. Preserve cancellation, `ScriptureError`, no automatic retries here, original 24-hour cache deadlines, edition notices and the Leningrad warning.
 
