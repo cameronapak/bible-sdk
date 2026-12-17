@@ -1,0 +1,149 @@
+# fetch.bible OpenAPI description
+
+`openapi.json` is an unofficial OpenAPI 3.1 description of the four static fetch.bible CDN files that Bible SDK's fetch.bible adapter (`src/providers/fetch-bible.ts`) requests. fetch.bible publishes no spec. This one describes HTTP only. It contains no Scripture text and grants no rights to any translation. It is not shipped with the npm package, which publishes only `dist`.
+
+**Verdict:** no official spec or Effect client exists, and the official client's code is MIT-0, so this description is free to write and to share. **fetch.bible is a candidate for a direct Effect adapter**, because no obligation ties it to the official client (see [ADR 0002 obligations](#adr-0002-obligations-allow-a-direct-adapter)). **Keep `@gracious.tech/fetch-client` until that port exists.** Most of what the adapter returns comes from client logic, not from the files, and a direct adapter must reproduce it (see [What a future Effect client must preserve](#what-a-future-effect-client-must-preserve)). The response schemas stay open to additions, so a generated client keeps decoding when upstream adds fields, tags, or book codes.
+
+## No official spec or Effect client exists
+
+| Source | What it is | Rights |
+| --- | --- | --- |
+| [fetch.bible manual access](https://fetch.bible/access/manual/) | Prose docs for `manifest.json` and the `usx`, `usfm`, `html`, and `txt` book files at `https://v1.fetch.bible/` | Site source is MIT-0 |
+| [gracious-tech/fetch](https://github.com/gracious-tech/fetch) | Collector, converters, client, and docs. No OpenAPI or Swagger file. | [MIT-0](https://github.com/gracious-tech/fetch/blob/master/LICENSE) |
+| [`@gracious.tech/fetch-client`](https://www.npmjs.com/package/@gracious.tech/fetch-client) | Official Promise-based client, the only client. One dependency, its own `@gracious.tech/bible-references`. No Effect integration. | MIT-0 |
+| [Terms](https://fetch.bible/legal/terms/) | "you can use it however you like", but each translation keeps its own license, and fetch.bible does not guarantee its license detection | Applies to the service |
+
+No community Effect client turned up. Effect's [`@effect/openapi-generator`](https://www.npmjs.com/package/@effect/openapi-generator) 4.2.1 (MIT), the same version as this repo's `effect`, generates a working one from this file.
+
+The schemas restate the MIT-0 collector types. The two response examples are copied from the MIT-0 [USX to JSON converter README](https://github.com/gracious-tech/fetch/tree/master/converters/usx-to-json), with its `\\n` escapes written as real newlines. They are illustrative strings, not Scripture. MIT-0 needs no notice, and `info.license` covers only this description.
+
+**Each translation has its own license.** About 52% of translations are CC BY-NC-ND, and only 45% allow commercial use ([statistics](https://fetch.bible/content/stats/)).
+
+## Provenance and revisions
+
+| Source | Revision checked |
+| --- | --- |
+| Bible SDK adapter | `origin/main` `35ab9b0` |
+| Official client used by the adapter | 2.6.0, pinned in `package.json`, with `@gracious.tech/bible-references` 1.2.1 |
+| gracious-tech/fetch | `fbf0e41a47331549b81cf6e05920c7bfa1bab607` (2026-11-24). Client there is 2.7.0, which only adds categorized cross-references. |
+| Upstream types | `collector/src/parts/shared_types.ts`, SHA-256 `8408641cea40750d1a1d6df18c926784dddede642f0e6c96b1adeb19302b5ac3` |
+| Live collection | `manifest.json` `ETag "a4f3be86e4ca59e71ca592124d5a7232"`, `Last-Modified: Wed, 25 Nov 2026 03:20:49 GMT`, 781,995 bytes, 1,465 Bibles |
+| fetch.bible docs | Read 2026-12-17 |
+
+`info.version` is the date this description was checked. fetch.bible has two kinds of revision:
+
+- **Format:** the `v1.` host is the only API version. The client docs' [Breaking Changes](https://fetch.bible/access/client/#breaking-changes) say version 1.0.0 moved to it and removed or renamed some translation IDs.
+- **Content:** the collection is republished in place. The manifest's `ETag` and `Last-Modified` change when it is.
+
+Each schema maps to an upstream type, so a diff of `shared_types.ts` shows which schema to edit:
+
+| Schema | Upstream type |
+| --- | --- |
+| `Manifest`, `ManifestItem` | `DistManifest`, `DistManifestItem` |
+| `TranslationName`, `Copyright`, `Restrictions`, `StandardLicense`, `Language` | `MetaTranslationName`, `MetaCopyright`, `MetaRestrictions`, `MetaStandardLicense`, `MetaLanguage` |
+| `BookText`, `TextPart`, `TextHeading`, `TextNote` | `BibleJsonTxt`, `TxtContent`, `TxtHeading`, `TxtNote` |
+| `BookHtml`, `BookNames` | `BibleJsonHtml`, `BookNames` |
+| `TranslationExtra`, `BookSection` | `DistTranslationExtra`, `BookSection` |
+
+## The spec covers only the files the adapter requests
+
+| Operation | Path | Documented by | Adapter methods |
+| --- | --- | --- | --- |
+| `getManifest` | `/manifest.json` | Manual access page | Every method, through the cached catalog. `listVersions` reads it directly. |
+| `getBookText` | `/bibles/{translation}/txt/{book}.json` | Manual access page | `listChapters`, `getPassageData`, and `getPassageDisplay` (for its data) |
+| `getBookHtml` | `/bibles/{translation}/html/{book}.json` | Manual access page | `getPassageDisplay`, and `getPassageData` for verse 1 of a Psalm to find its superscription |
+| `getTranslationExtra` | `/bibles/{translation}/extra.json` | URL undocumented. The documented client method `fetch_translation_extras()` requests it. | `listBooks` (local book names) |
+
+`extra.json` is a real public file, but only the client's code fixes its URL, so it can change without a docs change. The client docs make the method call required for local book names.
+
+The spec leaves out the USX and USFM files, descriptions, glosses, study notes, cross-references, sections, and search data, because the adapter does not request them. It describes no client behavior.
+
+## No authentication or usage reporting
+
+The collection needs no key, account, or header, so the spec sets `security: []`. fetch.bible asks for no usage reporting or analytics.
+
+The adapter's required `usage` declaration (`commercial`, plus optional `attributionless`, `limitless`, `derivatives`) never leaves the client. The client uses it to hide translations whose licenses forbid that use. That filter is a convenience, not a legal check.
+
+**Browsers can make only simple requests.** Responses send `Access-Control-Allow-Origin: *` when the request has an `Origin` header. A CORS preflight returns `403` with no CORS headers. So any custom request header breaks browser requests, including `If-None-Match`. Effect's `HttpClient` adds a `traceparent` header by default, so a browser Effect client must set `HttpClient.TracerPropagationEnabled` to `false`.
+
+## Attribution follows each translation
+
+Each manifest item has `copyright.attribution` (the minimum its licenses require), `copyright.attribution_url`, and `copyright.licenses`, which holds standard license IDs or custom restriction objects. fetch.bible itself asks no credit.
+
+The adapter's attribution text comes from the client, not straight from the manifest. The client uses the translation's first license that passes the usage filter:
+
+- **Text:** `[<license name> - <attribution>]`, such as `[Public domain - BSB Publishing, LLC]`. The adapter trims it and appends ` · Source: fetch.bible`.
+- **HTML:** a `div.fb-attribution` that links the owner name to `attribution_url` and the license name to the license URL. The adapter sanitizes it and appends a fetch.bible link.
+- **Custom licenses** get the name "Custom license".
+
+## Privacy
+
+The [privacy policy](https://fetch.bible/legal/privacy/) says Gracious Tech Pty Ltd may collect "IP addresses, browser versions, and time of requests" to prevent abuse and count usage by region. It does not sell the data or track individuals or devices. Files come from Amazon S3 through CloudFront, and each request path shows which translation and book a reader opened.
+
+## Caching
+
+- Responses carry `ETag` and `Last-Modified`, and the CDN answers `If-None-Match` with `304`. There is no `Cache-Control`, so browser caching is heuristic.
+- The manifest is about 780 KB and `eng_bsb`'s `extra.json` about 330 KB. A book's text is small: 3 John is about 2 KB.
+- fetch.bible sets no limit on how long content may be kept. Translation licenses may.
+- The adapter sets `remember_fetches: false` and caches successful responses in its own `requestCache` with no expiry. A long-running process sees a republished collection only after `clearCache`, which also recreates the client.
+
+## Display
+
+- Book HTML uses class names meant for the client stylesheet (`dist/client.css`). The adapter wraps passages in a `fetch-bible` container, links the 2.6.0 stylesheet from jsDelivr, and sanitizes all HTML with `sanitize-html`.
+- The client, not the CDN, wraps each chapter of a passage in `<div class="fb-chapter" data-c="N">`, and the adapter keeps that wrapper.
+- Canonical Psalm superscriptions are `.fb-d` elements in HTML. In text they become level 3 headings, mixed with editorial headings.
+- Notes sit inside verse content in both formats. Separate them from Scripture when displaying or copying.
+- The manifest's `direction` and `script` give text direction and script.
+
+## What a future Effect client must preserve
+
+The four files are only the transport. To return what the adapter returns today, a replacement for `@gracious.tech/fetch-client` must reproduce this client logic. Everything listed is MIT-0 and may be ported without a notice.
+
+1. **Usage defaults:** `commercial`, `attributionless`, and `derivatives` default to `false`, and `limitless` defaults to `true`.
+2. **License filter:** `forbid_other` is ignored. `derivatives: "same-license"` allows only licenses whose `forbid_derivatives` is `"same-license"` or `false`. A translation with no allowed license disappears.
+3. **Manifest repair, one entry at a time:** drop an item that lacks a name, a numeric year, any books, or a usable license, or whose ID prefix is not a known language. Drop unknown tags and book codes. Treat a direction other than `rtl` as `ltr`, a non-number `pop` as null, and missing strings or maps as empty. Use the bundled 66-book order instead of `books_ordered`. Decoding the whole manifest as one value would let one bad entry hide all 1,465 translations.
+4. **Language and books:** a translation's language is the first three letters of its ID. `books_ot: true` or `books_nt: true` expands to the bundled 39 or 27 books. Availability ignores `partial`.
+5. **Book names:** local `normal` names from `extra.json`, falling back to the bundled English names when a name is empty.
+6. **Verse ranges:** index 0 is a placeholder at both levels of `contents`, and empty verse slots stay. An omitted end verse means the end of the chapter. HTML ranges join the first verse's opening, every verse's contents, and the last verse's closing, inside the chapter wrapper described above.
+7. **Attribution strings** in the formats above.
+8. **Composite IDs:** the client accepts `ot_id|nt_id` and resolves each book to one real ID before building a URL. The adapter does not use them.
+9. **Errors:** unknown translations and books fail before any request. A non-2xx status reaches the adapter as a status error, which it maps to `unavailable` for 4xx. A network failure maps to `network`.
+
+## ADR 0002 obligations allow a direct adapter
+
+[ADR 0002](../../docs/decisions/0002-effect-native-architecture.md) allows replacing an official SDK only when the direct path keeps every obligation it carries:
+
+| Obligation | Tied to the official client? |
+| --- | --- |
+| Behavior | No, but the client logic above must be ported. A direct path would add cancellation, which the client's `fetch` ignores today. |
+| Licensing | No. The code is MIT-0. Translation licenses travel in the manifest. |
+| Attribution | No. The strings come from manifest fields in the formats above. |
+| Usage reporting | None exists. |
+| Privacy | No. Both paths send the same plain GETs with no identifiers. |
+| Caching | No. fetch.bible sets no limits, and the adapter owns its cache. |
+| Display | Only the stylesheet, which stays a CDN link. |
+| Credentials | None exist. |
+
+## Gaps and drift
+
+1. **Missing paths return `200 text/html`, not `404`.** The CDN serves its collection browser page for any unknown path. The spec cannot document a 404 the service never sends, so Redocly reports 4 `operation-4xx-response` warnings, which are expected. A generated client fails with `HttpClientError` (`DecodeError`). The official client checks the manifest first, so the adapter only meets this page when the manifest lists a file the CDN lacks. Then `JSON.parse` throws and the adapter reports `invalid_response`. A new client can treat any non-JSON `Content-Type` as missing, but that maps the case to a different error.
+2. **The response schemas are deliberately open.** Objects allow extra properties. Tags, direction, book codes in responses, heading levels, and text part types are plain strings or integers, because upstream adds values (the `byz` and `alex` tags arrived in October 2026). Only bibles, languages, licenses, and each item's name, year, books, and copyright are required. A renamed or retyped required field still fails. The `book` request parameter keeps the closed 66-book list.
+3. **`extra.json` has no docs page.** Watch `client/src/client.ts` and `client/src/collection/bibles.ts` upstream.
+4. **Translation IDs change.** Client 1.0.0 removed or renamed some. Today every ID starts with a three-letter language code and an underscore, and two have three segments (`ckb_bib_obol`, `rhg_wft_rst`). The spec requires only a non-empty ID, as upstream does.
+5. **The adapter pins client 2.6.0.** Version 2.7.0 changes nothing for these four paths.
+
+To follow upstream without a Bible SDK release, compare the manifest's `ETag` with the value above, diff `shared_types.ts` against the hash above, read the client's Breaking Changes, and rerun the checks below.
+
+## Checks run on 2026-12-17
+
+- `@redocly/cli` 2.95.0 `lint`: valid, with the 4 expected `operation-4xx-response` warnings.
+- Ajv 2020 against live responses: the manifest, plus `extra.json`, text, and HTML for `eng_bsb`, `eng_web`, a right-to-left translation (`aeb_wbt`), a partial New Testament (`abc_wbt`, Philemon), and a custom-license translation (`amh_amh`). All 16 passed, and both response examples passed. A malformed HTML verse was rejected.
+- `@effect/openapi-generator` 4.2.1 `httpclient` and `httpapi` output typechecks under strict TypeScript. The generated client decoded all four live files, and failed with `DecodeError` for a missing translation.
+- Upstream additions: the generated decoders accepted the live manifest with a new tag, direction, book code, and field and without `glosses`, `notes`, and `books_ordered`. They also accepted a text book with a new part type and heading level 4. They still rejected `licenses` that was not an array and a book code that was not a USX code.
+
+To rerun the lint and generation:
+
+```sh
+npx @redocly/cli@2.95.0 lint openapi/fetch-bible/openapi.json
+npx -p @effect/openapi-generator@4.2.1 openapigen -s openapi/fetch-bible/openapi.json -n FetchBible > /tmp/fetch-bible-client.ts
+```

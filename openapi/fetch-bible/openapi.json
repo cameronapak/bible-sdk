@@ -1,0 +1,473 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "fetch.bible collection (subset used by Bible SDK)",
+    "version": "2026-12-17",
+    "summary": "Unofficial description of the static fetch.bible CDN files that Bible SDK's fetch.bible adapter requests.",
+    "description": "Unofficial description written by the Bible SDK project. fetch.bible publishes no OpenAPI document. The official collection is a static CDN of JSON and text files, not a query API. This file covers only the four paths that Bible SDK's adapter requests through @gracious.tech/fetch-client 2.6.0. The manifest and the txt and html book files appear on https://fetch.bible/access/manual/. The extra.json URL is undocumented; the documented client method fetch_translation_extras() requests it. Schemas restate the MIT-0 collector types in gracious-tech/fetch (collector/src/parts/shared_types.ts at fbf0e41), and the two response examples are copied from its MIT-0 usx-to-json README. Response schemas stay open to additions, as the official client is. Each Bible translation carries its own license. See README.md next to this file.",
+    "termsOfService": "https://fetch.bible/legal/terms/",
+    "license": {
+      "name": "MIT (this description only; grants no rights to Bible translations)",
+      "url": "https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md"
+    }
+  },
+  "externalDocs": {
+    "description": "fetch.bible manual access documentation",
+    "url": "https://fetch.bible/access/manual/"
+  },
+  "servers": [
+    {
+      "url": "https://v1.fetch.bible",
+      "description": "Official fetch.bible collection (the official client's default endpoint)"
+    }
+  ],
+  "security": [],
+  "tags": [
+    {
+      "name": "collection",
+      "description": "Collection-wide metadata"
+    },
+    {
+      "name": "bibles",
+      "description": "Per-translation files"
+    }
+  ],
+  "paths": {
+    "/manifest.json": {
+      "get": {
+        "operationId": "getManifest",
+        "tags": ["collection"],
+        "summary": "Collection manifest",
+        "description": "One JSON document with metadata for every translation and other resource in the collection, plus languages and standard licenses. Documented at https://fetch.bible/access/manual/#manifest. About 780 KB uncompressed on 2026-12-17.",
+        "responses": {
+          "200": {
+            "description": "The manifest.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Manifest" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bibles/{translation}/txt/{book}.json": {
+      "get": {
+        "operationId": "getBookText",
+        "tags": ["bibles"],
+        "summary": "Book as plain text, split into verses",
+        "description": "Documented at https://fetch.bible/access/manual/#available-formats. contents is indexed by chapter, then verse. Index 0 is an empty placeholder at both levels, and empty verse slots are kept.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Translation" },
+          { "$ref": "#/components/parameters/Book" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The book in plain text. The collection returns this status with a text/html page for paths that do not exist. Check the content type before parsing.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BookText" },
+                "example": {
+                  "book": "1co",
+                  "name": { "normal": "1 Corinthians", "long": "First Epistle to the Corinthians", "abbrev": "1 Cor" },
+                  "contents": [
+                    [],
+                    [
+                      [],
+                      ["First verse.\nPoetry has single line break.\n\nParagraph breaks have two newlines."],
+                      ["Second verse with footnote", { "type": "note", "contents": "A note." }, " in middle."],
+                      [{ "type": "heading", "contents": "Verse three", "level": 2 }, "Verse three starts with a heading"]
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bibles/{translation}/html/{book}.json": {
+      "get": {
+        "operationId": "getBookHtml",
+        "tags": ["bibles"],
+        "summary": "Book as HTML fragments, split into verses",
+        "description": "Documented at https://fetch.bible/access/manual/#available-formats. Each verse is an [opening, contents, closing] tuple. To build a valid range, prepend the first verse's opening and append the last verse's closing. The HTML uses class names meant for the fetch.bible client stylesheet. Sanitize it before inserting it into a page.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Translation" },
+          { "$ref": "#/components/parameters/Book" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The book as HTML fragments. The collection returns this status with a text/html page for paths that do not exist. Check the content type before parsing.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BookHtml" },
+                "example": {
+                  "book": "1co",
+                  "name": { "normal": "1 Corinthians", "long": "First Epistle to the Corinthians", "abbrev": "1 Cor" },
+                  "contents": [
+                    [],
+                    [
+                      ["", "", ""],
+                      ["", "<p>First verse starts a new paragraph but doesn't end it. ", "</p>"],
+                      ["<p>", "Second verse occurs within an existing paragraph and ends it.</p>", ""]
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bibles/{translation}/extra.json": {
+      "get": {
+        "operationId": "getTranslationExtra",
+        "tags": ["bibles"],
+        "summary": "Local book names, chapter headings, and sections for a translation",
+        "description": "The URL is not on any fetch.bible docs page. The documented client method fetch_translation_extras() requests it (client/src/client.ts and client/src/collection/bibles.ts), and Bible SDK uses it to list books with local names. Because only client source fixes the URL, it can change without a docs change. About 330 KB for eng_bsb on 2026-12-17.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Translation" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Translation extras. The collection returns this status with a text/html page for paths that do not exist. Check the content type before parsing.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TranslationExtra" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Translation": {
+        "name": "translation",
+        "in": "path",
+        "required": true,
+        "description": "A key of manifest.json bibles, such as eng_bsb. Current IDs start with the three-letter language code and an underscore, but upstream only requires a non-empty key. The official client's composite \"ot_id|nt_id\" IDs are client-side only and never appear in a URL.",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "example": "eng_bsb"
+      },
+      "Book": {
+        "name": "book",
+        "in": "path",
+        "required": true,
+        "description": "USX book code in lowercase. The collection holds only the 66 Protestant-canon books. Check the manifest's books_ot and books_nt for the translation first.",
+        "schema": {
+          "type": "string",
+          "enum": [
+          "gen", "exo", "lev", "num", "deu", "jos", "jdg", "rut", "1sa", "2sa", "1ki", "2ki", "1ch", "2ch", "ezr", "neh", "est", "job", "psa", "pro", "ecc", "sng", "isa", "jer", "lam", "ezk", "dan", "hos", "jol", "amo", "oba", "jon", "mic", "nam", "hab", "zep", "hag", "zec", "mal",
+          "mat", "mrk", "luk", "jhn", "act", "rom", "1co", "2co", "gal", "eph", "php", "col", "1th", "2th", "1ti", "2ti", "tit", "phm", "heb", "jas", "1pe", "2pe", "1jn", "2jn", "3jn", "jud", "rev"
+          ]
+        },
+        "example": "3jn"
+      }
+    },
+    "schemas": {
+      "BookCode": {
+        "type": "string",
+        "description": "Lowercase USX book code. Open in responses so a new code does not fail the whole document; the official client drops codes it does not know.",
+        "pattern": "^[0-9a-z]{3}$"
+      },
+      "Manifest": {
+        "type": "object",
+        "description": "Only bibles, languages, and licenses are required. The official client treats the other maps as empty when missing and replaces books_ordered with its own list.",
+        "required": ["bibles", "languages", "licenses"],
+        "properties": {
+          "bibles": {
+            "type": "object",
+            "description": "Translations keyed by translation ID.",
+            "additionalProperties": { "$ref": "#/components/schemas/ManifestItem" }
+          },
+          "glosses": {
+            "type": "object",
+            "description": "Gloss resources keyed by ID, with the same item shape as bibles. Bible SDK does not use them, so they are left untyped."
+          },
+          "notes": {
+            "type": "object",
+            "description": "Study-note resources keyed by ID, with the same item shape as bibles. Bible SDK does not use them, so they are left untyped."
+          },
+          "languages": {
+            "type": "object",
+            "description": "Languages keyed by ISO 639-3 code.",
+            "additionalProperties": { "$ref": "#/components/schemas/Language" }
+          },
+          "language2to3": {
+            "type": "object",
+            "description": "ISO 639-1 to ISO 639-3 codes.",
+            "additionalProperties": { "type": "string" }
+          },
+          "languages_most_spoken": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "books_ordered": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/BookCode" }
+          },
+          "book_names_english": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "licenses": {
+            "type": "object",
+            "description": "Standard licenses keyed by license ID, such as cc-by-sa or public.",
+            "additionalProperties": { "$ref": "#/components/schemas/StandardLicense" }
+          }
+        }
+      },
+      "ManifestItem": {
+        "type": "object",
+        "description": "The official client drops an item that lacks a name, a numeric year, any books, or a usable license, and keeps the rest of the manifest.",
+        "required": ["name", "year", "books_ot", "books_nt", "copyright"],
+        "properties": {
+          "name": { "$ref": "#/components/schemas/TranslationName" },
+          "year": {
+            "type": "integer",
+            "description": "Year of first full publication, not of a later revision."
+          },
+          "books_ot": { "$ref": "#/components/schemas/TestamentBooks" },
+          "books_nt": { "$ref": "#/components/schemas/TestamentBooks" },
+          "copyright": { "$ref": "#/components/schemas/Copyright" },
+          "direction": { "$ref": "#/components/schemas/Direction" },
+          "tags": {
+            "type": "array",
+            "description": "Known values on 2026-12-17: recommended, archaic, questionable, niche, byz, alex, literal1 to literal5. Open because upstream adds tags (byz and alex arrived in October 2026); the official client drops tags it does not know.",
+            "items": { "type": "string" }
+          },
+          "partial": {
+            "type": "array",
+            "description": "Books that have only partial content.",
+            "items": { "$ref": "#/components/schemas/BookCode" }
+          },
+          "script": {
+            "type": "string",
+            "description": "ISO 15924 script in Title Case, when the language alone is ambiguous."
+          },
+          "region": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2 region, when the script alone is ambiguous."
+          }
+        }
+      },
+      "TestamentBooks": {
+        "description": "true for the whole testament, otherwise the books present.",
+        "oneOf": [
+          { "type": "boolean", "const": true },
+          { "type": "array", "items": { "$ref": "#/components/schemas/BookCode" } }
+        ]
+      },
+      "TranslationName": {
+        "type": "object",
+        "description": "Published items have a local or English name, and may lack the other (empty string). The official client treats any missing field as an empty string and drops the item only when both names are empty.",
+        "properties": {
+          "local": { "type": "string" },
+          "local_abbrev": { "type": "string" },
+          "english": { "type": "string" },
+          "english_abbrev": { "type": "string" }
+        }
+      },
+      "Copyright": {
+        "type": "object",
+        "description": "The official client treats a missing attribution or attribution_url as an empty string.",
+        "required": ["licenses"],
+        "properties": {
+          "attribution": {
+            "type": "string",
+            "description": "The minimum attribution the licenses require, or the owner's name if none is required."
+          },
+          "attribution_url": {
+            "type": "string",
+            "description": "The translation's page on the owner's website. May be empty."
+          },
+          "licenses": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CopyrightLicense" }
+          }
+        }
+      },
+      "CopyrightLicense": {
+        "type": "object",
+        "required": ["license", "url"],
+        "properties": {
+          "license": {
+            "description": "A key of manifest licenses, or a custom set of restrictions.",
+            "oneOf": [
+              { "type": "string" },
+              { "$ref": "#/components/schemas/Restrictions" }
+            ]
+          },
+          "url": { "type": "string" }
+        }
+      },
+      "StandardLicense": {
+        "type": "object",
+        "required": ["name", "restrictions"],
+        "properties": {
+          "name": { "type": "string" },
+          "restrictions": { "$ref": "#/components/schemas/Restrictions" }
+        }
+      },
+      "Restrictions": {
+        "type": "object",
+        "description": "Common restrictions to help filter translations. They are not exhaustive and are not legal advice. Check each license.",
+        "required": ["forbid_limitless", "forbid_commercial", "forbid_derivatives", "forbid_attributionless", "forbid_other"],
+        "properties": {
+          "forbid_limitless": { "type": "boolean", "description": "Limits on how much may be quoted for digital use." },
+          "forbid_commercial": { "type": "boolean" },
+          "forbid_derivatives": {
+            "description": "true forbids modification. same-license allows it only under the same license.",
+            "oneOf": [
+              { "type": "boolean" },
+              { "type": "string", "const": "same-license" }
+            ]
+          },
+          "forbid_attributionless": { "type": "boolean" },
+          "forbid_other": { "type": "boolean", "description": "Other significant conditions." }
+        }
+      },
+      "Language": {
+        "type": "object",
+        "description": "Has at least one name. The official client fills a missing local or English name from the other, and drops the language when both are missing.",
+        "properties": {
+          "local": { "type": "string" },
+          "english": { "type": "string" },
+          "pop": {
+            "type": ["number", "null"],
+            "description": "Speaker population, or null for confirmed dead languages. The official client turns a missing or non-number value into null."
+          },
+          "direction": { "$ref": "#/components/schemas/Direction" }
+        }
+      },
+      "Direction": {
+        "type": "string",
+        "description": "ltr or rtl. Open in responses; the official client treats any value other than rtl as ltr."
+      },
+      "BookNames": {
+        "type": "object",
+        "description": "Any of these may be an empty string.",
+        "required": ["normal", "long", "abbrev"],
+        "properties": {
+          "normal": { "type": "string" },
+          "long": { "type": "string" },
+          "abbrev": { "type": "string" }
+        }
+      },
+      "BookText": {
+        "type": "object",
+        "required": ["book", "name", "contents"],
+        "properties": {
+          "book": { "$ref": "#/components/schemas/BookCode" },
+          "name": { "$ref": "#/components/schemas/BookNames" },
+          "contents": {
+            "type": "array",
+            "description": "Chapters, then verses, then parts.",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/TextPart" }
+              }
+            }
+          }
+        }
+      },
+      "TextPart": {
+        "description": "Verse text, a heading, or a note. The last branch keeps an unknown part type decodable; the official client skips part types it does not know.",
+        "anyOf": [
+          { "type": "string" },
+          { "$ref": "#/components/schemas/TextHeading" },
+          { "$ref": "#/components/schemas/TextNote" },
+          {
+            "type": "object",
+            "required": ["type"],
+            "properties": { "type": { "type": "string" } }
+          }
+        ]
+      },
+      "TextHeading": {
+        "type": "object",
+        "required": ["type", "contents", "level"],
+        "properties": {
+          "type": { "type": "string", "const": "heading" },
+          "contents": { "type": "string" },
+          "level": { "type": "integer", "minimum": 1, "description": "1 to 3 on 2026-12-17. In txt, canonical Psalm superscriptions are level 3 headings." }
+        }
+      },
+      "TextNote": {
+        "type": "object",
+        "required": ["type", "contents"],
+        "properties": {
+          "type": { "type": "string", "const": "note" },
+          "contents": { "type": "string" }
+        }
+      },
+      "BookHtml": {
+        "type": "object",
+        "required": ["book", "name", "contents"],
+        "properties": {
+          "book": { "$ref": "#/components/schemas/BookCode" },
+          "name": { "$ref": "#/components/schemas/BookNames" },
+          "contents": {
+            "type": "array",
+            "description": "Chapters, then verses. Each verse is [opening, contents, closing].",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "TranslationExtra": {
+        "type": "object",
+        "required": ["book_names", "chapter_headings", "sections", "wj_markup"],
+        "properties": {
+          "book_names": {
+            "type": "object",
+            "description": "Local book names keyed by book code.",
+            "additionalProperties": { "$ref": "#/components/schemas/BookNames" }
+          },
+          "chapter_headings": {
+            "type": "object",
+            "description": "Per book, chapter N's heading at index N. Index 0 is an empty placeholder, and headings may be empty strings.",
+            "additionalProperties": { "type": "array", "items": { "type": "string" } }
+          },
+          "sections": {
+            "type": "object",
+            "additionalProperties": { "type": "array", "items": { "$ref": "#/components/schemas/BookSection" } }
+          },
+          "wj_markup": {
+            "type": "boolean",
+            "description": "true if any book marks the words of Jesus."
+          }
+        }
+      },
+      "BookSection": {
+        "type": "object",
+        "required": ["start_chapter", "start_verse", "end_chapter", "end_verse", "heading"],
+        "properties": {
+          "start_chapter": { "type": "integer" },
+          "start_verse": { "type": "integer" },
+          "end_chapter": { "type": "integer" },
+          "end_verse": { "type": "integer" },
+          "heading": {
+            "type": ["string", "null"],
+            "description": "null when the heading is the same as the chapter heading."
+          }
+        }
+      }
+    }
+  }
+}
