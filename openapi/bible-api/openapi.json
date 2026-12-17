@@ -1,0 +1,357 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "bible-api.com Parameterized API (Bible SDK subset)",
+    "version": "2026-12-17",
+    "summary": "Unofficial description of the four documented /data GET routes that the Bible SDK bible-api.com adapter calls.",
+    "description": "Independently written by the Bible SDK project from the public documentation at https://bible-api.com/ and the MIT-licensed service source at https://github.com/seven1m/bible_api/blob/86d091ee9a0df09ec0b938e941e9467a2552071d/app.rb. bible-api.com publishes no official OpenAPI document. This file is not endorsed by the service owner. It covers only the routes the adapter uses; see README.md in this folder for omitted routes, licensing, and drift.",
+    "license": {
+      "name": "MIT (this description only; grants no rights to Bible text)",
+      "identifier": "MIT"
+    }
+  },
+  "externalDocs": {
+    "description": "Official bible-api.com documentation, terms of use, and privacy policy",
+    "url": "https://bible-api.com/"
+  },
+  "servers": [
+    {
+      "url": "https://bible-api.com",
+      "description": "Public hosted service: 15 requests per 30 seconds per IP, no availability or correctness guarantee. Self-hosted deployments use their own origin and optional path prefix."
+    }
+  ],
+  "security": [],
+  "tags": [
+    {
+      "name": "Parameterized API",
+      "description": "Identifier-based discovery and chapter routes under /data."
+    }
+  ],
+  "paths": {
+    "/data": {
+      "get": {
+        "operationId": "listTranslations",
+        "tags": ["Parameterized API"],
+        "summary": "List available translations",
+        "description": "Returns every translation in the deployment's database, ordered by language and then name. Bible SDK adapter: listVersions.",
+        "responses": {
+          "200": {
+            "description": "Translation catalog.",
+            "headers": {
+              "Access-Control-Allow-Origin": { "$ref": "#/components/headers/AccessControlAllowOrigin" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TranslationCatalog" },
+                "example": {
+                  "translations": [
+                    {
+                      "identifier": "web",
+                      "name": "World English Bible",
+                      "language": "English",
+                      "language_code": "eng",
+                      "license": "Public Domain",
+                      "url": "https://bible-api.com/data/web"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": { "$ref": "#/components/responses/Blocked" },
+          "429": { "$ref": "#/components/responses/Throttled" }
+        }
+      }
+    },
+    "/data/{translationId}": {
+      "get": {
+        "operationId": "listBooks",
+        "tags": ["Parameterized API"],
+        "summary": "List books in a translation",
+        "description": "Returns Protestant-canon books that have verses in this translation, in canonical order, with names from the translation's language file. Bible SDK adapter: listBooks.",
+        "parameters": [{ "$ref": "#/components/parameters/TranslationId" }],
+        "responses": {
+          "200": {
+            "description": "Translation and its books.",
+            "headers": {
+              "Access-Control-Allow-Origin": { "$ref": "#/components/headers/AccessControlAllowOrigin" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BookList" },
+                "example": {
+                  "translation": {
+                    "identifier": "web",
+                    "name": "World English Bible",
+                    "language": "English",
+                    "language_code": "eng",
+                    "license": "Public Domain"
+                  },
+                  "books": [
+                    { "id": "JHN", "name": "John", "url": "https://bible-api.com/data/web/JHN" }
+                  ]
+                }
+              }
+            }
+          },
+          "403": { "$ref": "#/components/responses/Blocked" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/Throttled" }
+        }
+      }
+    },
+    "/data/{translationId}/{bookId}": {
+      "get": {
+        "operationId": "listChapters",
+        "tags": ["Parameterized API"],
+        "summary": "List chapters in a book",
+        "description": "Returns the chapters with verses for one book, in ascending order. The literal segment `random` is a separate documented random-verse route, not a book ID. Bible SDK adapter: listChapters.",
+        "parameters": [
+          { "$ref": "#/components/parameters/TranslationId" },
+          { "$ref": "#/components/parameters/BookId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Translation and the book's chapters.",
+            "headers": {
+              "Access-Control-Allow-Origin": { "$ref": "#/components/headers/AccessControlAllowOrigin" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChapterList" },
+                "example": {
+                  "translation": {
+                    "identifier": "web",
+                    "name": "World English Bible",
+                    "language": "English",
+                    "language_code": "eng",
+                    "license": "Public Domain"
+                  },
+                  "chapters": [
+                    { "book_id": "JHN", "book": "John", "chapter": 3, "url": "https://bible-api.com/data/web/JHN/3" }
+                  ]
+                }
+              }
+            }
+          },
+          "403": { "$ref": "#/components/responses/Blocked" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/Throttled" }
+        }
+      }
+    },
+    "/data/{translationId}/{bookId}/{chapter}": {
+      "get": {
+        "operationId": "getChapter",
+        "tags": ["Parameterized API"],
+        "summary": "Get one chapter's verses",
+        "description": "Returns the chapter's imported verse records as plain text, ordered by verse. No headings, notes, poetry structure, or HTML. A `bookId` of `random` matches the separate random-verse route instead. Bible SDK adapter: getPassageData and getPassageDisplay, which filter verses locally.",
+        "parameters": [
+          { "$ref": "#/components/parameters/TranslationId" },
+          { "$ref": "#/components/parameters/BookId" },
+          {
+            "name": "chapter",
+            "in": "path",
+            "required": true,
+            "description": "Chapter number.",
+            "schema": { "type": "integer", "minimum": 1 },
+            "example": 3
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Translation and the chapter's verses.",
+            "headers": {
+              "Access-Control-Allow-Origin": { "$ref": "#/components/headers/AccessControlAllowOrigin" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Chapter" },
+                "example": {
+                  "translation": {
+                    "identifier": "web",
+                    "name": "World English Bible",
+                    "language": "English",
+                    "language_code": "eng",
+                    "license": "Public Domain"
+                  },
+                  "verses": [
+                    {
+                      "book_id": "JHN",
+                      "book": "John",
+                      "chapter": 3,
+                      "verse": 16,
+                      "text": "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": { "$ref": "#/components/responses/Blocked" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/Throttled" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "TranslationId": {
+        "name": "translationId",
+        "in": "path",
+        "required": true,
+        "description": "Translation identifier from GET /data, such as `web` or `kjv`.",
+        "schema": { "type": "string", "minLength": 1 },
+        "example": "web"
+      },
+      "BookId": {
+        "name": "bookId",
+        "in": "path",
+        "required": true,
+        "description": "Three-character book ID from GET /data/{translationId}, such as `JHN`. The documentation says IDs need not be uppercase, but responses return them in uppercase.",
+        "schema": { "type": "string", "minLength": 1 },
+        "example": "JHN"
+      }
+    },
+    "headers": {
+      "AccessControlAllowOrigin": {
+        "description": "The application allows cross-origin GET requests from any origin. Throttle and block responses come from middleware and do not carry this header.",
+        "schema": { "type": "string", "const": "*" }
+      }
+    },
+    "responses": {
+      "NotFound": {
+        "description": "Not found. Every route returns `translation not found` for an unknown translation; the chapter list returns `book not found` and the chapter route `book/chapter not found`. Repeated 404s from one IP can trigger a one-hour block (see 403).",
+        "headers": {
+          "Access-Control-Allow-Origin": { "$ref": "#/components/headers/AccessControlAllowOrigin" }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "error": "translation not found" }
+          }
+        }
+      },
+      "Blocked": {
+        "description": "Abuse block. In the service source, more than 10 not-found responses from one IP within 30 seconds block that IP for one hour. Plain text, without CORS headers, so browsers report a network error.",
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "Throttled": {
+        "description": "Rate limited. The documented hosted limit is 15 requests per 30 seconds per IP and may change. Plain text, without CORS headers or Retry-After in the service source's configuration.",
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      }
+    },
+    "schemas": {
+      "Translation": {
+        "type": "object",
+        "required": ["identifier", "name", "language", "language_code", "license"],
+        "properties": {
+          "identifier": { "type": "string", "description": "Stable translation ID used in paths.", "examples": ["web"] },
+          "name": { "type": "string", "description": "Edition name as imported.", "examples": ["World English Bible"] },
+          "language": { "type": "string", "description": "English language label.", "examples": ["English"] },
+          "language_code": {
+            "type": "string",
+            "description": "Language code as imported. Mostly ISO 639-3 or 639-2, but not normalized: live values include `zh-cn`, `zh-tw`, `cze`, and `dut`.",
+            "examples": ["eng"]
+          },
+          "license": {
+            "type": "string",
+            "description": "Rights notice as imported, such as `Public Domain`, a Creative Commons name with URL and copyright, or a pointer to source notes. Display it unchanged.",
+            "examples": ["Public Domain"]
+          }
+        }
+      },
+      "CatalogTranslation": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Translation" },
+          {
+            "type": "object",
+            "required": ["url"],
+            "properties": {
+              "url": { "type": "string", "format": "uri", "description": "Absolute URL of this translation's book list on the responding host." }
+            }
+          }
+        ]
+      },
+      "TranslationCatalog": {
+        "type": "object",
+        "required": ["translations"],
+        "properties": {
+          "translations": { "type": "array", "items": { "$ref": "#/components/schemas/CatalogTranslation" } }
+        }
+      },
+      "BookList": {
+        "type": "object",
+        "required": ["translation", "books"],
+        "properties": {
+          "translation": { "$ref": "#/components/schemas/Translation" },
+          "books": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "url"],
+              "properties": {
+                "id": { "type": "string", "description": "Uppercase USFM-style book ID.", "examples": ["JHN"] },
+                "name": { "type": "string", "description": "Book name from the translation language's reference file." },
+                "url": { "type": "string", "format": "uri" }
+              }
+            }
+          }
+        }
+      },
+      "ChapterList": {
+        "type": "object",
+        "required": ["translation", "chapters"],
+        "properties": {
+          "translation": { "$ref": "#/components/schemas/Translation" },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["book_id", "book", "chapter", "url"],
+              "properties": {
+                "book_id": { "type": "string" },
+                "book": { "type": "string", "description": "Book name from the translation language's reference file, falling back to the edition's book title." },
+                "chapter": { "type": "integer", "minimum": 1 },
+                "url": { "type": "string", "format": "uri" }
+              }
+            }
+          }
+        }
+      },
+      "Chapter": {
+        "type": "object",
+        "required": ["translation", "verses"],
+        "properties": {
+          "translation": { "$ref": "#/components/schemas/Translation" },
+          "verses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["book_id", "book", "chapter", "verse", "text"],
+              "properties": {
+                "book_id": { "type": "string" },
+                "book": { "type": "string", "description": "Book name from the translation language's reference file, falling back to the edition's book title." },
+                "chapter": { "type": "integer", "minimum": 1 },
+                "verse": { "type": "integer", "minimum": 1, "description": "Integer verse number. Lettered source fragments may be joined into one record." },
+                "text": { "type": "string", "description": "Plain verse text as imported. May contain line breaks." }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string" }
+        }
+      }
+    }
+  }
+}
