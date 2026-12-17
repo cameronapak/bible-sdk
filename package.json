@@ -31,6 +31,10 @@
       "types": "./dist/types/data-effect.d.ts",
       "default": "./dist/data/effect.js"
     },
+    "./ui/effect": {
+      "types": "./dist/types/ui-effect.d.ts",
+      "default": "./dist/ui/effect.js"
+    },
     "./providers/helloao": {
       "types": "./dist/types/providers/helloao.d.ts",
       "default": "./dist/providers/helloao.js"
@@ -86,6 +90,7 @@
     "@changesets/cli": "3.2.0",
     "@effect/vitest": "4.2.1",
     "@faith-tools/sensible-ui": "1.8.2",
+    "@fontsource-variable/geist": "5.3.1",
     "@types/sanitize-html": "^2.16.2",
     "jsdom": "^31.3.0",
     "typescript": "^7.0.2",

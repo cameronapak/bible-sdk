@@ -1,35 +1,92 @@
 @import "@faith-tools/sensible-ui";
 @import "@faith-tools/sensible-ui/code/css";
+@import "./site.css";
 
+.masthead, .docs-layout { width: min(92%, 1100px); margin-inline: auto; }
+.masthead, .masthead nav, .brand { display: flex; align-items: center; gap: 9px; }
+.masthead { justify-content: space-between; flex-wrap: wrap; padding-block: 24px; border-bottom: 1px solid var(--border); }
+.masthead nav { gap: 26px; font-size: 14px; font-weight: 500; }
+.masthead a { color: inherit; text-decoration: none; }
+.masthead a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.brand { font-size: 21px; font-weight: 660; letter-spacing: -0.05em; }
+.masthead svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#theme { height: 44px; border-radius: 50%; }
 .docs-layout {
-  --container-width: 80rem;
   --sidebar-width: 14rem;
-  gap: 2.5rem;
+  gap: 4rem;
+  padding-inline: 0;
   padding-block: 3rem 4rem;
 }
 .docs-layout > .docs-sidebar { flex: 0 0 var(--sidebar-width); }
 .docs-sidebar { position: sticky; top: 2rem; max-height: calc(100dvh - 4rem); overflow-y: auto; }
 .docs-layout > .docs-content { min-width: 0; max-width: 52rem; }
 .docs-content { gap: 4rem; }
+.docs-content :is(h1,h2,h3) { font-weight: 600; letter-spacing: -0.04em; line-height: 1.12; text-wrap: balance; }
+.docs-content h1 { font-size: clamp(33px, 4vw, 50px); letter-spacing: -0.055em; }
+.docs-content h2 { font-size: clamp(26px, 3vw, 34px); }
+.docs-content h3 { font-size: 21px; }
+.docs-content section > :not(:first-child):is(h2,h3) { margin-top: 1.5rem; }
+.docs-content section + section, .docs-content footer { padding-top: 3rem; border-top: 1px solid var(--border); }
+.docs-content p { line-height: 1.65; overflow-wrap: anywhere; text-wrap: pretty; }
+.docs-content section > :is(ol,ul).stack { padding-inline-start: 1.4rem; line-height: 1.65; }
+.docs-content ol.stack > li { list-style: decimal; }
+.docs-content ul.stack > li { list-style: disc; }
+.docs-content li { overflow-wrap: anywhere; }
+.docs-content a { text-underline-offset: 3px; }
+#data-sdk > .cluster { color: var(--sub); font-size: 14px; font-weight: 500; gap: 10px; }
+#data-sdk h1 + p { font-size: 18px; color: var(--sub); }
+#safeguard-release, .docs-content details, .table-scroll, .demo {
+  background: var(--sheet);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+#safeguard-release { padding: 1rem; font-size: 14px; color: var(--sub); }
+.table-scroll th { background: var(--tint); }
+.table-scroll :is(th,td) { padding: 12px 14px; vertical-align: top; }
+.table-scroll td { line-height: 1.55; }
+.docs-content sensible-code { border-radius: 16px; }
 .docs-content [id] { scroll-margin-top: 2rem; }
 .docs-content details > summary { line-height: 1.4 !important; gap: 1rem; }
 /* Keep reference content inside its border while the disclosure height animates. */
 .docs-content details::details-content { overflow: clip; }
 /* Fragment navigation needs the final height before positioning a nested target. */
 .docs-content details:is(:target, :has(:target))::details-content { transition: none; }
-/* Closed reference sections must also remove their links and examples from keyboard navigation. */
-details:not([open])::details-content { visibility: hidden; }
 #contents { border: 0; background: none; translate: none; }
 #contents::details-content { transition: none; }
 #contents > summary { display: none; }
-#contents > sensible-sidebar { padding: 0.5rem !important; }
+#contents > sensible-sidebar { padding: 0 !important; background: transparent; border: none; color: inherit; --sidebar-accent: var(--tint); }
+#contents h2 { color: var(--sub); font-weight: 600; }
+#contents a { border-radius: 10px; }
 .skip-link { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 100; padding: 0.75rem; background: var(--background); transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
 @media (width < 64rem) {
   .docs-layout { display: block; padding-block: 1rem 3rem; }
-  .docs-sidebar { position: static; max-height: none; overflow: visible; margin-bottom: 2rem; }
-  #contents { border: 1px solid var(--border); border-radius: var(--radius); }
+  .docs-sidebar { top: 0; z-index: 5; max-height: none; overflow: visible; background: var(--background); padding-block: 8px; margin-bottom: 1rem; }
+  .docs-content [id], .docs-content { scroll-margin-top: 5rem; }
+  #contents { border: 1px solid var(--border); border-radius: 16px; background: var(--sheet); }
+  #contents > sensible-sidebar { position: absolute; inset: 100% 0 auto; background: var(--sheet); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shade); }
+  #contents nav { padding: 8px; overflow-y: auto; max-height: 70dvh; overscroll-behavior: contain; }
+  #contents a { min-height: 44px; }
   #contents > summary { display: grid; }
+  .docs-content { gap: 2rem; }
+  .docs-content section + section { padding-top: 2rem; }
+}
+@media (width < 650px) {
+  .masthead { padding-block: 12px; }
+  .masthead nav { gap: 12px; font-size: 13px; }
+  .brand { font-size: 18px; gap: 6px; }
+  .brand svg { width: 25px; }
+  #data-sdk h1 + p { font-size: 16px; }
+  .table-scroll table { width: 100%; table-layout: fixed; }
+  .table-scroll tr { display: grid; grid-template-columns: minmax(0,1fr); }
+  .table-scroll :is(th,td) { padding: 6px 14px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .table-scroll td:first-child { font-weight: 600; padding-top: 14px; }
+  .table-scroll td:last-child { padding-bottom: 14px; }
+  .table-scroll table:has([data-column]) thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .table-scroll [data-column]::before { content: attr(data-column) ": "; color: var(--sub); }
+  #layout-picker, #mode-picker { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #mode-picker button:last-child { grid-column: 1 / -1; }
+  .demo .demo-controls { padding: 10px; }
 }
 
 /* Sensible UI spaces a label above a following input or select; give the passage input the same. */
@@ -37,18 +94,16 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
   padding-bottom: 0.5rem;
 }
 
-/* A live example: the dotted frame and its label set it apart from the docs around it. */
 .demo {
   position: relative;
-  padding: 2.25rem 1.5rem 1.5rem;
-  border: 2px dotted color-mix(in oklab, var(--muted-foreground) 45%, transparent);
-  border-radius: var(--radius);
+  padding: 2.75rem clamp(1rem,3vw,1.5rem) 1.5rem;
+  box-shadow: var(--shade);
 }
 .demo::before {
-  content: "Demo";
+  content: "Live example";
   position: absolute;
   top: 0.625rem;
-  left: 1.5rem;
+  left: clamp(1rem,3vw,1.5rem);
   font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.03em;
@@ -89,24 +144,9 @@ html[data-loading] main {
   overflow-x: auto;
 }
 
-/* The banner's width and height attributes reserve its space, so the page never shifts as it loads.
-   Its PNG is transparent and its shadows are part of the image, so Sensible UI's image radius doesn't apply. */
-.banner {
-  width: 100%;
-  height: auto;
-  border-radius: 0;
-}
-
-/* Keep the GitHub button beside the title on narrow screens. */
-header > .split {
-  flex-wrap: nowrap;
-}
-header > .split > .cluster {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
 /* Controls sit on a muted panel so the live component stands apart from them. */
+.demo-controls button { min-height: 44px; border-radius: 24px; }
+.demo-controls button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 .demo-controls {
   padding: 1rem;
   border-radius: calc(var(--radius) - 2px);
