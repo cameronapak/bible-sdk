@@ -1,8 +1,9 @@
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Effect, Redacted, Schema, Stream } from "effect";
+import { FetchHttpClient, Headers, HttpClient } from "effect/http";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
 import { bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
-import { request } from "../runtime.js";
+import { request, requestEffect } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 
 const rendering = {
@@ -107,9 +108,88 @@ const upstreamError = (cause: unknown) => {
     : n >= 400 && n < 500 ? "unavailable" : "network";
   return new ScriptureError({ code, message: `API.Bible request failed (${code}).` });
 };
-const load = <A>(operation: string, read: (signal: AbortSignal) => Promise<A>) => request(operation, async (signal) => {
-  try { return await read(signal); } catch (cause) { throw upstreamError(cause); }
-}, (error) => !quotaErrors.has(error));
+const retry = (error: ScriptureError) => !quotaErrors.has(error);
+
+/** One upstream call, described for both transports: the official client method and its HTTP request. */
+type Call = {
+  operation: string;
+  path: string;
+  query?: Record<string, string>;
+  sdk: (client: ApiBibleClient, signal: AbortSignal) => Promise<unknown>;
+};
+const segment = encodeURIComponent;
+const renderingQuery = (params: Rendering): Record<string, string> => ({
+  "content-type": params.contentType, "include-notes": String(params.includeNotes), "include-titles": String(params.includeTitles),
+  "include-chapter-numbers": String(params.includeChapterNumbers), "include-verse-numbers": String(params.includeVerseNumbers),
+  ...(params.includeVerseSpans !== undefined && { "include-verse-spans": String(params.includeVerseSpans) }),
+});
+
+const passageCall = (operation: string, id: string, nativeId: string, chapter: boolean, params: Rendering): Call => ({
+  operation, path: `/bibles/${segment(id)}/${chapter ? "chapters" : "passages"}/${segment(nativeId)}`, query: renderingQuery(params),
+  sdk: (c, signal) => chapter ? c.chapters.get(id, nativeId, params, signal) : c.passages.get(id, nativeId, params, signal),
+});
+
+const viaClient = (client: ApiBibleClient) => (call: Call) => request(call.operation, async (signal) => {
+  try { return await call.sdk(client, signal); } catch (cause) { throw upstreamError(cause); }
+}, retry);
+
+// The direct transport mirrors the official SDK 2.0.2 Fetcher: fixed HTTPS origin, no redirects,
+// a 10 MiB body limit, JSON-only 2xx bodies, and its error classes, so upstreamError classifies
+// both transports the same way.
+const origin = "https://rest.api.bible/v1";
+const maxResponseBytes = 10 * 1024 * 1024;
+const sdkErrorName = (status: number) => status === 401 || status === 403 ? "AuthError" : status === 404 ? "NotFoundError"
+  : status === 400 ? "BadRequestError" : status === 429 ? "RateLimitError" : status >= 500 ? "ServerError" : "ApiError";
+const errorMessage = (body: string) => {
+  try {
+    const value: unknown = JSON.parse(body);
+    const read = Schema.decodeUnknownOption(Schema.Union([
+      Schema.Struct({ message: Schema.NonEmptyString }),
+      Schema.Struct({ error: Schema.Struct({ message: Schema.NonEmptyString }) }),
+    ]))(value);
+    return read._tag === "None" ? "" : "message" in read.value ? read.value.message : read.value.error.message;
+  } catch { return ""; }
+};
+// Redirects, oversized and non-JSON bodies are final in the SDK (its base ApiError).
+const final = (statusCode: number) => upstreamError({ name: "ApiError", statusCode });
+const isJson = (type: string) => /^application\/(?:[^;]+\+)?json(?:\s*;|\s*$)/i.test(type);
+
+const viaHttp = (apiKey: Redacted.Redacted<string>) => (call: Call) => requestEffect(call.operation, Effect.gen(function*() {
+  // The scope cancels a body left unread, such as a redirect's or an oversized one, as the SDK does.
+  const http = HttpClient.withScope(yield* HttpClient.HttpClient);
+  const response = yield* http.get(`${origin}${call.path}`, {
+    urlParams: call.query,
+    headers: { accept: "application/json", "api-key": Redacted.value(apiKey) },
+  });
+  const status = response.status;
+  if (status === 0 || (status >= 300 && status < 400)) return yield* final(status);
+  if (Number(response.headers["content-length"]) > maxResponseBytes) return yield* final(status);
+  const decoder = new TextDecoder();
+  // A null body (204, or a custom fetch) is an empty body to the SDK, not a transport failure.
+  const read = yield* response.stream.pipe(Stream.catchIf((error) => error.reason._tag === "EmptyBodyError", () => Stream.empty), Stream.runFoldEffect(() => ({ text: "", bytes: 0 }), (body, chunk) => {
+    body.bytes += chunk.byteLength;
+    body.text += decoder.decode(chunk, { stream: true });
+    return body.bytes > maxResponseBytes ? Effect.fail(final(status)) : Effect.succeed(body);
+  }));
+  const body = read.text + decoder.decode();
+  if (status < 200 || status >= 300) return yield* upstreamError({ name: sdkErrorName(status), statusCode: status, message: errorMessage(body) });
+  const type = response.headers["content-type"] ?? "";
+  if ((type !== "" && !isJson(type)) || body.length === 0) return yield* final(status);
+  return yield* Effect.try({ try: (): unknown => JSON.parse(body), catch: () => upstreamError({ name: "ValidationError" }) });
+}).pipe(
+  Effect.scoped,
+  // Transport and body-read failures carry the request, so only the classified error leaves.
+  Effect.catchTag("HttpClientError", () => Effect.fail(upstreamError({ name: "NetworkError", statusCode: 0 }))),
+  Effect.provide(FetchHttpClient.layer),
+  // A host's RequestInit, HttpClient layer, or trace propagation never reaches this credentialed request.
+  // A host-provided FetchHttpClient.Fetch, like a replaced global fetch, is host code and does receive it.
+  Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+  Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+  Effect.updateService(Headers.CurrentRedactedNames, (names) => [...names, "api-key"]),
+), retry);
+
+// The same rule Effect uses internally to tell browsers from servers: a window, or a worker's importScripts.
+const inBrowser = () => typeof window !== "undefined" || "importScripts" in globalThis;
 const direction = (bible: typeof Bible.Type) => {
   const value = bible.language.scriptDirection?.toLowerCase();
   return value === "rtl" || value === "ltr" ? value : undefined;
@@ -179,25 +259,36 @@ function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
 }
 
 /**
- * Server-only data and display adapter. Each application supplies its own official SDK
- * client, configured with its private key and retry: { maxAttempts: 1 }. The SDK otherwise
- * makes up to three total attempts per call beneath Effect's own retries.
+ * Server-only data and display adapter. Pass the application's private `apiKey` from a server
+ * secret, and Bible SDK calls API.Bible directly through Effect. Or pass its own official SDK
+ * `client`, configured with retry: { maxAttempts: 1 }; the SDK otherwise makes up to three total
+ * attempts per call beneath Effect's own retries. Never put the key in browser code or a client bundle.
  * Fetching does not report a display. The host must report every actual web view.
  */
-export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl }: {
-  client: ApiBibleClient;
+export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyrightUrl }: {
   defaultVersionId: string;
   /** App-owned page preserving full publisher notices and rights-holder links. Required for display. */
   copyrightUrl?: string;
-}): BibleDisplayProvider {
-  if (typeof window !== "undefined") throw new ScriptureError({ code: "unsupported", message: "API.Bible requires a server-side client. Never expose its private key in a browser." });
+} & (
+  | { client: ApiBibleClient; apiKey?: never }
+  | {
+    /** The application's private API.Bible key, read on the server, such as from an environment variable. */
+    apiKey: string | Redacted.Redacted<string>;
+    client?: never;
+  }
+)): BibleDisplayProvider {
+  if (inBrowser()) throw new ScriptureError({ code: "unsupported", message: "API.Bible requires a server-side client. Never expose its private key in a browser. Call this provider from your own server endpoint." });
+  if (client && apiKey !== undefined) throw new ScriptureError({ code: "unsupported", message: "Pass either client or apiKey to createApiBibleProvider, not both." });
+  const key = Redacted.isRedacted(apiKey) ? Redacted.make(String(Redacted.value(apiKey))) : Redacted.make(String(apiKey ?? ""));
+  if (!client && !Redacted.value(key).trim()) throw new ScriptureError({ code: "authentication", message: "Pass your application's private API.Bible key as apiKey, or your own official client as client." });
+  const send = client ? viaClient(client) : viaHttp(key);
   if (copyrightUrl !== undefined && !/^https?:$/.test(new URL(copyrightUrl, "https://example.invalid").protocol)) {
     throw new ScriptureError({ code: "unsupported", message: "Use an HTTP(S) or relative copyright page URL." });
   }
   const cache = requestCache(ttl);
   const details = (id: string) => cache.get(id, () => Effect.gen(function*() {
     const fetchedAt = yield* Clock.currentTimeMillis;
-    const { data } = yield* load("apiBible.version", (signal) => client.bibles.get(id, signal)).pipe(
+    const { data } = yield* send({ operation: "apiBible.version", path: `/bibles/${segment(id)}`, sdk: (c, signal) => c.bibles.get(id, signal) }).pipe(
       Effect.flatMap(response(Schema.Struct({ data: Bible }))),
     );
     if (data.id !== id || !data.copyright?.trim()) return yield* invalid();
@@ -206,20 +297,20 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
   return {
     id: "api-bible", defaultVersionId, notes: true, cacheTimeToLive: ttl, clearCache: cache.clear,
     listVersions: Effect.fn("apiBible.listVersions")(function*() {
-      const { data } = yield* load("apiBible.versions", (signal) => client.bibles.list({ includeFullDetails: true }, signal)).pipe(
+      const { data } = yield* send({ operation: "apiBible.versions", path: "/bibles", query: { "include-full-details": "true" }, sdk: (c, signal) => c.bibles.list({ includeFullDetails: true }, signal) }).pipe(
         Effect.flatMap(response(Schema.Struct({ data: Schema.Array(Bible) }))),
       );
       return data.map(version);
     }),
     listBooks: Effect.fn("apiBible.listBooks")(function*(id: string) {
-      const { data } = yield* load("apiBible.books", (signal) => client.books.list(id, undefined, signal)).pipe(
+      const { data } = yield* send({ operation: "apiBible.books", path: `/bibles/${segment(id)}/books`, sdk: (c, signal) => c.books.list(id, undefined, signal) }).pipe(
         Effect.flatMap(response(Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.NonEmptyString, name: Schema.String })) }))),
       );
       return data.map((book) => ({ id: book.id, title: book.name }));
     }),
     listChapters: Effect.fn("apiBible.listChapters")(function*(id: string, book: string) {
       yield* bookId(book);
-      const { data } = yield* load("apiBible.chapters", (signal) => client.chapters.list(id, book, signal)).pipe(
+      const { data } = yield* send({ operation: "apiBible.chapters", path: `/bibles/${segment(id)}/books/${segment(book)}/chapters`, sdk: (c, signal) => c.chapters.list(id, book, signal) }).pipe(
         Effect.flatMap(response(Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Schema.String, number: Schema.String })) }))),
       );
       const chapters = [];
@@ -236,9 +327,7 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
       const { data: bible, expiresAt } = yield* details(id);
       const nativeId = `${book}.${chapter}${first === undefined ? "" : `.${first}${last !== first ? `-${book}.${chapter}.${last}` : ""}`}`;
       const params = { ...rendering, includeNotes: options?.includeNotes ?? false };
-      const { data, meta } = yield* load("apiBible.passage", (signal) => first === undefined
-        ? client.chapters.get(id, nativeId, params, signal)
-        : client.passages.get(id, nativeId, params, signal)).pipe(Effect.flatMap(response(Content)));
+      const { data, meta } = yield* send(passageCall("apiBible.passage", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(Content)));
       if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
       const { text, verseIds, notes } = scriptureText(data.content, params.includeNotes);
       yield* validateCoverage(verseIds, passageId);
@@ -272,9 +361,7 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
       const { data: bible, expiresAt } = yield* details(id);
       const nativeId = `${book}.${chapter}${first === undefined ? "" : `.${first}${last !== first ? `-${book}.${chapter}.${last}` : ""}`}`;
       const params: Rendering = { ...rendering, contentType: "html", includeNotes: true, includeVerseNumbers: true, includeVerseSpans: true };
-      const { data, meta } = yield* load("apiBible.passageDisplay", (signal) => first === undefined
-        ? client.chapters.get(id, nativeId, params, signal)
-        : client.passages.get(id, nativeId, params, signal)).pipe(Effect.flatMap(response(HtmlContent)));
+      const { data, meta } = yield* send(passageCall("apiBible.passageDisplay", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(HtmlContent)));
       if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
       const { html, verseIds } = sanitizePassage(data.content, {
         allowedTags: ["p", "span", "sup", "br", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "i", "b", "table", "thead", "tbody", "tfoot", "tr", "th", "td"],

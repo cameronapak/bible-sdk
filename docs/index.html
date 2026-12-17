@@ -153,7 +153,7 @@ console.log(passage.text, passage.attribution, passage.instructions);</textarea>
               <tr><td><a href="https://fetch.bible/">fetch.bible</a></td><td>No API key. Declare your usage.</td><td><code>eng_bsb</code></td></tr>
               <tr><td><a href="https://bible-api.com/">bible-api.com</a></td><td>No API key. Browser or server; optional self-hosted base URL.</td><td><code>web</code></td></tr>
               <tr><td><a href="https://platform.youversion.com/">YouVersion</a></td><td>Requires a public app key.</td><td><code>3034</code></td></tr>
-              <tr><td><a href="https://api.bible/">API.Bible</a></td><td>Your own private key and official SDK client, server-only.</td><td>Explicitly choose an accessible edition.</td></tr>
+              <tr><td><a href="https://api.bible/">API.Bible</a></td><td>Your own private key, or your official SDK client, server-only.</td><td>Explicitly choose an accessible edition.</td></tr>
             </tbody>
           </table>
         </div>
@@ -235,15 +235,16 @@ scriptureInline({ root: document.querySelector("article"), provider });</textare
           <summary>API.Bible: your own server-side client</summary>
           <div class="stack">
             <p><strong>Browser components use your server.</strong> Create an endpoint on your backend or a compatible serverless function. The component requests passages from that endpoint; only your server sends the private key to API.Bible. See the <a href="#api-bible-components">passage component example</a>.</p>
-            <p>Install the <a href="https://api.bible/sdk">official SDK</a> alongside Bible SDK on a Node 22.12.0+ or Bun server. This adapter uses the <code>node</code> export condition; other server runtimes need Node-compatible package resolution:</p>
+            <p>Run it on a Node 22.12.0+ or Bun server. This adapter uses the <code>node</code> export condition; other server runtimes need Node-compatible package resolution. Pass your private key as <code>apiKey</code>, and Bible SDK calls API.Bible directly through Effect: only <code>https://rest.api.bible/v1</code>, without following redirects, with the official SDK's 10 MiB body limit, and without trace headers. Or pass your own <a href="https://api.bible/sdk">official SDK</a> client as <code>client</code>; pass one or the other, not both.</p>
             <sensible-code language="sh" data-wrap="true">
-              <textarea readonly>pnpm add @faith-tools/bible-sdk @americanbible/api-bible-sdk</textarea>
+              <textarea readonly>pnpm add @faith-tools/bible-sdk
+# Only for the client option:
+pnpm add @americanbible/api-bible-sdk</textarea>
             </sensible-code>
-            <p>Each application supplies its own registered API.Bible account/key and applicable licenses. Bible SDK supplies adapter code, not shared-account access. Keep the key in a server secret, never a browser bundle, <code>VITE_*</code> variable, element attribute, URL, or log. The adapter export rejects browser resolution and construction; that does not replace keeping secrets out of client code.</p>
+            <p>Each application supplies its own registered API.Bible account/key and applicable licenses. Bible SDK supplies adapter code, not shared-account access. Keep the key in a server secret, never a browser bundle, <code>VITE_*</code> variable, element attribute, URL, or log. <strong>A client bundle must never contain a private key:</strong> anyone who loads the page can read every string in it, and no runtime check can take the key back. Bundlers resolving the <code>browser</code> condition get no module for this export, and constructing the provider where <code>window</code> or a web worker's <code>importScripts</code> exists throws <code>unsupported</code> before any request. Those checks catch mistakes; they do not replace keeping secrets out of client code. The key can be a string or an Effect <code>Redacted</code> value; Bible SDK keeps it redacted in logs, errors, and traces.</p>
             <p><strong>Before the first passage request:</strong> review full edition metadata using the official client's <code>bibles.get(id)</code> or <code>/bibles</code> with full details, obtain the exact current dashboard citation, and confirm account/edition/use/territory permissions. Store approved edition IDs in an application allowlist. Build the copyright page and actual-view reporting before web display. Resolve published DRM/print/device requirements with API.Bible; the SDK does not provide a universally compliant DRM implementation.</p>
             <sensible-code language="js" data-wrap="true">
               <textarea readonly>// Server code only. The same provider works with /data/effect.
-import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";
 
@@ -252,7 +253,7 @@ if (!apiKey) throw new Error("Set the server's API.Bible key.");
 
 const scripture = createScriptureClient({
   provider: createApiBibleProvider({
-    client: createBibleClient({ apiKey, retry: { maxAttempts: 1 } }),
+    apiKey, // Or: client: createBibleClient({ apiKey, retry: { maxAttempts: 1 } })
     defaultVersionId: "bba9f40183526463-01", // BSB; verify access for your app.
   }),
 });
@@ -260,7 +261,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 // Your application renders text/attribution, preserves publisher metadata,
 // and reports passage.reporting.token on each actual web display.</textarea>
             </sensible-code>
-            <p>Set upstream <code>maxAttempts: 1</code> so Effect owns retries and deadlines. The adapter cannot change a client you pass in; without that setting, the SDK makes up to three total attempts per call for 429, 5xx, and network failures, beneath Effect's own retries. Avoid SDK hooks/custom transports that log credentials or response bodies. Choose <code>defaultVersionId</code> from your account's <code>listVersions()</code> results. No edition is chosen automatically. Chapters exclude intro entries; plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes. Numbering remains unknown. Incomplete endpoint coverage fails rather than silently claiming the whole range; upstream passages can be limited to 200 verses.</p>
+            <p>With <code>client</code>, set upstream <code>maxAttempts: 1</code> so Effect owns retries and deadlines. The adapter cannot change a client you pass in; without that setting, the SDK makes up to three total attempts per call for 429, 5xx, and network failures, beneath Effect's own retries. Avoid SDK hooks/custom transports that log credentials or response bodies. Choose <code>defaultVersionId</code> from your account's <code>listVersions()</code> results. No edition is chosen automatically. Chapters exclude intro entries; plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes. Numbering remains unknown. Incomplete endpoint coverage fails rather than silently claiming the whole range; upstream passages can be limited to 200 verses.</p>
             <p><strong>Application obligations:</strong> review the <a href="https://api.bible/terms-and-conditions">Terms</a>, <a href="https://care.api.bible/article/392-how-to-create-a-new-app">AUP and account agreements</a>, and each translation's metadata. Returned instructions are guidance, not certification of compliance.</p>
             <ul>
               <li><strong>Display reporting:</strong> report <code>reporting.token</code> for each actual web view to <a href="https://care.api.bible/article/417-understanding-fums">FUMS</a>, including cache hits, not fetches/prefetches. The host owns device/session IDs and privacy requirements. No analytics are sent automatically.</li>
@@ -276,11 +277,10 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
             <sensible-code language="ts" data-wrap="true">
               <textarea readonly>// Server route: GET /api/scripture. Use your server's routing convention.
 import { Effect } from "effect";
-import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";
 
 const provider = createApiBibleProvider({
-  client: createBibleClient({ apiKey: process.env.API_DOT_BIBLE_API_KEY!, retry: { maxAttempts: 1 } }),
+  apiKey: process.env.API_DOT_BIBLE_API_KEY!,
   defaultVersionId: "bba9f40183526463-01",
   copyrightUrl: "/copyright/bible", // Build this page before serving Scripture.
 });

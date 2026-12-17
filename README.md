@@ -361,7 +361,7 @@ Use AO Lab by default, or select an optional provider below. Providers support t
 | [fetch.bible](https://fetch.bible/) | No API key. Declare your usage. | `eng_bsb` |
 | [bible-api.com](https://bible-api.com/) | No API key. Browser or server; optional self-hosted base URL. | `web` |
 | [YouVersion](https://platform.youversion.com/) | Requires a public app key. | `3034` |
-| [API.Bible](https://api.bible/) | Your own private key and official SDK client, server-only. | Explicitly choose an accessible edition. |
+| [API.Bible](https://api.bible/) | Your own private key, or your official SDK client, server-only. | Explicitly choose an accessible edition. |
 
 > [!IMPORTANT]
 > API.Bible requires server-side setup. Keep your API.Bible key on your server. For browser components, use your app's backend or a compatible serverless function to fetch passages. You do not need a separate proxy service.
@@ -453,19 +453,20 @@ There is no native daily calendar: `capabilities.verseOfTheDay` is `false`. Rand
 
 **Browser components use your server.** Create an endpoint on your backend or a compatible serverless function. The component requests passages from that endpoint; only your server sends the private key to API.Bible.
 
-Install the [official SDK](https://api.bible/sdk) alongside Bible SDK on a Node 22.12.0+ or Bun server. This adapter uses the `node` export condition; other server runtimes need Node-compatible package resolution:
+Run it on a Node 22.12.0+ or Bun server. This adapter uses the `node` export condition; other server runtimes need Node-compatible package resolution. Pass your private key as `apiKey`, and Bible SDK calls API.Bible directly through Effect: only `https://rest.api.bible/v1`, without following redirects, with the official SDK's 10 MiB body limit, and without trace headers. Or pass your own [official SDK](https://api.bible/sdk) client as `client`; pass one or the other, not both.
 
 ```sh
-pnpm add @faith-tools/bible-sdk @americanbible/api-bible-sdk
+pnpm add @faith-tools/bible-sdk
+# Only for the client option:
+pnpm add @americanbible/api-bible-sdk
 ```
 
-Each application supplies its own registered API.Bible account/key and applicable licenses. Bible SDK supplies adapter code, not access through a shared account. Keep the key in a server secret, never a browser bundle, `VITE_*` variable, element attribute, URL, or log. The adapter export rejects browser resolution and construction; that is not a replacement for keeping secrets out of client code.
+Each application supplies its own registered API.Bible account/key and applicable licenses. Bible SDK supplies adapter code, not access through a shared account. Keep the key in a server secret, never a browser bundle, `VITE_*` variable, element attribute, URL, or log. **A client bundle must never contain a private key:** anyone who loads the page can read every string in it, and no runtime check can take the key back. Bundlers resolving the `browser` condition get no module for this export, and constructing the provider where `window` or a web worker's `importScripts` exists throws `unsupported` before any request. Those checks catch mistakes; they do not replace keeping secrets out of client code. The key can be a string or an Effect `Redacted` value; Bible SDK keeps it redacted in logs, errors, and traces.
 
 **Before the first passage request:** review the selected edition's full metadata through the official client's `bibles.get(id)` or `/bibles` with full details, obtain its exact current dashboard citation, and confirm your account/edition/use/territory permissions. Store your approved edition IDs in an application allowlist. Build the copyright page and actual-view reporting before enabling web display. Resolve the published DRM/print/device requirements with API.Bible for your product; this SDK does not provide a universally compliant DRM implementation.
 
 ```ts
 // Server code only. The same provider works with /data/effect.
-import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";
 
@@ -474,7 +475,7 @@ if (!apiKey) throw new Error("Set the server's API.Bible key.");
 
 const scripture = createScriptureClient({
   provider: createApiBibleProvider({
-    client: createBibleClient({ apiKey, retry: { maxAttempts: 1 } }),
+    apiKey, // Or: client: createBibleClient({ apiKey, retry: { maxAttempts: 1 } })
     defaultVersionId: "bba9f40183526463-01", // BSB; verify access for your app.
   }),
 });
@@ -483,7 +484,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 // and reports passage.reporting.token on each actual web display.
 ```
 
-Set upstream `maxAttempts: 1` so Effect owns retries and deadlines. The adapter cannot change a client you pass in; without that setting, the SDK makes up to three total attempts per call for 429, 5xx, and network failures, beneath Effect's own retries. Avoid SDK hooks/custom transports that log credentials or response bodies. Choose `defaultVersionId` from your account's `listVersions()` results, not an AO Lab or YouVersion ID. No edition is chosen automatically. Chapters exclude intro entries. Plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes and does not claim KJV numbering. Incomplete endpoint coverage fails rather than silently claiming the whole requested range; the upstream passage endpoint can limit results to 200 verses.
+With `client`, set upstream `maxAttempts: 1` so Effect owns retries and deadlines. The adapter cannot change a client you pass in; without that setting, the SDK makes up to three total attempts per call for 429, 5xx, and network failures, beneath Effect's own retries. Avoid SDK hooks/custom transports that log credentials or response bodies. Choose `defaultVersionId` from your account's `listVersions()` results, not an AO Lab or YouVersion ID. No edition is chosen automatically. Chapters exclude intro entries. Plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes and does not claim KJV numbering. Incomplete endpoint coverage fails rather than silently claiming the whole requested range; the upstream passage endpoint can limit results to 200 verses.
 
 **Application obligations:** review the [Terms](https://api.bible/terms-and-conditions), [AUP and account agreements](https://care.api.bible/article/392-how-to-create-a-new-app), and each translation's metadata. Returned instructions are guidance, not certification of compliance.
 
@@ -503,11 +504,10 @@ Keep the provider on your server. Expose safe displays through an app-owned endp
 ```ts
 // Server route: GET /api/scripture. Use your own server's routing convention.
 import { Effect } from "effect";
-import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";
 
 const provider = createApiBibleProvider({
-  client: createBibleClient({ apiKey: process.env.API_DOT_BIBLE_API_KEY!, retry: { maxAttempts: 1 } }),
+  apiKey: process.env.API_DOT_BIBLE_API_KEY!,
   defaultVersionId: "bba9f40183526463-01",
   copyrightUrl: "/copyright/bible", // Build this page before serving Scripture.
 });

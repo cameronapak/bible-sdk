@@ -2,7 +2,7 @@
 
 `openapi.json` here is an **independently written** OpenAPI 3.0.3 description of the six API.Bible v1 `GET` operations that Bible SDK's server-only adapter (`src/providers/api-bible.ts`) calls. It is not the official specification and is not a copy of it. It describes HTTP only and grants no right to any API.Bible content.
 
-Verdict: **use the official TypeScript SDK at runtime, as the adapter already does.** No open-source Effect client for API.Bible exists. API.Bible's own OpenAPI document generates a working Effect v4 client, but it has no license, so this repository does not vendor it. It also gets three of the shapes the adapter depends on wrong. The subset here exists to document, type-check, and test those six calls, not to replace the SDK.
+Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls these six operations directly through Effect `HttpClient`, and `createApiBibleProvider({ client })` keeps the host's own official SDK client. The direct path matched the official SDK in every offline check below except `User-Agent`. No open-source Effect client for API.Bible exists. API.Bible's own OpenAPI document generates a working Effect v4 client, but it has no license, so this repository does not vendor it. It also gets three of the shapes the adapter depends on wrong. The subset here exists to document, type-check, and test those six calls.
 
 ## Official sources
 
@@ -38,10 +38,10 @@ Left out on purpose: search, sections, verses, audio Bibles, `parallels`, `use-o
 
 ## SDK requirements
 
-- Each application constructs its own client on its server with `createBibleClient({ apiKey, retry: { maxAttempts: 1 } })`. The host must set `maxAttempts: 1` so Effect owns request policy; the adapter cannot change a client it is given. Without it, the SDK makes up to three total attempts per call for 429, 5xx, and network errors, beneath Effect's own retries.
+- With the `client` option, each application constructs its own client on its server with `createBibleClient({ apiKey, retry: { maxAttempts: 1 } })`. The host must set `maxAttempts: 1` so Effect owns request policy; the adapter cannot change a client it is given. Without it, the SDK makes up to three total attempts per call for 429, 5xx, and network errors, beneath Effect's own retries.
 - Effect retries `network` and `rate_limit` failures twice by default (`RequestPolicy`). A quota 403 is `rate_limit` but is not retried, because the quota stays exhausted until it resets. A 429 still retries.
-- Node 20+ for the SDK, and Node 22.12+ or Bun for Bible SDK's `node` export condition. The adapter throws if `window` exists.
-- The SDK refuses redirects (to protect the key) and non-HTTPS non-loopback base URLs. It times out after 10 s by default and caps bodies at 10 MiB.
+- Node 20+ for the SDK, and Node 22.12+ or Bun for Bible SDK's `node` export condition. Construction throws if `window` or a web worker's `importScripts` exists, for both options.
+- The SDK refuses redirects (to protect the key) and non-HTTPS non-loopback base URLs. It times out after 10 s by default and caps bodies at 10 MiB. The direct transport keeps the redirect refusal and body cap, allows only the fixed HTTPS origin, and relies on `RequestPolicy`'s 15 s deadline instead of a per-attempt timeout.
 
 ## Authentication
 
@@ -84,11 +84,20 @@ Each item below was confirmed against the official spec, the SDK, or the public-
 7. **`meta` in fixtures.** The SDK recordings have FUMS tokens stripped (`meta: {}`), so they cannot confirm `meta.fumsToken`. Both the official spec and SDK guidance say content responses carry it, so this subset requires it, as the adapter does.
 8. **Official spec lint.** Redocly reports 2 errors (a leftover Swagger 2 `host`, and an invalid security scheme name `"API Key"`) and 3 warnings (no license, `$ref` siblings). The generator still accepts it.
 
-## Direct Effect transport evaluation
+## Direct Effect transport
 
-Checked on 2026-12-17 against `origin/main` at `b044c89` (0.13.1). **A direct Effect `HttpClient` transport matched the official SDK in every offline check except `User-Agent`, but the runtime stays on the host's official client.** Switching moves the private key from the host's own client into Bible SDK. It also changes `createApiBibleProvider`'s input, and nothing was checked against the live API.
+The `apiKey` option ships in `src/providers/api-bible.ts` (`viaHttp`). It is opt-in beside `client`; neither is the default, and passing both throws. Its tests in `src/providers/api-bible.test.ts` run the official client and the direct transport against one mocked `fetch` with an invented key, through `/data`, `/data/effect`, and `getPassageDisplay`. Nothing was checked against the live API.
 
-The prototype is about 150 lines on `effect/http` 4.2.1 `FetchHttpClient` and stays out of the repository, so these results cannot be reproduced from it. Tests installed the packed tarball and imported only public subpaths. They passed the official client and the prototype through the shipped adapter, both with the same mocked `fetch`, an invented key, the SDK's public-domain BSB recordings for discovery, and invented passage text.
+Credential boundary, as implemented:
+
+- The key is wrapped in Effect `Redacted` at construction (a caller may pass one) and unwrapped only into the outgoing `api-key` header.
+- The URL origin is fixed to `https://rest.api.bible/v1`; there is no base URL option. `FetchHttpClient.RequestInit` is replaced with `{ redirect: "manual" }`, so a host's `RequestInit` cannot add `redirect: "follow"`, credentials, or headers.
+- `TracerPropagationEnabled` is off, so no `traceparent` or `b3` goes to API.Bible. `api-key` is added to `Headers.CurrentRedactedNames`, so request spans and logged `Headers` show `<redacted>` (Effect's defaults cover only `authorization`, `cookie`, `set-cookie` and `x-api-key`).
+- A host that provides its own `FetchHttpClient.Fetch`, or replaces global `fetch`, runs code that receives the key. Treat it like any other server code that handles secrets.
+- Every failure is rebuilt by the same `upstreamError` classifier as the SDK path, with a fixed message and no cause, so no URL, body, header, or key leaves in an error.
+- Construction throws `unsupported` when `window` or `importScripts` exists, for both options, before any request. The `./providers/api-bible` export maps `browser` to `null` and resolves only under `node`.
+
+Results of the earlier offline comparison, now covered by the repository tests:
 
 | Check | Official SDK 2.0.2 | Direct prototype |
 | --- | --- | --- |
@@ -99,9 +108,9 @@ The prototype is about 150 lines on `effect/http` 4.2.1 `FetchHttpClient` and st
 | Trace headers to API.Bible | None | None after `TracerPropagationEnabled` is set to `false` (Effect's default sends `traceparent` and `b3`) |
 | Key in logged requests | Not applicable | Effect redacts `x-api-key` but not `api-key` by default; the prototype adds it |
 | Discovery, passage data, FUMS token, attribution, sanitized display | Baseline | Identical output from `/data/effect` and `getPassageDisplay` |
-| 18 error cases (401; 403 key, Bible, daily, monthly overage, nested message, inactive app; 404; 400; 429; 500; 302; HTML 200; empty 200; bad JSON; two oversize bodies; transport failure) | Baseline | Same `ScriptureError` code, message and call count; no key in any error |
+| 25 error cases (401; 403 key, Bible, daily, monthly overage, nested message, inactive app, other; 404; 400; 405; 429; 500; HTML 503; 302; HTML 200; empty 200; bodiless 204, 401 and 404; bad JSON; two oversize 200 bodies; oversized 429; transport failure) | Baseline | Same `ScriptureError` code, message and call count; no key in any error |
 | Interruption | Aborts the in-flight `fetch` | Same |
-| `User-Agent` | `api-bible-sdk-js/2.0.2` | Different. Whether API.Bible relies on it is unknown |
+| `User-Agent` | `api-bible-sdk-js/2.0.2` | Runtime default (none set). Whether API.Bible relies on it is unknown |
 
 FUMS reporting, caching, attribution, HTML sanitization and display rules were already in the adapter or host, not the SDK. The SDK only types `meta.fumsToken`, so a direct transport changes none of them.
 
@@ -111,11 +120,7 @@ The same tests found three gaps in the adapter, independent of transport. One is
 - **Neither path honors `Retry-After` on a 429.** The host sets `maxAttempts: 1`, so the SDK cannot honor it, and `RequestPolicy` uses its own backoff. The API currently sends no 429.
 - **Displays still require Effect.** `createApiBibleProvider` returns only Effect methods: no `.effects` and no Promise `getPassage`. `/data` and `/data/effect` compose with it, and `RequestPolicy` from `/data/effect` controls its retries and deadline. The documented display route still has to import `effect` and call `Effect.runPromise`. A Promise edge cannot reuse `withPromises` unchanged, because `listVersions` is already an Effect method on this provider.
 
-Safe path toward an Effect-native transport, in order:
-
-1. The shared runtime, owned by the bible-api.com pilot, adds a `request` variant that accepts an Effect, so an `HttpClient` call does not round-trip through a Promise.
-2. Agree on the credential boundary. One option keeps `client` and adds an opt-in direct transport built from a server-only key and the six operations above. Neither option may put the key in a browser.
-3. Check live JSON and HTML bodies, an RTL Bible, and the `User-Agent` question before any default switch.
+Still open before the direct transport could become the documented default: check live JSON and HTML bodies, an RTL Bible, and whether API.Bible relies on `User-Agent`.
 
 ## Validation
 
