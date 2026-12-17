@@ -1,0 +1,39 @@
+@import "@fontsource-variable/geist";
+
+/* Keep collapsed controls out of the tab order and code labels readable. */
+details:not([open])::details-content { visibility: hidden; }
+sensible-code .sensible-code-toolbar > span { color: var(--code-foreground); }
+:root sensible-code { --code-surface: var(--sheet); --code-foreground: var(--foreground); }
+sensible-code .sensible-code-toolbar { padding: 4px 10px 4px 14px; background: var(--tint); }
+sensible-code .sensible-code-actions button { min-height: 44px; padding-inline: 12px; font: 500 13px "Geist Variable"; border-radius: 24px; }
+sensible-code .sensible-code-actions [aria-pressed="true"] { background: var(--sheet); color: var(--foreground); border-color: var(--sub); }
+sensible-code .sensible-code-actions button:not([aria-pressed]) { min-width: 76px; }
+
+:root {
+  --background: #fafaf9;
+  --foreground: #20211f;
+  --sub: #61625e;
+  --sheet: white;
+  --border: #dfdfda;
+  --tint: #efefeb;
+  --shade: 0 3px 6px #24241d08, 0 15px 34px #24241d09;
+  color-scheme: light;
+  scroll-behavior: auto;
+}
+
+:root.dark {
+  --background: #181918;
+  --foreground: #f1f1ef;
+  --sub: #bdbeba;
+  --sheet: #282928;
+  --border: #414340;
+  --tint: #30322f;
+  --shade: 0 10px 22px #0002;
+  color-scheme: dark;
+}
+
+body { font: 15px/1.5 "Geist Variable", system-ui; color: var(--foreground); background: var(--background); }
+#theme { padding: 0; width: 44px; }
+#theme svg { width: 18px; }
+.dark #theme .moon,
+:root:not(.dark) #theme .sun { display: none; }
