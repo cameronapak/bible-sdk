@@ -308,13 +308,30 @@ it.effect("does not let direct IDs or mutated configuration bypass usage filteri
   expect((yield* noncommercial.getPassage({ versionId: "eng_nc", passageId: "3JN.1.2" })).licenses[0].name).toBe("Noncommercial");
 }));
 
-it("sanitizes native fetch.bible HTML, omits notes and inline attribution, and retains required display resources", async () => {
+it("anchors fetch.bible notes in trimmed text without adding Markdown or fetching another book", async () => {
+  const { txt, counts } = fetchResources();
+  txt.contents[1][2] = ["  שָׁלוֹם🌍", { type: "note", contents: "1:2 First" }, { type: "note", contents: "Second" }, "!\n\n"];
+  const client = createAsyncClient({ provider: createFetchBibleProvider({ usage: { commercial: false } }) });
+  const passageId = "3JN.1.2-4";
+  const plain = await client.getPassage({ passageId });
+  expect(plain).not.toHaveProperty("notes");
+  expect(plain.text).toBe("שָׁלוֹם🌍!\n\nAfter.");
+  const noted = await client.getPassage({ passageId, includeNotes: true });
+  expect(noted.text).toBe(plain.text);
+  expect(noted.notes).toEqual(["First", "Second"].map((text) => ({ passageId: "3JN.1.2", offset: "שָׁלוֹם🌍".length, text })));
+  expect(client.capabilities.notes).toBe(true);
+  expect([...counts.values()]).toEqual([1, 1, 1]);
+});
+
+it("sanitizes native fetch.bible HTML, replaces notes and keeps attribution separate", async () => {
   fetchResources();
   const provider = createFetchBibleProvider({ usage: { commercial: true } });
   const display = await provider.getPassage("eng_bsb", "3JN.1.2");
   expect(display.html).toContain('<sup data-v="1:2">2</sup>');
   expect(display.html).toContain('class="fb-s1"');
-  expect(display.html).not.toMatch(/onclick|javascript:|script|Footnote|Required owner credit|Before|After/);
+  expect(display.html).not.toMatch(/onclick|javascript:|<script|fb-note|Required owner credit|Before|After/);
+  expect(display.html).toContain('aria-label="Note for 3 John 1:2"');
+  expect(display.html).toContain('role="note">Footnote</span></span>words.');
   expect(display.attribution).toContain("Required owner credit");
   expect(display.attributionHtml).toContain('<a href="https://example.com/owner">Required owner credit</a>');
   expect(display.attributionHtml).toContain('<a href="https://example.com/public">Public domain</a>');

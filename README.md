@@ -169,7 +169,7 @@ The reference finder skips `code`, `pre`, links, form fields, and elements marke
 | `reference` | `heading` | Where the reference shows: `heading`, `citation`, `quote`, or `none`. |
 | `verse-numbers` | Shown | `hide` removes verse numbers. |
 | `headings` | Shown | `hide` removes section headings. |
-| `notes` | Shown | `hide` removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. AO Lab and YouVersion supply notes. |
+| `notes` | Shown | `hide` removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. AO Lab, YouVersion, fetch.bible, and API.Bible supply notes. |
 | `red-letter` | Provider styling | `on` colors marked words of Jesus red; `off` uses the text color. Omitted: red for AO Lab, YouVersion, and fetch.bible; official muted styling for API.Bible. Requires source markers. |
 | `theme` | `light` | `light`, `dark`, or `auto` to follow the system. |
 | `direction` | From the passage | `ltr` or `rtl`. |
@@ -594,7 +594,7 @@ Script tags support AO Lab by default and YouVersion through explicit settings:
 
 A standalone passage can set `provider="youversion"` and `yvp-public-app-key="YOUR_PUBLIC_APP_KEY"`. With JavaScript, the equivalent options are `{ provider: "youversion", yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" }`.
 
-All built-in display providers add linked source credits. The fetch.bible adapter sanitizes native HTML, omits notes, loads its required stylesheet, and displays attribution separately.
+All built-in display providers add linked source credits. The fetch.bible adapter sanitizes native HTML, turns publisher footnotes into buttons, loads its required stylesheet, and displays attribution separately.
 
 ### Build a custom display provider
 
@@ -617,7 +617,7 @@ Running `getPassage()` produces a Schema-validated, serializable `ScripturePassa
 | Field | Meaning |
 | --- | --- |
 | `text` | Plain Scripture, without verse numbers, editorial headings, notes, or attribution. Meaningful breaks and wording remain. This is not a rich-text or lossless source model. |
-| `notes` | Only with `includeNotes: true`: publisher footnotes as `{ passageId, offset, text }`, where `offset` is the note's position in `text`. `capabilities.notes` says whether the provider supplies them; AO Lab and YouVersion do. Custom display providers can render notes with the exported `noteHtml(label, text)`. |
+| `notes` | Only with `includeNotes: true`: publisher footnotes as `{ passageId, offset, text }`. Use `text.slice(0, offset)` for the Scripture before the note. `capabilities.notes` is true for AO Lab, YouVersion, fetch.bible, and API.Bible. Custom display providers can render notes with the exported `noteHtml(label, text)`. |
 | `provider`, `source` | Provider ID, source version ID, and source URL: the AO Lab or bible-api.com chapter endpoint, fetch.bible TXT book endpoint, YouVersion HTTPS API base, or API.Bible website. Not a complete request log. |
 | `requestedPassageId`, `passageId`, `reference` | Requested and resolved USFM IDs and a readable reference. |
 | `version` | ID, title, abbreviation, available language metadata, and the source language identifier. |

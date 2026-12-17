@@ -3,13 +3,15 @@ import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
 import { bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request } from "../runtime.js";
+import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 
 const rendering = {
-  contentType: "json", includeTitles: true, includeNotes: false,
+  contentType: "json", includeTitles: true,
   includeChapterNumbers: false, includeVerseNumbers: false,
 } as const;
 type Rendering = Omit<typeof rendering, "contentType" | "includeVerseNumbers"> & {
   contentType: "json" | "html";
+  includeNotes: boolean;
   includeVerseNumbers: boolean;
   includeVerseSpans?: boolean;
 };
@@ -105,21 +107,49 @@ const validateCoverage = Effect.fnUntraced(function*(verseIds: Set<string>, pass
   }
 });
 
-function scriptureText(nodes: readonly Node[]) {
+function noteText(node: Node): string {
+  if (node.type === "text") return node.text;
+  return node.attrs?.style === "fr" || node.name === "note" ? "" : node.items.map(noteText).join("");
+}
+
+function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
   const verseIds = new Set<string>();
-  const visit = (node: Node): string => {
+  const notes: PublisherNote[] = [];
+  let verse: string | undefined;
+  let raw = "";
+  const normalize = (s: string) => s.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trimStart();
+  const visit = (node: Node) => {
     if (node.type === "text") {
-      if (node.attrs?.verseId) verseIds.add(node.attrs.verseId);
-      return node.text;
+      verse = node.attrs?.verseId;
+      if (verse) verseIds.add(verse);
+      raw += node.text;
+      return;
     }
     const style = node.attrs?.style ?? "";
-    if (node.name === "note" || node.name === "verse" || node.name === "chapter"
-      || /^(?:s\d*|sp|qa|ms\d*|mr|r|sr|mt\d*|mte\d*|cl|cp|cd|v|c|f\w*|x\w*)$/.test(style)) return "";
-    const text = node.items.map(visit).join("");
-    if (node.name !== "para") return text;
-    return text + (/^q[rmc]?\d*$/.test(style) ? "\n" : "\n\n");
+    if (node.name === "note") {
+      if (includeNotes && style === "f" && verse && verse === node.attrs?.verseId) {
+        const text = node.items.map(noteText).join("").trim();
+        if (text) notes.push({ passageId: compactId(verse), offset: raw.length, text });
+      }
+      return;
+    }
+    if (node.name === "verse" || node.name === "chapter"
+      || /^(?:s\d*|sp|qa|ms\d*|mr|r|sr|mt\d*|mte\d*|cl|cp|cd|v|c|f\w*|x\w*)$/.test(style)) return;
+    node.items.forEach(visit);
+    if (node.name === "para") {
+      raw += /^q[rmc]?\d*$/.test(style) ? "\n" : "\n\n";
+      verse = undefined;
+    }
   };
-  return { text: nodes.map(visit).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim(), verseIds };
+  nodes.forEach(visit);
+  const text = normalize(raw).trimEnd();
+  for (const note of notes) {
+    // A paragraph break after a note can remove spaces before its anchor.
+    const prefix = raw.slice(0, note.offset);
+    const before = /^[ \t]*\n/.test(raw.slice(note.offset)) ? prefix.replace(/[ \t]+$/, "") : prefix;
+    note.offset = Math.min(normalize(before).length, text.length);
+  }
+  return { text, verseIds, notes };
 }
 
 /**
@@ -147,7 +177,7 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
     return { data, expiresAt: fetchedAt + ttlMillis };
   }));
   return {
-    id: "api-bible", defaultVersionId, cacheTimeToLive: ttl, clearCache: cache.clear,
+    id: "api-bible", defaultVersionId, notes: true, cacheTimeToLive: ttl, clearCache: cache.clear,
     listVersions: Effect.fn("apiBible.listVersions")(function*() {
       const { data } = yield* load("apiBible.versions", (signal) => client.bibles.list({ includeFullDetails: true }, signal)).pipe(
         Effect.flatMap(response(Schema.Struct({ data: Schema.Array(Bible) }))),
@@ -174,18 +204,19 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
       }
       return chapters;
     }),
-    getPassageData: Effect.fn("apiBible.getPassageData")(function*(id: string, passageId: string) {
+    getPassageData: Effect.fn("apiBible.getPassageData")(function*(id, passageId, options) {
       const { book, chapter, first, last } = yield* passageRange(passageId);
       const { data: bible, expiresAt } = yield* details(id);
       const nativeId = `${book}.${chapter}${first === undefined ? "" : `.${first}${last !== first ? `-${book}.${chapter}.${last}` : ""}`}`;
+      const params = { ...rendering, includeNotes: options?.includeNotes ?? false };
       const { data, meta } = yield* load("apiBible.passage", (signal) => first === undefined
-        ? client.chapters.get(id, nativeId, rendering, signal)
-        : client.passages.get(id, nativeId, rendering, signal)).pipe(Effect.flatMap(response(Content)));
+        ? client.chapters.get(id, nativeId, params, signal)
+        : client.passages.get(id, nativeId, params, signal)).pipe(Effect.flatMap(response(Content)));
       if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
-      const { text, verseIds } = scriptureText(data.content);
+      const { text, verseIds, notes } = scriptureText(data.content, params.includeNotes);
       yield* validateCoverage(verseIds, passageId);
       return {
-        provider: "api-bible", source: { url: sourceUrl, versionId: id },
+        provider: "api-bible", source: { url: sourceUrl, versionId: id }, ...(params.includeNotes && { notes }),
         requestedPassageId: passageId, passageId: compactId(data.id), reference: data.reference, text,
         version: { ...version(bible), sourceLanguage: bible.language.id },
         attribution: { text: `${plainNotice(data.copyright)} · ${version(bible).abbreviation} · Source: API.Bible`, urls: [sourceUrl, termsUrl] },
@@ -213,20 +244,15 @@ export function createApiBibleProvider({ client, defaultVersionId, copyrightUrl 
       const { book, chapter, first, last } = yield* passageRange(passageId);
       const { data: bible, expiresAt } = yield* details(id);
       const nativeId = `${book}.${chapter}${first === undefined ? "" : `.${first}${last !== first ? `-${book}.${chapter}.${last}` : ""}`}`;
-      const params: Rendering = { ...rendering, contentType: "html", includeVerseNumbers: true, includeVerseSpans: true };
+      const params: Rendering = { ...rendering, contentType: "html", includeNotes: true, includeVerseNumbers: true, includeVerseSpans: true };
       const { data, meta } = yield* load("apiBible.passageDisplay", (signal) => first === undefined
         ? client.chapters.get(id, nativeId, params, signal)
         : client.passages.get(id, nativeId, params, signal)).pipe(Effect.flatMap(response(HtmlContent)));
       if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
-      const verseIds = new Set<string>();
-      const html = sanitizeHtml(data.content, {
+      const { html, verseIds } = sanitizePassage(data.content, {
         allowedTags: ["p", "span", "sup", "br", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "i", "b", "table", "thead", "tbody", "tfoot", "tr", "th", "td"],
         allowedAttributes: { "*": ["class", "dir", "lang", "data-verse-id", "data-verse-org-ids", "data-number", "data-sid", "data-vid"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
-        transformTags: { "*": (tagName, attribs) => {
-          if (tagName === "span" && attribs["data-verse-id"]) verseIds.add(attribs["data-verse-id"]);
-          return { tagName, attribs };
-        } },
-      });
+      }, "api-bible", book);
       yield* validateCoverage(verseIds, passageId);
       const notice = plainNotice(data.copyright);
       const label = version(bible).abbreviation || version(bible).title;
