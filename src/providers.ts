@@ -82,7 +82,14 @@ const helloaoChapter = decodeResponse(Schema.Struct({
   book: Schema.Struct({ name: Schema.String }),
   chapter: Schema.Struct({ content: chapterContent, footnotes: Schema.optional(Schema.Array(Schema.Struct({ noteId: Schema.Number, text: Schema.String }))) }),
 }));
-const youversionList = <S extends Schema.Constraint & { DecodingServices: never }>(item: S) => decodeResponse(Schema.Struct({ data: Schema.Array(item) }));
+// An empty collection is a 204 with no body, which the SDK returns as undefined or "".
+const youversionList = <S extends Schema.Constraint & { DecodingServices: never }>(item: S) => {
+  const decode = decodeResponse(Schema.Struct({ data: Schema.Array(item), next_page_token: Schema.optional(Schema.NullOr(Schema.String)) }));
+  return (value: unknown) => decode(value === undefined || value === "" ? { data: [] } : value);
+};
+// A 429 asks callers to wait Retry-After seconds, which the SDK doesn't expose. It also has no CORS
+// headers, so a browser sees it as a rejected fetch (TypeError). Retrying either adds load while limited.
+const youversionRetry = (error: ScriptureError) => error.code !== "rate_limit" && !(error.cause instanceof TypeError);
 
 function helloaoAttribution(translation: Pick<ApiTranslation, "name" | "licenseNotice" | "licenseUrl"> & { website?: string }) {
   return {
@@ -456,31 +463,31 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       if (year !== now.getFullYear()) return yield* new ScriptureError({ code: "unsupported", message: "YouVersion's daily verse API has no year parameter. Only dates in the runtime's current year are supported." });
       const day = 1 + (Date.parse(`${date}T00:00:00Z`) - Date.UTC(year, 0, 1)) / 86_400_000;
       const { sdk, client } = yield* connection();
-      const selected = yield* request("youversion.verseOfTheDay", () => sdk.getVOTD(client, day)).pipe(
+      const selected = yield* request("youversion.verseOfTheDay", () => sdk.getVOTD(client, day), youversionRetry).pipe(
         Effect.flatMap(decodeResponse(Schema.Struct({ day: Schema.Literal(day), passage_id: Schema.NonEmptyString }))),
       );
       return { passageId: selected.passage_id, sourceUrl: `https://${yvpApiHost || "api.youversion.com"}/v1/verse-of-the-days/${day}` };
     }),
     listBooks: Effect.fn("youversion.listBooks")(function*(versionId) {
       const { sdk, client } = yield* connection(versionId);
-      const books = yield* request("youversion.books", () => sdk.getBooks(client, Number(versionId))).pipe(Effect.tap(youversionList(Schema.Struct({ id: Schema.String, title: Schema.String }))));
+      const books = yield* request("youversion.books", () => sdk.getBooks(client, Number(versionId)), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String, title: Schema.String }))));
       return books.data.map((book) => ({ id: book.id, title: book.title }));
     }),
     listChapters: Effect.fn("youversion.listChapters")(function*(versionId, book) {
       yield* bookId(book);
       const { sdk, client } = yield* connection(versionId);
-      const chapters = yield* request("youversion.chapters", () => sdk.getChapters(client, Number(versionId), book)).pipe(Effect.tap(youversionList(Schema.Struct({ id: Schema.String, passage_id: Schema.String }))));
+      const chapters = yield* request("youversion.chapters", () => sdk.getChapters(client, Number(versionId), book), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String, passage_id: Schema.String }))));
       return chapters.data.map((chapter) => ({ number: Number(chapter.id), passageId: chapter.passage_id }));
     }),
     getPassageData: Effect.fn("youversion.getPassageData")(function*(versionId, passageId, options) {
       const { book, chapter, first, last } = yield* passageRange(passageId);
       const { sdk, client } = yield* connection(versionId);
-      const verses = yield* request("youversion.verses", () => sdk.getVerses(client, Number(versionId), book, chapter)).pipe(Effect.tap(youversionList(Schema.Struct({ id: Schema.String }))));
+      const verses = yield* request("youversion.verses", () => sdk.getVerses(client, Number(versionId), book, chapter), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String }))));
       yield* validateVerses(verses.data.map((verse) => Number(verse.id)), first, last);
       const content = decodeResponse(Schema.Struct({ id: Schema.String, reference: Schema.String, content: Schema.String }));
       const [passage, version, noted] = yield* Effect.all([
-        request("youversion.text", () => sdk.getPassage(client, Number(versionId), passageId, "text", false, false)).pipe(Effect.tap(content)),
-        request("youversion.version", () => sdk.getVersion(client, Number(versionId))).pipe(Effect.tap(decodeResponse(Schema.Struct({
+        request("youversion.text", () => sdk.getPassage(client, Number(versionId), passageId, "text", false, false), youversionRetry).pipe(Effect.tap(content)),
+        request("youversion.version", () => sdk.getVersion(client, Number(versionId)), youversionRetry).pipe(Effect.tap(decodeResponse(Schema.Struct({
           id: Schema.Number, localized_title: Schema.String, localized_abbreviation: Schema.String, language_tag: SourceLanguage,
           copyright: Schema.optional(Schema.NullOr(Schema.String)),
           promotional_content: Schema.optional(Schema.NullOr(Schema.String)),
@@ -488,7 +495,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
         })))),
         // Notes need YouVersion's HTML, which marks where each one sits. Only requested when asked.
         options?.includeNotes
-          ? request("youversion.notes", () => sdk.getPassage(client, Number(versionId), passageId, "html", false, true, false)).pipe(Effect.tap(content))
+          ? request("youversion.notes", () => sdk.getPassage(client, Number(versionId), passageId, "html", false, true, false), youversionRetry).pipe(Effect.tap(content))
           : Effect.succeed(undefined),
       ], { concurrency: 3 });
       const attribution = sdk.getPassageAttribution(version);
@@ -524,12 +531,12 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
           page_size: 99,
           page_token: pageToken || undefined,
           fields: ["id", "localized_abbreviation", "localized_title", "language_tag"],
-        })).pipe(Effect.tap(youversionList(Schema.Struct({ id: Schema.Number, localized_abbreviation: Schema.String, localized_title: Schema.String, language_tag: SourceLanguage }))));
+        }), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.Number, localized_abbreviation: Schema.String, localized_title: Schema.String, language_tag: SourceLanguage }))));
         versions.push(...page.data.map((version) => ({
           id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title,
           language: version.language_tag, languageName: languages.of(version.language_tag),
         })));
-        pageToken = page.next_page_token;
+        pageToken = page.next_page_token ?? null;
         if (pageToken && seen.has(pageToken)) return yield* new ScriptureError({ code: "invalid_response", message: "Bible provider repeated a catalog page token." });
         if (pageToken) seen.add(pageToken);
       } while (pageToken);
@@ -540,7 +547,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       const { sdk: { getPassageDisplay }, client } = yield* connection(versionId);
       const display = yield* request("youversion.html", () => getPassageDisplay(client, {
         versionId: Number(versionId), passageId, includeHeadings: true, includeNotes: true,
-      }));
+      }), youversionRetry);
       // YouVersion marks each footnote with an empty span; show it with the shared note button.
       const { book, chapter } = yield* passageRange(passageId);
       const html = display.html.replace(/<span\b[^>]*\bdata-verse-footnote="([^"]*)"[^>]*\bdata-verse-footnote-content="([^"]*)"[^>]*><\/span>/g, (_, key: string, content: string) => {

@@ -1,0 +1,905 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "YouVersion Platform HTTP used by the Bible SDK adapter (unofficial)",
+    "version": "2026-12-17",
+    "summary": "Independent description of the eight YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
+    "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes through @youversion/platform-core 3.4.0, checked against YouVersion's public developer documentation on 2026-12-17. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
+    "license": {
+      "name": "MIT (this description only; grants no rights to YouVersion services or Bible content)",
+      "identifier": "MIT"
+    }
+  },
+  "externalDocs": {
+    "description": "Official YouVersion Platform API reference",
+    "url": "https://developers.youversion.com/api"
+  },
+  "servers": [
+    {
+      "url": "https://api.youversion.com",
+      "description": "Production. The adapter's yvpApiHost option replaces the host name."
+    }
+  ],
+  "security": [
+    {
+      "appKeyHeader": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "bibles",
+      "description": "Version catalog, structure, and passage text."
+    },
+    {
+      "name": "verse-of-the-day",
+      "description": "The daily passage calendar."
+    },
+    {
+      "name": "fonts",
+      "description": "Font stylesheet for native HTML."
+    }
+  ],
+  "paths": {
+    "/v1/bibles": {
+      "get": {
+        "operationId": "listBibles",
+        "tags": [
+          "bibles"
+        ],
+        "summary": "List the Bible versions the app key can use",
+        "description": "Used by listVersions. The adapter sends language_ranges[]=*, page_size=99, and four fields[] values, then follows next_page_token until it is absent or null.",
+        "parameters": [
+          {
+            "name": "language_ranges[]",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            },
+            "example": [
+              "*"
+            ]
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                },
+                {
+                  "type": "string",
+                  "const": "*"
+                }
+              ]
+            },
+            "example": 99
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields[]",
+            "in": "query",
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "example": [
+              "id",
+              "localized_abbreviation",
+              "localized_title",
+              "language_tag"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of Bible versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BibleCollection"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": 3034,
+                      "localized_abbreviation": "BSB",
+                      "localized_title": "Example title",
+                      "language_tag": "en"
+                    }
+                  ],
+                  "next_page_token": "page-two"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No versions match. There is no body."
+          },
+          "400": {
+            "$ref": "#/components/responses/Message"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "412": {
+            "$ref": "#/components/responses/Message"
+          },
+          "422": {
+            "$ref": "#/components/responses/Message"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/bibles/{bible_id}": {
+      "get": {
+        "operationId": "getBible",
+        "tags": [
+          "bibles"
+        ],
+        "summary": "Get one Bible version's metadata and attribution",
+        "description": "Used by getPassageData and getPassageDisplay to read the current attribution on every request. The SDK uses copyright, or promotional_content when copyright is blank.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BibleId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bible"
+                },
+                "example": {
+                  "id": 3034,
+                  "localized_abbreviation": "BSB",
+                  "localized_title": "Example title",
+                  "language_tag": "en",
+                  "copyright": "Example copyright notice",
+                  "promotional_content": "",
+                  "publisher_url": ""
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Message"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/bibles/{bible_id}/books": {
+      "get": {
+        "operationId": "listBooks",
+        "tags": [
+          "bibles"
+        ],
+        "summary": "List a version's books",
+        "description": "Used by listBooks. The adapter sends no canon filter.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BibleId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The books",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookCollection"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "JHN",
+                      "title": "Example book title"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No books. There is no body."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Message"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/bibles/{bible_id}/books/{book_id}/chapters": {
+      "get": {
+        "operationId": "listChapters",
+        "tags": [
+          "bibles"
+        ],
+        "summary": "List a book's chapters",
+        "description": "Used by listChapters.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BibleId"
+          },
+          {
+            "$ref": "#/components/parameters/BookId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chapters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChapterCollection"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "3",
+                      "passage_id": "JHN.3"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No chapters. There is no body."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Message"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/bibles/{bible_id}/books/{book_id}/chapters/{chapter_id}/verses": {
+      "get": {
+        "operationId": "listVerses",
+        "tags": [
+          "bibles"
+        ],
+        "summary": "List a chapter's verses",
+        "description": "Used by getPassageData to confirm that the requested verses exist before it asks for text.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BibleId"
+          },
+          {
+            "$ref": "#/components/parameters/BookId"
+          },
+          {
+            "name": "chapter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 7
+            },
+            "example": "3"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The verses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerseCollection"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "16",
+                      "passage_id": "JHN.3.16"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No verses. There is no body."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Message"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/bibles/{bible_id}/passages/{passage_id}": {
+      "get": {
+        "operationId": "getPassage",
+        "tags": [
+          "bibles"
+        ],
+        "summary": "Get a passage's text or HTML",
+        "description": "The adapter makes three kinds of call: plain text with include_headings=false and include_notes=false; HTML with include_notes=true only when a caller asks for notes; and display HTML with headings and notes, which the SDK transforms locally. Ranges cannot cross chapters.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BibleId"
+          },
+          {
+            "name": "passage_id",
+            "in": "path",
+            "required": true,
+            "description": "A USFM verse, verse range within one chapter, or chapter.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "JHN.3.16"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "text",
+                "html"
+              ],
+              "default": "text"
+            }
+          },
+          {
+            "name": "include_headings",
+            "in": "query",
+            "description": "Applies only to format=html.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "include_notes",
+            "in": "query",
+            "description": "Applies only to format=html.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The passage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Passage"
+                },
+                "example": {
+                  "id": "JHN.3.16",
+                  "reference": "John 3:16",
+                  "content": "Exact Scripture."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Message"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/verse-of-the-days/{day}": {
+      "get": {
+        "operationId": "getVerseOfTheDay",
+        "tags": [
+          "verse-of-the-day"
+        ],
+        "summary": "Get the daily verse for a day of the year",
+        "description": "Used by getVerseOfTheDay. The path has no year, so the adapter accepts only dates in the runtime's current year. The adapter sends no language_ranges[], so it never receives verse art.",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "description": "January 1 is 1.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 366
+            },
+            "example": 2
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The day's passage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerseOfTheDay"
+                },
+                "example": {
+                  "day": 2,
+                  "passage_id": "JHN.3.16",
+                  "image_id": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/Message"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/fonts/{font_id}/stylesheet": {
+      "get": {
+        "operationId": "getFontStylesheet",
+        "tags": [
+          "fonts"
+        ],
+        "summary": "Get the CSS that loads a Bible font",
+        "description": "The browser requests this URL from a <link> element when a page shows YouVersion's native HTML. The adapter builds the URL with font 1 through the SDK and never fetches it itself. The key travels in the query because a stylesheet link cannot send headers.",
+        "security": [
+          {
+            "appKeyQuery": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "font_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stylesheet",
+            "content": {
+              "text/css": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "appKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-YVP-App-Key",
+        "description": "The app key from the YouVersion Platform portal. Bible SDK calls it the public app key."
+      },
+      "appKeyQuery": {
+        "type": "apiKey",
+        "in": "query",
+        "name": "app_key",
+        "description": "The same key, for the font stylesheet only."
+      }
+    },
+    "parameters": {
+      "BibleId": {
+        "name": "bible_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "example": 3034
+      },
+      "BookId": {
+        "name": "book_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 3
+        },
+        "example": "JHN"
+      }
+    },
+    "headers": {
+      "RetryAfter": {
+        "description": "Seconds to wait before retrying. Browsers cannot read it, because this response has no CORS headers.",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Message": {
+        "description": "An API error with a message",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MessageError"
+            },
+            "example": {
+              "message": "Forbidden"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "An unknown resource has a message. An unknown path under /v1 has error and error_description.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MessageError"
+                },
+                {
+                  "$ref": "#/components/schemas/PathError"
+                }
+              ]
+            },
+            "example": {
+              "message": "Not Found"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "The gateway rejected a missing, unknown, or disabled app key",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/GatewayFault"
+            },
+            "example": {
+              "fault": {
+                "faultstring": "Invalid ApiKey",
+                "detail": {
+                  "errorcode": "oauth.v2.InvalidApiKey"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "The app key exceeded its allowance",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "text/plain": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Rate limit exceeded."
+          }
+        }
+      }
+    },
+    "schemas": {
+      "BibleSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "localized_abbreviation",
+          "localized_title",
+          "language_tag"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "localized_abbreviation": {
+            "type": "string"
+          },
+          "localized_title": {
+            "type": "string"
+          },
+          "language_tag": {
+            "type": "string",
+            "description": "BCP 47 tag"
+          }
+        }
+      },
+      "Bible": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BibleSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "copyright": {
+                "type": "string"
+              },
+              "promotional_content": {
+                "type": "string"
+              },
+              "publisher_url": {
+                "type": "string",
+                "description": "Can be empty."
+              }
+            }
+          }
+        ]
+      },
+      "BibleCollection": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BibleSummary"
+            }
+          },
+          "next_page_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_size": {
+            "type": "integer"
+          }
+        }
+      },
+      "BookCollection": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ChapterCollection": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "passage_id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "passage_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "VerseCollection": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "passage_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Passage": {
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "content"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "description": "Plain text or HTML, following format."
+          }
+        }
+      },
+      "VerseOfTheDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "passage_id",
+          "image_id"
+        ],
+        "properties": {
+          "day": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 366
+          },
+          "passage_id": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MessageError": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "PathError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "error_description": {
+            "type": "string"
+          }
+        }
+      },
+      "GatewayFault": {
+        "type": "object",
+        "required": [
+          "fault"
+        ],
+        "properties": {
+          "fault": {
+            "type": "object",
+            "properties": {
+              "faultstring": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "object",
+                "properties": {
+                  "errorcode": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

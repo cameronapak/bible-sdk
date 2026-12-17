@@ -34,16 +34,19 @@ export function requestError(cause: unknown): ScriptureError {
   return new ScriptureError({ code, message: `Bible provider request failed (${code}).`, cause });
 }
 
-/** The only Promise boundary for upstream SDKs. Pass the signal when the SDK supports it. */
+/** The only Promise boundary for upstream SDKs. Pass the signal when the SDK supports it. A predicate narrows which retryable errors retry. */
 export const request = Effect.fn("scripture.request")(function*<A>(
   operation: string,
   load: (signal: AbortSignal) => PromiseLike<A>,
-  retry = true,
+  retry: boolean | ((error: ScriptureError) => boolean) = true,
 ) {
   yield* Effect.annotateCurrentSpan({ operation });
   const policy = yield* RequestPolicy;
   return yield* Effect.tryPromise({ try: load, catch: requestError }).pipe(
-    Effect.retry({ times: retry ? policy.retries : 0, schedule: Schedule.exponential("100 millis"), while: (error) => error.retryable }),
+    Effect.retry({
+      times: retry === false ? 0 : policy.retries, schedule: Schedule.exponential("100 millis"),
+      while: (error) => error.retryable && (typeof retry !== "function" || retry(error)),
+    }),
     Effect.timeoutOrElse({ duration: policy.timeout, orElse: () => Effect.fail(new ScriptureError({ code: "timeout", message: "Bible provider request timed out." })) }),
   );
 });

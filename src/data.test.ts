@@ -77,6 +77,22 @@ it.effect("uses YouVersion's current-year day number across leap day without DST
   expect(yield* Effect.flip(client.getVerseOfTheDay({ date: "2028-01-01" }))).toMatchObject({ code: "invalid_response" });
 }));
 
+it("reads YouVersion's empty 204 collections and doesn't retry rate limits or browser-blocked 429s", async () => {
+  const listBooks = () => createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) }).listBooks({ versionId: "3034" });
+  const books = vi.mocked(youversion.getBooks);
+  // The SDK returns "" for a 204 without a content type and undefined for an empty JSON body.
+  for (const empty of ["", undefined]) {
+    books.mockResolvedValueOnce(empty as unknown as Awaited<ReturnType<typeof youversion.getBooks>>);
+    expect(await listBooks()).toEqual([]);
+  }
+  // A browser sees a 429 without CORS headers as a rejected fetch.
+  for (const [cause, code, attempts] of [[new TypeError("Failed to fetch"), "network", 1], [{ status: 429 }, "rate_limit", 1], [{ status: 503 }, "network", 3]] as const) {
+    books.mockReset().mockRejectedValue(cause);
+    await expect(listBooks()).rejects.toMatchObject({ code });
+    expect(books).toHaveBeenCalledTimes(attempts);
+  }
+});
+
 it.effect("places YouVersion footnotes in plain text, skipping verse labels, references, and cross references", () => Effect.gen(function*() {
   const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   expect(client.capabilities.notes).toBe(true);
