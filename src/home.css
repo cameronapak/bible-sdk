@@ -1,38 +1,10 @@
-@import "@fontsource-variable/geist";
 @import "@faith-tools/sensible-ui/button-group";
 @import "@faith-tools/sensible-ui/badge";
 @import "@faith-tools/sensible-ui/spinner";
 @import "@faith-tools/sensible-ui/accordion";
 @import "@faith-tools/sensible-ui/code/css";
+@import "./site.css";
 
-/* Keep collapsed controls out of the tab order and code labels readable. */
-details:not([open])::details-content { visibility: hidden; }
-sensible-code .sensible-code-toolbar > span { color: var(--code-foreground); }
-
-:root {
-  --background: #fafaf9;
-  --foreground: #20211f;
-  --sub: #61625e;
-  --sheet: white;
-  --border: #dfdfda;
-  --tint: #efefeb;
-  --shade: 0 3px 6px #24241d08, 0 15px 34px #24241d09;
-  color-scheme: light;
-  scroll-behavior: auto;
-}
-
-:root.dark {
-  --background: #181918;
-  --foreground: #f1f1ef;
-  --sub: #bdbeba;
-  --sheet: #282928;
-  --border: #414340;
-  --tint: #30322f;
-  --shade: 0 10px 22px #0002;
-  color-scheme: dark;
-}
-
-body { font: 15px/1.5 "Geist Variable", system-ui; color: var(--foreground); background: var(--background); }
 [hidden] { display: none !important; }
 button,
 a.button { border-radius: 40px; min-height: 44px; padding-inline: 17px; gap: 8px; font-family: inherit; }
@@ -238,10 +210,6 @@ button, a.button { transition: none; }
 #compare .grid span { min-width: 0; }
 #compare .grid strong { overflow-wrap: anywhere; }
 
-#theme { padding: 0; width: 44px; }
-#theme svg { width: 18px; }
-.dark #theme .moon,
-:root:not(.dark) #theme .sun { display: none; }
 .hero { padding: 30px 0 54px; }
 .hero .verse { width: 100%; }
 .intro p { max-width: 43ch; }
