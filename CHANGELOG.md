@@ -1,5 +1,18 @@
 # @faith-tools/bible-sdk
 
+## 0.13.0
+
+### Minor Changes
+
+- 8897a70: Add experimental `Passage` and `PassageInput` bindings at `@faith-tools/bible-sdk/ui/effect`. Register the web components explicitly and use the input's typed `change` detail to update the displayed passage.
+- 0ee5d2f: Show publisher footnotes in fetch.bible and API.Bible passages and Scripture cards. Request `includeNotes: true` to get the notes and their positions separately from Scripture text.
+
+### Patch Changes
+
+- 77092ef: Update the YouVersion adapter's upstream client to pick up the patched Zod dependency. Refresh Effect, Bible reference parsing, and HTML sanitization dependencies without changing the public SDK API.
+- a185544: Update HTML sanitization for fetch.bible and API.Bible passages and refresh the YouVersion client and Effect runtime.
+- 55ce47a: The YouVersion provider now saves an installation ID in readers' browsers. On the first YouVersion request in a browser, YouVersion's client (`@youversion/platform-core` 3.2.0 or later) creates a random ID, saves it in local storage under `x-yvp-installation-id`, and sends it to YouVersion's API in the `X-YVP-Installation-Id` header with every YouVersion request. The ID stays until the reader clears site data. When storage is unavailable or blocked, nothing is saved or sent. Bible SDK has no setting to turn this off, and YouVersion documents no opt-out. Pages that use only AO Lab, fetch.bible, or bible-api.com never load YouVersion's client. Script tag users get this change when they move their pinned URL to this version; a URL pinned to 0.12.1 keeps sending YouVersion's fixed placeholder and saves nothing. npm installs of this version require core 3.4.0, and fresh npm installs of 0.12.1 already resolve to a core version that saves the ID. Sites that use the YouVersion provider can describe this in their privacy policy.
+
 ## 0.12.1
 
 ### Patch Changes
