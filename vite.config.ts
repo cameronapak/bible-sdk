@@ -36,7 +36,7 @@ export default defineConfig(({ mode, command }) => ({
               },
               formats: ["es"], fileName: (_format, name) => `${name}.js`,
             },
-            rolldownOptions: { external: [/^@youversion\//, /^@gracious\.tech\//, /^effect(?:\/|$)/, "free-use-bible-api", "grab-bcv", "sanitize-html"] },
+            rolldownOptions: { external: [/^@youversion\//, /^effect(?:\/|$)/, "free-use-bible-api", "grab-bcv", "sanitize-html"] },
           }
         : {
             lib: { entry: "src/embed.ts", name: "BibleSDK", formats: ["iife"], fileName: () => "bible-sdk.js" },

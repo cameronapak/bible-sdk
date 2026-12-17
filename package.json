@@ -78,7 +78,6 @@
     "changeset": "changeset"
   },
   "dependencies": {
-    "@gracious.tech/fetch-client": "2.6.0",
     "@youversion/platform-core": "^3.4.0",
     "effect": "^4.2.1",
     "free-use-bible-api": "^1.16.0",
