@@ -110,7 +110,7 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
         <h2>Add Scripture to HTML</h2>
         <p>Paste both lines into your page’s body. The passage loads John 3:16 from AO Lab with attribution. No build step or API key is required.</p>
         <sensible-code language="html" data-wrap="true">
-          <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.13.0/dist/bible-sdk.js">&lt;/script>
+          <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.13.1/dist/bible-sdk.js">&lt;/script>
 <bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
         </sensible-code>
         <p>The script also turns recognized Bible references across the page into <a href="#references">clickable Scripture cards</a>. Add <code>data-scripture-inline-ignore</code> to containers you want to skip. To register only the passage component, use <a href="#javascript">JavaScript setup</a>.</p>
@@ -378,7 +378,7 @@ scriptureInline({ provider });</textarea>
             <p>Script tags support AO Lab by default and YouVersion through explicit settings:</p>
             <sensible-code language="html" data-wrap="true">
               <textarea readonly><script
-  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.13.0/dist/bible-sdk.js"
+  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.13.1/dist/bible-sdk.js"
   data-provider="youversion"
   data-yvp-public-app-key="YOUR_PUBLIC_APP_KEY"
   data-bible-version-id="3034"
@@ -1103,7 +1103,7 @@ await Effect.runPromise(program);</textarea>
       const showReferencesCode = () =>
         showCode("references-code", "html", [
           "<script",
-          '  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.13.0/dist/bible-sdk.js"',
+          '  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.13.1/dist/bible-sdk.js"',
           `  data-mode="${mode}"`,
           ...(mode === "card" && trigger === "hover" ? ['  data-trigger="hover"'] : []),
           "></" + "script>",
