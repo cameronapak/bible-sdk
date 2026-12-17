@@ -98,7 +98,11 @@ const upstreamError = (cause: unknown) => {
     if (known.quota) quotaErrors.add(error);
     return error;
   }
-  const code = name._tag === "Some" && name.value.name === "ValidationError" ? "invalid_response"
+  // The SDK throws its base ApiError, never a subclass, for failures it does not retry: a redirect,
+  // a non-JSON or empty 2xx, an oversized body, or an unexpected 4xx. Retrying repeats them. A 429
+  // reaches this class only when its body is oversized; other 4xx keep their non-retryable codes.
+  const kind = name._tag === "Some" ? name.value.name : undefined;
+  const code = kind === "ValidationError" || (kind === "ApiError" && (n === 429 || !(n >= 400 && n < 500))) ? "invalid_response"
     : n === 401 || n === 403 ? "authentication" : n === 429 ? "rate_limit"
     : n >= 400 && n < 500 ? "unavailable" : "network";
   return new ScriptureError({ code, message: `API.Bible request failed (${code}).` });
