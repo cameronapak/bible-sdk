@@ -58,6 +58,11 @@ export const request = Effect.fn("scripture.request")(function*<A>(
   return yield* withPolicy(operation, Effect.tryPromise({ try: load, catch: requestError }), retry);
 });
 
+/** Applies `RequestPolicy` to an Effect-native upstream call that already fails with `ScriptureError`. */
+export const requestEffect = Effect.fn("scripture.request")(function*<A>(operation: string, effect: Effect.Effect<A, ScriptureError>, retry: Retry = true) {
+  return yield* withPolicy(operation, effect, retry);
+});
+
 export type HttpGetOptions = {
   /** Default true. false disables retries; a predicate narrows which retryable errors retry. */
   retry?: Retry;

@@ -1,6 +1,7 @@
 import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Redacted, Tracer } from "effect";
+import { HttpClient } from "effect/http";
 import { FreeUseBibleApi } from "free-use-bible-api";
 import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { TestClock } from "effect/testing";
@@ -331,3 +332,166 @@ it.effect("refreshes component displays at the earliest publisher deadline, not 
   const stale = { ...browserProvider, effects: undefined, getPassage: async () => ({ ...first, cache: { expiresAt: 0 } }) };
   expect(yield* Effect.flip(fetchDisplayEffect(stale, "edition", "PSA.3.1-2"))).toMatchObject({ code: "invalid_response" });
 }));
+
+// Both transports run against the same mocked fetch, so any difference in requests or results is the transport's.
+const key = "invented-private-key-7f3a";
+type Seen = { url: URL; headers: Headers; redirect?: RequestRedirect; signal?: AbortSignal | null };
+function upstreamFetch(respond?: (url: URL) => Response | Promise<Response> | undefined) {
+  const seen: Seen[] = [];
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json; charset=utf-8" } });
+  // Fields the official client's schemas require but the adapter does not read.
+  const full = { ...bible, type: "text", updatedAt: "2026-01-01T00:00:00.000Z", countries: [], audioBibles: [] };
+  const passage = <T extends { data: object }>(body: T) => ({ ...body, data: { ...body.data, bookId: "PSA", number: "3", bookIds: ["PSA"], chapterIds: ["PSA.3"] } });
+  const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    seen.push({ url, headers: new Headers(init?.headers), redirect: init?.redirect, signal: init?.signal });
+    const custom = await respond?.(url);
+    if (custom) return custom;
+    const path = url.pathname.replace(/^\/v1/, "");
+    if (path === "/bibles") return json({ data: [full] });
+    if (path === "/bibles/edition") return json({ data: full });
+    if (path === "/bibles/edition/books") return json({ data: [{ id: "PSA", bibleId: "edition", abbreviation: "Ps", name: "Psalms", nameLong: "The Psalms" }] });
+    if (path === "/bibles/edition/books/PSA/chapters") return json({ data: [{ id: "PSA.intro", bibleId: "edition", bookId: "PSA", number: "intro" }, { id: "PSA.3", bibleId: "edition", bookId: "PSA", number: "3" }] });
+    if (path === "/bibles/edition/chapters/PSA.3") return json(passage(content("PSA.3", [para("q1", text("First line.", "PSA.3.1")), para("q2", text("Second.", "PSA.3.2"))])));
+    if (path === "/bibles/edition/passages/PSA.3.1-PSA.3.2") return json(passage(url.searchParams.get("content-type") === "html" ? displayContent() : content("PSA.3.1-PSA.3.2", [para("p", text("One. ", "PSA.3.1"), text("Two.", "PSA.3.2"))])));
+    return new Response(JSON.stringify({ statusCode: 404, error: "Not Found", message: "Not found" }), { status: 404, headers: { "content-type": "application/json" } });
+  });
+  vi.stubGlobal("fetch", fetch);
+  return { fetch, seen };
+}
+const both = (fetch: typeof globalThis.fetch, options: { copyrightUrl?: string } = {}) => ({
+  official: createApiBibleProvider({ client: createBibleClient({ apiKey: key, retry: { maxAttempts: 1 }, fetch }), defaultVersionId: "edition", ...options }),
+  direct: createApiBibleProvider({ apiKey: key, defaultVersionId: "edition", ...options }),
+});
+const scenario = async (provider: ReturnType<typeof createApiBibleProvider>) => {
+  const promises = createScriptureClient({ provider });
+  const native = createEffectClient({ provider });
+  return {
+    versions: await promises.listVersions(), books: await promises.listBooks(),
+    chapters: await Effect.runPromise(native.listChapters({ bookId: "PSA" })),
+    chapter: await promises.getPassage({ passageId: "PSA.3", includeNotes: true }),
+    range: await Effect.runPromise(native.getPassage({ passageId: "PSA.3.1-2" })),
+    display: await Effect.runPromise(provider.getPassageDisplay("edition", "PSA.3.1-2")),
+  };
+};
+const request = ({ url, headers }: Seen) => ({
+  origin: url.origin, path: url.pathname, query: [...url.searchParams].sort(([a], [b]) => a.localeCompare(b)),
+  key: headers.get("api-key"), accept: headers.get("accept"), trace: [headers.get("traceparent"), headers.get("b3")],
+});
+
+it("sends the official client's requests and returns identical Promise, Effect and display results from an apiKey", async () => {
+  const { fetch, seen } = upstreamFetch();
+  const { official, direct } = both(fetch, { copyrightUrl: "/copyright" });
+  const expected = await scenario(official);
+  const officialRequests = seen.splice(0).map(request);
+  const actual = await scenario(direct);
+  expect(seen.map(request)).toEqual(officialRequests);
+  expect(officialRequests).toHaveLength(7);
+  expect(officialRequests.every((r) => r.origin === "https://rest.api.bible" && r.key === key && r.accept === "application/json" && !r.trace[0] && !r.trace[1])).toBe(true);
+  expect(seen.every((r) => r.redirect === "manual")).toBe(true);
+  // Only the 14-day refresh deadline differs, because each provider fetched at its own clock time.
+  const withoutDeadlines = (result: typeof actual) => JSON.parse(JSON.stringify(result, (name, value) => name === "expiresAt" ? 0 : value));
+  expect(withoutDeadlines(actual)).toEqual(withoutDeadlines(expected));
+  expect(actual.display.reporting).toEqual({ kind: "api-bible-fums", token: "invented-reporting-token" });
+  expect(actual.chapter.publisher).toEqual({ copyrightHtml: "Test copyright", infoHtml: bible.info });
+});
+
+it("classifies every failure like the official client, with the same retries and no private diagnostics", async () => {
+  const policy = Effect.provideService(RequestPolicy, { timeout: "2 seconds", retries: 2 });
+  const json = { "content-type": "application/json" };
+  const body = (status: number, message: string) => new Response(JSON.stringify({ statusCode: status, error: "x", message: `${message} ${key}` }), { status, headers: json });
+  const big = String(11 * 1024 * 1024);
+  const cases: [string, () => Response | Promise<Response>][] = [
+    ["401", () => body(401, "Unauthorized")],
+    ["403 key", () => body(403, "Invalid API key")],
+    ["403 bible", () => body(403, "You are not authorized to access that bible")],
+    ["403 daily", () => body(403, "Daily limit exceeded")],
+    ["403 monthly overage", () => body(403, "Monthly overage limit exceeded")],
+    ["403 nested", () => new Response(JSON.stringify({ error: { message: "Daily limit exceeded" } }), { status: 403, headers: json })],
+    ["403 inactive", () => body(403, "Application is suspended")],
+    ["403 other", () => body(403, "Forbidden")],
+    ["404", () => body(404, "Not found")], ["400", () => body(400, "Bad")], ["405", () => body(405, "Method")],
+    ["429", () => body(429, "Slow down")], ["500", () => body(500, "Oops")], ["HTML 503", () => new Response("<html>", { status: 503, headers: { "content-type": "text/html" } })],
+    ["302", () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } })],
+    ["HTML 200", () => new Response("<html></html>", { headers: { "content-type": "text/html" } })],
+    ["empty 200", () => new Response("", { headers: json })],
+    ["bad JSON", () => new Response("{", { headers: json })],
+    ["declared oversize", () => new Response("{}", { headers: { ...json, "content-length": big } })],
+    ["streamed oversize", () => new Response(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(4 * 1024 * 1024)); } }), { headers: json })],
+    ["oversized 429", () => new Response("{}", { status: 429, headers: { ...json, "content-length": big } })],
+    ["bodiless 204", () => new Response(null, { status: 204 })],
+    ["bodiless 401", () => new Response(null, { status: 401 })],
+    ["bodiless 404", () => new Response(null, { status: 404 })],
+    ["transport", () => Promise.reject(new TypeError(`fetch failed ${key}`))],
+  ];
+  for (const [label, respond] of cases) {
+    const results = [];
+    for (const kind of ["official", "direct"] as const) {
+      const { fetch } = upstreamFetch(respond);
+      const provider = both(fetch)[kind];
+      const error = await Effect.runPromise(Effect.flip(createEffectClient({ provider }).listBooks().pipe(policy)));
+      expect([label, kind, JSON.stringify(error) + String(error) + error.stack]).not.toContain(key);
+      expect(error.cause).toBeUndefined();
+      results.push([error.code, error.message, fetch.mock.calls.length]);
+    }
+    expect([label, results[1]]).toEqual([label, results[0]]);
+  }
+});
+
+it("redacts the key from logged requests, spans and the provider, and sends no trace headers", async () => {
+  const { seen } = upstreamFetch();
+  const spans: Tracer.Span[] = [];
+  const tracer = Tracer.make({ span(options) { const span = Tracer.nativeTracer.span(options); spans.push(span); return span; } });
+  const provider = createApiBibleProvider({ apiKey: Redacted.make(key), defaultVersionId: "edition" });
+  await Effect.runPromise(provider.listBooks("edition").pipe(
+    Effect.withSpan("application"), Effect.withTracer(tracer),
+    Effect.provideService(HttpClient.TracerHeaderFilter, () => true),
+  ));
+  expect(seen[0].headers.get("api-key")).toBe(key);
+  expect(seen[0].headers.get("traceparent")).toBeNull();
+  const client = spans.find((span) => span.attributes.has("http.request.header.api-key"));
+  expect(client?.attributes.get("http.request.header.api-key")).toBe("<redacted>");
+  const rendered = spans.map((span) => JSON.stringify([...span.attributes])).join() + JSON.stringify(provider) + String(Object.values(provider));
+  expect(rendered).not.toContain(key);
+});
+
+it("decodes multibyte text split across body chunks", async () => {
+  const body = new TextEncoder().encode(JSON.stringify({ data: [{ id: "PSA", name: "Ψαλμοί" }] }));
+  const split = body.indexOf(0xce) + 1;
+  upstreamFetch(() => new Response(new ReadableStream({ start(c) { c.enqueue(body.slice(0, split)); c.enqueue(body.slice(split)); c.close(); } }), { headers: { "content-type": "application/json" } }));
+  expect(await Effect.runPromise(createApiBibleProvider({ apiKey: key, defaultVersionId: "edition" }).listBooks("edition"))).toEqual([{ id: "PSA", title: "Ψαλμοί" }]);
+});
+
+it.effect("aborts the in-flight apiKey request on interruption", () => Effect.gen(function*() {
+  let signal: AbortSignal | undefined;
+  const fetch = vi.fn((_: unknown, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    signal = init!.signal!;
+    signal.addEventListener("abort", () => reject(signal!.reason), { once: true });
+  }));
+  vi.stubGlobal("fetch", fetch);
+  const fiber = yield* createApiBibleProvider({ apiKey: key, defaultVersionId: "edition" }).listBooks("edition").pipe(Effect.forkChild);
+  yield* Effect.yieldNow;
+  yield* Effect.promise(() => Promise.resolve());
+  yield* Fiber.interrupt(fiber);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(signal?.aborted).toBe(true);
+}));
+
+it("refuses browsers and web workers for both options before any request, and rejects unusable keys", () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const client = createBibleClient({ apiKey: key, fetch });
+  for (const browserGlobal of ["window", "importScripts"]) {
+    vi.stubGlobal(browserGlobal, browserGlobal === "window" ? {} : () => {});
+    for (const options of [{ apiKey: key }, { client }]) {
+      const error = (() => { try { createApiBibleProvider({ ...options, defaultVersionId: "edition" } as Parameters<typeof createApiBibleProvider>[0]); } catch (e) { return e; } })();
+      expect(error).toMatchObject({ code: "unsupported", message: expect.stringContaining("Never expose its private key in a browser") });
+      expect(String(error)).not.toContain(key);
+    }
+    vi.unstubAllGlobals();
+    vi.stubGlobal("fetch", fetch);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  expect(() => createApiBibleProvider({ apiKey: "  ", defaultVersionId: "edition" })).toThrow(expect.objectContaining({ code: "authentication" }));
+  expect(() => createApiBibleProvider({ apiKey: key, client, defaultVersionId: "edition" } as never)).toThrow("not both");
+});
