@@ -44,8 +44,8 @@ SDK 3.4.0 added these on top of the HTTP contract. The direct adapter keeps each
 
 - **Headers:** `X-YVP-App-Key` on every request, `X-YVP-Sdk: BibleSDK=<package version>` instead of the SDK's `ReactSDK=<version>`, and `X-YVP-Installation-Id` when storage allows. It drops the SDK's `Content-Type: application/json`, which a GET has no body for. The version is stamped from `package.json` at build time.
 - **Timeout and cancellation:** `RequestPolicy` (15 seconds across two retries) replaces the SDK's 10-second per-request timer. Interruption and the deadline now abort the fetch, which the SDK could not do.
-- **Response checks:** Effect Schema checks every response field the adapter reads. The SDK's display path also required `abbreviation`, `title`, `books`, and `youversion_deep_link`; the adapter does not read them, so it no longer rejects responses that omit them. `yvpBibleVersion` keeps the same 13 keys the SDK's schema kept and drops any others.
-- **HTML transform:** `src/providers/youversion-html.ts` ports the SDK's Apache-2.0 `transformBibleHtml` from upstream `324af21`, unchanged on `main` at `9a181e8`, with its license notice. It sanitizes with an allowlist, wraps verses, and marks footnotes with `data-verse-footnote`. It runs on `DOMParser` in browsers and on an optional `jsdom` install on servers, as the SDK did, and is a lazy chunk loaded only for YouVersion display. Without `jsdom` on a server, display fails as `unsupported`; passage data needs no DOM.
+- **Response checks:** Effect Schema validates the 13 fields exposed through `yvpBibleVersion`, discards other keys and checks the returned version ID against the request. `abbreviation`, `title`, `books`, and `youversion_deep_link` are optional but validated when present.
+- **HTML transform:** `src/providers/youversion-html.ts` adapts the Apache-2.0 transform from `324af21`. It sanitizes markup, wraps verses, normalizes tables and renders Bible SDK note buttons directly. It also accepts previously transformed footnote anchors. Browsers use `DOMParser`. Server display needs the optional peer `jsdom` or fails as `unsupported`. Each server render closes its window after serialization. Passage data needs no DOM.
 - **Display resources:** the adapter returns the same container attributes (`data-yv-sdk`, `data-slot="yv-bible-renderer"`), Bible CSS URL, and font stylesheet URL with the app key URL-encoded.
 - **Optional allowlists:** the SDK could restrict versions to an allowlist. The adapter never configured one.
 
@@ -74,7 +74,7 @@ Bible SDK's `reporting` display field covers API.Bible FUMS only. It has no YouV
 
 ## Privacy: the browser client stores an installation ID
 
-- On the first YouVersion request, Bible SDK saves a random installation ID in the site's `localStorage` under `x-yvp-installation-id`, the key YouVersion's own web client uses, so an existing ID carries over. It sends the ID in the `X-YVP-Installation-Id` header on that request and every later one. The ID persists until the reader clears site data. When storage is missing, blocked, or rejects the write (Safari private browsing, servers), it neither saves nor sends an ID, so a server without usable `localStorage` never shares one ID across users. A server process with a global `localStorage` (for example Node's `--localstorage-file`) would keep one ID for the process, as the SDK did.
+- Each attempt reads `x-yvp-installation-id` from `window.localStorage`, reusing the web client's ID or saving a new random ID if absent. Unlike the former SDK, Bible SDK keeps no in-memory copy and ignores server-global storage. If storage is unavailable, blocked or rejects the write, it omits `X-YVP-Installation-Id`, including any host-provided default. Clearing site data therefore takes effect on the next attempt, even during retries.
 - Bible SDK has no setting to disable the ID, and YouVersion documents no opt-out. Sites that use the YouVersion provider can describe this in their privacy policy.
 - The Terms state that YouVersion owns Aggregate Data from Tool use, and they bring user PII under the [Bible.com privacy policy](https://www.bible.com/privacy). Publishers also receive developer PII to check license eligibility.
 - AO Lab stays the default provider. No YouVersion request runs unless a page selects `youversion`.
@@ -91,9 +91,9 @@ When showing native HTML, apply the returned container attributes and load both 
 
 ## The direct adapter matched the SDK on every surface
 
-Both packed builds, `origin/main` `41562fe` (SDK 3.5.0 in the ES module) and the direct adapter, were installed into scratch apps and driven offline with the same synthetic fixtures through `/data`, `/data/effect`, `/providers/youversion` `.effects`, and `<bible-sdk-passage>` (in jsdom), on a server and in a browser environment. Outputs were identical apart from the order of two concurrent requests and the `X-YVP-Sdk` value: catalog pagination, 204 collections, verse of the day, passage text, notes and their offsets, display HTML (headings, verse wrapping, footnote buttons, poetry, tables, removed script and `onerror`), attribution with the `promotional_content` fallback and publisher URL, the scoped Bible CSS in the shadow root, the font stylesheet on the page, container attributes, `scripture-load` detail including `yvpBibleVersion`, and one stored installation ID in the browser and none on the server.
+Offline fixtures compared packed builds of `41562fe` (SDK 3.5.0 in the ES module) and the direct adapter through `/data`, `/data/effect`, `/providers/youversion` `.effects`, and `<bible-sdk-passage>`. Catalog pagination, 204 collections, daily verses, text, note offsets, attribution, stylesheet descriptors and rendered DOM matched. The display string now serializes SVG paths with explicit closing tags. Chromium showed identical passage pixels at 1280 and 390 px in both themes with local Bible CSS and a stub font stylesheet. Server display matched across jsdom 24, 28 and 31.
 
-Packed sizes: the script tag fell from 340 KB (109 KB gzip) to 254 KB (84 KB gzip), including the [Apache-2.0 notice and license](../../THIRD_PARTY_NOTICES.md) for the transform. The ES module drops the 112 KB lazy SDK chunk and adds a 6.3 KB lazy transform chunk.
+Packed sizes: the script tag fell from 340 KB (109 KB gzip) to 259 KB (87 KB gzip), including the [Apache-2.0 notice and license](../../THIRD_PARTY_NOTICES.md) for the transform. The ES module drops the 112 KB lazy SDK chunk and adds a 5.7 KB lazy transform chunk.
 
 ## Gaps and drift
 
@@ -103,7 +103,7 @@ Packed sizes: the script tag fell from 340 KB (109 KB gzip) to 254 KB (84 KB gzi
 - **The verse-of-the-day path has no year**, so the adapter rejects other years. It sends no `language_ranges[]`, so `image_id` is always null.
 - **Book introductions** (`GEN.INTRO`) are valid upstream passage IDs. Bible SDK's `PassageId` pattern rejects them.
 - **Parameter names differ from the official reference.** Path parameters are named `bible_id` here but `bible_id_path` there. That does not affect requests, but tools that compare names will report a difference.
-- **Bible SDK owns its copy of the transform.** It does not follow `packages/core/src/bible-html-transformer.ts` in `youversion/platform-sdk-react`. The maintainer expects YouVersion's passage HTML to change rarely if at all, so change the copy only when that HTML or `bible.css` changes.
+- **Bible SDK maintains its adapted transform independently.** Check verse targeting, notes and table layout if YouVersion changes its HTML or `bible.css`.
 - **Custom headers make browser requests CORS preflighted.** A preflight on 2026-12-17 allowed any origin and header. If YouVersion narrows that, browser requests fail as `network`.
 - **Drift to watch:** new SDK headers, SDK minor releases (it moves fast: 3.4.0 renamed parameters), required fields becoming optional, and new error shapes. The SDK's changelog is the best early signal.
 

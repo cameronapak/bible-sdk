@@ -115,42 +115,36 @@ const youversionStylesheets = (appKey: string, apiHost?: string) => [
 /** The version's copyright, or its promotional content when copyright is blank, as YouVersion's display guide specifies. */
 const youversionAttribution = (version: { copyright?: string | null; promotional_content?: string | null }) =>
   version.copyright?.trim() ? version.copyright : version.promotional_content?.trim() ? version.promotional_content : undefined;
+const YouVersionSummary = Schema.Struct({
+  id: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
+  localized_title: Schema.String, localized_abbreviation: Schema.String, language_tag: SourceLanguage,
+});
 const YouVersionBible = Schema.Struct({
-  id: Schema.Number, localized_title: Schema.String, localized_abbreviation: Schema.String, language_tag: SourceLanguage,
+  ...YouVersionSummary.fields,
+  abbreviation: Schema.optional(Schema.String), title: Schema.optional(Schema.String),
+  books: Schema.optional(Schema.Array(Schema.String.check(Schema.isPattern(/^.{3}$/)))),
+  youversion_deep_link: Schema.optional(Schema.String.check(Schema.makeFilter((value) => URL.canParse(value)))),
+  organization_id: Schema.optional(Schema.NullOr(Schema.String)),
+  info: Schema.optional(Schema.NullOr(Schema.String)),
   copyright: Schema.optional(Schema.NullOr(Schema.String)),
   promotional_content: Schema.optional(Schema.NullOr(Schema.String)),
   publisher_url: Schema.optional(Schema.NullOr(Schema.String)),
 });
-// The fields the former SDK's BibleVersionSchema kept in yvpBibleVersion; it stripped any others.
-const YOUVERSION_VERSION_KEYS = ["id", "abbreviation", "promotional_content", "copyright", "info", "publisher_url", "language_tag", "localized_abbreviation", "localized_title", "organization_id", "title", "books", "youversion_deep_link"];
-const youversionVersionDetail = (raw: unknown) => Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([key]) => YOUVERSION_VERSION_KEYS.includes(key)));
 const YouVersionPassage = Schema.Struct({ id: Schema.String, reference: Schema.String, content: Schema.String });
 
 const INSTALLATION_ID_KEY = "x-yvp-installation-id";
-let installationId = "";
-/**
- * The ID YouVersion's own web client reports, with its storage rules: kept in this site's
- * localStorage under the same key, so an existing ID carries over, and omitted when storage is
- * missing, blocked, or rejects the write, as in Safari private browsing or on a server.
- */
-function youversionInstallationId(): string {
-  if (installationId) return installationId;
-  let storage: Storage | undefined;
-  for (const read of [() => globalThis.window?.localStorage, () => globalThis.localStorage]) {
-    try {
-      const candidate = read();
-      if (typeof candidate?.getItem === "function") { storage = candidate; break; }
-    } catch {}
-  }
-  if (!storage) return "";
+// Only the browser's current storage owns the ID. Server-global storage can span readers.
+function youversionInstallationId(): string | undefined {
   try {
+    const storage = globalThis.window?.localStorage;
+    if (!storage) return undefined;
     const existing = storage.getItem(INSTALLATION_ID_KEY);
-    if (existing) return installationId = existing;
+    if (existing) return existing;
     const created = globalThis.crypto?.randomUUID?.() ?? `yvp-${new Date().toISOString()}-${Math.random().toString(36).slice(2, 10)}`;
     storage.setItem(INSTALLATION_ID_KEY, created);
-    return installationId = created;
+    return created;
   } catch {
-    return "";
+    return undefined;
   }
 }
 
@@ -514,23 +508,30 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     return yvpPublicAppKey;
   });
   // Usage reporting: Bible SDK identifies itself as its own client and keeps YouVersion's installation ID rules.
-  const get = (operation: string, path: string, query?: Record<string, string | readonly string[] | undefined>) => Effect.suspend(() => {
-    const url = new URL(`${api}${path}`);
+  const get = Effect.fnUntraced(function*(operation: string, path: string, query?: Record<string, string | readonly string[] | undefined>) {
+    const url = yield* Effect.try({
+      try: () => new URL(`${api}${path}`),
+      catch: (cause) => new ScriptureError({ code: "unavailable", message: "Invalid YouVersion API host.", cause }),
+    });
     for (const [key, value] of Object.entries(query ?? {})) for (const item of value === undefined ? [] : [value].flat()) url.searchParams.append(key, item);
-    const id = youversionInstallationId();
-    return httpGetJson(operation, url.href, {
+    return yield* httpGetJson(operation, url.href, {
       retry: youversionRetry,
-      headers: { "X-YVP-App-Key": yvpPublicAppKey!, "X-YVP-Sdk": `BibleSDK=${__BIBLE_SDK_VERSION__}`, ...(id ? { "X-YVP-Installation-Id": id } : {}) },
+      setHeaders(headers) {
+        headers.set("X-YVP-App-Key", yvpPublicAppKey!);
+        headers.set("X-YVP-Sdk", `BibleSDK=${__BIBLE_SDK_VERSION__}`);
+        const id = youversionInstallationId();
+        if (id) headers.set(INSTALLATION_ID_KEY, id);
+        else headers.delete(INSTALLATION_ID_KEY);
+      },
     });
   });
-  // Keeps the response for yvpBibleVersion; the schema checks only the fields the adapter reads.
   const bible = (versionId: string) => get("youversion.version", `/bibles/${versionId}`).pipe(
-    Effect.flatMap((raw) => decodeResponse(YouVersionBible)(raw).pipe(Effect.map((version) => ({ version, raw })))),
+    Effect.flatMap(decodeResponse(YouVersionBible.check(Schema.makeFilter((version) => String(version.id) === versionId)))),
   );
   const passage = (versionId: string, passageId: string, format: "text" | "html", headings: boolean, notes: boolean) =>
     get(`youversion.${format}`, `/bibles/${versionId}/passages/${encodeURIComponent(passageId)}`, { format, include_headings: String(headings), include_notes: String(notes) })
       .pipe(Effect.flatMap(decodeResponse(YouVersionPassage)));
-  const missingAttribution = new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
+  const missingAttribution = () => new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
   const effects: BibleDisplayProvider = {
     id: "youversion",
     defaultVersionId: "3034",
@@ -565,14 +566,14 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       const appKey = yield* connection(versionId);
       const verses = yield* get("youversion.verses", `/bibles/${versionId}/books/${book}/chapters/${chapter}/verses`).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String }))));
       yield* validateVerses(verses.data.map((verse) => Number(verse.id)), first, last);
-      const [text, { version }, noted] = yield* Effect.all([
+      const [text, version, noted] = yield* Effect.all([
         passage(versionId, passageId, "text", false, false),
         bible(versionId),
         // Notes need YouVersion's untransformed HTML, which marks where each one sits. Only requested when asked.
         options?.includeNotes ? passage(versionId, passageId, "html", false, true) : Effect.succeed(undefined),
       ], { concurrency: 3 });
       const attribution = youversionAttribution(version);
-      if (!attribution) return yield* missingAttribution;
+      if (!attribution) return yield* missingAttribution();
       return {
         provider: "youversion", source: { url: api, versionId },
         requestedPassageId: passageId, passageId: text.id, reference: text.reference, text: text.content,
@@ -604,7 +605,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
           "language_ranges[]": "*", page_size: "99",
           "fields[]": ["id", "localized_abbreviation", "localized_title", "language_tag"],
           page_token: pageToken || undefined,
-        }).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.Number, localized_abbreviation: Schema.String, localized_title: Schema.String, language_tag: SourceLanguage }))));
+        }).pipe(Effect.flatMap(youversionList(YouVersionSummary)));
         versions.push(...page.data.map((version) => ({
           id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title,
           language: version.language_tag, languageName: languages.of(version.language_tag),
@@ -618,21 +619,16 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     getPassageDisplay: Effect.fn("youversion.getPassageDisplay")(function*(versionId, passageId) {
       const { book, chapter } = yield* passageRange(passageId);
       const appKey = yield* connection(versionId);
-      const [raw, { version, raw: rawVersion }] = yield* Effect.all([passage(versionId, passageId, "html", true, true), bible(versionId)], { concurrency: 2 });
+      const [raw, version] = yield* Effect.all([passage(versionId, passageId, "html", true, true), bible(versionId)], { concurrency: 2 });
       const attribution = youversionAttribution(version);
-      if (!attribution) return yield* missingAttribution;
-      // The transform module is loaded only for YouVersion display. It sanitizes and marks footnotes.
+      if (!attribution) return yield* missingAttribution();
       const { transformYouVersionHtml } = yield* request("youversion.loadDisplay", () => import("./providers/youversion-html.js"));
-      const transformed = yield* Effect.tryPromise({
-        try: () => transformYouVersionHtml(raw.content),
-        catch: (cause) => new ScriptureError({ code: "unsupported", message: cause instanceof Error ? cause.message : "YouVersion HTML could not be displayed here.", cause }),
-      });
-      // YouVersion marks each footnote with an empty span; show it with the shared note button.
-      const html = transformed.html.replace(/<span\b[^>]*\bdata-verse-footnote="([^"]*)"[^>]*\bdata-verse-footnote-content="([^"]*)"[^>]*><\/span>/g, (_, key: string, content: string) => {
-        const text = noteText(decodeEntities(content));
-        if (!text) return "";
-        const parsed = tryParsePassage(`${book}.${chapter}${/^\d+$/.test(key) ? `.${key}` : ""}`);
-        return noteHtml(`Note for ${parsed.ok ? formatPassageForDisplay(parsed.value) : `${book} ${chapter}`}`, text);
+      const html = yield* Effect.tryPromise({
+        try: () => transformYouVersionHtml(raw.content, (key, text) => {
+          const parsed = tryParsePassage(`${book}.${chapter}${/^\d+$/.test(key) ? `.${key}` : ""}`);
+          return noteHtml(`Note for ${parsed.ok ? formatPassageForDisplay(parsed.value) : `${book} ${chapter}`}`, text);
+        }),
+        catch: (cause) => cause instanceof ScriptureError ? cause : new ScriptureError({ code: "invalid_response", message: "YouVersion HTML could not be displayed.", cause }),
       });
       return {
         html,
@@ -641,7 +637,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
         attributionHtml: `${escapeHtml(attribution)} · Source: ${attributionLink("YouVersion Platform", "https://developers.youversion.com/")}`,
         stylesheets: youversionStylesheets(appKey, yvpApiHost),
         containerAttributes: YOUVERSION_CONTAINER_ATTRIBUTES,
-        yvpBibleVersion: youversionVersionDetail(rawVersion),
+        yvpBibleVersion: version,
       };
     }),
   };

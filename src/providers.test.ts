@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { Effect } from "effect";
+import { RequestInit } from "effect/http/FetchHttpClient";
 import { helloaoProvider, createHelloAOProvider, createYouVersionProvider, fetchDisplay, listBibleVersions, resolveProvider, type BibleProvider } from "./providers";
 import { aoLabProvider, createAOLabProvider } from "./providers/ao-lab";
 import { createScriptureClient } from "./data";
 import { stubAOLab } from "./test/ao-lab-fetch";
 import { stubYouVersion } from "./test/youversion-fetch";
 
-afterEach(async () => { vi.restoreAllMocks(); await Effect.runPromise(helloaoProvider.effects.clearCache); });
+afterEach(async () => { vi.restoreAllMocks(); localStorage.clear(); await Effect.runPromise(helloaoProvider.effects.clearCache); });
 
 // Small chapter with distinct boundary verses and formatting, not a second renderer.
 function chapter() {
@@ -130,8 +131,9 @@ it("reports Bible SDK as YouVersion's client and keeps the installation ID in th
   const { version } = await import("../package.json");
   const requests = stubYouVersion(() => ({ data: [] }));
   const provider = createYouVersionProvider({ yvpPublicAppKey: "public key" });
-  await createScriptureClient({ provider }).listBooks({ versionId: "3034" });
-  await createScriptureClient({ provider }).listBooks({ versionId: "111" });
+  const client = createScriptureClient({ provider });
+  await Promise.all([client.listBooks({ versionId: "3034" }), client.listBooks({ versionId: "111" })]);
+  expect(requests).toHaveLength(2);
   const id = localStorage.getItem("x-yvp-installation-id");
   expect(id).toMatch(/\S{8,}/);
   for (const { headers } of requests) {
@@ -139,6 +141,58 @@ it("reports Bible SDK as YouVersion's client and keeps the installation ID in th
     expect(headers.get("x-yvp-sdk")).toBe(`BibleSDK=${version}`);
     expect(headers.get("x-yvp-installation-id")).toBe(id);
   }
+  localStorage.clear();
+  await client.listBooks({ versionId: "3034" });
+  const next = localStorage.getItem("x-yvp-installation-id");
+  expect(next).toBeTruthy();
+  expect(next).not.toBe(id);
+  expect(requests[2]!.headers.get("x-yvp-installation-id")).toBe(next);
+});
+
+it("reads the current installation ID and removes host defaults if storage fails", async () => {
+  const requests = stubYouVersion(() => ({ data: [] }));
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  const load = provider.effects.listBooks("3034").pipe(Effect.provideService(RequestInit, { headers: { "X-YVP-Installation-ID": "host" } }));
+  localStorage.setItem("x-yvp-installation-id", "existing");
+  await Effect.runPromise(load);
+  localStorage.clear();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Full"); });
+  await Effect.runPromise(load);
+  vi.spyOn(window, "localStorage", "get").mockImplementation(() => { throw new Error("Blocked"); });
+  await Effect.runPromise(load);
+  expect(requests.map(({ headers }) => headers.get("x-yvp-installation-id"))).toEqual(["existing", null, null]);
+});
+
+it("rechecks browser storage when retrying a YouVersion download", async () => {
+  localStorage.setItem("x-yvp-installation-id", "initial");
+  const requests = stubYouVersion(() => {
+    if (requests.length > 1) return { data: [] };
+    localStorage.setItem("x-yvp-installation-id", "replacement");
+    return new Response(null, { status: 503 });
+  });
+  await createYouVersionProvider({ yvpPublicAppKey: "test" }).listVersions!();
+  expect(requests.map(({ headers }) => headers.get("x-yvp-installation-id"))).toEqual(["initial", "replacement"]);
+});
+
+it("distinguishes a broken HTML response from missing DOM support", async () => {
+  stubYouVersion((path) => path.includes("/passages/") ? { id: "JHN.3.16", reference: "John 3:16", content: "<p>Words</p>" }
+    : { id: 3034, localized_title: "Test", localized_abbreviation: "T", language_tag: "en", copyright: "Notice" });
+  vi.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(() => { throw new Error("Parse failed"); });
+  await expect(createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("3034", "JHN.3.16")).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it("renders raw notes and existing anchors without joining words or exposing HTML", async () => {
+  const content = '<p><span class="yv-v" v="16"></span>One<span class="yv-n f">A &amp; B</span>two<span class="yv-n f">C</span>,' +
+    '<span data-verse-footnote-content="&lt;span class=fr&gt;3:17&lt;/span&gt;&lt;script&gt;bad&lt;/script&gt;D &amp;lt;tag&amp;gt;" data-verse-footnote="17"></span></p>';
+  stubYouVersion((path) => path.includes("/passages/") ? { id: "JHN.3.16-17", reference: "John 3:16-17", content }
+    : { id: 3034, localized_title: "Test", localized_abbreviation: "T", language_tag: "en", copyright: "Notice" });
+  const root = document.createElement("div");
+  root.innerHTML = (await createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("3034", "JHN.3.16-17")).html;
+  expect([...root.querySelectorAll(".scripture-note-text")].map(n => n.textContent)).toEqual(["A & B", "C", "D <tag>"]);
+  expect(root.querySelector('[aria-label="Note for John 3:17"]')).not.toBeNull();
+  expect(root.querySelector("[data-verse-footnote], script, tag")).toBeNull();
+  root.querySelectorAll(".scripture-note").forEach(n => n.remove());
+  expect(root.textContent).toBe("One two,");
 });
 
 it("sanitizes YouVersion HTML, marks its notes, and returns its scoped stylesheets", async () => {

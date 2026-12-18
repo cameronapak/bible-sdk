@@ -63,30 +63,23 @@ export const requestEffect = Effect.fn("scripture.request")(function*<A>(operati
   return yield* withPolicy(operation, effect, retry);
 });
 
-// Headers.set replaces a header case-insensitively, so a host's RequestInit can't duplicate one.
-function withHeaders(base: HeadersInit | undefined, extra: Readonly<Record<string, string>>) {
-  const merged = new Headers(base);
-  for (const [name, value] of Object.entries(extra)) merged.set(name, value);
-  return merged;
-}
-
 export type HttpGetOptions = {
   /** Default true. false disables retries; a predicate narrows which retryable errors retry. */
   retry?: Retry;
   /** Runs on every response, including 2xx, before status mapping and JSON parsing. Header keys are lowercase. Return an error to fail with it. */
   check?: (response: { readonly status: number; readonly headers: Readonly<Record<string, string>> }) => ScriptureError | undefined;
-  /** Request headers merged over `RequestInit` headers. Custom headers make browser GETs CORS preflighted. */
-  headers?: Readonly<Record<string, string>>;
+  /** Update a fresh copy of the host's headers on each attempt, including retries. */
+  setHeaders?: (headers: Headers) => void;
 };
 
 /**
  * Effect-native JSON GET for direct upstream APIs. Interruption and the policy timeout abort the fetch,
  * including while the body streams. Callers decode the returned value. Like `FetchHttpClient`, it uses a
  * provided `FetchHttpClient.Fetch` and `FetchHttpClient.RequestInit`, otherwise the current `globalThis.fetch`.
- * It sends no trace headers, so browser GETs stay CORS simple requests.
+ * It adds no trace headers. Custom headers can trigger a browser CORS preflight.
  */
 // Plain fetch instead of HttpClient keeps Effect's HTTP client out of the script tag (about 11 KB gzip).
-export const httpGetJson = Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check, headers }: HttpGetOptions = {}) {
+export const httpGetJson = Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check, setHeaders }: HttpGetOptions = {}) {
   const context = yield* Effect.context<never>();
   const fetchImpl = Context.getOrUndefined(context, Fetch) ?? globalThis.fetch;
   const init = Context.getOrUndefined(context, RequestInit) ?? {};
@@ -94,7 +87,9 @@ export const httpGetJson = Effect.fn("scripture.request")(function*(operation: s
     // One signal covers headers and body, so interruption or the deadline also aborts a body still streaming.
     const result = yield* Effect.tryPromise({
       try: async (signal): Promise<{ status: number; failure: ScriptureError } | { status: number; text: string }> => {
-        const response = await fetchImpl(url, { ...init, method: "GET", headers: headers ? withHeaders(init.headers, headers) : init.headers ?? {}, body: undefined, signal });
+        const headers = new Headers(init.headers);
+        setHeaders?.(headers);
+        const response = await fetchImpl(url, { ...init, method: "GET", headers, body: undefined, signal });
         const responseHeaders: Record<string, string> = {};
         response.headers.forEach((value, key) => { responseHeaders[key] = value; });
         const failure = check?.({ status: response.status, headers: responseHeaders }) ?? (response.status >= 200 && response.status < 300 ? undefined : requestError({ status: response.status }));

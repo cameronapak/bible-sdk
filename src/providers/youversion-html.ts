@@ -1,7 +1,9 @@
 /*! @license YouVersion HTML transform adapted from youversion/platform-sdk-react at 324af21.
  * Copyright 2026 Life.Church Operations, LLC. Apache-2.0. See THIRD_PARTY_NOTICES.md.
- * Bible SDK replaced the browser-only wrapper with DOMParser or optional server-side jsdom.
+ * Bible SDK renders note buttons directly and uses DOMParser or optional server-side jsdom.
  */
+import { ScriptureError } from '../data-types.js';
+
 const NON_BREAKING_SPACE = '\u00A0';
 
 const FOOTNOTE_KEY_ATTR = 'data-footnote-key';
@@ -65,9 +67,8 @@ type SanitizeMode = 'passage' | 'footnote';
 
 // Other data-* attributes stay because consumers style and query them (for
 // example data-slot), and they carry no behavior. SDK-internal names are
-// reserved so a passage cannot plant them. The transformed marker stays so
-// re-transforming output is idempotent; footnote content is re-sanitized as
-// HTML instead of trusted, and cannot nest further footnote anchors.
+// reserved so a passage cannot plant them. Keep the transformed marker to
+// avoid wrapping verses twice when a source returns preprocessed HTML.
 function isAllowedDataAttr(name: string, mode: SanitizeMode): boolean {
   if (!name.startsWith('data-')) return false;
   if (name === FOOTNOTE_KEY_ATTR) return false;
@@ -76,21 +77,6 @@ function isAllowedDataAttr(name: string, mode: SanitizeMode): boolean {
     return false;
   }
   return true;
-}
-
-export type TextDirection = 'ltr' | 'rtl';
-
-function topLevelElements(doc: Document): Element[] {
-  return doc.body ? Array.from(doc.body.children) : [];
-}
-
-function resolveTextDirection(roots: Element[]): TextDirection | undefined {
-  if (roots.length === 0) return undefined;
-
-  const directions = roots.map((root) => root.getAttribute('dir'));
-  if (directions.every((direction) => direction === 'ltr')) return 'ltr';
-  if (directions.every((direction) => direction === 'rtl')) return 'rtl';
-  return undefined;
 }
 
 function sanitizeBibleHtmlTree(root: ParentNode, mode: SanitizeMode): void {
@@ -119,62 +105,13 @@ function sanitizeBibleHtmlTree(root: ParentNode, mode: SanitizeMode): void {
       }
     }
 
-    const footnoteContent = el.getAttribute(FOOTNOTE_CONTENT_ATTR);
-    if (footnoteContent !== null) {
-      el.setAttribute(
-        FOOTNOTE_CONTENT_ATTR,
-        sanitizeFootnoteHtml(footnoteContent, el.ownerDocument),
-      );
+    if (el.hasAttribute(FOOTNOTE_CONTENT_ATTR) && !el.matches('span[data-verse-footnote]')) {
+      el.removeAttribute(FOOTNOTE_CONTENT_ATTR);
     }
   }
 }
 
-// Footnote content is rendered as HTML by consumers, so it must pass the same
-// allowlist as passage markup. An inert template avoids a full parse per note.
-function sanitizeFootnoteHtml(html: string, doc: Document): string {
-  const template = doc.createElement('template');
-  template.innerHTML = html;
-  sanitizeBibleHtmlTree(template.content, 'footnote');
-  return template.innerHTML;
-}
-
-/**
- * Options for transforming Bible HTML. Requires DOM adapter functions
- * to parse and serialize HTML, making the transformer runtime-agnostic.
- */
-export type TransformBibleHtmlOptions = {
-  /** Parses an HTML string into a DOM Document */
-  parseHtml: (html: string) => Document;
-  /**
-   * Serializes only the sanitized body contents, e.g. `doc.body.innerHTML`.
-   * Do not include the head or document/body elements; they are not sanitized.
-   */
-  serializeHtml: (doc: Document) => string;
-};
-
-/**
- * The result of transforming Bible HTML.
- *
- * The returned HTML is self-contained — footnote data is embedded as attributes:
- * - `data-verse-footnote="KEY"` marks the footnote position
- * - `data-verse-footnote-content="HTML"` contains the footnote's inner HTML
- *
- * Consumers can access verse context by walking up from a footnote anchor
- * to `.closest('.yv-v[v]')`.
- *
- * Sanitization: when the serializer returns only the sanitized body contents,
- * `html` and every `data-verse-footnote-content` value pass the same tag and
- * attribute allowlist, so both are safe to inject as HTML. Input
- * `data-footnote-key` and `data-yv-*` attributes (except `data-yv-transformed`)
- * are removed; footnote content also has no `data-verse-footnote`,
- * `data-verse-footnote-content`, or `data-yv-transformed` attributes.
- */
-export type TransformedBibleHtml = {
-  /** The transformed HTML with footnotes replaced by marker elements */
-  html: string;
-  /** The shared direction of every top-level Bible content root, when explicit. */
-  direction?: TextDirection;
-};
+type RenderNote = (verse: string, text: string) => string;
 
 function wrapVerseContent(doc: Document): void {
   const verseBlockSelector =
@@ -318,36 +255,23 @@ function wrapVerseContent(doc: Document): void {
   verseMarkers.forEach(processVerseMarker);
 }
 
-function assignFootnoteKeys(doc: Document): void {
-  let introIdx = 0;
-  doc.querySelectorAll('.yv-n.f').forEach((fn) => {
-    const verseNum = fn.closest('.yv-v[v]')?.getAttribute('v');
-    fn.setAttribute(FOOTNOTE_KEY_ATTR, verseNum ?? `intro-${introIdx++}`);
-  });
-}
-
-function replaceFootnotesWithAnchors(doc: Document, footnotes: Element[]): void {
-  for (const fn of footnotes) {
-    const key = fn.getAttribute(FOOTNOTE_KEY_ATTR);
-    if (!key) continue;
-
-    const prev = fn.previousSibling;
-    const next = fn.nextSibling;
-
-    const prevText = prev?.textContent ?? '';
-    const nextText = next?.textContent ?? '';
-
-    const prevNeedsSpace = prevText.length > 0 && !/\s$/.test(prevText);
-    const nextNeedsSpace = nextText.length > 0 && NEEDS_SPACE_BEFORE.test(nextText);
-
-    if (prevNeedsSpace && nextNeedsSpace && fn.parentNode) {
-      fn.parentNode.insertBefore(doc.createTextNode(' '), fn);
+function renderFootnotes(doc: Document, renderNote: RenderNote): void {
+  for (const note of doc.body.querySelectorAll('.yv-n.f, span[data-verse-footnote][data-verse-footnote-content]')) {
+    const embedded = note.getAttribute(FOOTNOTE_CONTENT_ATTR);
+    const verse = note.getAttribute(FOOTNOTE_ANCHOR_ATTR) ?? note.closest('.yv-v[v]')?.getAttribute('v') ?? '';
+    let content: Element | DocumentFragment = note;
+    if (embedded !== null) {
+      // Previously transformed passages already contain the separator and an HTML note.
+      const template = doc.createElement('template');
+      template.innerHTML = embedded;
+      sanitizeBibleHtmlTree(template.content, 'footnote');
+      content = template.content;
+    } else if (/\S$/.test(note.previousSibling?.textContent ?? '') && NEEDS_SPACE_BEFORE.test(note.nextSibling?.textContent ?? '')) {
+      note.before(' ');
     }
-
-    const anchor = doc.createElement('span');
-    anchor.setAttribute(FOOTNOTE_ANCHOR_ATTR, key);
-    anchor.setAttribute(FOOTNOTE_CONTENT_ATTR, sanitizeFootnoteHtml(fn.innerHTML, doc));
-    fn.replaceWith(anchor);
+    content.querySelectorAll('.fr').forEach((reference) => reference.remove());
+    const text = (content.textContent ?? '').replace(/\s+/g, ' ').replace(/ ([,.;:!?])/g, '$1').trim();
+    note.outerHTML = text ? renderNote(verse, text) : '';
   }
 }
 
@@ -388,81 +312,18 @@ function fixIrregularTables(doc: Document): void {
   });
 }
 
-/**
- * Transforms Bible HTML by cleaning up verse structure, extracting footnotes,
- * and replacing them with self-contained anchor elements.
- *
- * Footnote data is embedded directly in the HTML via attributes:
- * - `data-verse-footnote="KEY"` — the footnote key (verse number or `intro-N`)
- * - `data-verse-footnote-content="HTML"` — the footnote's inner HTML content
- *
- * Verse context is available by walking up from a footnote anchor:
- * `anchor.closest('.yv-v[v]')` returns the verse wrapper (null for intro footnotes).
- *
- * Sanitization: input is treated as untrusted. Disallowed tags, SVG/MathML,
- * `on*` handlers, and non-allowlisted attributes are removed. Footnote content
- * already present in input (`data-verse-footnote-content`) is sanitized the same
- * way. With a serializer that returns only the sanitized body contents, the output
- * and its footnote content are safe to inject as HTML. The head and document/body
- * elements are not sanitized and must not be included in the serialized output. Input
- * `data-footnote-key` and `data-yv-*` attributes (except `data-yv-transformed`)
- * are removed. Other `data-*` attributes are kept.
- *
- * @param html - The raw Bible HTML from the YouVersion API
- * @param options - DOM adapter options for parsing and serializing HTML
- * @returns The transformed HTML
- *
- * @example
- * ```ts
- * import { transformBibleHtml } from './youversion-html.js';
- *
- * const result = transformBibleHtml(rawHtml, {
- *   parseHtml: (html) => new DOMParser().parseFromString(html, 'text/html'),
- *   serializeHtml: (doc) => doc.body.innerHTML,
- * });
- *
- * console.log(result.html); // Clean HTML with self-contained footnote anchors
- * ```
- */
-export function transformBibleHtml(
-  html: string,
-  options: TransformBibleHtmlOptions,
-): TransformedBibleHtml {
-  const doc = options.parseHtml(html);
-
-  sanitizeBibleHtmlTree(doc.body ?? doc.documentElement, 'passage');
-
-  // Only trust the marker when every top-level element carries it. A nested or
-  // partially-marked fragment (transformed HTML concatenated with raw HTML, or
-  // an untrusted data-yv-transformed preserved by the data-* allowlist) must
-  // still run verse wrapping and footnote extraction.
-  const roots = topLevelElements(doc);
-  if (roots.length > 0 && roots.every((el) => el.hasAttribute(TRANSFORMED_ATTR))) {
-    // Older transformed output predates alternate-label spacing. Backfill it
-    // without repeating verse wrapping or footnote extraction.
-    addNbspToVerseLabels(doc);
-    return { html: options.serializeHtml(doc), direction: resolveTextDirection(roots) };
+function transformDocument(doc: Document, renderNote: RenderNote): string {
+  sanitizeBibleHtmlTree(doc.body, 'passage');
+  const roots = Array.from(doc.body.children);
+  if (!roots.length || !roots.every((el) => el.hasAttribute(TRANSFORMED_ATTR))) {
+    wrapVerseContent(doc);
+    fixIrregularTables(doc);
   }
-
-  wrapVerseContent(doc);
-  assignFootnoteKeys(doc);
-
-  const footnotes = Array.from(doc.querySelectorAll('.yv-n.f'));
-  replaceFootnotesWithAnchors(doc, footnotes);
-
   addNbspToVerseLabels(doc);
-  fixIrregularTables(doc);
-
-  // Mark every top-level element so a later re-transform can tell the whole
-  // fragment came from here, not just its first sibling.
-  for (const el of topLevelElements(doc)) {
-    el.setAttribute(TRANSFORMED_ATTR, '');
-  }
-
-  const transformedHtml = options.serializeHtml(doc);
-  return { html: transformedHtml, direction: resolveTextDirection(topLevelElements(doc)) };
+  renderFootnotes(doc, renderNote);
+  for (const el of doc.body.children) el.setAttribute(TRANSFORMED_ATTR, '');
+  return doc.body.innerHTML;
 }
-
 
 const JSDOM_MODULE = "jsdom";
 
@@ -470,18 +331,20 @@ const JSDOM_MODULE = "jsdom";
  * Transforms YouVersion passage HTML with the browser's DOMParser, or with jsdom where no
  * DOMParser exists, as YouVersion's SDK does. jsdom stays an optional install for servers.
  */
-export async function transformYouVersionHtml(html: string): Promise<TransformedBibleHtml> {
+export async function transformYouVersionHtml(html: string, renderNote: RenderNote): Promise<string> {
   if (globalThis.DOMParser) {
-    return transformBibleHtml(html, { parseHtml: (h) => new DOMParser().parseFromString(h, "text/html"), serializeHtml: (doc) => doc.body.innerHTML });
+    return transformDocument(new DOMParser().parseFromString(html, "text/html"), renderNote);
   }
-  let jsdom: { JSDOM: new (html: string) => { window: { document: Document } } };
+  let jsdom: { JSDOM: new (html: string) => { window: { document: Document; close(): void } } };
   try {
     jsdom = await import(/* webpackIgnore: true */ /* @vite-ignore */ JSDOM_MODULE);
   } catch (cause) {
-    throw Object.assign(new Error('YouVersion HTML display on a server needs the "jsdom" package. Install it, or use getPassage data instead.', { cause }), { code: "unsupported_environment" });
+    throw new ScriptureError({ code: "unsupported", message: 'YouVersion HTML display on a server needs the "jsdom" package. Install it, or use getPassage data instead.', cause });
   }
-  return transformBibleHtml(html, {
-    parseHtml: (h) => new jsdom.JSDOM(`<!DOCTYPE html><html><body>${h}</body></html>`).window.document,
-    serializeHtml: (doc) => doc.body.innerHTML,
-  });
+  const { window } = new jsdom.JSDOM(`<!DOCTYPE html><html><body>${html}</body></html>`);
+  try {
+    return transformDocument(window.document, renderNote);
+  } finally {
+    window.close();
+  }
 }

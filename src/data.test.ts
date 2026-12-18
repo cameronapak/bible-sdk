@@ -1,6 +1,7 @@
 import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { Effect, Fiber, Layer, Schema, Tracer } from "effect";
+import { RequestInit } from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
 import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
@@ -80,6 +81,33 @@ it.effect("uses YouVersion's current-year day number across leap day without DST
   expect(yield* Effect.flip(client.getVerseOfTheDay({ date: "2028-01-01" }))).toMatchObject({ code: "invalid_response" });
 }));
 
+it("rejects malformed YouVersion hosts through both error channels before fetching", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test", yvpApiHost: "bad host" });
+  const failure = { _tag: "ScriptureError", retryable: false };
+  expect(await Effect.runPromise(Effect.flip(provider.effects.listVersions()))).toMatchObject(failure);
+  await expect(provider.listVersions!()).rejects.toMatchObject(failure);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("interrupts both YouVersion display downloads without cancelling another caller", async () => {
+  const signals: AbortSignal[] = [];
+  stubYouVersion((_, __, signal) => {
+    signals.push(signal!);
+    return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  });
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  const load = provider.effects.getPassageDisplay("3034", "JHN.3.16");
+  const first = Effect.runFork(load);
+  await vi.waitFor(() => expect(signals).toHaveLength(2));
+  const second = Effect.runFork(load);
+  await vi.waitFor(() => expect(signals).toHaveLength(4));
+  await Effect.runPromise(Fiber.interrupt(first));
+  const aborted = signals.map((s) => s.aborted);
+  await Effect.runPromise(Fiber.interrupt(second));
+  expect(aborted).toEqual([true, true, false, false]);
+});
+
 it("reads YouVersion's empty 204 collections and doesn't retry rate limits or browser-blocked 429s", async () => {
   const listBooks = () => createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) }).listBooks({ versionId: "3034" });
   let answer: () => unknown = () => undefined;
@@ -91,6 +119,7 @@ it("reads YouVersion's empty 204 collections and doesn't retry rate limits or br
   }
   // A browser sees a 429 without CORS headers as a rejected fetch.
   for (const [respond, code, attempts] of [
+    [() => new Response(""), "invalid_response", 1],
     [() => { throw new TypeError("Failed to fetch"); }, "network", 1],
     [() => new Response(null, { status: 429, headers: { "retry-after": "7" } }), "rate_limit", 1],
     [() => new Response(null, { status: 503 }), "network", 3],
@@ -502,12 +531,31 @@ it.live("does not retry YouVersion attribution or schema failures in its display
   expect(requests).toHaveLength(4);
 }));
 
-it("renders YouVersion display on servers through jsdom and omits the installation ID without storage", async () => {
+it("rejects malformed or mismatched YouVersion metadata before exposing it to displays", async () => {
+  let version: unknown;
+  const requests = stubYouVersion((path) => path.includes("/passages/")
+    ? { id: "JHN.3.16", reference: "John 3:16", content: "<p>Words.</p>" } : version);
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  for (const fields of [{ id: 3034.5 }, { id: 111 }, { books: 42 }, { books: ["J"] }, { title: {} }, { organization_id: {} }, { youversion_deep_link: "bad url" }]) {
+    version = { ...bsb, ...fields };
+    requests.length = 0;
+    await expect(provider.getPassage("3034", "JHN.3.16")).rejects.toMatchObject({ code: "invalid_response" });
+    expect(requests).toHaveLength(2);
+  }
+});
+
+it("renders YouVersion display through jsdom without sending shared server IDs", async () => {
   expect(globalThis.DOMParser).toBeUndefined();
+  vi.stubGlobal("localStorage", { getItem: () => "process-wide" });
   const requests = stubYouVersion((path) => path.includes("/passages/")
     ? { id: "JHN.3.16", reference: "John 3:16", content: '<p><span class="yv-v" v="16"></span>Words.<script>x()</script></p>' }
     : bsb);
-  const display = await createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("3034", "JHN.3.16");
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  const display = await Effect.runPromise(provider.effects.getPassageDisplay("3034", "JHN.3.16").pipe(
+    Effect.provideService(RequestInit, { headers: { "x-YVP-installation-ID": "default", "x-other": "keep" } }),
+  ));
+  expect(requests).toHaveLength(2);
+  expect(requests.every(({ headers }) => headers.get("x-other") === "keep")).toBe(true);
   expect(display.html).toBe('<p data-yv-transformed=""><span class="yv-v" v="16">Words.</span></p>');
   expect(requests.every(({ headers }) => !headers.has("x-yvp-installation-id") && headers.get("x-yvp-sdk")?.startsWith("BibleSDK="))).toBe(true);
 });

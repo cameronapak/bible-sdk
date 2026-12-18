@@ -25,6 +25,18 @@ function nextEvent(element: HTMLElement, name = "scripture-load"): Promise<Custo
   return new Promise((resolve) => element.addEventListener(name, (event) => resolve(event as CustomEvent), { once: true }));
 }
 
+it("reports a malformed YouVersion host instead of leaving the passage busy", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.setAttribute("provider", "youversion");
+  passage.setAttribute("yvp-public-app-key", "test");
+  passage.setAttribute("yvp-api-host", "bad host");
+  passage.setAttribute("passage-id", "JHN.3.16");
+  const failed = nextEvent(passage, "scripture-error");
+  document.body.append(passage);
+  expect((await failed).detail).toMatchObject({ _tag: "ScriptureError", retryable: false });
+  expect(passage.hasAttribute("aria-busy")).toBe(false);
+});
+
 it("renders Bible API credits without SDK commentary and preserves verse boundaries with numbers hidden", async () => {
   const text = "“Primera línea.”\nSegunda: e\u0301 & <literal>.";
   const license = "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); © Invented rights holder";

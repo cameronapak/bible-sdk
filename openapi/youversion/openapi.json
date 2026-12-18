@@ -671,7 +671,9 @@
         ],
         "properties": {
           "id": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "localized_abbreviation": {
             "type": "string"
@@ -693,14 +695,23 @@
           {
             "type": "object",
             "properties": {
+              "abbreviation": { "type": "string" },
+              "title": { "type": "string" },
+              "books": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 3, "maxLength": 3 }
+              },
+              "youversion_deep_link": { "type": "string", "format": "uri" },
+              "organization_id": { "type": ["string", "null"] },
+              "info": { "type": ["string", "null"] },
               "copyright": {
-                "type": "string"
+                "type": ["string", "null"]
               },
               "promotional_content": {
-                "type": "string"
+                "type": ["string", "null"]
               },
               "publisher_url": {
-                "type": "string",
+                "type": ["string", "null"],
                 "description": "Can be empty."
               }
             }
