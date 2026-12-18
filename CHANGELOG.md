@@ -1,5 +1,25 @@
 # @faith-tools/bible-sdk
 
+## 0.14.0
+
+### Minor Changes
+
+- 95bad8f: The AO Lab provider now calls AO Lab's API directly instead of through the `free-use-bible-api` SDK, which is no longer a dependency. Passages, displays, catalogs, books, chapters, attribution, caching, retries, deadlines, and cancellation behave as before, and the daily verse uses AO Lab's own selection, ported with its MIT notice. Malformed AO Lab responses now fail with the message "Bible provider returned invalid data." under the same `invalid_response` code.
+  
+  Direct providers (AO Lab, bible-api.com, fetch.bible) now share a lighter `fetch`-based request helper instead of Effect's `HttpClient`, which keeps the script tag smaller than before. It still uses a provided `FetchHttpClient.Fetch` and `FetchHttpClient.RequestInit`, aborts the request on interruption or deadline even while the body streams, and records an `http.client GET` span per attempt.
+- 98be05d: `createApiBibleProvider` accepts a server-only `apiKey` as an alternative to passing your own official SDK `client`. With `apiKey`, Bible SDK calls API.Bible directly through Effect's `HttpClient`: only `https://rest.api.bible/v1`, without following redirects, with the official client's 10 MiB body limit, and without trace headers. The key can be a string or an Effect `Redacted` value and stays out of logs, errors, and traces. Results, errors, retries, cancellation, caching, attribution, and FUMS reporting tokens match the `client` option. Construction now also throws `unsupported` inside web workers, not only where `window` exists. Never put the key in browser code or a client bundle.
+- d0b3f32: The fetch.bible provider now requests fetch.bible's files directly through Effect's HTTP client instead of the official `@gracious.tech/fetch-client`, which is no longer a dependency. Versions, books, passages, notes, attribution, licenses, and native HTML are unchanged. Interrupting a request now cancels its download. A file the fetch.bible CDN lacks now fails as `unavailable` instead of `invalid_response`.
+- 6ce6ed2: The YouVersion provider now calls the REST API directly without `@youversion/platform-core`. Interrupting a request cancels its download. Bible SDK renders footnote buttons directly and remains MIT licensed. The standalone script is about 22 KB smaller gzipped, including the HTML transform's Apache-2.0 license.
+  
+  Requests identify Bible SDK with `X-YVP-Sdk: BibleSDK=<version>`. Each attempt reads the browser installation ID from local storage. Clearing or blocking storage takes effect without reloading. Server requests no longer inherit a process-wide ID.
+  
+  Server display needs the optional peer `jsdom`; without it, display fails as `unsupported`. Invalid hosts return `unavailable`. Malformed daily verses, mismatched version metadata and empty HTTP 200 responses return `invalid_response`. HTTP 204 still means an empty collection. Timeouts are no longer retried. Version metadata may omit `abbreviation`, `title`, `books`, or `youversion_deep_link`, but these fields are validated when present.
+
+### Patch Changes
+
+- 5ecb73c: API.Bible no longer retries failures the official client treats as final. A redirect, an HTML or empty successful response, or a response body over 10 MiB now fails once with `invalid_response` instead of being retried. Server errors, 429s, and network failures still retry.
+- 9e392e4: The bible-api.com provider now requests data through Effect's `HttpClient` instead of calling `fetch` directly. Behavior is unchanged: the same routes, validation and error codes, no automatic retries, aborts on cancellation or timeout, the same 24-hour cache deadlines, and Promise and component results. Requests stay plain GETs without trace headers, so browsers send no CORS preflight.
+
 ## 0.13.1
 
 ### Patch Changes
