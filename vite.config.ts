@@ -11,10 +11,18 @@ export default defineConfig(({ mode, command }) => ({
   envPrefix: ["VITE_", "YVP_"],
   server: { host: true, allowedHosts: true },
   plugins: [{
-    name: "legacy-embed-filename",
-    generateBundle(_options, bundle) {
+    name: "distribution-notices",
+    async generateBundle(_options, bundle) {
+      if (mode === "lib") return; // npm includes the notices alongside LICENSE.md.
+      const notices = await this.fs.readFile("THIRD_PARTY_NOTICES.md", { encoding: "utf8" });
+      if (mode === "site") {
+        this.emitFile({ type: "asset", fileName: "THIRD_PARTY_NOTICES.md", source: notices });
+        return;
+      }
       const embed = bundle["bible-sdk.js"];
       if (embed?.type === "chunk") {
+        // Standalone script users don't receive the npm package's license files.
+        embed.code += `\n/*!\n${notices}\n*/\n`;
         this.emitFile({ type: "asset", fileName: "scripture-inline.js", source: embed.code });
       }
     },

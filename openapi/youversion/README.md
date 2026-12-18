@@ -93,7 +93,7 @@ When showing native HTML, apply the returned container attributes and load both 
 
 Both packed builds, `origin/main` `41562fe` (SDK 3.5.0 in the ES module) and the direct adapter, were installed into scratch apps and driven offline with the same synthetic fixtures through `/data`, `/data/effect`, `/providers/youversion` `.effects`, and `<bible-sdk-passage>` (in jsdom), on a server and in a browser environment. Outputs were identical apart from the order of two concurrent requests and the `X-YVP-Sdk` value: catalog pagination, 204 collections, verse of the day, passage text, notes and their offsets, display HTML (headings, verse wrapping, footnote buttons, poetry, tables, removed script and `onerror`), attribution with the `promotional_content` fallback and publisher URL, the scoped Bible CSS in the shadow root, the font stylesheet on the page, container attributes, `scripture-load` detail including `yvpBibleVersion`, and one stored installation ID in the browser and none on the server.
 
-Packed sizes: the script tag fell from 340 KB (109 KB gzip) to 241 KB (80 KB gzip). The ES module drops the 112 KB lazy SDK chunk and adds a 4.8 KB lazy transform chunk.
+Packed sizes: the script tag fell from 340 KB (109 KB gzip) to 254 KB (84 KB gzip), including the [Apache-2.0 notice and license](../../THIRD_PARTY_NOTICES.md) for the transform. The ES module drops the 112 KB lazy SDK chunk and adds a 6.3 KB lazy transform chunk.
 
 ## Gaps and drift
 

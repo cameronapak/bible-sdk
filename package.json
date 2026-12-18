@@ -64,7 +64,8 @@
   },
   "types": "./dist/types/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "packageManager": "pnpm@12.29.0",
   "scripts": {
