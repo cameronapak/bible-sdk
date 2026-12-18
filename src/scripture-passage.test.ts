@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { BIBLE_CSS_STYLESHEET_URL } from "@youversion/platform-core";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BibleProvider } from "./providers";
 import { createScriptureClient } from "./data";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { BIBLE_TOKENS, defineScripturePassage } from "./scripture-passage";
 import { stubAOLab } from "./test/ao-lab-fetch";
+
+// YouVersion's Bible CSS. Its path is a compatibility major, not a package version.
+const BIBLE_CSS_STYLESHEET_URL = "https://cdn.youversion.com/platform/1/bible.css";
 
 defineScripturePassage();
 
@@ -22,6 +24,18 @@ HTMLElement.prototype.animate = () => ({ finished: Promise.resolve() }) as unkno
 function nextEvent(element: HTMLElement, name = "scripture-load"): Promise<CustomEvent> {
   return new Promise((resolve) => element.addEventListener(name, (event) => resolve(event as CustomEvent), { once: true }));
 }
+
+it("reports a malformed YouVersion host instead of leaving the passage busy", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.setAttribute("provider", "youversion");
+  passage.setAttribute("yvp-public-app-key", "test");
+  passage.setAttribute("yvp-api-host", "bad host");
+  passage.setAttribute("passage-id", "JHN.3.16");
+  const failed = nextEvent(passage, "scripture-error");
+  document.body.append(passage);
+  expect((await failed).detail).toMatchObject({ _tag: "ScriptureError", retryable: false });
+  expect(passage.hasAttribute("aria-busy")).toBe(false);
+});
 
 it("renders Bible API credits without SDK commentary and preserves verse boundaries with numbers hidden", async () => {
   const text = "“Primera línea.”\nSegunda: e\u0301 & <literal>.";

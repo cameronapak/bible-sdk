@@ -98,14 +98,55 @@ const AO_LAB_API = "https://bible.helloao.org/api";
 const helloaoGet = (operation: string, url: string) => httpGetJson(operation, url, {
   check: ({ status }) => status >= 200 && status < 300 ? undefined : requestError(new Error(`Failed request to ${url}. Status: ${status}`)),
 });
-// An empty collection is a 204 with no body, which the SDK returns as undefined or "".
+// An empty collection is a 204 with no body.
 const youversionList = <S extends Schema.Constraint & { DecodingServices: never }>(item: S) => {
   const decode = decodeResponse(Schema.Struct({ data: Schema.Array(item), next_page_token: Schema.optional(Schema.NullOr(Schema.String)) }));
-  return (value: unknown) => decode(value === undefined || value === "" ? { data: [] } : value);
+  return (value: unknown) => decode(value === undefined ? { data: [] } : value);
 };
-// A 429 asks callers to wait Retry-After seconds, which the SDK doesn't expose. It also has no CORS
-// headers, so a browser sees it as a rejected fetch (TypeError). Retrying either adds load while limited.
+// A 429 asks callers to wait Retry-After seconds. It also has no CORS headers, so a browser sees it
+// as a rejected fetch (TypeError). Retrying either adds load while limited.
 const youversionRetry = (error: ScriptureError) => error.code !== "rate_limit" && !(error.cause instanceof TypeError);
+// YouVersion's display resources. The CSS path is a compatibility major; font 1 is Untitled Serif.
+const YOUVERSION_CONTAINER_ATTRIBUTES = Object.freeze({ "data-yv-sdk": "", "data-slot": "yv-bible-renderer" });
+const youversionStylesheets = (appKey: string, apiHost?: string) => [
+  { kind: "bible" as const, rel: "stylesheet" as const, href: "https://cdn.youversion.com/platform/1/bible.css" },
+  { kind: "font" as const, rel: "stylesheet" as const, href: `https://${apiHost || "api.youversion.com"}/v1/fonts/1/stylesheet?app_key=${encodeURIComponent(appKey)}` },
+];
+/** The version's copyright, or its promotional content when copyright is blank, as YouVersion's display guide specifies. */
+const youversionAttribution = (version: { copyright?: string | null; promotional_content?: string | null }) =>
+  version.copyright?.trim() ? version.copyright : version.promotional_content?.trim() ? version.promotional_content : undefined;
+const YouVersionSummary = Schema.Struct({
+  id: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
+  localized_title: Schema.String, localized_abbreviation: Schema.String, language_tag: SourceLanguage,
+});
+const YouVersionBible = Schema.Struct({
+  ...YouVersionSummary.fields,
+  abbreviation: Schema.optional(Schema.String), title: Schema.optional(Schema.String),
+  books: Schema.optional(Schema.Array(Schema.String.check(Schema.isPattern(/^.{3}$/)))),
+  youversion_deep_link: Schema.optional(Schema.String.check(Schema.makeFilter((value) => URL.canParse(value)))),
+  organization_id: Schema.optional(Schema.NullOr(Schema.String)),
+  info: Schema.optional(Schema.NullOr(Schema.String)),
+  copyright: Schema.optional(Schema.NullOr(Schema.String)),
+  promotional_content: Schema.optional(Schema.NullOr(Schema.String)),
+  publisher_url: Schema.optional(Schema.NullOr(Schema.String)),
+});
+const YouVersionPassage = Schema.Struct({ id: Schema.String, reference: Schema.String, content: Schema.String });
+
+const INSTALLATION_ID_KEY = "x-yvp-installation-id";
+// Only the browser's current storage owns the ID. Server-global storage can span readers.
+function youversionInstallationId(): string | undefined {
+  try {
+    const storage = globalThis.window?.localStorage;
+    if (!storage) return undefined;
+    const existing = storage.getItem(INSTALLATION_ID_KEY);
+    if (existing) return existing;
+    const created = globalThis.crypto?.randomUUID?.() ?? `yvp-${new Date().toISOString()}-${Math.random().toString(36).slice(2, 10)}`;
+    storage.setItem(INSTALLATION_ID_KEY, created);
+    return created;
+  } catch {
+    return undefined;
+  }
+}
 
 function helloaoAttribution(translation: { name: string; licenseNotice?: string | null; licenseUrl: string; website?: string }) {
   return {
@@ -457,15 +498,40 @@ export const createHelloAOProvider = createAOLabProvider;
 /** @deprecated Use aoLabProvider instead. */
 export const helloaoProvider = aoLabProvider;
 
-/** The SDK is loaded only when this provider is used. No YouVersion requests run by default. */
+/** Calls YouVersion's REST API directly. No YouVersion requests run unless a page selects this provider. */
 export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<ProviderOptions, "yvpPublicAppKey" | "yvpApiHost">) {
   const VersionId = Schema.String.check(Schema.isPattern(/^[1-9]\d*$/), Schema.makeFilter((id) => Number.isSafeInteger(Number(id)) || "Use a safe integer version ID."));
+  const api = `https://${yvpApiHost || "api.youversion.com"}/v1`;
   const connection = Effect.fnUntraced(function*(versionId?: string) {
-    if (!yvpPublicAppKey) return yield* new ScriptureError({ code: "authentication", message: "The YouVersion provider needs a public app key." });
+    if (!yvpPublicAppKey?.trim()) return yield* new ScriptureError({ code: "authentication", message: "The YouVersion provider needs a public app key." });
     if (versionId !== undefined) yield* Schema.decodeUnknownEffect(VersionId)(versionId).pipe(Effect.mapError((cause) => new ScriptureError({ code: "unavailable", message: "Set a positive YouVersion Bible version ID.", cause })));
-    const sdk = yield* request("youversion.loadSdk", () => import("@youversion/platform-core"));
-    return { sdk, client: new sdk.ApiClient({ appKey: yvpPublicAppKey, apiHost: yvpApiHost }) };
+    return yvpPublicAppKey;
   });
+  // Usage reporting: Bible SDK identifies itself as its own client and keeps YouVersion's installation ID rules.
+  const get = Effect.fnUntraced(function*(operation: string, path: string, query?: Record<string, string | readonly string[] | undefined>) {
+    const url = yield* Effect.try({
+      try: () => new URL(`${api}${path}`),
+      catch: (cause) => new ScriptureError({ code: "unavailable", message: "Invalid YouVersion API host.", cause }),
+    });
+    for (const [key, value] of Object.entries(query ?? {})) for (const item of value === undefined ? [] : [value].flat()) url.searchParams.append(key, item);
+    return yield* httpGetJson(operation, url.href, {
+      retry: youversionRetry,
+      setHeaders(headers) {
+        headers.set("X-YVP-App-Key", yvpPublicAppKey!);
+        headers.set("X-YVP-Sdk", `BibleSDK=${__BIBLE_SDK_VERSION__}`);
+        const id = youversionInstallationId();
+        if (id) headers.set(INSTALLATION_ID_KEY, id);
+        else headers.delete(INSTALLATION_ID_KEY);
+      },
+    });
+  });
+  const bible = (versionId: string) => get("youversion.version", `/bibles/${versionId}`).pipe(
+    Effect.flatMap(decodeResponse(YouVersionBible.check(Schema.makeFilter((version) => String(version.id) === versionId)))),
+  );
+  const passage = (versionId: string, passageId: string, format: "text" | "html", headings: boolean, notes: boolean) =>
+    get(`youversion.${format}`, `/bibles/${versionId}/passages/${encodeURIComponent(passageId)}`, { format, include_headings: String(headings), include_notes: String(notes) })
+      .pipe(Effect.flatMap(decodeResponse(YouVersionPassage)));
+  const missingAttribution = () => new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
   const effects: BibleDisplayProvider = {
     id: "youversion",
     defaultVersionId: "3034",
@@ -478,54 +544,46 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       const year = Number(date.slice(0, 4));
       if (year !== now.getFullYear()) return yield* new ScriptureError({ code: "unsupported", message: "YouVersion's daily verse API has no year parameter. Only dates in the runtime's current year are supported." });
       const day = 1 + (Date.parse(`${date}T00:00:00Z`) - Date.UTC(year, 0, 1)) / 86_400_000;
-      const { sdk, client } = yield* connection();
-      const selected = yield* request("youversion.verseOfTheDay", () => sdk.getVOTD(client, day), youversionRetry).pipe(
+      yield* connection();
+      const selected = yield* get("youversion.verseOfTheDay", `/verse-of-the-days/${day}`).pipe(
         Effect.flatMap(decodeResponse(Schema.Struct({ day: Schema.Literal(day), passage_id: Schema.NonEmptyString }))),
       );
-      return { passageId: selected.passage_id, sourceUrl: `https://${yvpApiHost || "api.youversion.com"}/v1/verse-of-the-days/${day}` };
+      return { passageId: selected.passage_id, sourceUrl: `${api}/verse-of-the-days/${day}` };
     }),
     listBooks: Effect.fn("youversion.listBooks")(function*(versionId) {
-      const { sdk, client } = yield* connection(versionId);
-      const books = yield* request("youversion.books", () => sdk.getBooks(client, Number(versionId)), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String, title: Schema.String }))));
+      yield* connection(versionId);
+      const books = yield* get("youversion.books", `/bibles/${versionId}/books`).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String, title: Schema.String }))));
       return books.data.map((book) => ({ id: book.id, title: book.title }));
     }),
     listChapters: Effect.fn("youversion.listChapters")(function*(versionId, book) {
       yield* bookId(book);
-      const { sdk, client } = yield* connection(versionId);
-      const chapters = yield* request("youversion.chapters", () => sdk.getChapters(client, Number(versionId), book), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String, passage_id: Schema.String }))));
+      yield* connection(versionId);
+      const chapters = yield* get("youversion.chapters", `/bibles/${versionId}/books/${book}/chapters`).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String, passage_id: Schema.String }))));
       return chapters.data.map((chapter) => ({ number: Number(chapter.id), passageId: chapter.passage_id }));
     }),
     getPassageData: Effect.fn("youversion.getPassageData")(function*(versionId, passageId, options) {
       const { book, chapter, first, last } = yield* passageRange(passageId);
-      const { sdk, client } = yield* connection(versionId);
-      const verses = yield* request("youversion.verses", () => sdk.getVerses(client, Number(versionId), book, chapter), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String }))));
+      const appKey = yield* connection(versionId);
+      const verses = yield* get("youversion.verses", `/bibles/${versionId}/books/${book}/chapters/${chapter}/verses`).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String }))));
       yield* validateVerses(verses.data.map((verse) => Number(verse.id)), first, last);
-      const content = decodeResponse(Schema.Struct({ id: Schema.String, reference: Schema.String, content: Schema.String }));
-      const [passage, version, noted] = yield* Effect.all([
-        request("youversion.text", () => sdk.getPassage(client, Number(versionId), passageId, "text", false, false), youversionRetry).pipe(Effect.tap(content)),
-        request("youversion.version", () => sdk.getVersion(client, Number(versionId)), youversionRetry).pipe(Effect.tap(decodeResponse(Schema.Struct({
-          id: Schema.Number, localized_title: Schema.String, localized_abbreviation: Schema.String, language_tag: SourceLanguage,
-          copyright: Schema.optional(Schema.NullOr(Schema.String)),
-          promotional_content: Schema.optional(Schema.NullOr(Schema.String)),
-          publisher_url: Schema.optional(Schema.NullOr(Schema.String)),
-        })))),
-        // Notes need YouVersion's HTML, which marks where each one sits. Only requested when asked.
-        options?.includeNotes
-          ? request("youversion.notes", () => sdk.getPassage(client, Number(versionId), passageId, "html", false, true, false), youversionRetry).pipe(Effect.tap(content))
-          : Effect.succeed(undefined),
+      const [text, version, noted] = yield* Effect.all([
+        passage(versionId, passageId, "text", false, false),
+        bible(versionId),
+        // Notes need YouVersion's untransformed HTML, which marks where each one sits. Only requested when asked.
+        options?.includeNotes ? passage(versionId, passageId, "html", false, true) : Effect.succeed(undefined),
       ], { concurrency: 3 });
-      const attribution = sdk.getPassageAttribution(version);
-      if (!attribution) return yield* new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
+      const attribution = youversionAttribution(version);
+      if (!attribution) return yield* missingAttribution();
       return {
-        provider: "youversion", source: { url: `https://${yvpApiHost || "api.youversion.com"}/v1`, versionId },
-        requestedPassageId: passageId, passageId: passage.id, reference: passage.reference, text: passage.content,
-        ...(noted ? { notes: youversionNotes(noted.content, passage.content, book, chapter) } : {}),
+        provider: "youversion", source: { url: api, versionId },
+        requestedPassageId: passageId, passageId: text.id, reference: text.reference, text: text.content,
+        ...(noted ? { notes: youversionNotes(noted.content, text.content, book, chapter) } : {}),
         version: { id: String(version.id), title: version.localized_title, abbreviation: version.localized_abbreviation, language: version.language_tag, sourceLanguage: version.language_tag },
-        attribution: { text: `${attribution.text} · Source: YouVersion Platform`, urls: [version.publisher_url, "https://developers.youversion.com/"].filter((url): url is string => !!url) },
+        attribution: { text: `${attribution} · Source: YouVersion Platform`, urls: [version.publisher_url, "https://developers.youversion.com/"].filter((url): url is string => !!url) },
         licenses: [], numbering: "unknown",
         display: {
           format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage", language: version.language_tag,
-          nativeHtml: { containerAttributes: sdk.BIBLE_CONTAINER_ATTRIBUTES, stylesheets: sdk.getBibleStylesheets({ appKey: yvpPublicAppKey!, apiHost: yvpApiHost }) },
+          nativeHtml: { containerAttributes: YOUVERSION_CONTAINER_ATTRIBUTES, stylesheets: youversionStylesheets(appKey, yvpApiHost) },
         },
         instructions: [
           ...textInstructions(),
@@ -537,17 +595,17 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       };
     }),
     listVersions: Effect.fn("youversion.listVersions")(function*() {
-      const { sdk: { getVersions }, client } = yield* connection();
+      yield* connection();
       const languages = new Intl.DisplayNames(["en"], { type: "language" });
       const versions: BibleVersion[] = [];
       const seen = new Set<string>();
       let pageToken: string | null = null;
       do {
-        const page = yield* request("youversion.versions", () => getVersions(client, "*", undefined, {
-          page_size: 99,
+        const page: { readonly data: readonly { readonly id: number; readonly localized_abbreviation: string; readonly localized_title: string; readonly language_tag: string }[]; readonly next_page_token?: string | null } = yield* get("youversion.versions", "/bibles", {
+          "language_ranges[]": "*", page_size: "99",
+          "fields[]": ["id", "localized_abbreviation", "localized_title", "language_tag"],
           page_token: pageToken || undefined,
-          fields: ["id", "localized_abbreviation", "localized_title", "language_tag"],
-        }), youversionRetry).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.Number, localized_abbreviation: Schema.String, localized_title: Schema.String, language_tag: SourceLanguage }))));
+        }).pipe(Effect.flatMap(youversionList(YouVersionSummary)));
         versions.push(...page.data.map((version) => ({
           id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title,
           language: version.language_tag, languageName: languages.of(version.language_tag),
@@ -559,26 +617,27 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       return versions;
     }),
     getPassageDisplay: Effect.fn("youversion.getPassageDisplay")(function*(versionId, passageId) {
-      yield* passageRange(passageId);
-      const { sdk: { getPassageDisplay }, client } = yield* connection(versionId);
-      const display = yield* request("youversion.html", () => getPassageDisplay(client, {
-        versionId: Number(versionId), passageId, includeHeadings: true, includeNotes: true,
-      }), youversionRetry);
-      // YouVersion marks each footnote with an empty span; show it with the shared note button.
       const { book, chapter } = yield* passageRange(passageId);
-      const html = display.html.replace(/<span\b[^>]*\bdata-verse-footnote="([^"]*)"[^>]*\bdata-verse-footnote-content="([^"]*)"[^>]*><\/span>/g, (_, key: string, content: string) => {
-        const text = noteText(decodeEntities(content));
-        if (!text) return "";
-        const parsed = tryParsePassage(`${book}.${chapter}${/^\d+$/.test(key) ? `.${key}` : ""}`);
-        return noteHtml(`Note for ${parsed.ok ? formatPassageForDisplay(parsed.value) : `${book} ${chapter}`}`, text);
+      const appKey = yield* connection(versionId);
+      const [raw, version] = yield* Effect.all([passage(versionId, passageId, "html", true, true), bible(versionId)], { concurrency: 2 });
+      const attribution = youversionAttribution(version);
+      if (!attribution) return yield* missingAttribution();
+      const { transformYouVersionHtml } = yield* request("youversion.loadDisplay", () => import("./providers/youversion-html.js"));
+      const html = yield* Effect.tryPromise({
+        try: () => transformYouVersionHtml(raw.content, (key, text) => {
+          const parsed = tryParsePassage(`${book}.${chapter}${/^\d+$/.test(key) ? `.${key}` : ""}`);
+          return noteHtml(`Note for ${parsed.ok ? formatPassageForDisplay(parsed.value) : `${book} ${chapter}`}`, text);
+        }),
+        catch: (cause) => cause instanceof ScriptureError ? cause : new ScriptureError({ code: "invalid_response", message: "YouVersion HTML could not be displayed.", cause }),
       });
       return {
-        ...display,
         html,
-        version: { id: String(display.version.id), abbreviation: display.version.localized_abbreviation, title: display.version.localized_title },
-        attribution: `${display.attribution.text} · Source: YouVersion Platform`,
-        attributionHtml: `${escapeHtml(display.attribution.text)} · Source: ${attributionLink("YouVersion Platform", "https://developers.youversion.com/")}`,
-        yvpBibleVersion: display.version,
+        version: { id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title },
+        attribution: `${attribution} · Source: YouVersion Platform`,
+        attributionHtml: `${escapeHtml(attribution)} · Source: ${attributionLink("YouVersion Platform", "https://developers.youversion.com/")}`,
+        stylesheets: youversionStylesheets(appKey, yvpApiHost),
+        containerAttributes: YOUVERSION_CONTAINER_ATTRIBUTES,
+        yvpBibleVersion: version,
       };
     }),
   };

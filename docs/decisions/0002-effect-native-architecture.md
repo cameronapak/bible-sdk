@@ -27,27 +27,27 @@ Contributors and agents add providers, replace transports, and touch components 
 
 ## Current state
 
-Checked on 2026-12-18 against `origin/main` at `95bad8f`. The [HTTP contract index](../../openapi/README.md) covers all five providers and how to check for drift.
+Checked on 2026-12-18 against `origin/main` at `95bad8f`; the YouVersion row describes the change built on `41562fe`. The [HTTP contract index](../../openapi/README.md) covers all five providers and how to check for drift.
 
 ### Every provider already runs on Effect
 
 All built-in providers share `RequestPolicy`, error classification and tracing through `src/runtime.ts`. SDK-backed calls use `request` to wrap a Promise. API.Bible's private-key path uses `requestEffect` with Effect's `HttpClient` on the server.
 
-AO Lab, fetch.bible and bible-api.com use `httpGetJson`, an Effect JSON GET on plain `fetch` that honors `FetchHttpClient.Fetch` and `RequestInit`, aborts through body reads, records an `http.client GET` span per attempt and sends no trace headers. This keeps about 11 KB gzip of general-purpose HTTP code out of the script tag. These three providers and YouVersion get their Promise methods from `withPromises`.
+AO Lab, YouVersion, fetch.bible and bible-api.com use `httpGetJson`, an Effect JSON GET on plain `fetch` that honors `FetchHttpClient.Fetch` and `RequestInit`, aborts through body reads, records an `http.client GET` span per attempt and sends no trace headers. This keeps about 11 KB gzip of general-purpose HTTP code out of the script tag. These four providers get their Promise methods from `withPromises`. YouVersion sends its app key and reporting headers, so its browser GETs are CORS preflighted; YouVersion's API allows any origin and header.
 
 One gap exists today: `createApiBibleProvider` returns only Effect operations, so the documented server bridge for API.Bible displays calls `Effect.runPromise` itself. Reading API.Bible data through `/data` needs no Effect import.
 
 | Provider | Runtime transport today | Contract in `openapi/` | Position |
 | --- | --- | --- | --- |
 | AO Lab (default) | Direct `httpGetJson`, with AO Lab's MIT daily verse selection ported in | [Official subset](../../openapi/ao-lab/README.md), MIT | Replaced its SDK, `free-use-bible-api`: the direct path keeps data, errors, retries, cancellation, attribution, caching, and the daily verse. The adapter's own schemas validate responses, because live responses include fields the official schemas reject. |
-| YouVersion | `@youversion/platform-core` ^3.4.0, Apache-2.0, dynamically imported in the ES module and bundled into the standalone script | [Independent description](../../openapi/youversion/README.md) | Keep the SDK. Replace it only if YouVersion confirms in writing that a client without it meets the usage-reporting condition and display requirements. |
+| YouVersion | Direct `httpGetJson`, with YouVersion's Apache-2.0 HTML transform adapted and loaded only for display | [Independent description](../../openapi/youversion/README.md) | Replaced `@youversion/platform-core`. The maintainer confirmed reporting with `X-YVP-Sdk: BibleSDK=<version>` and the existing browser installation ID. Bible SDK reads browser storage on each attempt instead of retaining a process-wide ID. Offline fixtures cover all three surfaces and Chromium. |
 | fetch.bible | Direct `httpGetJson`, with the official client's MIT-0 logic ported | [Independent description](../../openapi/fetch-bible/README.md) | Direct. The port keeps license filtering, manifest repair, verse ranges, and attribution formats, and matched the official client 2.6.0 on recorded live files. |
 | bible-api.com | Direct `httpGetJson`, no retries | [Independent description](../../openapi/bible-api/README.md) | Direct. The adapter keeps its own response schemas instead of generated ones; the [README](../../openapi/bible-api/README.md#generated-client) gives the comparison. [ADR 0001](0001-bible-api-plain-text.md) covers its text limits. |
 | API.Bible (server-only) | Either Effect `HttpClient` from a server-only `apiKey`, or the host application's own `@americanbible/api-bible-sdk` client, passed in | [Independent subset](../../openapi/api-bible/README.md) | Both, opt-in. The direct path keeps the SDK's redirect refusal, HTTPS-only origin, body limit and error classes; the key stays on the host's server, browser construction throws, and FUMS reporting stays host-owned. The official spec has no license, so the subset stays independent. |
 
 ### Two adapters currently use `sanitize-html`
 
-fetch.bible and API.Bible use `sanitize-html` to process publisher markup and extract notes. API.Bible also uses it for copyright notices, even when the passage comes from JSON. AO Lab builds HTML from structured data, bible-api.com escapes plain text, and YouVersion uses its official SDK's display path. No replacement sanitizer or universal input format has been selected.
+fetch.bible and API.Bible use `sanitize-html` to process publisher markup and extract notes. API.Bible also uses it for copyright notices, even when the passage comes from JSON. AO Lab builds HTML from structured data, bible-api.com escapes plain text, and YouVersion sanitizes its HTML with its ported allowlist transform, using `DOMParser` in browsers and an optional `jsdom` on servers. No replacement sanitizer or universal input format has been selected.
 
 ### Web components use Effect inside plain custom elements
 
@@ -78,7 +78,7 @@ Revisit when `effect/ui` leaves experimental status, or when a spike on one comp
 
 - **Separate npm client packages per provider:** a reusable Effect client for each upstream API. Rejected: it adds releases and a version matrix while the only consumer is this SDK, and it splits the shared request policy, caching, and attribution contract.
 - **Generate a full client from each upstream spec:** most specs are unlicensed or private, and full coverage drags in operations the adapter never calls. Rejected in favor of scoped contracts for the operations in use.
-- **Keep every official SDK permanently:** simplest, but upstream fixes then wait for SDK releases, and SDK transports often ignore cancellation, as the YouVersion client does today. Rejected as a default; kept where an SDK carries an obligation.
+- **Keep every official SDK permanently:** simplest, but upstream fixes then wait for SDK releases, and SDK transports often ignore cancellation, as the YouVersion client did. Rejected as a default; kept where an SDK carries an obligation.
 - **Expose only Effect APIs:** forces every user to learn and install Effect. Rejected; the Promise functions and web components remain first-class.
 - **Rewrite components in a UI framework now:** breaks the framework-free boundary and the compatibility contract, and Effect UI is still experimental. Deferred, as above.
 

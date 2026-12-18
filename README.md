@@ -592,7 +592,8 @@ YouVersion has no commercial-use flag. Its [Platform terms](https://platform.you
 - AI-assisted engineering and content generation have separate permissions and conditions in those terms.
 - Official browser examples expose an app key, while general terms require confidential credentials. Confirm the policy for your browser-intended public app key; never expose private credentials. The SDK's public-app-key name is not contractual clearance.
 - Each data/display request refreshes attribution, following the official client's approach; browser displays are not reused across requests. This does not establish persistent/offline rights or a positive retention period. Preserve built-in reporting and confirm your application's reporting/installation identity requirements with YouVersion.
-- **Installation ID in the browser:** on the first YouVersion request in a browser, YouVersion's client (`@youversion/platform-core` 3.2.0 or later, bundled in the script tag from 0.13.0) creates a random ID, saves it in local storage under `x-yvp-installation-id`, and sends it to YouVersion's API in the `X-YVP-Installation-Id` header with every YouVersion request. The ID stays until the reader clears site data. When storage is unavailable or blocked, nothing is saved or sent. Bible SDK has no setting to turn this off, and YouVersion documents no opt-out. Pages that use only AO Lab, fetch.bible, or bible-api.com never load YouVersion's client. Sites that use the YouVersion provider can describe this in their privacy policy.
+- **Installation ID in the browser:** each YouVersion request and retry reads `x-yvp-installation-id` from `window.localStorage`. Bible SDK reuses an existing ID, including one from YouVersion's web client, or saves a new random ID after site data is cleared. It sends `X-YVP-Installation-Id` only when storage succeeds. On servers or when storage is blocked, it omits the ID, even if the host set a default header. Each request sends `X-YVP-Sdk: BibleSDK=<version>`. There is no documented opt-out. Other providers never create the ID.
+- **Server display:** install the optional peer `jsdom` (`npm install jsdom`) to render YouVersion display HTML on a server. Without it, display returns `unsupported`. Browsers and plain-text data requests, including data with notes, need no jsdom.
 
 These requirements also appear in returned YouVersion `instructions`.
 
@@ -727,7 +728,7 @@ Shared facade discovery/display caches and built-in adapter payload caches each 
 
 ### Effect configuration and custom providers
 
-Effects support fiber interruption and `Effect.runPromise(program, { signal })`. The simple async API does not expose an interruption option. AO Lab, fetch.bible, and API.Bible receive the transport's abort signal. The YouVersion SDK does not expose transport cancellation; interruption stops waiting and ignores its late results, but does not claim to stop its underlying downloads. Components interrupt obsolete loads and use scoped listener/timer cleanup.
+Effects support fiber interruption and `Effect.runPromise(program, { signal })`. The simple async API does not expose an interruption option. Every built-in provider aborts its download when interrupted. Components interrupt obsolete loads and use scoped listener/timer cleanup.
 
 Named spans connect client operations, provider operations, and upstream requests to your application's Effect tracer. The SDK does not choose a telemetry backend or export content, credentials, or errors to a hosted service. Configure an Effect tracer or OTLP layer in your application.
 

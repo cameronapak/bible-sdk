@@ -1,17 +1,28 @@
 import { defineConfig } from "vite";
+import pkg from "./package.json" with { type: "json" };
 
 // `vite build` makes the drop-in browser script for script tags and CDNs.
 // `vite build --mode lib` makes the ES module for bundlers, leaving dependencies to the bundler.
 // `vite build --mode site` builds the homepage and docs separately from the published package.
 export default defineConfig(({ mode, command }) => ({
+  // Bible SDK reports its own version to YouVersion in X-YVP-Sdk.
+  define: { __BIBLE_SDK_VERSION__: JSON.stringify(pkg.version) },
   publicDir: mode === "site" || command === "serve" ? "public" : false,
   envPrefix: ["VITE_", "YVP_"],
   server: { host: true, allowedHosts: true },
   plugins: [{
-    name: "legacy-embed-filename",
-    generateBundle(_options, bundle) {
+    name: "distribution-notices",
+    async generateBundle(_options, bundle) {
+      if (mode === "lib") return; // npm includes the notices alongside LICENSE.md.
+      const notices = await this.fs.readFile("THIRD_PARTY_NOTICES.md", { encoding: "utf8" });
+      if (mode === "site") {
+        this.emitFile({ type: "asset", fileName: "THIRD_PARTY_NOTICES.md", source: notices });
+        return;
+      }
       const embed = bundle["bible-sdk.js"];
       if (embed?.type === "chunk") {
+        // Standalone script users don't receive the npm package's license files.
+        embed.code += `\n/*!\n${notices}\n*/\n`;
         this.emitFile({ type: "asset", fileName: "scripture-inline.js", source: embed.code });
       }
     },
@@ -36,7 +47,7 @@ export default defineConfig(({ mode, command }) => ({
               },
               formats: ["es"], fileName: (_format, name) => `${name}.js`,
             },
-            rolldownOptions: { external: [/^@youversion\//, /^effect(?:\/|$)/, "grab-bcv", "sanitize-html"], output: { comments: { legal: true } } },
+            rolldownOptions: { external: [/^effect(?:\/|$)/, "grab-bcv", "sanitize-html"], output: { comments: { legal: true } } },
           }
         : {
             lib: { entry: "src/embed.ts", name: "BibleSDK", formats: ["iife"], fileName: () => "bible-sdk.js" },

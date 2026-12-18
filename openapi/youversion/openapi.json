@@ -4,7 +4,7 @@
     "title": "YouVersion Platform HTTP used by the Bible SDK adapter (unofficial)",
     "version": "2026-12-17",
     "summary": "Independent description of the eight YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
-    "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes through @youversion/platform-core 3.4.0, checked against YouVersion's public developer documentation on 2026-12-17. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
+    "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes directly through httpGetJson (previously through @youversion/platform-core 3.4.0), checked against YouVersion's public developer documentation on 2026-12-17. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
     "license": {
       "name": "MIT (this description only; grants no rights to YouVersion services or Bible content)",
       "identifier": "MIT"
@@ -671,7 +671,9 @@
         ],
         "properties": {
           "id": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "localized_abbreviation": {
             "type": "string"
@@ -693,14 +695,23 @@
           {
             "type": "object",
             "properties": {
+              "abbreviation": { "type": "string" },
+              "title": { "type": "string" },
+              "books": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 3, "maxLength": 3 }
+              },
+              "youversion_deep_link": { "type": "string", "format": "uri" },
+              "organization_id": { "type": ["string", "null"] },
+              "info": { "type": ["string", "null"] },
               "copyright": {
-                "type": "string"
+                "type": ["string", "null"]
               },
               "promotional_content": {
-                "type": "string"
+                "type": ["string", "null"]
               },
               "publisher_url": {
-                "type": "string",
+                "type": ["string", "null"],
                 "description": "Can be empty."
               }
             }
