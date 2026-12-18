@@ -63,6 +63,10 @@
     "./embed": "./dist/bible-sdk.js"
   },
   "types": "./dist/types/index.d.ts",
+  "sideEffects": [
+    "./dist/bible-sdk.js",
+    "./dist/scripture-inline.js"
+  ],
   "files": [
     "dist",
     "THIRD_PARTY_NOTICES.md"
@@ -75,7 +79,7 @@
     "typecheck": "tsc --noEmit",
     "check:data-types": "tsc --ignoreConfig --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM scripts/check-data-types.ts",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm check:data-types && pnpm build:site",
+    "check": "pnpm typecheck && pnpm test && pnpm build && node scripts/check-tree-shaking.mjs && pnpm check:data-types && pnpm build:site",
     "changeset": "changeset"
   },
   "dependencies": {

@@ -36,6 +36,8 @@ export default defineConfig(({ mode, command }) => ({
             lib: {
               entry: {
                 index: "src/index.ts", data: "src/data.ts",
+                // Keep the root re-export separate from component initialization.
+                find: "src/find.ts",
                 "data/effect": "src/data-effect.ts",
                 "ui/effect": "src/ui-effect.ts",
                 "providers/ao-lab": "src/providers/ao-lab.ts",
