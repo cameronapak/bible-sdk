@@ -3,6 +3,8 @@
 // Copyright 2026 Life.Church Operations, LLC. Licensed under the Apache License, Version 2.0:
 // https://www.apache.org/licenses/LICENSE-2.0. Changes: removed the browser-only wrapper and
 // added `transformYouVersionHtml`, which chooses DOMParser or an optional jsdom on servers.
+// Bible SDK owns this copy and does not follow upstream; change it only when YouVersion's
+// passage HTML changes.
 const NON_BREAKING_SPACE = '\u00A0';
 
 const FOOTNOTE_KEY_ATTR = 'data-footnote-key';

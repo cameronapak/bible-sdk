@@ -103,7 +103,7 @@ Packed sizes: the script tag fell from 340 KB (109 KB gzip) to 241 KB (80 KB gzi
 - **The verse-of-the-day path has no year**, so the adapter rejects other years. It sends no `language_ranges[]`, so `image_id` is always null.
 - **Book introductions** (`GEN.INTRO`) are valid upstream passage IDs. Bible SDK's `PassageId` pattern rejects them.
 - **Parameter names differ from the official reference.** Path parameters are named `bible_id` here but `bible_id_path` there. That does not affect requests, but tools that compare names will report a difference.
-- **The ported transform must follow upstream.** Compare `packages/core/src/bible-html-transformer.ts` in `youversion/platform-sdk-react` against `324af21` when YouVersion changes its HTML or `bible.css`.
+- **Bible SDK owns its copy of the transform.** It does not follow `packages/core/src/bible-html-transformer.ts` in `youversion/platform-sdk-react`. The maintainer expects YouVersion's passage HTML to change rarely if at all, so change the copy only when that HTML or `bible.css` changes.
 - **Custom headers make browser requests CORS preflighted.** A preflight on 2026-12-17 allowed any origin and header. If YouVersion narrows that, browser requests fail as `network`.
 - **Drift to watch:** new SDK headers, SDK minor releases (it moves fast: 3.4.0 renamed parameters), required fields becoming optional, and new error shapes. The SDK's changelog is the best early signal.
 
