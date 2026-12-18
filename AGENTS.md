@@ -25,9 +25,12 @@ Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messa
 - `index.html` - Homepage. `docs/index.html` - Docs and demos. Both use Sensible UI.
 
 ## Effect architecture
+- Effect-first: use Effect as the shared runtime and async model, and Effect Schema to validate provider data. Write behavior once and expose it through `/data/effect`, `/data`, and, where applicable, components. Users of `/data`, the root entry, components, and the script tag must never need to install or import Effect; keep it out of their examples.
+- Own our provider implementations. OpenAPI maps the HTTP contract; Effect implements it. Aim to replace each official SDK with direct calls to documented, permitted APIs. Record the contract and verdict in `openapi/<provider>/README.md` first. Keep the SDK until the direct path meets every obligation in ADR 0002.
+- Support HTML-only providers. Sanitize untrusted publisher HTML before display. Render validated structured data with escaped values only where it preserves the same Scripture, notes, formatting, and attribution. Both paths return `PassageDisplay`; never require JSON or silently downgrade to plain text.
+- Pay for what you use. Keep unrelated features tree-shakeable. Check the packed SDK in a consumer build: importing only `findReferences` should not pull in a provider or HTTP client.
+- Justify every runtime dependency. Prefer native platform capabilities and Effect before adding a package. Keep a dependency when removing it would compromise safety, accuracy, or compatibility.
 - Build new providers as Effect-native adapters in `src/providers/` behind a `/providers/*` subpath. Never publish a provider client as a separate npm package.
-- To replace an official SDK with direct HTTP calls, first record the HTTP contract and verdict in `openapi/<provider>/README.md`. Replace it only when that README shows the direct path keeps every obligation ADR 0002 lists; otherwise keep the SDK.
-- Write provider and async behavior once in Effect and expose it through `/data/effect`, `/data`, and, where a component can use it, the components. Users of `/data`, the root entry, components, and the script tag must never need to install or import Effect; keep it out of their examples.
 - Keep components as hand-written custom elements. Moving their internals to Effect UI, or importing `effect/ui` outside `src/ui-effect.ts`, needs a new decision record; ADR 0002 lists the blockers.
 
 ## Conventions

@@ -2,7 +2,7 @@
 
 - Date: 2026-12-17
 - Status: Accepted. The decision section describes the direction; the current-state section describes what `origin/main` ships today.
-- Scope: Provider transports, the three public surfaces, and the long-term direction for web component internals. It changes no runtime code, dependency, or public API.
+- Scope: Provider transports, Scripture rendering, runtime dependencies, the three public surfaces, and the long-term direction for web component internals. It changes no runtime code, dependency, or public API.
 
 Bible SDK builds its own Effect-native Bible providers inside this package and moves each provider to a direct, documented, permitted upstream API when that preserves every obligation the official SDK carries today. One Effect implementation serves native Effect bindings, Promise functions, and drop-in web components, and users of the latter two need no direct Effect install or import. The API.Bible server bridge is the one current exception, described below.
 
@@ -20,24 +20,34 @@ Contributors and agents add providers, replace transports, and touch components 
 3. **Prefer direct, documented, permitted upstream APIs.** Call the upstream HTTP API directly through the shared Effect request path when the provider documents it and its terms allow it. Describe the operations the adapter calls in a scoped OpenAPI contract under `openapi/<provider>/`, with provenance, rights, revision checks, and known drift between the spec, the live API, and the adapter. Scope the contract to those operations, not the whole upstream API. Vendor upstream spec text only when its license permits; otherwise write an independent description. Direct calls let the SDK follow upstream changes without waiting for an SDK release.
 4. **Keep an official SDK where it is required or still carries an obligation.** Replace a provider's SDK only when the direct path preserves all of these: behavior (data shape, errors, retries, cancellation), licensing, attribution, usage reporting, privacy (identifiers and what leaves the device), caching rules and `cache.expiresAt` deadlines, display requirements, and credential boundaries. Decide per provider, with evidence in that provider's `openapi/<provider>/README.md`, and verify the replacement through the Promise, Effect, and component surfaces.
 5. **Web components stay framework-free custom elements.** Effect UI is an option to evaluate for their internals later, not a current migration. See [Effect UI for component internals is future work](#effect-ui-for-component-internals-is-future-work).
+6. **Support HTML as both input and output.** A provider that offers only HTML can supply a rich `PassageDisplay`. The adapter owns safe rendering. Sanitize untrusted markup before display, including attribution links. Effect Schema can validate the response shape but cannot make HTML safe. If a supported environment cannot process the markup safely, report the limitation rather than passing raw HTML to a component.
+
+   When structured data preserves the publisher's intent, the adapter can generate HTML from validated fields, escaping text and checking URLs. Keep the same display contract either way. Compare rendered results for verse coverage, Psalm superscriptions, footnotes, poetry, right-to-left text, publisher styles and attribution before switching formats. For example, fetch.bible's text format groups Psalm superscriptions with editorial headings, so text alone cannot replace its HTML.
+7. **Pay for what you use.** Prefer platform capabilities and Effect over another runtime package. Aim for `effect` and `grab-bcv` as the only runtime dependencies, eventually just `effect` if we can preserve reference parsing accuracy. Keep a dependency when removing it would compromise safety, compatibility or provider obligations. Measure the packed SDK in a consumer app, separating initial JavaScript from lazy chunks and the standalone script. A parser-only import should leave out provider and HTTP code.
 
 ## Current state
 
-Checked on 2026-12-17 against `origin/main` at `1b02ea7` and package version 0.13.0; the bible-api.com transport row and the request path description were updated when it moved to `httpGetJson`. The [HTTP contract index](../../openapi/README.md) covers all five providers and how to check for drift.
+Checked on 2026-12-18 against `origin/main` at `95bad8f`. The [HTTP contract index](../../openapi/README.md) covers all five providers and how to check for drift.
 
 ### Every provider already runs on Effect
 
-All built-in providers implement the Effect contracts and run requests through `src/runtime.ts`, which applies `RequestPolicy`, error classification, and tracing. SDK-backed providers use `request`, which wraps a Promise and passes it an abort signal. Direct HTTP providers use `httpGetJson`, an Effect JSON GET on plain `fetch` that honors `FetchHttpClient.Fetch` and `RequestInit`, aborts through body reads, records an `http.client GET` span per attempt, and sends no trace headers, so browser GETs stay CORS simple requests. It skips Effect's `HttpClient`, which would add about 11 KB gzip to the script tag. The AO Lab, YouVersion, fetch.bible, and bible-api.com providers get their Promise methods from `withPromises`, a thin compatibility edge. What differs between providers is the transport underneath.
+All built-in providers share `RequestPolicy`, error classification and tracing through `src/runtime.ts`. SDK-backed calls use `request` to wrap a Promise. API.Bible's private-key path uses `requestEffect` with Effect's `HttpClient` on the server.
+
+AO Lab, fetch.bible and bible-api.com use `httpGetJson`, an Effect JSON GET on plain `fetch` that honors `FetchHttpClient.Fetch` and `RequestInit`, aborts through body reads, records an `http.client GET` span per attempt and sends no trace headers. This keeps about 11 KB gzip of general-purpose HTTP code out of the script tag. These three providers and YouVersion get their Promise methods from `withPromises`.
 
 One gap exists today: `createApiBibleProvider` returns only Effect operations, so the documented server bridge for API.Bible displays calls `Effect.runPromise` itself. Reading API.Bible data through `/data` needs no Effect import.
 
 | Provider | Runtime transport today | Contract in `openapi/` | Position |
 | --- | --- | --- | --- |
 | AO Lab (default) | Direct `httpGetJson`, with AO Lab's MIT daily verse selection ported in | [Official subset](../../openapi/ao-lab/README.md), MIT | Replaced its SDK, `free-use-bible-api`: the direct path keeps data, errors, retries, cancellation, attribution, caching, and the daily verse. The adapter's own schemas validate responses, because live responses include fields the official schemas reject. |
-| YouVersion | `@youversion/platform-core` ^3.4.0, Apache-2.0, loaded on demand | [Independent description](../../openapi/youversion/README.md) | Keep the SDK. Replace it only if YouVersion confirms in writing that a client without it meets the usage-reporting condition and display requirements. |
+| YouVersion | `@youversion/platform-core` ^3.4.0, Apache-2.0, dynamically imported in the ES module and bundled into the standalone script | [Independent description](../../openapi/youversion/README.md) | Keep the SDK. Replace it only if YouVersion confirms in writing that a client without it meets the usage-reporting condition and display requirements. |
 | fetch.bible | Direct `httpGetJson`, with the official client's MIT-0 logic ported | [Independent description](../../openapi/fetch-bible/README.md) | Direct. The port keeps license filtering, manifest repair, verse ranges, and attribution formats, and matched the official client 2.6.0 on recorded live files. |
 | bible-api.com | Direct `httpGetJson`, no retries | [Independent description](../../openapi/bible-api/README.md) | Direct. The adapter keeps its own response schemas instead of generated ones; the [README](../../openapi/bible-api/README.md#generated-client) gives the comparison. [ADR 0001](0001-bible-api-plain-text.md) covers its text limits. |
 | API.Bible (server-only) | Either Effect `HttpClient` from a server-only `apiKey`, or the host application's own `@americanbible/api-bible-sdk` client, passed in | [Independent subset](../../openapi/api-bible/README.md) | Both, opt-in. The direct path keeps the SDK's redirect refusal, HTTPS-only origin, body limit and error classes; the key stays on the host's server, browser construction throws, and FUMS reporting stays host-owned. The official spec has no license, so the subset stays independent. |
+
+### Two adapters currently use `sanitize-html`
+
+fetch.bible and API.Bible use `sanitize-html` to process publisher markup and extract notes. API.Bible also uses it for copyright notices, even when the passage comes from JSON. AO Lab builds HTML from structured data, bible-api.com escapes plain text, and YouVersion uses its official SDK's display path. No replacement sanitizer or universal input format has been selected.
 
 ### Web components use Effect inside plain custom elements
 
@@ -74,4 +84,4 @@ Revisit when `effect/ui` leaves experimental status, or when a spike on one comp
 
 ## Consequences
 
-Provider work follows one path: assess the upstream API and its terms, record the scoped contract and verdict under `openapi/<provider>/`, then replace the transport only when every obligation in decision 4 is preserved. Public APIs do not change when a transport changes. Bundle size and Effect's own release stability remain costs that every user pays, because Effect is a runtime dependency.
+Provider work follows one path: assess the upstream API and its terms, record the scoped contract and verdict under `openapi/<provider>/`, then replace the transport only when every obligation in decision 4 is preserved. Public APIs do not change when a transport changes. A direct client also takes responsibility for any validation, reporting and display behavior the official SDK previously handled.

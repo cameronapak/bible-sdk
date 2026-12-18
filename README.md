@@ -769,7 +769,11 @@ You need Node and pnpm. The docs and demos use AO Lab and need no app key.
 
 ### Architecture
 
-One Effect implementation runs the async functions, the native Effect API, and the web components. Providers are built in this package and move to direct, documented upstream APIs only when that keeps every licensing, attribution, reporting, privacy, caching, display, and credential obligation of the official SDK. [ADR 0002](https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0002-effect-native-architecture.md) records the rationale, each provider's current transport, and planned work such as Effect UI for component internals, kept apart from what ships today. [CONTEXT.md](https://github.com/cameronapak/bible-sdk/blob/main/CONTEXT.md) defines the project's terms.
+One Effect implementation powers the async functions, the native Effect API, and the web components. [OpenAPI contracts](https://github.com/cameronapak/bible-sdk/tree/main/openapi) describe the HTTP operations each adapter uses. We aim to call those APIs directly wherever the provider permits it and we can preserve the official SDK's behavior and obligations.
+
+Providers can supply HTML without offering JSON. Display adapters return the same `PassageDisplay` whether they process publisher HTML or generate markup from structured data or plain text. Components use that display to preserve the provider's formatting, notes and attribution.
+
+[ADR 0002](https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0002-effect-native-architecture.md) distinguishes today's transports and rendering paths from our dependency and bundle-size goals. [CONTEXT.md](https://github.com/cameronapak/bible-sdk/blob/main/CONTEXT.md) defines the project's terms.
 
 ### Deploying the website to Cloudflare Workers
 
