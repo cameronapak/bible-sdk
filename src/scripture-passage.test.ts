@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { BIBLE_CSS_STYLESHEET_URL } from "@youversion/platform-core";
 import { afterEach, expect, it, vi } from "vitest";
-import { FreeUseBibleApi, type ApiTranslationBookChapter } from "free-use-bible-api";
 import type { BibleProvider } from "./providers";
 import { createScriptureClient } from "./data";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { BIBLE_TOKENS, defineScripturePassage } from "./scripture-passage";
+import { stubAOLab } from "./test/ao-lab-fetch";
 
 defineScripturePassage();
 
@@ -95,12 +95,12 @@ it("exposes reporting only after a styled display loads, including cached displa
 });
 
 it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s loads AO Lab/BSB without a key and emits provider-neutral metadata", async (tag) => {
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBookChapter").mockResolvedValue({
+  stubAOLab(() => ({
     translation: { id: "BSB", shortName: "BSB", name: "Berean Standard Bible", language: "eng", textDirection: "ltr", licenseUrl: "https://berean.bible/" },
     book: { name: "John" },
     numberOfVerses: 36,
     chapter: { number: 3, content: [{ type: "verse", number: 16, content: ["For God so loved the world"] }] },
-  } as ApiTranslationBookChapter);
+  }));
   const passage = document.createElement(tag);
   passage.setAttribute("passage-id", "JHN.3.16");
   // A leftover key must not implicitly opt the page into YouVersion.

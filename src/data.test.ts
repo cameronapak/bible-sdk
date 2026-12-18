@@ -2,12 +2,12 @@ import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { Effect, Fiber, Layer, Schema, Tracer } from "effect";
 import { TestClock } from "effect/testing";
-import { FreeUseBibleApi, type ApiTranslationBookChapter } from "free-use-bible-api";
 import * as youversion from "@youversion/platform-core";
 import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
 import { createYouVersionProvider, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
+import { stubAOLab } from "./test/ao-lab-fetch";
 
 vi.mock("@youversion/platform-core", async (original) => ({
   ...await original<typeof youversion>(), getPassage: vi.fn(), getVersion: vi.fn(), getVerses: vi.fn(), getBooks: vi.fn(), getChapters: vi.fn(), getVOTD: vi.fn(),
@@ -47,14 +47,15 @@ it.effect("requires explicit shared-calendar selection and never substitutes the
   const client = createScriptureClient({ provider: createFetchBibleProvider({ usage: { commercial: true } }) });
   expect(client.capabilities.verseOfTheDay).toBe(false);
   expect(yield* Effect.flip(client.getVerseOfTheDay({ date: "2026-01-01" }))).toMatchObject({ code: "unsupported" });
-  const calendar = vi.spyOn(FreeUseBibleApi.prototype, "getVerseOfTheDay").mockResolvedValue({ book: "3JN", chapter: 1, verse: 2, categories: ["faith"] });
+  let calendar: unknown = { verses: [{ book: "3JN", chapter: 1, verse: 2, categories: ["faith"] }] };
+  stubAOLab(() => calendar);
   const daily = yield* client.getVerseOfTheDay({ date: "2026-01-01", calendarSource: "ao-lab" });
   expect(yield* client.getVerseOfTheDay({ date: "2026-01-01", calendarSource: "helloao" })).toEqual(daily);
   expect(daily.calendarSource.provider).toBe("helloao");
   expect(daily.passage).toMatchObject({ provider: "fetch-bible", text: "Selected words.", version: { id: "eng_bsb" }, attribution: { text: "[Public domain - Required owner credit] · Source: fetch.bible" } });
-  calendar.mockResolvedValue({ book: "GEN", chapter: 1, verse: 1, categories: ["faith"] });
+  calendar = { verses: [{ book: "GEN", chapter: 1, verse: 1, categories: ["faith"] }] };
   expect(yield* Effect.flip(client.getVerseOfTheDay({ date: "2026-01-01", calendarSource: "helloao" }))).toMatchObject({ code: "unavailable" });
-  calendar.mockRejectedValue({ status: 403 });
+  calendar = new Response(null, { status: 403 });
   expect(yield* Effect.flip(client.getVerseOfTheDay({ calendarSource: "helloao" }))).toMatchObject({ code: "authentication" });
 }));
 
@@ -124,28 +125,26 @@ it.effect("places YouVersion footnotes in plain text, skipping verse labels, ref
 }));
 
 it.effect("validates dates and calendar references, and evaluates today when the Effect runs", () => Effect.gen(function*() {
-  const calendar = vi.spyOn(FreeUseBibleApi.prototype, "getVerseOfTheDay").mockResolvedValue(null);
+  // Only New Year's Day has a verse, and it is an invalid range, so each date gives a different error.
+  let calendar: unknown = { verses: [{ book: "JHN", chapter: 3, verse: 17, endVerse: 16, categories: ["new-year"] }], holidays: [{ id: "new-year", month: 1, day: 1 }] };
+  const requests = stubAOLab(() => calendar);
   const client = createScriptureClient();
   for (const date of ["2027-02-29", "2028-02-30", "2026-04-31", "2026-13-01", "2026-1-01", "2026-01-01T00:00:00Z", ""]) {
     expect(yield* Effect.flip(client.getVerseOfTheDay({ date }))).toMatchObject({ code: "invalid_reference" });
   }
-  expect(calendar).not.toHaveBeenCalled();
+  expect(requests).toEqual([]);
   const today = client.getVerseOfTheDay();
   yield* TestClock.setTime(new Date(2028, 11, 31, 23, 59).getTime());
   expect(yield* Effect.flip(today)).toMatchObject({ code: "unavailable" });
-  expect(calendar.mock.calls.at(-1)?.[0]).toBe("2028-12-31");
   yield* TestClock.adjust("2 minutes");
-  expect(yield* Effect.flip(today)).toMatchObject({ code: "unavailable" });
-  expect(calendar.mock.calls.at(-1)?.[0]).toBe("2029-01-01");
-  calendar.mockResolvedValue({ book: "JHN", chapter: 3, verse: 17, endVerse: 16, categories: [] });
-  expect(yield* Effect.flip(client.getVerseOfTheDay())).toMatchObject({ code: "invalid_response" });
-  calendar.mockResolvedValue({ book: "jhn", chapter: 3, verse: 16, categories: [] } as unknown as Awaited<ReturnType<FreeUseBibleApi["getVerseOfTheDay"]>>);
+  expect(yield* Effect.flip(today)).toMatchObject({ code: "invalid_response" });
+  calendar = { verses: [{ book: "jhn", chapter: 3, verse: 16, categories: [] }] };
   expect(yield* Effect.flip(client.getVerseOfTheDay())).toMatchObject({ code: "invalid_response" });
 }));
 
 it.effect("returns clean default-provider text and actionable RTL guidance without a DOM", () => Effect.gen(function*() {
   expect(typeof document).toBe("undefined");
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBookChapter").mockResolvedValue({
+  stubAOLab(() => ({
     translation: { id: "BSB", name: "Test Bible", shortName: "TB", language: "heb", textDirection: "rtl", licenseNotice: "Copyright notice", licenseUrl: "https://example.com/license" },
     book: { name: "John" },
     chapter: { number: 3, content: [
@@ -157,7 +156,7 @@ it.effect("returns clean default-provider text and actionable RTL guidance witho
       { type: "verse", number: 3, content: ["Last selected", { noteId: 2 }, "."] },
       { type: "verse", number: 4, content: ["Outside after"] },
     ], footnotes: [{ noteId: 1, text: "First note" }, { noteId: 2, text: " Second note " }] },
-  } as ApiTranslationBookChapter);
+  }));
   const client = createScriptureClient();
   const passage = yield* client.getPassage({ passageId: "JHN.3.2-3" });
   const text = "Word next\nPoetry\nSelah\nSecond line\nAfter poem. Jesus said, “Follow me.”\n\nLast selected.";
@@ -182,7 +181,7 @@ it.effect("returns clean default-provider text and actionable RTL guidance witho
 }));
 
 it.effect("keeps poetry on one line across footnotes, and spaces words only in scripts that use spaces", () => Effect.gen(function*() {
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBookChapter").mockResolvedValue({
+  stubAOLab(() => ({
     translation: { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/" },
     book: { name: "Psalms" },
     chapter: { number: 119, content: [{ type: "verse", number: 1, content: [
@@ -193,16 +192,16 @@ it.effect("keeps poetry on one line across footnotes, and spaces words only in s
     ] }, { type: "verse", number: 2, content: [
       "耶稣回答说：", { text: "“我告诉你：人若不重生", wordsOfJesus: true }, { noteId: 1 }, { text: "，就不能见神的国。”", wordsOfJesus: true },
     ] }] },
-  } as ApiTranslationBookChapter);
+  }));
   const passage = yield* createScriptureClient().getPassage({ passageId: "PSA.119.1" });
   expect(passage.text).toBe("Blessed are those whose way is blameless,\nwho walk in the Law of the LORD.\nA separate line at the same indent.");
   expect((yield* createScriptureClient().getPassage({ passageId: "PSA.119.2" })).text).toBe("耶稣回答说：“我告诉你：人若不重生，就不能见神的国。”");
 }));
 
 it.effect("discovers AO Lab and YouVersion books and chapters through the same public API", () => Effect.gen(function*() {
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBooks").mockResolvedValue({ books: [
+  stubAOLab(() => ({ books: [
     { id: "JHN", name: "John", firstChapterNumber: 2, lastChapterNumber: 3 },
-  ] } as Awaited<ReturnType<FreeUseBibleApi["getTranslationBooks"]>>);
+  ] }));
   const helloao = createScriptureClient();
   expect(yield* helloao.listBooks()).toEqual([{ id: "JHN", title: "John" }]);
   expect(yield* helloao.listChapters({ bookId: "JHN" })).toEqual([{ number: 2, passageId: "JHN.2" }, { number: 3, passageId: "JHN.3" }]);
@@ -570,30 +569,33 @@ it.effect("reports malformed upstream structures as invalid responses rather tha
 }));
 
 it.effect("retries transient failures on the clock, never retries authentication, and evicts exhausted failures", () => Effect.gen(function*() {
-  const books = vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBooks").mockRejectedValue({ status: 503 });
+  let status = 503;
+  const books = stubAOLab(() => status ? new Response(null, { status }) : { books: [{ id: "JHN", name: "John", firstChapterNumber: 1, lastChapterNumber: 21 }] });
   const client = createScriptureClient();
-  expect(books).not.toHaveBeenCalled();
+  expect(books).toHaveLength(0);
   const fiber = yield* client.listBooks().pipe(Effect.flip, Effect.forkChild);
   yield* TestClock.adjust("99 millis");
-  expect(books).toHaveBeenCalledTimes(1);
+  expect(books).toHaveLength(1);
   yield* TestClock.adjust("1 millis");
-  expect(books).toHaveBeenCalledTimes(2);
+  expect(books).toHaveLength(2);
   yield* TestClock.adjust("200 millis");
   expect(yield* Fiber.join(fiber)).toMatchObject({ code: "network" });
-  expect(books).toHaveBeenCalledTimes(3);
-  books.mockRejectedValue({ status: 401 });
+  expect(books).toHaveLength(3);
+  status = 401;
   expect(yield* Effect.flip(client.listBooks())).toMatchObject({ code: "authentication" });
-  expect(books).toHaveBeenCalledTimes(4);
-  books.mockResolvedValue({ books: [{ id: "JHN", name: "John", firstChapterNumber: 1, lastChapterNumber: 21 }] } as Awaited<ReturnType<FreeUseBibleApi["getTranslationBooks"]>>);
+  expect(books).toHaveLength(4);
+  status = 0;
   expect(yield* client.listBooks()).toEqual([{ id: "JHN", title: "John" }]);
 }));
 
 it.effect("bounds the entire retry sequence and aborts supported transports when their consumer is interrupted", () => Effect.gen(function*() {
   const signals: AbortSignal[] = [];
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBooks").mockImplementation((_id, _cache, options) => {
-    signals.push(options!.signal!);
+  let calls = 0;
+  stubAOLab((_path, signal) => {
+    if (calls++ === 0) return new Response(null, { status: 503 });
+    signals.push(signal!);
     return new Promise(() => {});
-  }).mockRejectedValueOnce({ status: 503 });
+  });
   const client = createScriptureClient();
   const deadline = yield* client.listBooks().pipe(
     Effect.provideService(RequestPolicy, { timeout: "1 second", retries: 2 }), Effect.flip, Effect.forkChild,
@@ -608,7 +610,7 @@ it.effect("bounds the entire retry sequence and aborts supported transports when
 }));
 
 it.effect("emits nested SDK, provider, and request spans to the application's tracer", () => Effect.gen(function*() {
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBooks").mockResolvedValue({ books: [{ id: "JHN", name: "John", firstChapterNumber: 1, lastChapterNumber: 21 }] } as Awaited<ReturnType<FreeUseBibleApi["getTranslationBooks"]>>);
+  stubAOLab(() => ({ books: [{ id: "JHN", name: "John", firstChapterNumber: 1, lastChapterNumber: 21 }] }));
   const spans: Tracer.Span[] = [];
   const tracer = Tracer.make({ span(options) { const span = Tracer.nativeTracer.span(options); spans.push(span); return span; } });
   yield* createScriptureClient().listBooks().pipe(Effect.withSpan("application"), Effect.withTracer(tracer));
@@ -621,14 +623,15 @@ it.effect("emits nested SDK, provider, and request spans to the application's tr
 }));
 
 it.effect("keeps a shared discovery result available when one waiting consumer is interrupted", () => Effect.gen(function*() {
-  let finish!: (value: Awaited<ReturnType<FreeUseBibleApi["getTranslationBooks"]>>) => void;
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBooks").mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  let finish!: (value: unknown) => void;
+  const requests = stubAOLab(() => new Promise((resolve) => { finish = resolve; }));
   const client = createScriptureClient();
   const first = yield* client.listBooks().pipe(Effect.forkChild);
   yield* Effect.yieldNow;
   const second = yield* client.listBooks().pipe(Effect.forkChild);
   yield* Effect.yieldNow;
   yield* Fiber.interrupt(first);
-  finish({ books: [{ id: "JHN", name: "John", firstChapterNumber: 1, lastChapterNumber: 21 }] } as Awaited<ReturnType<FreeUseBibleApi["getTranslationBooks"]>>);
+  finish({ books: [{ id: "JHN", name: "John", firstChapterNumber: 1, lastChapterNumber: 21 }] });
   expect(yield* Fiber.join(second)).toEqual([{ id: "JHN", title: "John" }]);
+  expect(requests).toHaveLength(1);
 }));

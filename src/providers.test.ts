@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { FreeUseBibleApi, type ApiTranslationBookChapter } from "free-use-bible-api";
 import { Effect } from "effect";
 import * as youversion from "@youversion/platform-core";
 import { helloaoProvider, createHelloAOProvider, createYouVersionProvider, fetchDisplay, listBibleVersions, resolveProvider, type BibleProvider } from "./providers";
 import { aoLabProvider, createAOLabProvider } from "./providers/ao-lab";
 import { createScriptureClient } from "./data";
+import { stubAOLab } from "./test/ao-lab-fetch";
 
 vi.mock("@youversion/platform-core", async (importOriginal) => ({
   ...await importOriginal<typeof youversion>(), getVersions: vi.fn(), getPassageDisplay: vi.fn(),
@@ -15,7 +15,7 @@ afterEach(async () => { vi.restoreAllMocks(); await Effect.runPromise(helloaoPro
 
 // Small chapter with distinct boundary verses and formatting, not a second renderer.
 function chapter() {
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBookChapter").mockResolvedValue({
+  stubAOLab(() => ({
     translation: { id: "test", name: "Test Bible", shortName: "TB", language: "heb", textDirection: "rtl", licenseNotice: "Required copyright notice", licenseUrl: "https://example.com/license", website: "https://example.com/owner" },
     book: { name: "John" },
     numberOfVerses: 4,
@@ -30,7 +30,7 @@ function chapter() {
       { type: "heading", content: ["Outside heading"] },
       { type: "verse", number: 4, content: ["Outside after"] },
     ], footnotes: [{ noteId: 1, text: "<b>Or</b> unique" }] },
-  } as ApiTranslationBookChapter);
+  }));
 }
 
 it("renders only the inclusive range, escaping text and preserving formatting, spacing, and attribution", async () => {
@@ -87,7 +87,7 @@ it("supports single verses and whole chapters without including the next section
 });
 
 it("includes final verses when chapter numbering has gaps", async () => {
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBookChapter").mockResolvedValue({
+  stubAOLab(() => ({
     translation: { id: "test", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license" },
     book: { name: "John" },
     numberOfVerses: 2,
@@ -95,7 +95,7 @@ it("includes final verses when chapter numbering has gaps", async () => {
       { type: "verse", number: 1, content: ["First verse"] },
       { type: "verse", number: 3, content: ["Final verse after a gap"] },
     ] },
-  } as ApiTranslationBookChapter);
+  }));
   const whole = await helloaoProvider.getPassage("test", "JHN.3");
   const section = document.createElement("section");
   section.innerHTML = whole.html;
@@ -137,8 +137,8 @@ it("escapes license labels and never creates executable license links", async ()
     translation: { id: "test", name: '<img src=x onerror="alert(1)">', language: "eng", licenseUrl: "javascript:alert(1)" },
     book: { name: "John" },
     numberOfVerses: 1, chapter: { number: 1, content: [{ type: "verse", number: 1, content: ["Text"] }] },
-  } as ApiTranslationBookChapter;
-  vi.spyOn(FreeUseBibleApi.prototype, "getTranslationBookChapter").mockResolvedValue(response);
+  };
+  stubAOLab(() => response);
   const display = await helloaoProvider.getPassage("test", "JHN.1.1");
   const attribution = document.createElement("p");
   attribution.innerHTML = display.attributionHtml!;
@@ -148,10 +148,10 @@ it("escapes license labels and never creates executable license links", async ()
 });
 
 it("lists AO Lab IDs unchanged and normalizes language tags for filtering", async () => {
-  vi.spyOn(FreeUseBibleApi.prototype, "getAvailableTranslations").mockResolvedValue({ translations: [
+  stubAOLab(() => ({ translations: [
     { id: "ENGWEBP", shortName: "WEB", name: "World English Bible", language: "eng", languageEnglishName: "English" },
     { id: "spa_rv", shortName: "RV", name: "Reina Valera", language: "spa", languageEnglishName: "Spanish" },
-  ] } as Awaited<ReturnType<FreeUseBibleApi["getAvailableTranslations"]>>);
+  ] }));
   expect(await listBibleVersions()).toEqual([
     { id: "ENGWEBP", abbreviation: "WEB", title: "World English Bible", language: "en", languageName: "English" },
     { id: "spa_rv", abbreviation: "RV", title: "Reina Valera", language: "es", languageName: "Spanish" },

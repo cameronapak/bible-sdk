@@ -1,5 +1,5 @@
 import { Context, Duration, Effect, Schedule, Schema } from "effect";
-import { FetchHttpClient, HttpClient, type HttpClientError } from "effect/http";
+import { Fetch, RequestInit } from "effect/http/FetchHttpClient";
 import { ScriptureError, type BibleDisplayProvider } from "./data-types.js";
 import type { BibleProvider } from "./providers.js";
 
@@ -71,25 +71,39 @@ export type HttpGetOptions = {
 };
 
 /**
- * Effect-native JSON GET for direct upstream APIs. Interruption and the policy timeout abort the fetch.
- * Callers decode the returned value. Overriding `FetchHttpClient.Fetch` swaps the transport; a provided `HttpClient` is ignored.
+ * Effect-native JSON GET for direct upstream APIs. Interruption and the policy timeout abort the fetch,
+ * including while the body streams. Callers decode the returned value. Like `FetchHttpClient`, it uses a
+ * provided `FetchHttpClient.Fetch` and `FetchHttpClient.RequestInit`, otherwise the current `globalThis.fetch`.
+ * It sends no trace headers, so browser GETs stay CORS simple requests.
  */
-// PURE lets bundles that never call it, such as the script tag, drop the HTTP client.
-export const httpGetJson = /* @__PURE__ */ Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check }: HttpGetOptions = {}) {
-  const load = HttpClient.get(url).pipe(
-    Effect.flatMap((response): Effect.Effect<string, ScriptureError | HttpClientError.HttpClientError> => {
-      const failure = check?.(response) ?? (response.status >= 200 && response.status < 300 ? undefined : requestError({ status: response.status }));
-      return failure ? Effect.fail(failure) : response.text;
-    }),
-    // Failures while sending or reading the body are network errors, even after a 200.
-    Effect.catchTag("HttpClientError", (error) => Effect.fail(new ScriptureError({ code: "network", message: "Bible provider request failed (network).", cause: error }))),
+// Plain fetch instead of HttpClient keeps Effect's HTTP client out of the script tag (about 11 KB gzip).
+export const httpGetJson = Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check }: HttpGetOptions = {}) {
+  const context = yield* Effect.context<never>();
+  const fetchImpl = Context.getOrUndefined(context, Fetch) ?? globalThis.fetch;
+  const init = Context.getOrUndefined(context, RequestInit) ?? {};
+  const attempt = Effect.gen(function*() {
+    // One signal covers headers and body, so interruption or the deadline also aborts a body still streaming.
+    const result = yield* Effect.tryPromise({
+      try: async (signal): Promise<{ status: number; failure: ScriptureError } | { status: number; text: string }> => {
+        const response = await fetchImpl(url, { ...init, method: "GET", headers: init.headers ?? {}, body: undefined, signal });
+        const headers: Record<string, string> = {};
+        response.headers.forEach((value, key) => { headers[key] = value; });
+        const failure = check?.({ status: response.status, headers }) ?? (response.status >= 200 && response.status < 300 ? undefined : requestError({ status: response.status }));
+        if (failure) {
+          void response.body?.cancel().catch(() => {});
+          return { status: response.status, failure };
+        }
+        return { status: response.status, text: await response.text() };
+      },
+      // Failures while sending or reading the body are network errors, even after a 200.
+      catch: (cause) => new ScriptureError({ code: "network", message: "Bible provider request failed (network).", cause }),
+    });
+    yield* Effect.annotateCurrentSpan({ "http.response.status_code": result.status, ...(result.status >= 400 ? { "error.type": String(result.status) } : {}) });
+    if ("failure" in result) return yield* Effect.fail(result.failure);
     // Empty or malformed bodies are invalid data, never cached or retried.
-    Effect.flatMap((text) => Effect.try({ try: (): unknown => JSON.parse(text), catch: (cause) => new ScriptureError({ code: "invalid_response", message: "Bible provider returned invalid data.", cause }) })),
-    Effect.provide(FetchHttpClient.layer),
-    // Trace headers would make browser GETs non-simple and trigger CORS preflights.
-    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-  );
-  return yield* withPolicy(operation, load, retry);
+    return yield* Effect.try({ try: (): unknown => JSON.parse(result.text), catch: (cause) => new ScriptureError({ code: "invalid_response", message: "Bible provider returned invalid data.", cause }) });
+  }).pipe(Effect.withSpan("http.client GET", { kind: "client", attributes: { "http.request.method": "GET", "url.full": url } }));
+  return yield* withPolicy(operation, attempt, retry);
 });
 
 /** Promise methods are compatibility edges, not the implementation of built-in providers. */

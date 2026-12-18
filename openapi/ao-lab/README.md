@@ -10,7 +10,7 @@ AO Lab's [OpenAPI reference page](https://bible.helloao.org/docs/reference/opena
 
 The served document has no `info.license` field, so its license comes from the repository that generates it. This subset keeps AO Lab's text unchanged and ships the repository's MIT notice as [LICENSE-AO-Lab.txt](LICENSE-AO-Lab.txt). AO Lab's [terms](https://bible.helloao.org/docs/terms.html) also let anyone redistribute API content, which gives a second basis for copying the spec. Bible SDK's own license does not cover these two files.
 
-AO Lab also maintains MIT clients for JavaScript (`free-use-bible-api`, used by the adapter), React, Swift, and Kotlin, plus an MCP server. It has no Effect client.
+AO Lab also maintains MIT clients for JavaScript (`free-use-bible-api`, which the adapter used until it moved to direct calls), React, Swift, and Kotlin, plus an MCP server. It has no Effect client.
 
 ## Provenance
 
@@ -23,7 +23,7 @@ AO Lab also maintains MIT clients for JavaScript (`free-use-bible-api`, used by 
 | This subset | 4 paths, 23 schemas, SHA-256 `ed0d7dcbac58af07288f85ba61d9ae69ad0ff5550380b902f165ba4e2bef837d` |
 | Generator source checked | HelloAOLab/bible-api `main` at `fd5acbb62d1e51d6cb3d09782d0c2ac7e971f437` (2026-12-16) |
 | License notice | HelloAOLab/bible-api `LICENSE` at that commit, SHA-256 `c0c0f34437e984508bfccfd483bbbd98c4398009f753074fe9dde016ffa9b149` |
-| Client the adapter uses | `free-use-bible-api` 1.16.0 (MIT), the current npm release |
+| Client the adapter uses | None. Direct calls through the shared `httpGetJson` helper; the daily verse selection is ported from `free-use-bible-api` 1.16.0 (MIT) |
 | Bible SDK revision | `a185544d94cca0f2dc2ca83ba70490412514d4dd` |
 
 `info.version` has stayed at 1.0.0 while the schemas changed, so compare the SHA-256 and `Last-Modified` values rather than the version to detect a new revision. To refresh the subset, download the upstream document, save this script as `extract.mjs`, and run `node extract.mjs upstream.json openapi.json`. It copies `openapi`, `info`, `servers`, the four paths, and every schema they reference, in upstream order, without editing any text.
@@ -53,7 +53,7 @@ writeFileSync(out, JSON.stringify({ openapi: doc.openapi, info: doc.info, server
 
 ## The adapter uses four GET operations
 
-Every operation is a static JSON file served from Amazon S3 through CloudFront. The adapter calls them through `free-use-bible-api` with that client's own cache turned off.
+Every operation is a static JSON file served from Amazon S3 through CloudFront. The adapter calls them directly through the shared Effect `httpGetJson` helper on `fetch`, with path segments encoded by `encodeURIComponent` and no trace headers, so browsers send simple GETs without a CORS preflight.
 
 | Operation ID | Path | Adapter use |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ Every operation is a static JSON file served from Amazon S3 through CloudFront. 
 
 The other 25 upstream paths (simple formats, complete downloads, words, audio timings, commentaries, and other datasets) are left out because the adapter does not call them. Missing resources return `404` with an HTML body, which the spec documents for three of the four paths without a body schema.
 
-**The daily verse is not an HTTP feature.** The endpoint returns the whole calendar dataset (750 verses and 14 holidays). The npm client then picks a verse with its `pickVerseOfTheDay` algorithm in the browser. The spec does not describe that algorithm. An Effect client that must match AO Lab's daily verse needs to port `verseOfTheDay.ts` from the MIT client, with its notice.
+**The daily verse is not an HTTP feature.** The endpoint returns the whole calendar dataset (750 verses and 14 holidays). The npm client then picks a verse with its `pickVerseOfTheDay` algorithm in the browser. The spec does not describe that algorithm. Bible SDK ports that algorithm, with AO Lab's MIT notice, in `src/providers/ao-lab-verse-of-the-day.ts`. On the 2026-12-17 calendar it picks the same verse as `free-use-bible-api` 1.16.0 on every day from 1990 through 2060.
 
 ## What an Effect client needs
 
@@ -126,3 +126,6 @@ Other gaps:
 - Ajv 2020-12 against ten live responses: the catalog; books for `BSB`, `HBOMAS`, and `aab_wft`; chapters `BSB` John 3 and Psalm 3, `HBOMAS` Genesis 1, `ARBNAV` John 1, and `aab_wft` Mark 1; and the calendar. All fail strictly for the reasons above, and all pass with open objects. A malformed verse still fails.
 - `@tim-smart/openapi-gen` 1.0.5 generates an Effect `HttpClient` client that typechecks against Effect 4.2.1. It fetched all four operations live and returned `HttpClientError` for a missing chapter.
 - The Bible SDK adapter decodes live `BSB`, `HBOMAS`, `ARBNAV`, and `aab_wft` data and the calendar.
+- `@effect/openapi-generator` 4.2.1 generates a client whose decoders accept all ten live responses, because Effect structs ignore unknown keys. The adapter does not use it: the generated client adds about 30 KB minified (6 KB gzip) plus Effect's HTTP client, makes every upstream field required, and still needs AO Lab's error mapping and the adapter's own validation. The four operations are hand-written GETs instead.
+- `httpGetJson` calls `fetch` directly rather than through Effect's `HttpClient`, so the script tag stays lean: `bible-sdk.js` is 109.0 KB gzip with the direct adapter and the ported notice, against 109.8 KB with `free-use-bible-api`.
+- The direct adapter matches the former `free-use-bible-api` adapter on saved live responses for 18 passages, the catalog, books, chapters, and nine daily verse dates through the data, display, and Effect surfaces, including errors, retry counts, and request URLs. Malformed JSON now reports the shared message "Bible provider returned invalid data." with the same `invalid_response` code.

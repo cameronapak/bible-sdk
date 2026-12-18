@@ -450,7 +450,7 @@ console.log(daily.passage.attribution.text);</textarea>
           <table>
             <thead><tr><th scope="col">Provider</th><th scope="col">Native calendar</th><th scope="col">Daily selection</th></tr></thead>
             <tbody>
-              <tr><td>AO Lab</td><td>Supported</td><td>Its SDK follows a shared, deterministic yearly order with Christian holidays, using an <a href="https://bible.helloao.org/docs/reference/datasets/#verse-of-the-day">MIT-licensed reference dataset</a>.</td></tr>
+              <tr><td>AO Lab</td><td>Supported</td><td>Bible SDK ports AO Lab's MIT selection, a shared, deterministic yearly order with Christian holidays, using an <a href="https://bible.helloao.org/docs/reference/datasets/#verse-of-the-day">MIT-licensed reference dataset</a>.</td></tr>
               <tr><td>YouVersion</td><td>Supported</td><td>Its <a href="https://developers.youversion.com/api/verse-of-the-days">calendar API</a> accepts day 1-366, with no year parameter. The SDK accepts only dates in the runtime's current year, not historical or future-year lookups. This does not promise a published schedule for future days.</td></tr>
               <tr><td>fetch.bible</td><td>No native calendar documented</td><td>Its <a href="https://fetch.bible/access/client/">client API</a> provides Bible text, not daily selections. Opt into the shared calendar.</td></tr>
               <tr><td>bible-api.com</td><td>No native calendar documented</td><td>Random verses are not a daily calendar. Opt into the shared reference calendar.</td></tr>
@@ -913,7 +913,7 @@ scriptureInline({
           <tbody>
             <tr><td><code>scriptureInline(options)</code></td><td>Finds and links references. Takes the <a href="#references">Bible references</a> options and returns <code>{ links, stop }</code>; <code>stop()</code> restores the plain text.</td></tr>
             <tr><td><code>defineScripturePassage(options)</code></td><td>Registers <code>&lt;bible-sdk-passage&gt;</code>, deprecated <code>&lt;bible-sk-passage&gt;</code>, and compatible <code>&lt;si-passage&gt;</code>. Provider options set page-wide defaults; attributes override them.</td></tr>
-            <tr><td><code>aoLabProvider</code></td><td>The default provider, using the <code>free-use-bible-api</code> SDK. <code>helloaoProvider</code> remains a deprecated alias.</td></tr>
+            <tr><td><code>aoLabProvider</code></td><td>The default provider, calling AO Lab's API directly through the shared Effect <code>httpGetJson</code> helper on <code>fetch</code>. <code>helloaoProvider</code> remains a deprecated alias.</td></tr>
             <tr><td><code>createYouVersionProvider({ yvpPublicAppKey, yvpApiHost })</code></td><td>Creates the optional YouVersion provider.</td></tr>
             <tr><td><code>definePassageInput()</code></td><td>Registers <code>&lt;bible-sdk-passage-input&gt;</code>, deprecated <code>&lt;bible-sk-passage-input&gt;</code>, and compatible <code>&lt;si-passage-input&gt;</code>.</td></tr>
             <tr><td><code>defineVersionInput(options)</code></td><td>Registers <code>&lt;bible-sdk-version-input&gt;</code>, deprecated <code>&lt;bible-sk-version-input&gt;</code>, and compatible <code>&lt;si-version-input&gt;</code>. Shares provider defaults with <code>defineScripturePassage()</code>.</td></tr>

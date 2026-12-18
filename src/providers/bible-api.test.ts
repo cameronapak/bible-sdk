@@ -2,7 +2,7 @@ import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import { FreeUseBibleApi } from "free-use-bible-api";
+import { stubAOLab } from "../test/ao-lab-fetch";
 import { createScriptureClient } from "../data.js";
 import { createScriptureClient as createEffectClient, RequestPolicy } from "../data-effect.js";
 import { createBibleApiProvider } from "./bible-api.js";
@@ -268,7 +268,7 @@ it("has no native daily calendar and only uses AO Lab's calendar when explicitly
   expect(client.capabilities.verseOfTheDay).toBe(false);
   await expect(client.getVerseOfTheDay()).rejects.toMatchObject({ code: "unsupported" });
   expect(transport).not.toHaveBeenCalled();
-  vi.spyOn(FreeUseBibleApi.prototype, "getVerseOfTheDay").mockResolvedValue({ book: "JHN", chapter: 3, verse: 2, endVerse: 4, categories: [] });
+  stubAOLab(() => ({ verses: [{ book: "JHN", chapter: 3, verse: 2, endVerse: 4, categories: [] }] }));
   const daily = await client.getVerseOfTheDay({ calendarSource: "ao-lab", date: "2026-11-14" });
   expect(daily.calendarSource.provider).toBe("helloao");
   expect(daily.passage).toMatchObject({ provider: "bible-api", passageId: "JHN.3.2-4", text: "<script>literal</script> & words.\nLast." });
