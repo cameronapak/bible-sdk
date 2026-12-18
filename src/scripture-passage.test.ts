@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { BIBLE_CSS_STYLESHEET_URL } from "@youversion/platform-core";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BibleProvider } from "./providers";
 import { createScriptureClient } from "./data";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { BIBLE_TOKENS, defineScripturePassage } from "./scripture-passage";
 import { stubAOLab } from "./test/ao-lab-fetch";
+
+// YouVersion's Bible CSS. Its path is a compatibility major, not a package version.
+const BIBLE_CSS_STYLESHEET_URL = "https://cdn.youversion.com/platform/1/bible.css";
 
 defineScripturePassage();
 

@@ -57,3 +57,14 @@ it("uses a provided Fetch and RequestInit, and interruption aborts a body that i
   await Effect.runPromise(Fiber.interrupt(fiber));
   expect(signal.aborted).toBe(true);
 });
+
+it("replaces RequestInit headers case-insensitively instead of joining them", async () => {
+  const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: globalThis.RequestInit) => Response.json({}));
+  await Effect.runPromise(httpGetJson("test", "https://example.test/", { headers: { "X-Key": "ours" } }).pipe(
+    Effect.provideService(Fetch, fetchImpl as typeof fetch),
+    Effect.provideService(RequestInit, { headers: [["x-key", "host"], ["x-other", "kept"]] }),
+  ));
+  const sent = new Headers(fetchImpl.mock.calls[0]![1]!.headers);
+  expect(sent.get("x-key")).toBe("ours");
+  expect(sent.get("x-other")).toBe("kept");
+});

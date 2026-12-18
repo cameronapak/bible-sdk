@@ -2,18 +2,16 @@ import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { Effect, Fiber, Layer, Schema, Tracer } from "effect";
 import { TestClock } from "effect/testing";
-import * as youversion from "@youversion/platform-core";
 import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
 import { createYouVersionProvider, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
 import { stubAOLab } from "./test/ao-lab-fetch";
-
-vi.mock("@youversion/platform-core", async (original) => ({
-  ...await original<typeof youversion>(), getPassage: vi.fn(), getVersion: vi.fn(), getVerses: vi.fn(), getBooks: vi.fn(), getChapters: vi.fn(), getVOTD: vi.fn(),
-}));
+import { stubYouVersion } from "./test/youversion-fetch";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const bsb = { id: 3034, localized_title: "BSB", localized_abbreviation: "BSB", language_tag: "en", copyright: "Required notice" };
 
 it("resolves AO Lab's holiday range through the selected version with full passage guidance", async () => {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
@@ -63,65 +61,79 @@ it.effect("uses YouVersion's current-year day number across leap day without DST
   yield* TestClock.setTime(Date.parse("2028-07-10T12:00:00Z"));
   const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   expect(client.capabilities.verseOfTheDay).toBe(true);
-  vi.mocked(youversion.getVerses).mockResolvedValue({ data: [{ id: "16" }] } as Awaited<ReturnType<typeof youversion.getVerses>>);
-  vi.mocked(youversion.getPassage).mockResolvedValue({ id: "JHN.3.16", reference: "John 3:16", content: "Exact Scripture." });
-  vi.mocked(youversion.getVersion).mockResolvedValue({ id: 3034, localized_title: "BSB", localized_abbreviation: "BSB", language_tag: "en", copyright: "Required notice" } as Awaited<ReturnType<typeof youversion.getVersion>>);
+  let fixedDay: number | undefined;
+  stubYouVersion((path) => {
+    const daily = /^\/verse-of-the-days\/(\d+)$/.exec(path);
+    if (daily) return { day: fixedDay ?? Number(daily[1]), passage_id: "JHN.3.16", image_id: null };
+    if (path.endsWith("/verses")) return { data: [{ id: "16" }] };
+    if (path.includes("/passages/")) return { id: "JHN.3.16", reference: "John 3:16", content: "Exact Scripture." };
+    return bsb;
+  });
   for (const [date, day] of [["2028-01-01", 1], ["2028-02-29", 60], ["2028-03-01", 61], ["2028-12-31", 366]] as const) {
-    vi.mocked(youversion.getVOTD).mockImplementation(async (_client, requestedDay) => ({ day: requestedDay, passage_id: "JHN.3.16", image_id: null }));
     const daily = yield* client.getVerseOfTheDay({ date });
     expect(daily.calendarSource).toEqual({ provider: "youversion", sourceUrl: `https://api.youversion.com/v1/verse-of-the-days/${day}` });
     expect(daily.passage.text).toBe("Exact Scripture.");
     expect(daily.passage.instructions).toContainEqual(expect.objectContaining({ code: "youversion-terms" }));
   }
   expect(yield* Effect.flip(client.getVerseOfTheDay({ date: "2027-12-31" }))).toMatchObject({ code: "unsupported" });
-  vi.mocked(youversion.getVOTD).mockResolvedValue({ day: 2, passage_id: "JHN.3.16", image_id: null });
+  fixedDay = 2;
   expect(yield* Effect.flip(client.getVerseOfTheDay({ date: "2028-01-01" }))).toMatchObject({ code: "invalid_response" });
 }));
 
 it("reads YouVersion's empty 204 collections and doesn't retry rate limits or browser-blocked 429s", async () => {
   const listBooks = () => createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) }).listBooks({ versionId: "3034" });
-  const books = vi.mocked(youversion.getBooks);
-  // The SDK returns "" for a 204 without a content type and undefined for an empty JSON body.
-  for (const empty of ["", undefined]) {
-    books.mockResolvedValueOnce(empty as unknown as Awaited<ReturnType<typeof youversion.getBooks>>);
+  let answer: () => unknown = () => undefined;
+  const requests = stubYouVersion(() => answer());
+  // 204 No Content, with and without a JSON content type.
+  for (const empty of [() => new Response(null, { status: 204 }), () => new Response(null, { status: 204, headers: { "content-type": "application/json" } })]) {
+    answer = empty;
     expect(await listBooks()).toEqual([]);
   }
   // A browser sees a 429 without CORS headers as a rejected fetch.
-  for (const [cause, code, attempts] of [[new TypeError("Failed to fetch"), "network", 1], [{ status: 429 }, "rate_limit", 1], [{ status: 503 }, "network", 3]] as const) {
-    books.mockReset().mockRejectedValue(cause);
+  for (const [respond, code, attempts] of [
+    [() => { throw new TypeError("Failed to fetch"); }, "network", 1],
+    [() => new Response(null, { status: 429, headers: { "retry-after": "7" } }), "rate_limit", 1],
+    [() => new Response(null, { status: 503 }), "network", 3],
+  ] as const) {
+    answer = respond;
+    requests.length = 0;
     await expect(listBooks()).rejects.toMatchObject({ code });
-    expect(books).toHaveBeenCalledTimes(attempts);
+    expect(requests).toHaveLength(attempts);
   }
 });
 
 it.effect("places YouVersion footnotes in plain text, skipping verse labels, references, and cross references", () => Effect.gen(function*() {
   const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   expect(client.capabilities.notes).toBe(true);
-  vi.mocked(youversion.getVerses).mockResolvedValue({ data: [{ id: "15" }, { id: "16" }] } as Awaited<ReturnType<typeof youversion.getVerses>>);
-  vi.mocked(youversion.getVersion).mockResolvedValue({ id: 3034, localized_title: "BSB", localized_abbreviation: "BSB", language_tag: "en", copyright: "Required notice" } as Awaited<ReturnType<typeof youversion.getVersion>>);
-  const text = "that everyone may have life. For God gave His one and only Son.";
-  vi.mocked(youversion.getPassage).mockImplementation(async (_client, _version, id, format) => ({ id, reference: "John 3:15-16", content: format === "text" ? text
-    : '<div class="p"><span class="yv-v" v="15"></span><span class="yv-vlbl">15</span>that everyone may have life.<span class="yv-n x"><span class="xt">Num 21:9</span></span><span class="yv-n f"><span class="fr">3:15 </span><span class="ft">Or </span><span class="fqa">in Him</span><span class="ft">.</span></span> <span class="yv-v" v="16"></span><span class="yv-vlbl">16</span> <span class="wj">For God gave <span class="add">His</span> one and only</span> <span class="yv-n f"><span class="fr">3:16 </span><span class="ft">Or </span><span class="fqa">unique</span><span class="ft"> ; &amp; more</span></span><span class="wj">Son.</span></div>' }));
+  let plain = "that everyone may have life. For God gave His one and only Son.";
+  let html = '<div class="p"><span class="yv-v" v="15"></span><span class="yv-vlbl">15</span>that everyone may have life.<span class="yv-n x"><span class="xt">Num 21:9</span></span><span class="yv-n f"><span class="fr">3:15 </span><span class="ft">Or </span><span class="fqa">in Him</span><span class="ft">.</span></span> <span class="yv-v" v="16"></span><span class="yv-vlbl">16</span> <span class="wj">For God gave <span class="add">His</span> one and only</span> <span class="yv-n f"><span class="fr">3:16 </span><span class="ft">Or </span><span class="fqa">unique</span><span class="ft"> ; &amp; more</span></span><span class="wj">Son.</span></div>';
+  const requests = stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "15" }, { id: "16" }] };
+    if (path.includes("/passages/")) return { id: decodeURIComponent(path.split("/").pop()!), reference: "John 3:15-16", content: url.searchParams.get("format") === "text" ? plain : html };
+    return bsb;
+  });
   const passage = yield* client.getPassage({ versionId: "3034", passageId: "JHN.3.15-16", includeNotes: true });
-  expect(passage.text).toBe(text);
+  expect(passage.text).toBe(plain);
   expect(passage.notes).toEqual([
     { passageId: "JHN.3.15", offset: "that everyone may have life.".length, text: "Or in Him." },
-    { passageId: "JHN.3.16", offset: text.indexOf(" Son."), text: "Or unique; & more" },
+    { passageId: "JHN.3.16", offset: plain.indexOf(" Son."), text: "Or unique; & more" },
   ]);
+  // Notes come from YouVersion's untransformed HTML.
+  expect(requests.filter(({ url }) => url.searchParams.get("format") === "html").map(({ url }) => url.search)).toEqual(["?format=html&include_headings=false&include_notes=true"]);
   // Entities and single quotes decode like HTML. Different Scripture of the same length places nothing.
   const cases: [string, string, number[]][] = [
     ["God’s Son.", "<span class='yv-v' v='16'></span>God&rsquo;s<span class='yv-n f'><span class='ft'>Note</span></span> Son.", [5]],
     ["Word—next.", '<span class="yv-v" v="16"></span>Word&mdash;<span class="yv-n f"><span class="ft">Note</span></span>next.', [5]],
     ["Alpha beta.", '<span class="yv-v" v="16"></span>His<span class="yv-n f"><span class="ft">Note</span></span> one Son.', []],
   ];
-  for (const [plain, html, offsets] of cases) {
-    vi.mocked(youversion.getPassage).mockImplementation(async (_client, _version, id, format) => ({ id, reference: "John 3:16", content: format === "text" ? plain : html }));
+  for (const [text, markup, offsets] of cases) {
+    plain = text; html = markup;
     expect((yield* client.getPassage({ versionId: "3034", passageId: "JHN.3.16", includeNotes: true })).notes!.map((note) => note.offset)).toEqual(offsets);
   }
   // Without includeNotes, YouVersion's HTML is not requested.
-  vi.mocked(youversion.getPassage).mockClear();
+  requests.length = 0;
   expect(yield* client.getPassage({ versionId: "3034", passageId: "JHN.3.15-16" })).not.toHaveProperty("notes");
-  expect(vi.mocked(youversion.getPassage).mock.calls.map((call) => call[3])).toEqual(["text"]);
+  expect(requests.filter(({ url }) => url.pathname.includes("/passages/")).map(({ url }) => url.searchParams.get("format"))).toEqual(["text"]);
 }));
 
 it.effect("validates dates and calendar references, and evaluates today when the Effect runs", () => Effect.gen(function*() {
@@ -206,8 +218,7 @@ it.effect("discovers AO Lab and YouVersion books and chapters through the same p
   expect(yield* helloao.listBooks()).toEqual([{ id: "JHN", title: "John" }]);
   expect(yield* helloao.listChapters({ bookId: "JHN" })).toEqual([{ number: 2, passageId: "JHN.2" }, { number: 3, passageId: "JHN.3" }]);
   expect(yield* Effect.flip(helloao.listChapters({ bookId: "GEN" }))).toMatchObject({ code: "unavailable" });
-  vi.mocked(youversion.getBooks).mockResolvedValue({ data: [{ id: "JHN", title: "John" }] } as Awaited<ReturnType<typeof youversion.getBooks>>);
-  vi.mocked(youversion.getChapters).mockResolvedValue({ data: [{ id: "2", passage_id: "JHN.2" }] } as Awaited<ReturnType<typeof youversion.getChapters>>);
+  stubYouVersion((path) => path.endsWith("/chapters") ? { data: [{ id: "2", passage_id: "JHN.2" }] } : { data: [{ id: "JHN", title: "John" }] });
   const yv = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   expect(yield* yv.listBooks()).toEqual([{ id: "JHN", title: "John" }]);
   expect(yield* yv.listChapters({ bookId: "JHN" })).toEqual([{ number: 2, passageId: "JHN.2" }]);
@@ -478,19 +489,28 @@ it.effect("evicts source payloads rather than retaining them in upstream transpo
   expect(resources.counts.get("https://v1.fetch.bible/bibles/eng_test0/txt/3jn.json")).toBe(2);
 }));
 
-it.live("does not retry YouVersion attribution or schema failures through its actual display SDK", () => Effect.gen(function*() {
+it.live("does not retry YouVersion attribution or schema failures in its display path", () => Effect.gen(function*() {
   let malformed = false;
-  const transport = vi.fn(async (input: string | URL | Request) => Response.json(String(input).includes("/passages/")
+  const requests = stubYouVersion((path) => path.includes("/passages/")
     ? malformed ? { content: 42 } : { id: "JHN.3.16", reference: "John 3:16", content: "<p>Words.</p>" }
-    : { id: 3034, title: "Test", abbreviation: "T", localized_title: "Test", localized_abbreviation: "T", language_tag: "en", books: ["JHN"], youversion_deep_link: "https://bible.com/bible/3034" }));
-  vi.stubGlobal("fetch", transport);
+    : { id: 3034, localized_title: "Test", localized_abbreviation: "T", language_tag: "en" });
   const provider = createYouVersionProvider({ yvpPublicAppKey: "test-public-key" });
   expect(yield* Effect.flip(provider.effects.getPassageDisplay("3034", "JHN.3.16"))).toMatchObject({ code: "unavailable", retryable: false });
-  expect(transport).toHaveBeenCalledTimes(2);
+  expect(requests).toHaveLength(2);
   malformed = true;
   expect(yield* Effect.flip(provider.effects.getPassageDisplay("3034", "JHN.3.16"))).toMatchObject({ code: "invalid_response", retryable: false });
-  expect(transport).toHaveBeenCalledTimes(4);
+  expect(requests).toHaveLength(4);
 }));
+
+it("renders YouVersion display on servers through jsdom and omits the installation ID without storage", async () => {
+  expect(globalThis.DOMParser).toBeUndefined();
+  const requests = stubYouVersion((path) => path.includes("/passages/")
+    ? { id: "JHN.3.16", reference: "John 3:16", content: '<p><span class="yv-v" v="16"></span>Words.<script>x()</script></p>' }
+    : bsb);
+  const display = await createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("3034", "JHN.3.16");
+  expect(display.html).toBe('<p data-yv-transformed=""><span class="yv-v" v="16">Words.</span></p>');
+  expect(requests.every(({ headers }) => !headers.has("x-yvp-installation-id") && headers.get("x-yvp-sdk")?.startsWith("BibleSDK="))).toBe(true);
+});
 
 it("keeps display-only custom providers compatible and reports unsupported data operations", async () => {
   const provider: BibleProvider = { id: "custom", defaultVersionId: "custom-version", async getPassage() { return { html: "Safe text", version: { id: "custom-version", title: "Custom", abbreviation: "C" }, attribution: "Owner" }; } };
@@ -501,13 +521,16 @@ it("keeps display-only custom providers compatible and reports unsupported data 
 });
 
 it.effect("uses YouVersion's text API and fresh attribution, never HTML scraping or cached copyright", () => Effect.gen(function*() {
-  vi.mocked(youversion.getVerses).mockResolvedValue({ data: [{ id: "16" }, { id: "17" }] } as Awaited<ReturnType<typeof youversion.getVerses>>);
-  vi.mocked(youversion.getPassage).mockImplementation(async (_client, _version, _passage, format, headings, notes) => ({
-    id: "JHN.3.16-17", reference: "John 3:16-17",
-    content: format === "text" && headings === false && notes === false ? "Exact words.\nNext line." : "<h1>Editorial heading</h1><p>Wrong representation</p>",
-  }));
-  const version = { id: 3034, localized_title: "Berean Standard Bible", localized_abbreviation: "BSB", language_tag: "en", copyright: "First copyright" } as Awaited<ReturnType<typeof youversion.getVersion>>;
-  vi.mocked(youversion.getVersion).mockResolvedValueOnce(version).mockResolvedValueOnce({ ...version, copyright: "Updated copyright" });
+  const base = { id: 3034, localized_title: "Berean Standard Bible", localized_abbreviation: "BSB", language_tag: "en", copyright: "First copyright" };
+  let version: Record<string, unknown> = base;
+  stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "16" }, { id: "17" }] };
+    if (path.includes("/passages/")) {
+      const plain = url.searchParams.get("format") === "text" && url.searchParams.get("include_headings") === "false" && url.searchParams.get("include_notes") === "false";
+      return { id: "JHN.3.16-17", reference: "John 3:16-17", content: plain ? "Exact words.\nNext line." : "<h1>Editorial heading</h1><p>Wrong representation</p>" };
+    }
+    return version;
+  });
   const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test-public-key", yvpApiHost: "api.example.test" }) });
   const first = yield* client.getPassage({ passageId: "JHN.3.16-17" });
   expect(first.text).toBe("Exact words.\nNext line.");
@@ -516,14 +539,15 @@ it.effect("uses YouVersion's text API and fresh attribution, never HTML scraping
   expect(first.display.nativeHtml?.stylesheets.map((sheet) => sheet.kind)).toEqual(["bible", "font"]);
   expect(first.instructions).toContainEqual(expect.objectContaining({ code: "youversion-commercial-use", level: "required" }));
   expect(first.instructions).toContainEqual(expect.objectContaining({ code: "youversion-ai-use", level: "required" }));
+  version = { ...base, copyright: "Updated copyright" };
   expect((yield* client.getPassage({ passageId: "JHN.3.16-17" })).attribution.text).toContain("Updated copyright");
   for (const malformed of [{ copyright: 42 }, { copyright: "", promotional_content: 42 }, { publisher_url: 42 }]) {
-    vi.mocked(youversion.getVersion).mockResolvedValue({ ...version, ...malformed } as unknown as typeof version);
+    version = { ...base, ...malformed };
     expect(yield* Effect.flip(client.getPassage({ passageId: "JHN.3.16" }))).toMatchObject({ code: "invalid_response", retryable: false });
   }
-  vi.mocked(youversion.getVersion).mockResolvedValue({ ...version, copyright: null, promotional_content: "Fallback attribution" });
+  version = { ...base, copyright: null, promotional_content: "Fallback attribution" };
   expect((yield* client.getPassage({ passageId: "JHN.3.16" })).attribution.text).toContain("Fallback attribution");
-  vi.mocked(youversion.getVersion).mockResolvedValue({ ...version, copyright: "", promotional_content: null });
+  version = { ...base, copyright: "", promotional_content: null };
   expect(yield* Effect.flip(client.getPassage({ passageId: "JHN.3.16" }))).toMatchObject({ code: "unavailable" });
   expect(yield* Effect.flip(createScriptureClient({ provider: createYouVersionProvider({}) }).getPassage({ passageId: "JHN.3.16" }))).toMatchObject({ code: "authentication" });
 }));
@@ -563,7 +587,7 @@ it.effect("reports malformed upstream structures as invalid responses rather tha
   expect(yield* Effect.flip(client.listVersions())).toMatchObject({ code: "invalid_response" });
   payload = { translations: [{ id: "good", name: "Good", language: "spa" }] };
   expect(yield* client.listVersions()).toMatchObject([{ id: "good", language: "es" }]);
-  vi.mocked(youversion.getBooks).mockResolvedValue({ data: null } as unknown as Awaited<ReturnType<typeof youversion.getBooks>>);
+  stubYouVersion(() => ({ data: null }));
   const yv = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   expect(yield* Effect.flip(yv.listBooks())).toMatchObject({ code: "invalid_response" });
 }));

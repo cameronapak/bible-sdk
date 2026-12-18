@@ -78,7 +78,6 @@
     "changeset": "changeset"
   },
   "dependencies": {
-    "@youversion/platform-core": "^3.4.0",
     "effect": "^4.2.1",
     "grab-bcv": "^0.1.11",
     "sanitize-html": "^2.19.0"

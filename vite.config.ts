@@ -1,9 +1,12 @@
 import { defineConfig } from "vite";
+import { version } from "./package.json" with { type: "json" };
 
 // `vite build` makes the drop-in browser script for script tags and CDNs.
 // `vite build --mode lib` makes the ES module for bundlers, leaving dependencies to the bundler.
 // `vite build --mode site` builds the homepage and docs separately from the published package.
 export default defineConfig(({ mode, command }) => ({
+  // Bible SDK reports its own version to YouVersion in X-YVP-Sdk.
+  define: { __BIBLE_SDK_VERSION__: JSON.stringify(version) },
   publicDir: mode === "site" || command === "serve" ? "public" : false,
   envPrefix: ["VITE_", "YVP_"],
   server: { host: true, allowedHosts: true },
@@ -36,7 +39,7 @@ export default defineConfig(({ mode, command }) => ({
               },
               formats: ["es"], fileName: (_format, name) => `${name}.js`,
             },
-            rolldownOptions: { external: [/^@youversion\//, /^effect(?:\/|$)/, "grab-bcv", "sanitize-html"], output: { comments: { legal: true } } },
+            rolldownOptions: { external: [/^effect(?:\/|$)/, "grab-bcv", "sanitize-html"], output: { comments: { legal: true } } },
           }
         : {
             lib: { entry: "src/embed.ts", name: "BibleSDK", formats: ["iife"], fileName: () => "bible-sdk.js" },
