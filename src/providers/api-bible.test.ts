@@ -2,8 +2,8 @@ import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { Effect, Fiber, Redacted, Tracer } from "effect";
 import { HttpClient } from "effect/http";
-import { FreeUseBibleApi } from "free-use-bible-api";
 import { createBibleClient } from "@americanbible/api-bible-sdk";
+import { stubAOLab } from "../test/ao-lab-fetch";
 import { TestClock } from "effect/testing";
 import { createScriptureClient } from "../data.js";
 import { createScriptureClient as createEffectClient, RequestPolicy } from "../data-effect.js";
@@ -71,7 +71,7 @@ it("opts into a reference calendar without losing daily passage reporting or pub
   const { client } = setup();
   expect(client.capabilities.verseOfTheDay).toBe(false);
   await expect(client.getVerseOfTheDay({ date: "2026-12-25" })).rejects.toMatchObject({ code: "unsupported" });
-  vi.spyOn(FreeUseBibleApi.prototype, "getVerseOfTheDay").mockResolvedValue({ book: "JHN", chapter: 3, verse: 16, endVerse: 18, categories: [] });
+  stubAOLab(() => ({ verses: [{ book: "JHN", chapter: 3, verse: 16, endVerse: 18, categories: [] }] }));
   const daily = await client.getVerseOfTheDay({ calendarSource: "ao-lab", date: "2026-12-25" });
   expect(daily.calendarSource.provider).toBe("helloao");
   expect(daily.passage).toMatchObject({

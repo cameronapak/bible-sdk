@@ -96,7 +96,7 @@ console.log(daily.passage.attribution.text);
 
 | Provider | Native calendar (`capabilities.verseOfTheDay`) | Notes |
 | --- | --- | --- |
-| AO Lab | `true` | Its SDK selects from an [MIT-licensed reference dataset](https://bible.helloao.org/docs/reference/datasets/#verse-of-the-day), using the shared convention, including Christian holidays. Dates have a deterministic yearly order. |
+| AO Lab | `true` | Bible SDK ports AO Lab's MIT selection and picks from an [MIT-licensed reference dataset](https://bible.helloao.org/docs/reference/datasets/#verse-of-the-day), using the shared convention, including Christian holidays. Dates have a deterministic yearly order. |
 | YouVersion | `true` | Its [calendar API](https://developers.youversion.com/api/verse-of-the-days) accepts day 1-366, with no year parameter. The SDK accepts only dates in the runtime's current year, not historical or future-year lookups. This does not promise a published schedule for future days. |
 | fetch.bible | `false` | No native calendar is documented in its [client API](https://fetch.bible/access/client/). Opt into the shared reference calendar. |
 | bible-api.com | `false` | Random verses are not a daily calendar. Opt into the shared reference calendar. |
@@ -305,7 +305,7 @@ scriptureInline({ root: document.querySelector("article") });
 | --- | --- |
 | `scriptureInline(options)` | Finds and links references. Takes the [Bible references](#bible-references) options and returns `{ links, stop }`. `stop()` restores the plain text. |
 | `defineScripturePassage(options)` | Registers `<bible-sdk-passage>`, deprecated `<bible-sk-passage>`, and compatible `<si-passage>`. Accepts the provider options above as page-wide defaults. Passage attributes override them. |
-| `aoLabProvider` | The default provider, using the `free-use-bible-api` SDK. `helloaoProvider` remains a deprecated alias. |
+| `aoLabProvider` | The default provider, calling AO Lab's API directly through the shared Effect `httpGetJson` helper on `fetch`. `helloaoProvider` remains a deprecated alias. |
 | `createYouVersionProvider({ yvpPublicAppKey, yvpApiHost })` | Creates the optional YouVersion provider. |
 | `definePassageInput()` | Registers `<bible-sdk-passage-input>`, deprecated `<bible-sk-passage-input>`, and compatible `<si-passage-input>`. |
 | `defineVersionInput(options)` | Registers `<bible-sdk-version-input>`, deprecated `<bible-sk-version-input>`, and compatible `<si-version-input>`. Shares provider defaults with `defineScripturePassage()`. |

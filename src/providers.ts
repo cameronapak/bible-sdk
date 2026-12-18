@@ -1,8 +1,8 @@
-import { FreeUseBibleApi, type ApiTranslation, type ChapterVerse } from "free-use-bible-api";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { BibleVersion, CalendarDate, ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
 import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
-import { decodeResponse, request, withPromises } from "./runtime.js";
+import { decodeResponse, httpGetJson, request, requestError, withPromises } from "./runtime.js";
+import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
 
 export type { BibleVersion } from "./data-types.js";
@@ -82,6 +82,22 @@ const helloaoChapter = decodeResponse(Schema.Struct({
   book: Schema.Struct({ name: Schema.String }),
   chapter: Schema.Struct({ content: chapterContent, footnotes: Schema.optional(Schema.Array(Schema.Struct({ noteId: Schema.Number, text: Schema.String }))) }),
 }));
+// The fields AO Lab's daily verse selection reads. The selected verse is checked more strictly below.
+const helloaoCalendar = decodeResponse(Schema.Struct({
+  verses: Schema.Array(Schema.Struct({
+    book: Schema.String, chapter: Schema.Number, verse: Schema.Number, endVerse: Schema.optional(Schema.Number),
+    categories: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+    addedIn: Schema.optional(Schema.NullOr(Schema.Number)), removedIn: Schema.optional(Schema.NullOr(Schema.Number)),
+  })),
+  holidays: Schema.optional(Schema.Array(Schema.Struct({
+    id: Schema.String, month: Schema.optional(Schema.NullOr(Schema.Number)), day: Schema.optional(Schema.NullOr(Schema.Number)), dates: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  }))),
+}));
+const AO_LAB_API = "https://bible.helloao.org/api";
+// Keeps the Error cause AO Lab's former client gave status failures; the classification is the shared one.
+const helloaoGet = (operation: string, url: string) => httpGetJson(operation, url, {
+  check: ({ status }) => status >= 200 && status < 300 ? undefined : requestError(new Error(`Failed request to ${url}. Status: ${status}`)),
+});
 // An empty collection is a 204 with no body, which the SDK returns as undefined or "".
 const youversionList = <S extends Schema.Constraint & { DecodingServices: never }>(item: S) => {
   const decode = decodeResponse(Schema.Struct({ data: Schema.Array(item), next_page_token: Schema.optional(Schema.NullOr(Schema.String)) }));
@@ -91,14 +107,14 @@ const youversionList = <S extends Schema.Constraint & { DecodingServices: never 
 // headers, so a browser sees it as a rejected fetch (TypeError). Retrying either adds load while limited.
 const youversionRetry = (error: ScriptureError) => error.code !== "rate_limit" && !(error.cause instanceof TypeError);
 
-function helloaoAttribution(translation: Pick<ApiTranslation, "name" | "licenseNotice" | "licenseUrl"> & { website?: string }) {
+function helloaoAttribution(translation: { name: string; licenseNotice?: string | null; licenseUrl: string; website?: string }) {
   return {
     text: `${translation.licenseNotice || `${translation.name}. ${translation.licenseUrl}`}${translation.website ? " · Translation website" : ""} · Source: AO Lab Free Use Bible API`,
     html: `${translation.licenseNotice ? attributionLink(translation.licenseNotice, translation.licenseUrl) : `${attributionLink(translation.name, translation.licenseUrl)}.`}${translation.website ? ` · ${attributionLink("Translation website", translation.website)}` : ""} · Source: ${attributionLink("AO Lab Free Use Bible API", "https://bible.helloao.org/docs/")}`,
   };
 }
 
-type VersePart = ChapterVerse["content"][number];
+type VersePart = Extract<(typeof chapterContent.Type)[number], { type: "verse" }>["content"][number];
 /** One line of a verse: prose that flows inline, or a poetry line at an indent level. */
 type VerseLine = { poem?: number; parts: VersePart[] };
 
@@ -272,12 +288,13 @@ function verseHtml(content: readonly VersePart[], verseNumber: number): string {
 }
 
 export function createAOLabProvider() {
-  const api = new FreeUseBibleApi({ useCache: false });
   const cache = requestCache();
+  const chapterUrl = (versionId: string, book: string, number: number) => `${AO_LAB_API}/${encodeURIComponent(versionId)}/${encodeURIComponent(book)}/${number}.json`;
+  const calendarUrl = `${AO_LAB_API}/d/verse-of-the-day/verses.json`;
   const books = (versionId: string) => cache.get(JSON.stringify(["books", versionId]), () =>
-    request("helloao.books", (signal) => api.getTranslationBooks(versionId, undefined, { signal })).pipe(Effect.flatMap(helloaoBooks)));
+    helloaoGet("helloao.books", `${AO_LAB_API}/${encodeURIComponent(versionId)}/books.json`).pipe(Effect.flatMap(helloaoBooks)));
   const effectsChapter = (versionId: string, book: string, number: number) => cache.get(JSON.stringify(["chapter", versionId, book, number]), () =>
-    request("helloao.chapter", (signal) => api.getTranslationBookChapter(versionId, book, number, undefined, { signal })).pipe(Effect.flatMap(helloaoChapter)));
+    helloaoGet("helloao.chapter", chapterUrl(versionId, book, number)).pipe(Effect.flatMap(helloaoChapter)));
   const effects: BibleDisplayProvider = {
     id: "helloao",
     defaultVersionId: "BSB",
@@ -285,16 +302,15 @@ export function createAOLabProvider() {
     clearCache: cache.clear,
     getVerseOfTheDay: Effect.fn("helloao.getVerseOfTheDay")(function*(date) {
       yield* Schema.decodeUnknownEffect(CalendarDate)(date).pipe(Effect.mapError((cause) => new ScriptureError({ code: "invalid_reference", message: "Use a valid YYYY-MM-DD calendar date.", cause })));
-      const selected = yield* request("helloao.verseOfTheDay", (signal) => api.getVerseOfTheDay(date, undefined, undefined, { signal })).pipe(
-        Effect.flatMap(decodeResponse(Schema.NullOr(Schema.Struct({
-          book: Schema.NonEmptyString, chapter: Schema.Int.check(Schema.isGreaterThan(0)),
-          verse: Schema.Int.check(Schema.isGreaterThan(0)), endVerse: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
-        })))),
-      );
+      const calendar = yield* helloaoGet("helloao.verseOfTheDay", calendarUrl).pipe(Effect.flatMap(helloaoCalendar));
+      const selected = yield* decodeResponse(Schema.NullOr(Schema.Struct({
+        book: Schema.NonEmptyString, chapter: Schema.Int.check(Schema.isGreaterThan(0)),
+        verse: Schema.Int.check(Schema.isGreaterThan(0)), endVerse: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+      })))(pickVerseOfTheDay(calendar.verses, date, calendar.holidays));
       if (!selected) return yield* new ScriptureError({ code: "unavailable", message: "The daily verse calendar has no selection for this date." });
       return {
         passageId: `${selected.book}.${selected.chapter}.${selected.verse}${selected.endVerse === undefined ? "" : `-${selected.endVerse}`}`,
-        sourceUrl: `${api.endpoint.replace(/\/$/, "")}/api/d/verse-of-the-day/verses.json`,
+        sourceUrl: calendarUrl,
       };
     }),
     listBooks: Effect.fn("helloao.listBooks")(function*(versionId) {
@@ -356,7 +372,7 @@ export function createAOLabProvider() {
       const translation = result.translation;
       return {
         provider: "helloao",
-        source: { url: `${api.endpoint.replace(/\/$/, "")}/api/${encodeURIComponent(versionId)}/${book}/${chapter}.json`, versionId },
+        source: { url: chapterUrl(versionId, book, chapter), versionId },
         requestedPassageId: passageId,
         passageId,
         reference: `${result.book.name} ${chapter}${first === undefined ? "" : `:${first}${last !== first ? `-${last}` : ""}`}`,
@@ -380,7 +396,7 @@ export function createAOLabProvider() {
       };
     }),
     listVersions: Effect.fn("helloao.listVersions")(function*() {
-      const { translations } = yield* cache.get("translations", () => request("helloao.translations", (signal) => api.getAvailableTranslations(undefined, { signal })).pipe(Effect.tap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
+      const { translations } = yield* cache.get("translations", () => helloaoGet("helloao.translations", `${AO_LAB_API}/available_translations.json`).pipe(Effect.flatMap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
       return translations.map((translation) => ({
         id: translation.id,
         abbreviation: translation.shortName || translation.id,

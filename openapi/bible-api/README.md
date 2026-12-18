@@ -1,6 +1,6 @@
 # bible-api.com API description
 
-**Verdict: bible-api.com suits an open-source Effect client as an optional, key-free, plain-text provider, not as a default or a source of record.** No open-source Effect client for it exists. The npm search on 2026-12-17 found only plain clients, such as `the-holy-bible-api` (MIT, Promise-based), and MCP wrappers. The adapter calls these routes through Effect `HttpClient` (`httpGetJson` in `src/runtime.ts`), and one test serves each operation's documented example and fails on any route outside `openapi.json`. `openapi.json` also generates a client that typechecks and decodes live payloads, but the adapter keeps its own schemas (see [Generated client](#generated-client)). **There is no official SDK to keep,** as [ADR 0002](../../docs/decisions/0002-effect-native-architecture.md) describes. The four `/data` routes are documented, stable in the service source, open to browsers, and need no credentials. The public host allows 15 requests per 30 seconds per IP and guarantees nothing. It returns plain verse strings with structure removed, and its rights strings are shorter than the source notices they summarize.
+**Verdict: bible-api.com suits an open-source Effect client as an optional, key-free, plain-text provider, not as a default or a source of record.** No open-source Effect client for it exists. The npm search on 2026-12-17 found only plain clients, such as `the-holy-bible-api` (MIT, Promise-based), and MCP wrappers. The adapter calls these routes through the shared Effect `httpGetJson` helper on `fetch` (in `src/runtime.ts`), and one test serves each operation's documented example and fails on any route outside `openapi.json`. `openapi.json` also generates a client that typechecks and decodes live payloads, but the adapter keeps its own schemas (see [Generated client](#generated-client)). **There is no official SDK to keep,** as [ADR 0002](../../docs/decisions/0002-effect-native-architecture.md) describes. The four `/data` routes are documented, stable in the service source, open to browsers, and need no credentials. The public host allows 15 requests per 30 seconds per IP and guarantees nothing. It returns plain verse strings with structure removed, and its rights strings are shorter than the source notices they summarize.
 
 bible-api.com publishes no OpenAPI or other machine-readable spec, so [`openapi.json`](openapi.json) is an independent OpenAPI 3.1 description. It covers only the documented HTTP routes that Bible SDK's adapter calls. Everything here was checked on 2026-12-17 against the sources linked below. Nothing in this folder ships with the npm package, which publishes only `dist`.
 
@@ -27,7 +27,7 @@ Bible text has separate rights per edition. The only Scripture in this folder is
 | Description version | `2026-12-17` (`info.version`) |
 | Service code reviewed | `bible_api` `86d091e`. `app.rb` last changed in [`8e669ab`](https://github.com/seven1m/bible_api/commit/8e669ab) (2026-11-07, favicon route) |
 | Data reviewed | `open-bibles` `3c3298f`. The live catalog lists 44 translations |
-| Bible SDK adapter | `src/providers/bible-api.ts` on Effect `HttpClient` through `httpGetJson` in `src/runtime.ts`, replacing the `fetch` call in `request` from `b044c89`. Routes, schemas, and the no-retry path are unchanged |
+| Bible SDK adapter | `src/providers/bible-api.ts` on the Effect `httpGetJson` helper in `src/runtime.ts`, replacing the `fetch` call in `request` from `b044c89`. Routes, schemas, and the no-retry path are unchanged |
 | Live responses | Six: `GET /data`, `/data/web`, `/data/web/JHN`, and `/data/web/JHN/3` returned 200; `/data/web/XYZ/1` and `/data/nope` returned 404, under the 10-per-30-second 404 limit |
 | Middleware | `rack-attack` 6.8.0 (default 429 responder), local `Rack::AbuseMiddleware` |
 
@@ -58,7 +58,7 @@ Documented but deliberately not described: the user-input reference route `/{ref
 - Percent-encode every path segment. The adapter's `url()` uses `encodeURIComponent`, and the generated client encodes segments too.
 - Do not retry automatically. Independent clients behind one IP share the quota, and retries hasten the abuse block.
 - For Promise and component access, keep the Effect provider as the source and expose Promises at the edge, as the adapter does through `httpGetJson` and `withPromises` in `src/runtime.ts`. A generated client needs a base URL (`HttpClientRequest.prependUrl`), since `servers` alone does not set one.
-- Send no trace headers. Effect's `HttpClient` adds `traceparent` and `b3` by default, which makes a browser request non-simple and triggers a CORS preflight. `httpGetJson` turns propagation off.
+- Send no trace headers. Effect's `HttpClient` adds `traceparent` and `b3` by default, which makes a browser request non-simple and triggers a CORS preflight. `httpGetJson` calls `fetch` itself and adds no headers of its own.
 
 ## Authentication
 

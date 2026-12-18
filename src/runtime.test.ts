@@ -1,6 +1,7 @@
 import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
+import { Fetch, RequestInit } from "effect/http/FetchHttpClient";
 import { ScriptureError } from "./data-types.js";
 import { httpGetJson, RequestPolicy } from "./runtime.js";
 
@@ -36,4 +37,23 @@ it("lets check fail a 2xx response by its lowercase headers before JSON parsing"
     status === 200 && headers["content-type"]?.startsWith("text/html") ? missing : undefined;
   await expect(run(httpGetJson("test", "https://example.com/a", { check }))).resolves.toBe(missing);
   await expect(run(httpGetJson("test", "https://example.com/a"))).resolves.toMatchObject({ code: "invalid_response" });
+});
+
+it("uses a provided Fetch and RequestInit, and interruption aborts a body that is still streaming", async () => {
+  let signal!: AbortSignal;
+  const stalled = vi.fn(async (_url: string | URL | Request, init?: globalThis.RequestInit) => {
+    signal = init!.signal!;
+    return new Response(new ReadableStream({ start(controller) {
+      controller.enqueue(new TextEncoder().encode("{"));
+      signal.addEventListener("abort", () => controller.error(signal.reason));
+    } }));
+  });
+  const fiber = Effect.runFork(httpGetJson("test", "https://example.com/a").pipe(
+    Effect.provideService(Fetch, stalled as typeof fetch),
+    Effect.provideService(RequestInit, { credentials: "omit", method: "POST", body: "ignored" }),
+  ));
+  await vi.waitFor(() => expect(signal).toBeDefined());
+  expect(stalled.mock.calls[0]![1]).toMatchObject({ method: "GET", credentials: "omit", headers: {}, body: undefined });
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  expect(signal.aborted).toBe(true);
 });
