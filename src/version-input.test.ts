@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { BibleProvider, BibleVersion } from "./providers";
 import { defineVersionInput } from "./version-input";
 
 // jsdom does not implement form-associated internals. Real-browser checks cover forms.
-HTMLElement.prototype.attachInternals = () => ({ labels: [], setFormValue() {}, setValidity() {} }) as unknown as ElementInternals;
+const setFormValue = vi.fn();
+HTMLElement.prototype.attachInternals = () => ({ labels: [], setFormValue, setValidity() {} }) as unknown as ElementInternals;
 defineVersionInput();
 afterEach(() => { document.body.replaceChildren(); defineVersionInput({ provider: "helloao", bibleVersionId: undefined }); });
 
@@ -101,6 +102,46 @@ it("ignores stale catalogs and never guesses an equivalent ID after switching pr
   picker.value = "3034";
   expect(picker.value).toBe("3034");
   expect(picker.shadowRoot!.querySelector("input")!.getAttribute("aria-invalid")).toBe("false");
+});
+
+it("withdraws the old form value immediately and keeps an unavailable ID invalid across reconnects", async () => {
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.bibleProvider = provider(async () => versions);
+  let loaded = nextEvent(picker);
+  document.body.append(picker);
+  await loaded;
+  expect(setFormValue).toHaveBeenLastCalledWith("BSB");
+
+  loaded = nextEvent(picker);
+  picker.bibleProvider = { ...provider(async () => versions.filter(v => v.id === "spa_rv")), defaultVersionId: "spa_rv" };
+  expect.soft(setFormValue).toHaveBeenLastCalledWith(null);
+  await loaded;
+  expect(picker.value).toBe("");
+  picker.remove();
+  loaded = nextEvent(picker);
+  document.body.append(picker);
+  await loaded;
+  expect(picker.value).toBe("");
+  expect(setFormValue).toHaveBeenLastCalledWith(null);
+  expect(picker.shadowRoot!.querySelector("input")!.getAttribute("aria-invalid")).toBe("true");
+  picker.formResetCallback();
+  expect(picker.value).toBe("spa_rv");
+});
+
+it("resets to the incoming provider's default while its catalog is loading", async () => {
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.bibleProvider = provider(async () => versions);
+  let loaded = nextEvent(picker);
+  document.body.append(picker);
+  await loaded;
+
+  loaded = nextEvent(picker);
+  picker.bibleProvider = { ...provider(async () => versions), defaultVersionId: "ENGWEBP" };
+  await Promise.resolve();
+  picker.formResetCallback();
+  await loaded;
+  expect(picker.value).toBe("ENGWEBP");
+  expect(setFormValue).toHaveBeenLastCalledWith("ENGWEBP");
 });
 
 it("retries a failed catalog and applies value updates made while loading", async () => {

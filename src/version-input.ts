@@ -68,7 +68,8 @@ export class ScriptureVersionInput extends HTMLElement {
   private versions: BibleVersion[] = [];
   private filtered: BibleVersion[] = [];
   private selected?: BibleVersion;
-  private pendingValue?: string;
+  // Keep unavailable IDs across reloads. Only undefined requests the provider default.
+  private requestedId?: string;
   private provider?: BibleProvider;
   private override?: BibleProvider;
   private active = -1;
@@ -171,7 +172,7 @@ export class ScriptureVersionInput extends HTMLElement {
   disconnectedCallback(): void { this.generation++; this.cancelLoad?.(); this.close(); }
   attributeChangedCallback(name: string, old: string | null, value: string | null): void {
     if (old === value) return;
-    if (name === "value") { this.pendingValue = value ?? ""; if (!this.loading) this.commit(this.pendingValue, false); }
+    if (name === "value") this.value = value ?? "";
     else if (name === "placeholder") this.input.placeholder = value ?? "Search translations";
     else if (name === "disabled") this.updateDisabled();
     else if (name === "language") { this.language.value = value ?? "all"; this.close(); }
@@ -179,7 +180,10 @@ export class ScriptureVersionInput extends HTMLElement {
   }
 
   get value(): string { return this.selected?.id ?? ""; }
-  set value(value: string) { this.pendingValue = value; if (!this.loading) this.commit(value, false); }
+  set value(value: string) {
+    if (this.loading) this.requestedId = value;
+    else this.commit(value, false);
+  }
   get bibleProvider(): BibleProvider | undefined { return this.override; }
   set bibleProvider(provider: BibleProvider | undefined) { this.override = provider; if (this.isConnected) this.scheduleLoad(); }
   get form(): HTMLFormElement | null { return this.internals.form; }
@@ -188,7 +192,10 @@ export class ScriptureVersionInput extends HTMLElement {
   checkValidity(): boolean { return this.internals.checkValidity(); }
   reportValidity(): boolean { return this.internals.reportValidity(); }
   focus(options?: FocusOptions): void { this.input.focus(options); }
-  formResetCallback(): void { this.value = this.defaultValue(this.provider ?? resolveProvider(providerDefaults)); }
+  formResetCallback(): void {
+    if (this.loading || this.failed) this.requestedId = undefined;
+    else this.value = this.defaultValue(this.provider ?? resolveProvider(providerDefaults));
+  }
   formDisabledCallback(disabled: boolean): void { this.formDisabled = disabled; this.updateDisabled(); }
 
   private defaultValue(provider: BibleProvider): string {
@@ -250,6 +257,7 @@ export class ScriptureVersionInput extends HTMLElement {
   }
   private commit(id: string, notify: boolean): void {
     const previous = this.value;
+    this.requestedId = id;
     this.selected = this.versions.find((version) => version.id === id);
     this.input.value = this.selected ? labelOf(this.selected) : "";
     this.internals.setFormValue(this.selected?.id ?? null);
@@ -260,7 +268,6 @@ export class ScriptureVersionInput extends HTMLElement {
     else this.status.textContent = `${this.versions.filter((version) => !this.language.value || this.language.value === "all" || version.language === this.language.value).length} translations available`;
     this.close();
     if (notify && previous !== this.value) {
-      this.pendingValue = this.value;
       this.dispatchEvent(new CustomEvent<VersionInputDetail>("change", { bubbles: true, detail: { provider: this.provider!.id, bibleVersionId: this.value, bibleVersion: this.selected ?? null } }));
     }
   }
@@ -269,6 +276,9 @@ export class ScriptureVersionInput extends HTMLElement {
     this.cancelLoad?.();
     if (this.scheduled) return;
     this.scheduled = true;
+    this.loading = true;
+    this.internals.setFormValue(null);
+    this.updateDisabled();
     queueMicrotask(() => {
       this.scheduled = false;
       if (this.isConnected) this.cancelLoad = Effect.runCallback(this.load(this.generation).pipe(
@@ -289,13 +299,9 @@ export class ScriptureVersionInput extends HTMLElement {
     });
   }
   private readonly load = Effect.fn("scripture.versionInput.load")(function*(this: ScriptureVersionInput, generation: number) {
-    const previous = this.pendingValue ?? this.selected?.id;
-    this.loading = true;
     this.failed = false;
-    this.updateDisabled();
     this.retry.hidden = true;
     this.status.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>Loading translations';
-    this.internals.setFormValue(null);
     this.internals.setValidity({});
     this.input.setAttribute("aria-invalid", "false");
       const provider = yield* resolveProviderEffect({
@@ -311,12 +317,11 @@ export class ScriptureVersionInput extends HTMLElement {
       const languages = new Map<string, string>();
       for (const version of versions) if (version.language) languages.set(version.language, version.languageName || version.language);
       this.language.replaceChildren(new Option("All languages", "all"), ...[...languages].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
-      const wanted = this.pendingValue ?? previous ?? this.defaultValue(provider);
+      const wanted = this.requestedId ?? this.defaultValue(provider);
       const selected = versions.find((version) => version.id === wanted);
       const language = this.getAttribute("language") || selected?.language || new Intl.Locale(navigator.language).language;
       this.language.value = languages.has(language) ? language : "all";
       this.commit(wanted, false);
-      this.pendingValue = undefined;
       this.loading = false;
       this.updateDisabled();
       this.dispatchEvent(new CustomEvent("scripture-versions-load", { detail: { provider: provider.id, versions } }));
