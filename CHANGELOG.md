@@ -1,5 +1,11 @@
 # @faith-tools/bible-sdk
 
+## 0.14.2
+
+### Patch Changes
+
+- bf541d1: The translation picker now removes the previous provider's form value immediately, uses the incoming provider's default when reset during loading, and keeps unavailable translations invalid across reconnects.
+
 ## 0.14.1
 
 ### Patch Changes
