@@ -5,7 +5,7 @@ import { RequestInit } from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
 import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
-import { createYouVersionProvider, type BibleProvider } from "./providers";
+import { createAOLabProvider, createHelloAOProvider, createYouVersionProvider, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { stubAOLab } from "./test/ao-lab-fetch";
@@ -18,10 +18,13 @@ const bsb = { id: 3034, localized_title: "BSB", localized_abbreviation: "BSB", l
 it("never downloads data or switches sources for providers without native search", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
-  for (const provider of [undefined, createBibleApiProvider(), createFetchBibleProvider({ usage: { commercial: false, derivatives: "same-license" } })]) {
+  for (const provider of [undefined, createAOLabProvider(), createHelloAOProvider(), createBibleApiProvider(), createFetchBibleProvider({ usage: { commercial: false, derivatives: "same-license" } })]) {
     const client = createAsyncClient({ provider });
+    const native = createScriptureClient({ provider });
     expect(client.capabilities.search).toBe(false);
+    expect(native.capabilities.search).toBe(false);
     await expect(client.search({ query: "hope" })).rejects.toMatchObject({ code: "unsupported" });
+    await expect(Effect.runPromise(native.search({ query: "John 3:16" }))).rejects.toMatchObject({ code: "unsupported" });
   }
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -37,7 +40,7 @@ it("continues a lazy YouVersion search across a Layer and the Promise boundary w
   const page = await Effect.runPromise(program);
   expect(page.passages).toEqual([{ sourceId: "ROM.5.8", passageId: "ROM.5.8" }]);
   expect(page.feedback).toEqual({ didYouMean: ["love"], resolvedIntent: "text" });
-  expect(await createAsyncClient({ provider }).search({ cursor: page.nextCursor! })).toMatchObject({ passages: [], nextCursor: null });
+  expect(await createAsyncClient({ provider }).search({ cursor: page.nextCursor! })).toMatchObject({ kind: "passages", passages: [], nextCursor: null });
   expect(requests).toHaveLength(2);
   expect(requests[1].url.pathname).toBe("/v1/search-verses");
   expect(Object.fromEntries(requests[1].url.searchParams)).toEqual({ query: "lov", bible_id: "111", user_intent: "text", page_size: "9", page_token: "a+b&c" });
@@ -55,8 +58,12 @@ it("keeps unified previews separate from paged media and language-only topics", 
   });
   const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   const query = "peace";
+  expect(client.capabilities.search).toEqual({
+    passages: { scope: "version", maxPageSize: 99 }, images: { scope: "version", maxPageSize: 99 },
+    videos: { scope: "language", maxPageSize: 99 }, topics: { scope: "language" }, all: { scope: "version-and-language" },
+  });
   expect(await client.search({ query, kind: "all", language: "en" })).toMatchObject({
-    passages: [], images: [{ id: "i", passageId: "ROM.5.8" }], videos: [{ id: "v" }], topics, nextCursor: null,
+    kind: "all", passages: [], images: [{ id: "i", passageId: "ROM.5.8" }], videos: [{ id: "v" }], topics, nextCursor: null,
   });
   expect((await client.search({ query, kind: "images" })).nextCursor).toBeTruthy();
   expect((await client.search({ query, kind: "topics", language: "es" })).nextCursor).toBeNull();

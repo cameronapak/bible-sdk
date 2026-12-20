@@ -92,7 +92,7 @@ export function createScriptureClient({ provider = createAOLabProvider() }: { pr
     provider: source.id, layer,
     capabilities: {
       verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true,
-      search: source.search ? { kinds: source.search.kinds, maxPageSize: source.search.maxPageSize } : false as const,
+      search: source.search?.capabilities ?? false as const,
     },
     search: (options: SearchOptions): Effect.Effect<SearchResult, ScriptureError> => scripture.search(options).pipe(Effect.provide(layer)),
     listVersions: () => scripture.listVersions().pipe(Effect.provide(layer)),

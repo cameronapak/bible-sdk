@@ -307,7 +307,7 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
   return {
     id: "api-bible", defaultVersionId, notes: true, cacheTimeToLive: ttl, clearCache: cache.clear,
     search: client && !client.search ? undefined : {
-      kinds: ["passages"], maxPageSize: 200,
+      capabilities: { passages: { scope: "version", maxPageSize: 200 } },
       run: Effect.fn("apiBible.search")(function*(options, token) {
         if ((options.kind !== undefined && options.kind !== "passages") || options.youversion) return yield* unsupportedSearch();
         const { versionId: id = defaultVersionId, query, pageSize: limit = 25, apiBible } = options;

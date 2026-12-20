@@ -12,6 +12,16 @@ Checked against `origin/main` at `1b02ea7` on 2026-12-17; the bible-api.com note
 | [API.Bible](api-bible/README.md) | [7 GETs](api-bible/openapi.json), independent. No redistribution grant found for the official spec. Tested SDK recordings with a placeholder for stripped reporting tokens and a synthetic node array, live search checked separately. | Direct Effect transport from a server-only `apiKey`, or each application's own official client. The private key stays on its server. Hosts report actual web views through FUMS, including cache hits. |
 | [YouVersion](youversion/README.md) | [12 JSON routes and a font stylesheet](youversion/openapi.json), independent MIT description. Examples, mocks, unauthenticated 401 and live search. No reusable official spec found. | Direct. Reports `X-YVP-Sdk: BibleSDK=<version>` and the installation ID on Cam's confirmation; ports YouVersion's Apache-2.0 HTML transform. Retain the source credit. Check browser policy for the public app key and disclose installation ID storage and transmission. |
 
+## Native search across the five providers
+
+On 2026-12-20, only YouVersion and API.Bible accepted remote Scripture search queries. The contracts above describe the routes the SDK calls. Lookups by known ID stay separate from keyword search on every provider.
+
+- [AO Lab's full OpenAPI](https://bible.helloao.org/openapi.json) lists 31 paths, including chapter word files and datasets by ID, with no query endpoint. HelloAO is the same adapter.
+- [fetch.bible's client](https://www.npmjs.com/package/@gracious.tech/fetch-client/v/2.6.0) downloads `search/{id}/{format}.json` in `fetch_search`. `SearchWords.search` scans the testament locally for Strong's codes or original words. It is not a remote search API.
+- [bible-api.com routes](https://github.com/seven1m/bible_api/blob/master/app.rb) parse `/:ref` as a Bible reference. Its random routes select verses without matching a query.
+- [API.Bible](https://rest.api.bible/v1/swagger.json) has one Bible-scoped search route. Only keyword responses carry offsets. Reference responses can cover several chapters.
+- [YouVersion](youversion/README.md) separates Bible-scoped passages and images from language-scoped videos and topics. Unified previews take both inputs. Suggested queries are a separate upstream operation, outside result search.
+
 ## What generated clients proved
 
 Swagger Parser 13.1.0 validated all five documents. Ajv 8.20.0 checked the 13 inline JSON success examples. `@effect/openapi-generator` 4.2.1 generated `httpclient` output for all five that passed strict TypeScript 7.0.2 against the locked Effect 4.2.1. These checks establish compatibility with the toolchain, not live service parity. The generator and its `@effect/platform-node` peer stayed in a scratch project.

@@ -80,7 +80,17 @@ Use `Effect.catchTag("ScriptureError", ...)` for expected failures. Layers, `Req
 
 ### Search the selected provider
 
-`search` sends one query to the provider you chose. Check `client.capabilities.search` for `kinds` and `maxPageSize`. AO Lab (the default), fetch.bible and bible-api.com report `false` and fail with `unsupported` before making any request. Bible SDK never downloads a translation to search it or silently switches providers.
+All five providers support `getPassage({ passageId: "JHN.3.16" })` for a known reference. Use `search` for a query like “hope” only when the selected provider offers it. Bible SDK never downloads a translation to search it or silently switches providers.
+
+`client.capabilities.search` is `false` or a map keyed by search kind. Each entry tells you the `scope` (`version`, `language` or `version-and-language`) and gives `maxPageSize` only when paging is supported. A version defaults to the provider's selection. Supply a language explicitly when required. A missing kind means unsupported, while an empty result means the provider found no visible matches. Each page identifies its `kind`, including after a cursor-only request.
+
+```ts
+const search = client.capabilities.search;
+if (search && search.passages) {
+  const page = await client.search({ query: "hope" });
+  console.log(page.passages);
+}
+```
 
 ```ts
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -106,6 +116,9 @@ const preview = await client.search({ query: "hope", kind: "all", language: "en"
 | YouVersion `topics` | `topics` with `text` and `subtopics`. Pass `language` instead of `versionId`. | None |
 | YouVersion `all` | One unified preview with separate groups, video IDs only. Pass `language` matching the Bible, such as `en`. Accepts `youversion.intent`. | None |
 | API.Bible `passages` | Keyword matches with `total`, or passages if the provider recognizes a reference | Offset, up to 200 for keywords. None for references. |
+| AO Lab (default, also called HelloAO) | Chapter and dataset lookups only. No remote keyword search. | Unsupported |
+| fetch.bible | Its word search downloads and scans testament data locally. Bible SDK skips it. | Unsupported |
+| bible-api.com | Looks up a typed reference or a random verse. Neither searches Scripture by keyword. | Unsupported |
 
 YouVersion accepts up to 100 characters. Permissions can affect which results appear. Media discovery does not include downloading images or playing videos. Search is not an exact lookup: use `getPassage` for a known passage ID.
 

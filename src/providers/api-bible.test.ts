@@ -374,7 +374,9 @@ it("pages API.Bible keywords and preserves unpaged reference IDs through both tr
   });
   for (const provider of Object.values(both(fetch))) {
     const client = createScriptureClient({ provider });
+    expect(client.capabilities.search).toEqual({ passages: { scope: "version", maxPageSize: 200 } });
     const first = await client.search({ query: "hope", pageSize: 1, apiBible: { sort: "canonical", range: "PSA", fuzziness: "0" } });
+    expect(first.kind).toBe("passages");
     expect(first.total).toBe(2);
     expect(JSON.stringify(first)).not.toContain("private");
     const last = await Effect.runPromise(createEffectClient({ provider }).search({ cursor: first.nextCursor! }));

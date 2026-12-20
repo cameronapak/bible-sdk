@@ -17,7 +17,13 @@ type Get = (operation: string, path: string, params: Record<string, string | und
 
 export function youversionSearch(connection: (id?: string) => Effect.Effect<string, ScriptureError>, get: Get): ProviderSearch {
   return {
-    kinds: ["passages", "images", "videos", "topics", "all"], maxPageSize: 99,
+    capabilities: {
+      passages: { scope: "version", maxPageSize: 99 },
+      images: { scope: "version", maxPageSize: 99 },
+      videos: { scope: "language", maxPageSize: 99 },
+      topics: { scope: "language" },
+      all: { scope: "version-and-language" },
+    },
     run: Effect.fn("youversion.search")(function*(options, token) {
       if ("apiBible" in options && options.apiBible) return yield* unsupportedSearch();
       const { query, kind = "passages" } = options;
