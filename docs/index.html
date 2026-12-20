@@ -50,6 +50,7 @@
               <h2>Getting started</h2>
               <ul>
                 <li><a href="#data-sdk">Get your first passage</a></li>
+                <li><a href="#search">Search Scripture</a></li>
                 <li><a href="#getting-started">Add Scripture to HTML</a></li>
                 <li><a href="#switch-providers">Switch providers</a></li>
               </ul>
@@ -104,6 +105,25 @@ console.log(passage.instructions);</textarea>
 const books = await scripture.listBooks({ versionId: "BSB" });
 const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" });</textarea>
         </sensible-code>
+      </section>
+
+      <section class="stack" id="search">
+        <h2>Search the selected provider</h2>
+        <p>YouVersion and server-side API.Bible can search passages. AO Lab, fetch.bible and bible-api.com report <code>capabilities.search === false</code>. They return an <code>unsupported</code> error without downloading a translation or switching providers.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
+
+const provider = createYouVersionProvider({ yvpPublicAppKey });
+const client = createScriptureClient({ provider });
+const page = await client.search({ query: "hope", pageSize: 10 });
+if (page.nextCursor) {
+  const more = await client.search({ cursor: page.nextCursor });
+  console.log(more.passages);
+}</textarea>
+        </sensible-code>
+        <p>Use <code>getPassage</code> with the page’s <code>versionId</code> and a hit’s <code>passageId</code> to read Scripture with attribution. Cross-chapter results keep only the provider’s <code>sourceId</code> and available reference. API.Bible pages keyword matches and returns recognized references in one response.</p>
+        <p>YouVersion also pages images and videos. For an unpaged preview grouped by passages, images, videos and topics, use <code>client.search({ query: "hope", kind: "all", language: "en" })</code>. See the <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">search options and Effect example</a>.</p>
       </section>
 
       <section class="stack" id="getting-started">

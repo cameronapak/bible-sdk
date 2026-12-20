@@ -1,5 +1,6 @@
 import { Context, Duration, Effect, Schema } from "effect";
 import type { PassageDisplay } from "./providers.js";
+import type { ProviderSearch } from "./search.js";
 
 export const BibleVersion = Schema.Struct({
   id: Schema.NonEmptyString,
@@ -119,6 +120,7 @@ export interface BibleDataProvider {
   readonly cacheTimeToLive?: Duration.Input;
   /** True when getPassageData returns publisher footnotes in `notes`. */
   readonly notes?: boolean;
+  readonly search?: ProviderSearch;
   listVersions(): Effect.Effect<BibleVersion[], ScriptureError>;
   listBooks(versionId: string): Effect.Effect<BibleBook[], ScriptureError>;
   listChapters(versionId: string, bookId: string): Effect.Effect<BibleChapter[], ScriptureError>;

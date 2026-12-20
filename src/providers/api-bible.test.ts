@@ -363,6 +363,44 @@ const both = (fetch: typeof globalThis.fetch, options: { copyrightUrl?: string }
   official: createApiBibleProvider({ client: createBibleClient({ apiKey: key, retry: { maxAttempts: 1 }, fetch }), defaultVersionId: "edition", ...options }),
   direct: createApiBibleProvider({ apiKey: key, defaultVersionId: "edition", ...options }),
 });
+it("pages API.Bible keywords and preserves unpaged reference IDs through both transports without exposing content", async () => {
+  const { fetch, seen } = upstreamFetch(url => {
+    const offset = Number(url.searchParams.get("offset"));
+    const data = url.searchParams.get("query") === "hope" ? {
+      limit: 1, offset, total: 2,
+      verses: [{ id: `PSA.3.${offset + 1}`, orgId: "1", bibleId: "edition", bookId: "PSA", chapterId: "PSA.3", reference: "Psalm", text: "private" }],
+    } : { passages: ["PSA.3.1-PSA.3.2", "PSA.3.1-PSA.4.2"].map(id => ({ id, bibleId: "edition", content: "private" })) };
+    return Response.json({ data, meta: { fumsToken: "private" } });
+  });
+  for (const provider of Object.values(both(fetch))) {
+    const client = createScriptureClient({ provider });
+    const first = await client.search({ query: "hope", pageSize: 1, apiBible: { sort: "canonical", range: "PSA", fuzziness: "0" } });
+    expect(first.total).toBe(2);
+    expect(JSON.stringify(first)).not.toContain("private");
+    const last = await Effect.runPromise(createEffectClient({ provider }).search({ cursor: first.nextCursor! }));
+    expect(last.nextCursor).toBeNull();
+    expect(last.passages[0].passageId).toBe("PSA.3.2");
+    expect(seen.at(-1)!.url.pathname).toBe("/v1/bibles/edition/search");
+    expect(Object.fromEntries(seen.at(-1)!.url.searchParams)).toEqual({ query: "hope", limit: "1", offset: "1", sort: "canonical", range: "PSA", fuzziness: "0" });
+    const refs = await client.search({ query: "Psalm 3" });
+    expect(refs.nextCursor).toBeNull();
+    expect(refs.passages).toEqual([{ sourceId: "PSA.3.1-PSA.3.2", passageId: "PSA.3.1-2" }, { sourceId: "PSA.3.1-PSA.4.2" }]);
+  }
+  expect(seen).toHaveLength(6);
+});
+
+it("rejects incompatible searches before transport and fails closed on another Bible's results", async () => {
+  expect(setup().client.capabilities.search).toBe(false);
+  const { fetch, seen } = upstreamFetch(() => Response.json({ data: { passages: [{ id: "PSA.3", bibleId: "wrong" }] } }));
+  const client = createScriptureClient({ provider: both(fetch).direct });
+  await expect(client.search({ query: "hope", kind: "images" })).rejects.toMatchObject({ code: "unsupported" });
+  await expect(client.search({ query: "hope", youversion: { intent: "text" } })).rejects.toMatchObject({ code: "unsupported" });
+  await expect(client.search({ query: "hope", pageSize: 201 })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.search({ cursor: JSON.stringify({ provider: "youversion", options: { query: "hope" }, token: "1" }) })).rejects.toMatchObject({ code: "invalid_reference" });
+  expect(seen).toHaveLength(0);
+  await expect(client.search({ query: "Psalm 3" })).rejects.toMatchObject({ code: "invalid_response" });
+});
+
 const scenario = async (provider: ReturnType<typeof createApiBibleProvider>) => {
   const promises = createScriptureClient({ provider });
   const native = createEffectClient({ provider });

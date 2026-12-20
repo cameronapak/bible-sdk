@@ -3,6 +3,7 @@ import { BibleVersion, CalendarDate, ScriptureError, type BibleDisplayProvider, 
 import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
 import { decodeResponse, httpGetJson, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
+import { youversionSearch } from "./providers/youversion-search.js";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
 
 export type { BibleVersion } from "./data-types.js";
@@ -508,7 +509,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     return yvpPublicAppKey;
   });
   // Usage reporting: Bible SDK identifies itself as its own client and keeps YouVersion's installation ID rules.
-  const get = Effect.fnUntraced(function*(operation: string, path: string, query?: Record<string, string | readonly string[] | undefined>) {
+  const get = Effect.fnUntraced(function*(operation: string, path: string, query?: Record<string, string | readonly string[] | undefined>, language?: string) {
     const url = yield* Effect.try({
       try: () => new URL(`${api}${path}`),
       catch: (cause) => new ScriptureError({ code: "unavailable", message: "Invalid YouVersion API host.", cause }),
@@ -517,6 +518,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     return yield* httpGetJson(operation, url.href, {
       retry: youversionRetry,
       setHeaders(headers) {
+        if (language) headers.set("Accept-Language", language);
         headers.set("X-YVP-App-Key", yvpPublicAppKey!);
         headers.set("X-YVP-Sdk", `BibleSDK=${__BIBLE_SDK_VERSION__}`);
         const id = youversionInstallationId();
@@ -535,6 +537,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
   const effects: BibleDisplayProvider = {
     id: "youversion",
     defaultVersionId: "3034",
+    search: youversionSearch(connection, get),
     cacheTimeToLive: Duration.zero,
     notes: true,
     clearCache: Effect.void,

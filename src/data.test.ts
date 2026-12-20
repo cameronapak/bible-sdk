@@ -7,12 +7,83 @@ import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scri
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
 import { createYouVersionProvider, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
+import { createBibleApiProvider } from "./providers/bible-api";
 import { stubAOLab } from "./test/ao-lab-fetch";
 import { stubYouVersion } from "./test/youversion-fetch";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const bsb = { id: 3034, localized_title: "BSB", localized_abbreviation: "BSB", language_tag: "en", copyright: "Required notice" };
+
+it("never downloads data or switches sources for providers without native search", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  for (const provider of [undefined, createBibleApiProvider(), createFetchBibleProvider({ usage: { commercial: false, derivatives: "same-license" } })]) {
+    const client = createAsyncClient({ provider });
+    expect(client.capabilities.search).toBe(false);
+    await expect(client.search({ query: "hope" })).rejects.toMatchObject({ code: "unsupported" });
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("continues a lazy YouVersion search across a Layer and the Promise boundary without losing intent or page size", async () => {
+  const requests = stubYouVersion((_, url) => url.searchParams.has("page_token") ? { verses: [] } : {
+    verses: [{ reference: "ROM.5.8" }], user_intent: "text", did_you_mean: ["love"], search_instead_for: "", next_page_token: "a+b&c",
+  });
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  const native = createScriptureClient({ provider });
+  const program = scripture.search({ query: " lov ", pageSize: 9, versionId: "111", youversion: { intent: "text" } }).pipe(Effect.provide(native.layer));
+  expect(requests).toHaveLength(0);
+  const page = await Effect.runPromise(program);
+  expect(page.passages).toEqual([{ sourceId: "ROM.5.8", passageId: "ROM.5.8" }]);
+  expect(page.feedback).toEqual({ didYouMean: ["love"], resolvedIntent: "text" });
+  expect(await createAsyncClient({ provider }).search({ cursor: page.nextCursor! })).toMatchObject({ passages: [], nextCursor: null });
+  expect(requests).toHaveLength(2);
+  expect(requests[1].url.pathname).toBe("/v1/search-verses");
+  expect(Object.fromEntries(requests[1].url.searchParams)).toEqual({ query: "lov", bible_id: "111", user_intent: "text", page_size: "9", page_token: "a+b&c" });
+  expect(requests[1].headers.get("X-YVP-Sdk")).toMatch(/^BibleSDK=/);
+});
+
+it("keeps unified previews separate from paged media and language-only topics", async () => {
+  const images = [{ id: "i", passage_id: "ROM.5.8" }];
+  const topics = [{ text: "Peace", subtopics: ["calm"] }];
+  const requests = stubYouVersion(path => {
+    if (path === "/search-unified") return { verses: [], images, videos: [{ id: "v" }], topics };
+    if (path === "/search-images") return { images, next_page_token: "more" };
+    if (path === "/search-topics") return { topics };
+    if (path === "/search-videos") return { videos: [{ id: "v", title: "Hope", passage_ids: null }, { id: "w", title: "Peace", passage_ids: ["ROM.5.8"] }] };
+  });
+  const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
+  const query = "peace";
+  expect(await client.search({ query, kind: "all", language: "en" })).toMatchObject({
+    passages: [], images: [{ id: "i", passageId: "ROM.5.8" }], videos: [{ id: "v" }], topics, nextCursor: null,
+  });
+  expect((await client.search({ query, kind: "images" })).nextCursor).toBeTruthy();
+  expect((await client.search({ query, kind: "topics", language: "es" })).nextCursor).toBeNull();
+  expect((await client.search({ query, kind: "videos", language: "fr" })).videos).toEqual([
+    { id: "v", title: "Hope" }, { id: "w", title: "Peace", passageIds: ["ROM.5.8"] },
+  ]);
+  expect(requests.map(({ url }) => Object.fromEntries(url.searchParams))).toEqual([
+    { query, bible_id: "3034", "language_ranges[]": "en" }, { query, bible_id: "3034", page_size: "25" },
+    { query, "language_ranges[]": "es" }, { query, page_size: "25" },
+  ]);
+  expect(requests[3].headers.get("Accept-Language")).toBe("fr");
+});
+
+it("rejects malformed search options, repeated tokens and missing groups", async () => {
+  const requests = stubYouVersion(() => ({ verses: [], next_page_token: "same" }));
+  const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
+  for (const options of [{ query: " " }, { query: "é".repeat(101) }, { query: "love", pageSize: 100 }, { cursor: "bad" },
+    { query: "love", kind: "topics" as const, language: "en", pageSize: 5 }]) {
+    await expect(client.search(options)).rejects.toMatchObject({ code: "invalid_reference" });
+  }
+  await expect(client.search({ query: "hope", apiBible: { range: "ROM" } })).rejects.toMatchObject({ code: "unsupported" });
+  expect(requests).toHaveLength(0);
+  const page = await client.search({ query: "hope" });
+  await expect(client.search({ cursor: page.nextCursor!, query: "other" })).rejects.toMatchObject({ code: "invalid_reference" });
+  await expect(client.search({ cursor: page.nextCursor! })).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(client.search({ query: "hope", kind: "images" })).rejects.toMatchObject({ code: "invalid_response" });
+});
 
 it("resolves AO Lab's holiday range through the selected version with full passage guidance", async () => {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {

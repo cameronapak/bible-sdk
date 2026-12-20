@@ -3,6 +3,8 @@ import { createAOLabProvider, aoLabProvider, type BibleProvider } from "./provid
 import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
 import { bookId, passageRange, providerCache } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
+import { search, type SearchOptions, type SearchResult } from "./search.js";
+export type { SearchCapabilities, SearchOptions, SearchResult, ProviderSearch } from "./search.js";
 
 export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay } from "./data-types.js";
 export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
@@ -16,6 +18,11 @@ const withoutNotes = ({ notes: _, ...passage }: ScripturePassage): ScripturePass
 
 /** Service-based programs can use a test or application Layer without constructing a client. */
 export const scripture = {
+  search: Effect.fn("scripture.search")(function*(options: SearchOptions) {
+    const source = yield* BibleSource;
+    if (!source.search) return yield* new ScriptureError({ code: "unsupported", message: `${source.id} has no native search. Select YouVersion or API.Bible for search.` });
+    return yield* search(source.id, source.defaultVersionId, source.search, options);
+  }),
   listVersions: Effect.fn("scripture.listVersions")(function*() {
     const source = yield* BibleSource;
     return yield* source.listVersions().pipe(Effect.flatMap(response(Schema.Array(BibleVersion))));
@@ -73,6 +80,7 @@ export function createScriptureClient({ provider = createAOLabProvider() }: { pr
     defaultVersionId: source.defaultVersionId,
     cacheTimeToLive: source.cacheTimeToLive,
     notes: source.notes,
+    search: source.search,
     listVersions: () => cache.get("versions", () => source.listVersions().pipe(Effect.tap(response(Schema.Array(BibleVersion))))),
     listBooks: (id) => cache.get(JSON.stringify(["books", id]), () => source.listBooks(id).pipe(Effect.tap(response(Schema.Array(BibleBook))))),
     listChapters: (id, book) => cache.get(JSON.stringify(["chapters", id, book]), () => source.listChapters(id, book).pipe(Effect.tap(response(Schema.Array(BibleChapter))))),
@@ -82,7 +90,11 @@ export function createScriptureClient({ provider = createAOLabProvider() }: { pr
   });
   return {
     provider: source.id, layer,
-    capabilities: { verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true },
+    capabilities: {
+      verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true,
+      search: source.search ? { kinds: source.search.kinds, maxPageSize: source.search.maxPageSize } : false as const,
+    },
+    search: (options: SearchOptions): Effect.Effect<SearchResult, ScriptureError> => scripture.search(options).pipe(Effect.provide(layer)),
     listVersions: () => scripture.listVersions().pipe(Effect.provide(layer)),
     listBooks: (options: { versionId?: string } = {}) => scripture.listBooks(options).pipe(Effect.provide(layer)),
     listChapters: (options: { versionId?: string; bookId: string }) => scripture.listChapters(options).pipe(Effect.provide(layer)),

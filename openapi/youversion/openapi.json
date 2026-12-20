@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "YouVersion Platform HTTP used by the Bible SDK adapter (unofficial)",
-    "version": "2026-12-17",
-    "summary": "Independent description of the eight YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
+    "version": "2026-12-20",
+    "summary": "Independent description of the thirteen YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
     "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes directly through httpGetJson (previously through @youversion/platform-core 3.4.0), checked against YouVersion's public developer documentation on 2026-12-17. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
     "license": {
       "name": "MIT (this description only; grants no rights to YouVersion services or Bible content)",
@@ -37,9 +37,323 @@
     {
       "name": "fonts",
       "description": "Font stylesheet for native HTML."
+    },
+    {
+      "name": "search",
+      "description": "Passage, topic and media discovery."
     }
   ],
   "paths": {
+    "/v1/search-verses": {
+      "get": {
+        "operationId": "searchVerses",
+        "summary": "Search Bible references",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "$ref": "#/components/parameters/SearchBible"
+          },
+          {
+            "$ref": "#/components/parameters/Intent"
+          },
+          {
+            "$ref": "#/components/parameters/Size"
+          },
+          {
+            "$ref": "#/components/parameters/Token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verse page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SearchPage"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "verses"
+                      ],
+                      "properties": {
+                        "verses": {
+                          "$ref": "#/components/schemas/VerseHits"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/v1/search-images": {
+      "get": {
+        "operationId": "searchImages",
+        "summary": "Search verse image references",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "$ref": "#/components/parameters/SearchBible"
+          },
+          {
+            "$ref": "#/components/parameters/Size"
+          },
+          {
+            "$ref": "#/components/parameters/Token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SearchPage"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "images"
+                      ],
+                      "properties": {
+                        "images": {
+                          "$ref": "#/components/schemas/ImageHits"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/v1/search-videos": {
+      "get": {
+        "operationId": "searchVideos",
+        "summary": "Search videos by language",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Size"
+          },
+          {
+            "$ref": "#/components/parameters/Token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Video page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SearchPage"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "videos"
+                      ],
+                      "properties": {
+                        "videos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "title"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "passage_ids": {
+                                "type": ["array", "null"],
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/v1/search-topics": {
+      "get": {
+        "operationId": "searchTopics",
+        "summary": "Find topics and related terms",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "$ref": "#/components/parameters/Languages"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Topics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Feedback"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "topics"
+                      ],
+                      "properties": {
+                        "topics": {
+                          "$ref": "#/components/schemas/TopicHits"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/v1/search-unified": {
+      "get": {
+        "operationId": "searchUnified",
+        "summary": "Preview all four result groups",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "$ref": "#/components/parameters/SearchBible"
+          },
+          {
+            "$ref": "#/components/parameters/Languages"
+          },
+          {
+            "$ref": "#/components/parameters/Intent"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Top results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Feedback"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "verses",
+                        "topics",
+                        "images",
+                        "videos"
+                      ],
+                      "properties": {
+                        "verses": {
+                          "$ref": "#/components/schemas/VerseHits"
+                        },
+                        "topics": {
+                          "$ref": "#/components/schemas/TopicHits"
+                        },
+                        "images": {
+                          "$ref": "#/components/schemas/ImageHits"
+                        },
+                        "videos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "tags": [
+          "search"
+        ]
+      }
+    },
     "/v1/bibles": {
       "get": {
         "operationId": "listBibles",
@@ -561,6 +875,65 @@
       }
     },
     "parameters": {
+      "Query": {
+        "name": "query",
+        "in": "query",
+        "required": true,
+        "description": "1 to 100 graphemes",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "SearchBible": {
+        "name": "bible_id",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "Languages": {
+        "name": "language_ranges[]",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "Intent": {
+        "name": "user_intent",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "text",
+            "topical",
+            "reference",
+            "unknown"
+          ]
+        }
+      },
+      "Size": {
+        "name": "page_size",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99
+        }
+      },
+      "Token": {
+        "name": "page_token",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
       "BibleId": {
         "name": "bible_id",
         "in": "path",
@@ -661,6 +1034,100 @@
       }
     },
     "schemas": {
+      "Feedback": {
+        "type": "object",
+        "properties": {
+          "did_you_mean": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "search_instead_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_intent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SearchPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Feedback"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "next_page_token": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "VerseHits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "reference"
+          ],
+          "properties": {
+            "reference": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ImageHits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "passage_id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "passage_id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TopicHits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "text",
+            "subtopics"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "subtopics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
       "BibleSummary": {
         "type": "object",
         "required": [

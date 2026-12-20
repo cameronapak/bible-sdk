@@ -4,6 +4,7 @@ import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
 import { bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request, requestEffect } from "../runtime.js";
+import { passageHit, unsupportedSearch } from "../search.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 
 const rendering = {
@@ -19,6 +20,10 @@ type Rendering = Omit<typeof rendering, "contentType" | "includeVerseNumbers"> &
 
 /** The official createBibleClient result satisfies this structural contract. */
 export interface ApiBibleClient {
+  search?: { search(id: string, params: {
+    query: string; limit: number; offset: number; sort?: "canonical" | "reverse-canonical" | "relevance";
+    fuzziness?: "AUTO" | "0" | "1" | "2"; range?: string;
+  }, signal?: AbortSignal): Promise<unknown> };
   bibles: {
     list(params: { includeFullDetails: boolean }, signal?: AbortSignal): Promise<unknown>;
     get(id: string, signal?: AbortSignal): Promise<unknown>;
@@ -36,6 +41,11 @@ const termsUrl = "https://api.bible/terms-and-conditions";
 const ttl = "14 days";
 const ttlMillis = 14 * 24 * 60 * 60 * 1000;
 const nullableText = Schema.optional(Schema.NullOr(Schema.String));
+const hits = Schema.Array(Schema.Struct({ id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.optional(Schema.NonEmptyString) }));
+const SearchResponse = Schema.Struct({ data: Schema.Union([
+  Schema.Struct({ verses: hits, total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), offset: Schema.Int, limit: Schema.Int, passages: Schema.optional(Schema.Never) }),
+  Schema.Struct({ passages: hits, verses: Schema.optional(Schema.Never) }),
+]) });
 const Bible = Schema.Struct({
   id: Schema.NonEmptyString, name: Schema.String, nameLocal: nullableText,
   abbreviation: Schema.String, abbreviationLocal: nullableText,
@@ -296,6 +306,29 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
   }));
   return {
     id: "api-bible", defaultVersionId, notes: true, cacheTimeToLive: ttl, clearCache: cache.clear,
+    search: client && !client.search ? undefined : {
+      kinds: ["passages"], maxPageSize: 200,
+      run: Effect.fn("apiBible.search")(function*(options, token) {
+        if ((options.kind !== undefined && options.kind !== "passages") || options.youversion) return yield* unsupportedSearch();
+        const { versionId: id = defaultVersionId, query, pageSize: limit = 25, apiBible } = options;
+        const offset = Number(token ?? 0);
+        if (!Number.isSafeInteger(offset) || (token && (offset <= 0 || String(offset) !== token)) || !id.trim() || id === "." || id === "..") {
+          return yield* new ScriptureError({ code: "invalid_reference", message: "Invalid API.Bible search cursor or version." });
+        }
+        const { data } = yield* send({
+          operation: "apiBible.search", path: `/bibles/${segment(id)}/search`,
+          query: { query, limit: String(limit), offset: String(offset), ...apiBible },
+          sdk: (c, signal) => c.search!.search(id, { query, limit, offset, ...apiBible }, signal),
+        }).pipe(Effect.flatMap(response(SearchResponse)));
+        const results = data.verses ?? data.passages;
+        if (results.some(hit => hit.bibleId !== id)) return yield* invalid();
+        const passages = yield* Effect.forEach(results, hit => passageHit(hit.id, compactId(hit.id), hit.reference));
+        if (!data.verses) return { versionId: id, passages };
+        if (data.offset !== offset || data.limit !== limit || results.length > limit) return yield* invalid();
+        const next = offset + results.length;
+        return { versionId: id, passages, total: data.total, nextToken: results.length && next < data.total ? String(next) : null };
+      }),
+    },
     listVersions: Effect.fn("apiBible.listVersions")(function*() {
       const { data } = yield* send({ operation: "apiBible.versions", path: "/bibles", query: { "include-full-details": "true" }, sdk: (c, signal) => c.bibles.list({ includeFullDetails: true }, signal) }).pipe(
         Effect.flatMap(response(Schema.Struct({ data: Schema.Array(Bible) }))),

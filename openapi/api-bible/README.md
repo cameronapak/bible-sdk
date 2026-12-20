@@ -1,8 +1,8 @@
 # API.Bible OpenAPI subset
 
-`openapi.json` here is an **independently written** OpenAPI 3.0.3 description of the six API.Bible v1 `GET` operations that Bible SDK's server-only adapter (`src/providers/api-bible.ts`) calls. It is not the official specification and is not a copy of it. It describes HTTP only and grants no right to any API.Bible content.
+`openapi.json` here is an **independently written** OpenAPI 3.0.3 description of the seven API.Bible v1 `GET` operations that Bible SDK's server-only adapter (`src/providers/api-bible.ts`) calls. It is not the official specification and is not a copy of it. It describes HTTP only and grants no right to any API.Bible content.
 
-Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls these six operations directly through Effect `HttpClient`, and `createApiBibleProvider({ client })` keeps the host's own official SDK client. The direct path matched the official SDK in every offline check below except `User-Agent`. No open-source Effect client for API.Bible exists. API.Bible's own OpenAPI document generates a working Effect v4 client, but it has no license, so this repository does not vendor it. It also gets three of the shapes the adapter depends on wrong. The subset here exists to document, type-check, and test those six calls.
+Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls these seven operations directly through Effect `HttpClient`, and `createApiBibleProvider({ client })` keeps the host's own official SDK client. The direct path matched the official SDK in every offline check below except `User-Agent`. No open-source Effect client for API.Bible exists. API.Bible's own OpenAPI document generates a working Effect v4 client, but it has no license, so this repository does not vendor it. It also gets three of the shapes the adapter depends on wrong. The subset here exists to document, type-check, and test those seven calls.
 
 ## Official sources
 
@@ -19,11 +19,11 @@ Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls t
 - Written on 2026-12-17 (`info.version` `2026-12-17`) against official spec 1.6.3. That spec's SHA-256 at retrieval was `cd448ce4…3bbc7` (69,954 bytes). It sends no `ETag` or `Last-Modified`, so check revisions by `info.version` and hash.
 - SDK 2.0.2 (`api-bible-sdk-js/2.0.2` User-Agent, default base `https://rest.api.bible/v1`). It is pinned exactly in `devDependencies`.
 - Names, descriptions, and structure are original. Only facts are shared: paths, parameter names, defaults, and field names.
-- To revise, compare a fresh `swagger.json` and SDK release against the six operations below. Rerun the checks at the end, then bump `info.version` to the revision date.
+- To revise, compare a fresh `swagger.json` and SDK release against the seven operations below. Rerun the checks at the end, then bump `info.version` to the revision date.
 
 ## Adapter operations covered
 
-The adapter's `ApiBibleClient` calls only these six SDK methods, one HTTP operation each:
+The adapter's `ApiBibleClient` calls only these seven SDK methods, one HTTP operation each:
 
 | SDK call (adapter use) | HTTP | Query the adapter sends |
 | --- | --- | --- |
@@ -33,8 +33,11 @@ The adapter's `ApiBibleClient` calls only these six SDK methods, one HTTP operat
 | `chapters.list` (`listChapters`, skips `number: "intro"`) | `GET /bibles/{bibleId}/books/{bookId}/chapters` | none |
 | `chapters.get` (whole-chapter `getPassageData` / `getPassageDisplay`) | `GET /bibles/{bibleId}/chapters/{chapterId}` | data: `content-type=json`, `include-titles=true`, `include-chapter-numbers=false`, `include-verse-numbers=false`, `include-notes=<option>`; display: `content-type=html`, `include-notes=true`, `include-verse-numbers=true`, `include-verse-spans=true` |
 | `passages.get` (verse and range passages) | `GET /bibles/{bibleId}/passages/{passageId}` | same as `chapters.get`; ranges are sent as `BOOK.C.V1-BOOK.C.V2` |
+| `search.search` | `GET /bibles/{bibleId}/search` | `query`, `limit`, `offset`, optional `range`, `sort`, `fuzziness` |
 
-Left out on purpose: search, sections, verses, audio Bibles, `parallels`, `use-org-id`, and the `language`/`abbreviation`/`name`/`ids`/`features` filters. The adapter does not use them. The FUMS reporting endpoint is also out of scope: Bible SDK never calls it, because the host reports views.
+Search revision (2026-12-20): checked SDK 2.0.2 and live BSB keyword and reference shapes. Use the same two transports. Only keyword results page (limit up to 200). Discard text, HTML and tokens without displaying or caching them. Resolve references through the existing passage flow for attribution and reporting.
+
+Left out on purpose: sections, verses, audio Bibles, `parallels`, `use-org-id`, and the `language`/`abbreviation`/`name`/`ids`/`features` filters. The adapter does not use them. The FUMS reporting endpoint is also out of scope: Bible SDK never calls it, because the host reports views.
 
 ## SDK requirements
 
@@ -86,7 +89,7 @@ Each item below was confirmed against the official spec, the SDK, or the public-
 
 ## Direct Effect transport
 
-The `apiKey` option ships in `src/providers/api-bible.ts` (`viaHttp`). It is opt-in beside `client`; neither is the default, and passing both throws. Its tests in `src/providers/api-bible.test.ts` run the official client and the direct transport against one mocked `fetch` with an invented key, through `/data`, `/data/effect`, and `getPassageDisplay`. Nothing was checked against the live API.
+The `apiKey` option ships in `src/providers/api-bible.ts` (`viaHttp`). It is opt-in beside `client`; neither is the default, and passing both throws. Its tests in `src/providers/api-bible.test.ts` run the official client and the direct transport against one mocked `fetch` with an invented key, through `/data`, `/data/effect`, and `getPassageDisplay`. The original six operations were checked offline. Search was also checked live on both transports.
 
 Credential boundary, as implemented:
 
@@ -131,4 +134,4 @@ I ran these locally under `.amp/in/orb-backup/apibible-validate` with no key and
 - `@effect/openapi-generator@4.2.1` (matches the repo's `effect@4.2.1`): generated an `httpclient` with all six operations, and `tsc --strict` passed. The official spec also generated a client and type-checked.
 - I decoded the SDK's public-domain BSB recordings with the generated schemas. List and get Bibles, books, and chapters decode with this subset. The official spec fails on both Bible operations (`relatedDbl`). Chapter and passage `text` bodies decode with both once a placeholder `fumsToken` is added (the fixtures strip it). A JSON node-array body decodes with this subset only. The documented 403 error body decodes.
 
-Not checked: live responses with a real key, `content-type=html`/`json` bodies from the live API, and RTL Bibles.
+Not checked: live responses outside search, `content-type=html`/`json` bodies from the live API, and RTL Bibles.

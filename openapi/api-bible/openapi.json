@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "API.Bible subset used by Bible SDK",
-    "version": "2026-12-17",
-    "description": "Independently written description of the six API.Bible v1 HTTP operations that Bible SDK's server-only API.Bible adapter calls through @americanbible/api-bible-sdk 2.0.2. It is not the official API.Bible specification, it covers no other endpoints, and it grants no right to API.Bible content. See README.md for sources, rights, and known drift.",
+    "version": "2026-12-20",
+    "description": "Independently written description of the seven API.Bible v1 HTTP operations that Bible SDK's server-only API.Bible adapter calls directly or through @americanbible/api-bible-sdk 2.0.2. It is not the official API.Bible specification, it covers no other endpoints, and it grants no right to API.Bible content. See README.md for sources, rights, and known drift.",
     "termsOfService": "https://api.bible/terms-and-conditions",
     "license": {
       "name": "MIT (this description only)",
@@ -335,6 +335,193 @@
             "$ref": "#/components/responses/Error"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/bibles/{bibleId}/search": {
+      "get": {
+        "operationId": "search",
+        "summary": "Find verses or resolve a reference",
+        "tags": [
+          "content"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/bibleId"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "canonical",
+                "reverse-canonical",
+                "relevance"
+              ]
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "fuzziness",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AUTO",
+                "0",
+                "1",
+                "2"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Keyword page or unpaged passages. Only identifiers and references are consumed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "verses",
+                            "offset",
+                            "limit",
+                            "total"
+                          ],
+                          "properties": {
+                            "verses": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "bibleId"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "bibleId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "reference": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              }
+                            },
+                            "offset": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "passages"
+                          ],
+                          "properties": {
+                            "passages": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "bibleId"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "bibleId": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "reference": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
             "$ref": "#/components/responses/Error"
           }
         }

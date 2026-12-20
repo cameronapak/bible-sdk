@@ -1,6 +1,6 @@
 # YouVersion Platform HTTP description
 
-`openapi.json` is an independent OpenAPI 3.1 description of the eight YouVersion Platform HTTP requests that Bible SDK's YouVersion adapter makes. YouVersion did not write or endorse it. It describes the interface only. It contains no Scripture, no copyright notices, and no credentials.
+`openapi.json` is an independent OpenAPI 3.1 description of the thirteen YouVersion Platform HTTP requests that Bible SDK's YouVersion adapter makes. YouVersion did not write or endorse it. It describes the interface only. It contains no Scripture, no copyright notices, and no credentials.
 
 **Verdict:** YouVersion publishes no reusable spec, so this description was written from public documentation and the Apache-2.0 SDK. It is good for documentation, drift checks, and response validation in tests. **The adapter calls these requests directly through `httpGetJson` and no longer depends on `@youversion/platform-core`.** The reporting basis is the maintainer's confirmation, recorded under [Reporting](#reporting-bible-sdk-identifies-itself-and-keeps-the-installation-id). It is not a public YouVersion statement or separate written approval from YouVersion.
 
@@ -22,9 +22,9 @@
 | [API Usage](https://developers.youversion.com/api-usage), [Bibles API](https://developers.youversion.com/api/bibles), [Verse of the day API](https://developers.youversion.com/api/verse-of-the-days), [Fonts API](https://developers.youversion.com/api/fonts), [Error Codes](https://developers.youversion.com/error-codes), [Caching](https://developers.youversion.com/guides/caching), [Display Bible HTML](https://developers.youversion.com/guides/display-bible-html) | Read 2026-12-17. Most pages say they were last modified 2026-12-17 |
 | [Platform Terms of Use](https://platform.youversion.com/terms) and [Platform FAQ](https://www.youversion.com/platform) | Read 2026-12-17. Terms last modified 2026-08-17 |
 
-`info.version` (`2026-12-17`) is the date of that review. When the SDK or the docs change, check them again and change that date.
+`info.version` is the date of the latest revision, including search on 2026-12-20. When the SDK or the docs change, check them again and change that date.
 
-## Adapter operations map to eight requests
+## Adapter operations map to thirteen requests
 
 | Adapter operation | HTTP request (`operationId`) |
 | --- | --- |
@@ -35,8 +35,11 @@
 | `getPassageDisplay` | `getPassage` with `format=html&include_headings=true&include_notes=true` and `getBible`, then the ported HTML transform |
 | `getVerseOfTheDay` | `GET /v1/verse-of-the-days/{day}` (`getVerseOfTheDay`) |
 | Native HTML display | The adapter only builds `GET /v1/fonts/1/stylesheet?app_key=…` (`getFontStylesheet`); the browser fetches it from a `<link>` |
+| `search` | `GET /v1/search-{verses,images,videos,topics,unified}` (one route per request) |
 
-The file describes no other endpoint. Search, highlights, notes, images, audio, languages, licenses, sign-in, and the full-year verse calendar are out of scope because the adapter does not use them. Schemas list only the fields that the adapter reads.
+Search revision (2026-12-20): checked the Apache-2.0 platform-core 3.5.0 search methods and authenticated response shapes. Keep direct GETs and reporting headers. Verses, images and videos page by token. Topics and unified results do not page. Videos use Accept-Language rather than a Bible ID. Live video hits can have null passage_ids. Return identifiers and descriptive metadata only, without playback, media display or storage rights. Search queries go to YouVersion.
+
+The file describes no other endpoint. Suggestions, highlights, notes, media detail, audio, languages, licenses, sign-in, and the full-year verse calendar are out of scope because the adapter does not use them. Schemas list only the fields that the adapter reads.
 
 ## The adapter keeps what the SDK added beyond plain HTTP
 
@@ -54,7 +57,7 @@ SDK 3.4.0 added these on top of the HTTP contract. The direct adapter keeps each
 - The key travels in the `X-YVP-App-Key` header (`appKeyHeader`). Only the font stylesheet takes it as the `app_key` query parameter (`appKeyQuery`), because a `<link>` cannot send headers. The query form leaks into page markup, logs, and `Referer`.
 - A gateway rejects missing, unknown, or disabled keys with 401 and a `fault` body. On 2026-12-17, an unauthenticated request to `/v1/bibles/3034` and one to `/v1/fonts/1/stylesheet` each returned 401 with `steps.oauth.v2.FailedToResolveAPIKey`. A preflight allowed any origin and any header (`access-control-allow-origin: *`).
 - 403 means the key is valid but the app has not accepted that Bible's publisher license. Metadata is gated the same way. Bible SDK maps both 401 and 403 to `authentication`.
-- **Unresolved conflict:** the official examples put the key in browser code. The Terms' License Conditions require keys to stay confidential. Bible SDK calls it the "public" app key and tells users to confirm the policy. No live call was made with a real key, and no key is stored here.
+- **Unresolved conflict:** the official examples put the key in browser code. The Terms' License Conditions require keys to stay confidential. Bible SDK calls it the "public" app key and tells users to confirm the policy. Only the search checks used a real public app key. No key is stored here.
 
 ## Reporting: Bible SDK identifies itself and keeps the installation ID
 
@@ -117,7 +120,7 @@ Everything below ran locally on 2026-12-17. Nothing was added to the repository'
   - The mock shapes in `src/data.test.ts` and `src/providers.test.ts` validate: VOTD, verses, passage, version, and the catalog page.
   - The live unauthenticated 401 body validates as `GatewayFault`.
   - Four wrong shapes are rejected: day 0, a missing `image_id`, a string version ID, and a missing `reference`.
-- No request used a real app key, so authenticated responses were not compared against the spec.
+- No request in the original validation used a real public app key, so authenticated responses were not compared against the spec.
 - The repository's tests drive the adapter through a stubbed `fetch` (`src/test/youversion-fetch.ts`), covering the reporting headers, installation ID storage, server display through jsdom, sanitization, and the cases above. The packed-build comparison harness stays out of the repository; every request went to a placeholder host.
 
 Examples use made-up titles and notices, plus the placeholder "Exact Scripture." from the repository's tests. They contain no publisher text.

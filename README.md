@@ -78,6 +78,50 @@ await Effect.runPromise(program);
 
 Use `Effect.catchTag("ScriptureError", ...)` for expected failures. Layers, `RequestPolicy`, and service-based `scripture` programs are exported from `/data/effect`, not `/data`. See [Effect configuration and custom providers](#effect-configuration-and-custom-providers) for composition and testing.
 
+### Search the selected provider
+
+`search` sends one query to the provider you chose. Check `client.capabilities.search` for `kinds` and `maxPageSize`. AO Lab (the default), fetch.bible and bible-api.com report `false` and fail with `unsupported` before making any request. Bible SDK never downloads a translation to search it or silently switches providers.
+
+```ts
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
+
+const provider = createYouVersionProvider({ yvpPublicAppKey });
+const client = createScriptureClient({ provider });
+const page = await client.search({ query: "hope", pageSize: 10 });
+const hit = page.passages[0];
+if (hit?.passageId) {
+  const passage = await client.getPassage({ versionId: page.versionId, passageId: hit.passageId });
+  console.log(passage.text, passage.attribution, passage.instructions);
+}
+const more = page.nextCursor ? await client.search({ cursor: page.nextCursor }) : null;
+const preview = await client.search({ query: "hope", kind: "all", language: "en" });
+```
+
+| Provider and `kind` | Results | Pagination |
+| --- | --- | --- |
+| YouVersion `passages` (default) | References, optional `feedback` such as `didYouMean`. `youversion.intent` hints at ranking (`text`, `topical`, `reference`, `unknown`). | Token, up to 99 |
+| YouVersion `images` | `images` with `id` and `passageId` for the selected Bible | Token, up to 99 |
+| YouVersion `videos` | `videos` with `id`, `title` and optional `passageIds`. Pass `language` instead of `versionId`. | Token, up to 99 |
+| YouVersion `topics` | `topics` with `text` and `subtopics`. Pass `language` instead of `versionId`. | None |
+| YouVersion `all` | One unified preview with separate groups, video IDs only. Pass `language` matching the Bible, such as `en`. Accepts `youversion.intent`. | None |
+| API.Bible `passages` | Keyword matches with `total`, or passages if the provider recognizes a reference | Offset, up to 200 for keywords. None for references. |
+
+YouVersion accepts up to 100 characters. Permissions can affect which results appear. Media discovery does not include downloading images or playing videos. Search is not an exact lookup: use `getPassage` for a known passage ID.
+
+Paged requests default to 25. Continue with **only** `cursor` until `nextCursor` is `null`, even after a short page. Providers may repeat hits across pages. Keep `sourceId` as the provider's identifier. `passageId` is absent for unsupported shapes such as API.Bible's `JHN.3.16-JHN.4.2`. Treat cursors as opaque, unsigned user input: they contain the query, options and continuation, not credentials or authorization. Apply your server's access policy to every request.
+
+On a server, a client configured with the [API.Bible provider](#apibible-your-own-server-side-client) can call `client.search({ query: "hope", apiBible: { range: "ROM", sort: "canonical", fuzziness: "0" } })`. Use the provider's range string. Incompatible provider options fail with `unsupported`. Search discards publisher text and HTML. Fetch selected passages separately and follow their attribution and reporting instructions. Each fetch counts against the plan's quota.
+
+The native client returns the same result as a lazy Effect. Use `scripture.search` with a `BibleSource` Layer, or call the client directly:
+
+```ts
+import { createScriptureClient as createEffectClient } from "@faith-tools/bible-sdk/data/effect";
+
+const native = createEffectClient({ provider });
+const program = native.search({ query: "hope", kind: "images" });
+```
+
 ### Verse of the day
 
 `getVerseOfTheDay({ date?, versionId?, calendarSource? })` returns `{ date, calendarSource: { provider, sourceUrl }, passage }`. `calendarSource` chooses the daily reference calendar, not the Bible text provider; it defaults to `"provider"`, the selected provider's native calendar. `passage` is the full `ScripturePassage`, including attribution, licenses, source limitations, and display instructions. Available in both `/data` and `/data/effect`; Effect consumers can also use `scripture.getVerseOfTheDay()` with a `BibleSource` Layer.

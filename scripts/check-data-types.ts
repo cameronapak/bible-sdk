@@ -1,5 +1,6 @@
 // Compile-only consumer check, run after building the package declarations.
 import { Effect } from "effect";
+import type { SearchResult } from "@faith-tools/bible-sdk/data";
 import { createScriptureClient, ScriptureError, type ScripturePassage, type ScriptureErrorCode, type VerseOfTheDay } from "@faith-tools/bible-sdk/data";
 import { createScriptureClient as createEffectClient } from "@faith-tools/bible-sdk/data/effect";
 import { createHelloAOProvider } from "@faith-tools/bible-sdk/providers/helloao";
@@ -21,6 +22,8 @@ export function checkDataTypes(error: unknown) {
   });
   const regular = createScriptureClient({ provider: fetchBible });
   const native = createEffectClient({ provider: aoLab });
+  const search: Promise<SearchResult> = createScriptureClient({ provider: apiBible }).search({ query: "hope", apiBible: { range: "ROM" } });
+  const preview: Effect.Effect<SearchResult, ScriptureError> = createEffectClient({ provider: youversion }).search({ query: "hope", kind: "all", language: "en" });
   const promise: Promise<ScripturePassage> = regular.getPassage({ passageId: "JHN.3.16" });
   const effect: Effect.Effect<ScripturePassage, ScriptureError> = native.getPassage({ passageId: "JHN.3.16" });
   const bibleApi = createBibleApiProvider();
@@ -33,6 +36,6 @@ export function checkDataTypes(error: unknown) {
   const nativeCalendar: boolean = regular.capabilities.verseOfTheDay;
   if (error instanceof ScriptureError) {
     const code: ScriptureErrorCode = error.code;
-    return { code, promise, effect, bibleApiPromise, bibleApiEffect, apiPromise, apiEffect, dailyPromise, dailyEffect, nativeCalendar, youversion, legacy, aoLabProvider };
+    return { code, search, preview, promise, effect, bibleApiPromise, bibleApiEffect, apiPromise, apiEffect, dailyPromise, dailyEffect, nativeCalendar, youversion, legacy, aoLabProvider };
   }
 }
