@@ -125,6 +125,13 @@ it("resolves AO Lab's holiday range through the selected version with full passa
   });
   expect(daily.passage.instructions).toContainEqual(expect.objectContaining({ code: "display-attribution" }));
   expect(daily.passage.licenses).toEqual([{ url: "https://example.com/license" }]);
+
+  const provider = { ...createAOLabProvider().effects, getVerseOfTheDay: undefined };
+  const custom = createAsyncClient({ provider });
+  await expect(custom.getVerseOfTheDay()).rejects.toMatchObject({ code: "unsupported" });
+  for (const calendarSource of ["ao-lab", "helloao"] as const) {
+    expect(await custom.getVerseOfTheDay({ date: daily.date, versionId: "custom-version", calendarSource })).toEqual(daily);
+  }
 });
 
 it.effect("requires explicit shared-calendar selection and never substitutes the text provider", () => Effect.gen(function*() {
@@ -440,12 +447,16 @@ it("keeps discovery, data, calendars and displays on their configured collection
   const display = await fb.getPassage("eng_bsb", "3JN.1.2");
   expect(display.html).toContain("Selected");
   expect(display.stylesheets).toEqual([{ kind: "bible", href: stylesheetUrl }]);
+  display.stylesheets![0].href = "https://example.org/override.css";
+  expect((await fb.getPassage("eng_bsb", "3JN.1.1")).stylesheets).toEqual([{ kind: "bible", href: stylesheetUrl }]);
   expect(new Set(requests)).toEqual(new Set(Object.keys(files).map(path => origin + path)));
 
   requests.length = 0;
+  delete files["/ao/api/d/verse-of-the-day/verses.json"];
+  await expect(local.getVerseOfTheDay({ calendarSource: "ao-lab" })).rejects.toMatchObject({ code: "unavailable" });
   await expect(local.getPassage({ passageId: "JHN.3.16" })).rejects.toMatchObject({ code: "unavailable" });
   await expect(collection.getPassage({ passageId: "PSA.1" })).rejects.toMatchObject({ code: "unavailable" });
-  expect(requests).toEqual([`${origin}/ao/api/BSB/JHN/3.json`, `${origin}/fb/bibles/eng_bsb/txt/psa.json`]);
+  expect(requests).toEqual([`${origin}/ao/api/d/verse-of-the-day/verses.json`, `${origin}/ao/api/BSB/JHN/3.json`, `${origin}/fb/bibles/eng_bsb/txt/psa.json`]);
 });
 
 it("rejects invalid stylesheet URLs before requesting data", () => {
@@ -607,6 +618,7 @@ it.effect("ports fetch.bible's license filter, manifest repair, book-name fallba
     eng_custom: { ...base, books_nt: true, copyright: { attribution: "A&B", attribution_url: 'https://example.com/"owner', licenses: [{ license: restrictions, url: "https://example.com/custom" }] } },
     eng_partial: { ...base, books_ot: ["psa", "zzz"], books_nt: [], partial: ["psa"] },
     eng_nobooks: { ...base, books_ot: ["zzz"], books_nt: [] },
+    "eng_\ud800": base,
     zzz_unknown: base,
   });
   const versions = (usage: Parameters<typeof createFetchBibleProvider>[0]["usage"]) => Effect.map(createScriptureClient({ provider: createFetchBibleProvider({ usage }) }).listVersions(), (list) => list.map((version) => version.id).sort());
