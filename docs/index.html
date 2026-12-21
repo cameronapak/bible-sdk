@@ -156,12 +156,23 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
               </div>
             </div>
           </fieldset>
-          <div class="search-heading">
+          <div class="search-heading search-status-row">
             <p role="status" id="search-status"></p>
+            <label hidden><input type="checkbox" role="switch" id="search-show-json" aria-controls="search-json" />Show JSON</label>
             <button type="button" id="search-next" data-variant="outline" hidden>Next page</button>
           </div>
-          <div id="search-results" tabindex="0" role="region" aria-label="Search results"></div>
+          <div id="search-output" hidden>
+            <div id="search-results" tabindex="0" role="region" aria-label="Search results"></div>
+            <div id="search-json" role="region" aria-label="SDK response JSON" hidden></div>
+          </div>
         </form>
+        <div class="search-heading">
+          <h3>SDK code</h3>
+          <div id="search-style" role="group" aria-label="SDK interface">
+            <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
+            <button type="button" data-variant="outline" aria-pressed="false">Effect</button>
+          </div>
+        </div>
         <div id="search-code"></div>
         <p>YouVersion and server-side API.Bible can search passages. AO Lab, fetch.bible and bible-api.com report <code>capabilities.search === false</code>. They return an <code>unsupported</code> error without downloading a translation or switching providers.</p>
         <p>Each single-kind search returns <code>items</code>. TypeScript infers the item type from the request and keeps it on the next page. If you select a built-in provider directly, TypeScript also checks which searches and options it supports.</p>

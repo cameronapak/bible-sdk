@@ -1,3 +1,4 @@
+import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
 import { createScriptureClient, ScriptureError, type SearchKind, type SearchOptions, type SearchResult, type VideoSummary } from "../src/data";
 import { createYouVersionProvider } from "../src/providers/youversion";
 import { showCode } from "./code";
@@ -13,11 +14,18 @@ const submit = form.querySelector<HTMLButtonElement>("#search-submit")!;
 const next = form.querySelector<HTMLButtonElement>("#search-next")!;
 const status = form.querySelector("[role=status]")!;
 const results = form.querySelector<HTMLElement>("#search-results")!;
+const output = form.querySelector<HTMLElement>("#search-output")!;
+const showJson = input("show-json");
+const json = form.querySelector<HTMLElement>("#search-json")!;
+const styles = document.querySelectorAll<HTMLButtonElement>("#search-style button");
+let response: SearchResult | undefined;
 let revision = 0;
 let cursor: string | null = null;
 let pageNumber = 0;
 
-type Groups = Pick<SearchResult<"all">, Exclude<SearchKind, "all">>;
+type Groups = Pick<SearchResult<"all">, Exclude<SearchKind, "all" | "videos">> & {
+  videos: readonly (VideoSummary & { title?: string })[];
+};
 const samples: Groups = {
   passages: ["ROM.15.13", "HEB.11.1", "ROM.12.12"].map(sourceId => ({ sourceId, passageId: sourceId })),
   images: [{ id: "example-image", passageId: "ROM.15.13" }],
@@ -25,18 +33,55 @@ const samples: Groups = {
   topics: [{ text: "Hope", subtopics: ["Faith", "Encouragement"] }],
 };
 
-// The grouped preview only returns video IDs. A video search also returns titles.
-type DisplayGroups = Omit<Groups, "videos"> & { videos: readonly (VideoSummary & { title?: string })[] };
-function render(groups: Partial<DisplayGroups>) {
+function samplePage(): SearchResult {
+  const base = { query: "hope", nextCursor: null, provider: "youversion" };
+  const versionId = input("version").defaultValue;
+  switch (kind.value) {
+    case "all": return { ...base, kind: "all", versionId, ...samples };
+    case "topics": return { ...base, kind: "topics", items: samples.topics };
+    case "videos": return { ...base, kind: "videos", items: [{ id: "example-video", title: "What is hope?" }] };
+    case "images": return { ...base, kind: "images", versionId, items: samples.images };
+    default: return provider.value === "API.Bible"
+      ? { ...base, provider: "api-bible", kind: "passages", versionId: "bba9f40183526463-01", items: samples.passages, total: samples.passages.length }
+      : { ...base, kind: "passages", versionId, items: samples.passages };
+  }
+}
+
+function reference(id: string) {
+  const parsed = tryParsePassage(id);
+  return parsed.ok ? formatPassageForDisplay(parsed.value) : id;
+}
+
+function displayJson() {
+  json.hidden = !showJson.checked;
+  if (response && !json.hidden) showCode("search-json", "json", [JSON.stringify(response, null, 2)]);
+}
+
+function render(page?: SearchResult) {
+  response = page;
+  output.hidden = showJson.parentElement!.hidden = !page;
+  json.replaceChildren();
   results.replaceChildren();
+  if (!page) return 0;
+  displayJson();
   results.scrollTop = 0;
+  const groups: Partial<Groups> = page.kind === "all"
+    ? { passages: page.passages, images: page.images, videos: page.videos, topics: page.topics }
+    : { [page.kind]: page.items };
   let count = 0;
   for (const [name, items] of Object.entries(groups)) {
     if (!items.length) continue;
-    if (kind.value === "all") {
+    count += items.length;
+    if (page.kind === "all") {
       const heading = document.createElement("h4");
       heading.textContent = `${name[0].toUpperCase()}${name.slice(1)} (${items.length})`;
       results.append(heading);
+      if (name === "videos") {
+        const note = document.createElement("p");
+        note.textContent = "This preview includes only video IDs. Choose Videos for titles.";
+        results.append(note);
+        continue;
+      }
     }
     const list = document.createElement("ul");
     for (const hit of items) {
@@ -46,21 +91,15 @@ function render(groups: Partial<DisplayGroups>) {
         subtopics.textContent = hit.subtopics.join(", ");
         row.append(hit.text, subtopics);
       } else if ("sourceId" in hit) {
-        row.append(hit.reference ?? hit.sourceId);
-        if (!hit.passageId) row.append("Cross-chapter or provider reference");
+        row.append(hit.reference ?? (hit.passageId ? reference(hit.passageId) : hit.sourceId));
+      } else if ("passageId" in hit) {
+        row.append(`Image · ${reference(hit.passageId)}`);
       } else {
-        const details = document.createElement("details");
-        const summary = document.createElement("summary");
-        summary.textContent = "passageId" in hit ? `Image · ${hit.passageId}` : hit.title || `Video ${list.childElementCount + 1}`;
-        const id = document.createElement("code");
-        id.textContent = hit.id;
-        details.append(summary, id);
-        row.append(details);
+        row.append(hit.title || "Untitled video");
       }
       list.append(row);
     }
     results.append(list);
-    count += items.length;
   }
   return count;
 }
@@ -88,7 +127,7 @@ function update(event?: Event) {
   kind.parentElement!.hidden = !youversion && !server;
   kind.disabled = !youversion;
   settings.hidden = settings.disabled = !live.checked;
-  results.replaceChildren();
+  render();
   if (!live.checked) {
     key.value = "";
     showSearchCode();
@@ -97,9 +136,7 @@ function update(event?: Event) {
       return;
     }
     status.textContent = "Example results for “hope” · No request sent";
-    const selected = kind.value as SearchKind;
-    if (selected === "videos") render({ videos: [{ id: "example-video", title: "What is hope?" }] });
-    else render(selected === "all" ? samples : { [selected]: samples[selected] });
+    render(samplePage());
     return;
   }
   for (const [name, kinds] of Object.entries({
@@ -128,7 +165,8 @@ function request(): SearchOptions<"youversion"> {
 }
 
 function showSearchCode() {
-  const lines = ['import { createScriptureClient } from "@faith-tools/bible-sdk/data";'];
+  const effect = styles[1].getAttribute("aria-pressed") === "true";
+  const lines = [`import { createScriptureClient } from "@faith-tools/bible-sdk/data${effect ? "/effect" : ""}";`];
   let options: SearchOptions | undefined;
   switch (provider.value) {
     case "YouVersion":
@@ -162,17 +200,22 @@ function showSearchCode() {
   } else if (settings.querySelector("input:invalid:not(#search-key)")) {
     lines.push("// Complete the search fields above to generate the request.");
   } else {
-    lines.push("const page = await client.search({");
+    if (effect) lines.unshift('import { Effect } from "effect";');
+    const run = effect ? "yield*" : "await";
+    const body = [`const page = ${run} client.search({`];
     for (const [name, value] of Object.entries(options)) {
-      lines.push(`  ${name}: ${JSON.stringify(value).replaceAll("<", "\\u003c")},`);
+      body.push(`  ${name}: ${JSON.stringify(value).replaceAll("<", "\\u003c")},`);
     }
-    lines.push("});", options.kind === "all"
+    body.push("});", options.kind === "all"
       ? "console.log(page.passages, page.images, page.videos, page.topics);"
       : "console.log(page.items);");
     if ("pageSize" in options) {
-      lines.push("", "if (page.nextCursor) {", "  const more = await client.search({ cursor: page.nextCursor });",
+      body.push("", "if (page.nextCursor) {", `  const more = ${run} client.search({ cursor: page.nextCursor });`,
         "  console.log(more.items);", "}");
     }
+    if (effect) {
+      lines.push("const program = Effect.gen(function*() {", ...body.map(line => line && `  ${line}`), "});", "", "await Effect.runPromise(program);");
+    } else lines.push(...body);
   }
   showCode("search-code", "js", lines);
 }
@@ -186,9 +229,7 @@ async function search(more: boolean) {
     const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: key.value.trim() }) });
     const page = await client.search(more && cursor ? { cursor } : request());
     if (current !== revision) return;
-    const count = page.kind === "all"
-      ? render({ passages: page.passages, images: page.images, videos: page.videos, topics: page.topics })
-      : render({ [page.kind]: page.items });
+    const count = render(page);
     pageNumber = more ? pageNumber + 1 : 1;
     cursor = page.nextCursor;
     next.hidden = !cursor;
@@ -208,6 +249,13 @@ async function search(more: boolean) {
   }
 }
 
+showJson.addEventListener("change", displayJson);
+for (const style of styles) {
+  style.addEventListener("click", () => {
+    for (const button of styles) button.setAttribute("aria-pressed", String(button === style));
+    showSearchCode();
+  });
+}
 provider.addEventListener("change", update);
 kind.addEventListener("change", update);
 live.addEventListener("change", update);
