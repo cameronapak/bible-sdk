@@ -337,7 +337,7 @@ export function createAOLabProvider() {
     helloaoGet("helloao.books", `${AO_LAB_API}/${encodeURIComponent(versionId)}/books.json`).pipe(Effect.flatMap(helloaoBooks)));
   const effectsChapter = (versionId: string, book: string, number: number) => cache.get(JSON.stringify(["chapter", versionId, book, number]), () =>
     helloaoGet("helloao.chapter", chapterUrl(versionId, book, number)).pipe(Effect.flatMap(helloaoChapter)));
-  const effects: BibleDisplayProvider = {
+  const effects: BibleDisplayProvider & { readonly id: "helloao" } = {
     id: "helloao",
     defaultVersionId: "BSB",
     notes: true,
@@ -534,7 +534,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     get(`youversion.${format}`, `/bibles/${versionId}/passages/${encodeURIComponent(passageId)}`, { format, include_headings: String(headings), include_notes: String(notes) })
       .pipe(Effect.flatMap(decodeResponse(YouVersionPassage)));
   const missingAttribution = () => new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
-  const effects: BibleDisplayProvider = {
+  const effects: BibleDisplayProvider & { readonly id: "youversion" } = {
     id: "youversion",
     defaultVersionId: "3034",
     search: youversionSearch(connection, get),

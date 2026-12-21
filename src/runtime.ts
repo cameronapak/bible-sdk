@@ -112,7 +112,7 @@ export const httpGetJson = Effect.fn("scripture.request")(function*(operation: s
 });
 
 /** Promise methods are compatibility edges, not the implementation of built-in providers. */
-export function withPromises(effects: BibleDisplayProvider): BibleProvider & { readonly effects: BibleDisplayProvider } {
+export function withPromises<Id extends string>(effects: BibleDisplayProvider & { readonly id: Id }): BibleProvider & { readonly id: Id; readonly effects: typeof effects } {
   return {
     id: effects.id,
     defaultVersionId: effects.defaultVersionId,

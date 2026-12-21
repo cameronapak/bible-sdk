@@ -3,8 +3,8 @@ import { createAOLabProvider, aoLabProvider, type BibleProvider } from "./provid
 import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
 import { bookId, passageRange, providerCache } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
-import { search, type SearchOptions, type SearchResult } from "./search.js";
-export type { SearchCapabilities, SearchOptions, SearchResult, ProviderSearch } from "./search.js";
+import { search, type SearchInput, type SearchOptions, type SearchResponse } from "./search.js";
+export type { ImageHit, PassageHit, ProviderSearch, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
 
 export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay } from "./data-types.js";
 export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
@@ -18,10 +18,12 @@ const withoutNotes = ({ notes: _, ...passage }: ScripturePassage): ScripturePass
 
 /** Service-based programs can use a test or application Layer without constructing a client. */
 export const scripture = {
-  search: Effect.fn("scripture.search")(function*(options: SearchOptions) {
+  search: Effect.fn("scripture.search")(function*<Q extends SearchOptions>(options: SearchInput<Q>) {
     const source = yield* BibleSource;
     if (!source.search) return yield* new ScriptureError({ code: "unsupported", message: `${source.id} has no native search. Select YouVersion or API.Bible for search.` });
-    return yield* search(source.id, source.defaultVersionId, source.search, options);
+    const page = yield* search(source.id, source.defaultVersionId, source.search, options);
+    // The adapter's kind is checked against the decoded request, including resumed cursors.
+    return page as SearchResponse<Q>;
   }),
   listVersions: Effect.fn("scripture.listVersions")(function*() {
     const source = yield* BibleSource;
@@ -66,8 +68,11 @@ export const scripture = {
   clearCache: Effect.gen(function*() { yield* (yield* BibleSource).clearCache; }),
 };
 
+export type ClientOptions<Id extends string> = { provider?: (BibleProvider | BibleDataProvider) & { readonly id: Id } };
+
 /** One source per client. Effects are lazy; run them at the application boundary. */
-export function createScriptureClient({ provider = createAOLabProvider() }: { provider?: BibleProvider | BibleDataProvider } = {}) {
+export function createScriptureClient<Id extends string = "helloao">(options: ClientOptions<Id> = {}) {
+  const provider = options.provider ?? createAOLabProvider();
   const unsupported = () => Effect.fail(new ScriptureError({ code: "unsupported", message: "This provider does not support this data operation." }));
   const source: BibleDataProvider = "getPassageData" in provider ? provider : provider.effects ?? {
     id: provider.id, defaultVersionId: provider.defaultVersionId,
@@ -94,7 +99,8 @@ export function createScriptureClient({ provider = createAOLabProvider() }: { pr
       verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true,
       search: source.search?.capabilities ?? false as const,
     },
-    search: (options: SearchOptions): Effect.Effect<SearchResult, ScriptureError> => scripture.search(options).pipe(Effect.provide(layer)),
+    search: <Q extends SearchOptions<Id>>(options: SearchInput<Q>): Effect.Effect<SearchResponse<Q, Id>, ScriptureError> =>
+      scripture.search<Q>(options).pipe(Effect.provide(layer)) as Effect.Effect<SearchResponse<Q, Id>, ScriptureError>,
     listVersions: () => scripture.listVersions().pipe(Effect.provide(layer)),
     listBooks: (options: { versionId?: string } = {}) => scripture.listBooks(options).pipe(Effect.provide(layer)),
     listChapters: (options: { versionId?: string; bookId: string }) => scripture.listChapters(options).pipe(Effect.provide(layer)),

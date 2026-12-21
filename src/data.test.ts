@@ -19,8 +19,8 @@ it("never downloads data or switches sources for providers without native search
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   for (const provider of [undefined, createAOLabProvider(), createHelloAOProvider(), createBibleApiProvider(), createFetchBibleProvider({ usage: { commercial: false, derivatives: "same-license" } })]) {
-    const client = createAsyncClient({ provider });
-    const native = createScriptureClient({ provider });
+    const client = createAsyncClient<string>({ provider });
+    const native = createScriptureClient<string>({ provider });
     expect(client.capabilities.search).toBe(false);
     expect(native.capabilities.search).toBe(false);
     await expect(client.search({ query: "hope" })).rejects.toMatchObject({ code: "unsupported" });
@@ -38,9 +38,10 @@ it("continues a lazy YouVersion search across a Layer and the Promise boundary w
   const program = scripture.search({ query: " lov ", pageSize: 9, versionId: "111", youversion: { intent: "text" } }).pipe(Effect.provide(native.layer));
   expect(requests).toHaveLength(0);
   const page = await Effect.runPromise(program);
-  expect(page.passages).toEqual([{ sourceId: "ROM.5.8", passageId: "ROM.5.8" }]);
+  expect(page.items).toEqual([{ sourceId: "ROM.5.8", passageId: "ROM.5.8" }]);
+  expect(page).not.toHaveProperty("passages");
   expect(page.feedback).toEqual({ didYouMean: ["love"], resolvedIntent: "text" });
-  expect(await createAsyncClient({ provider }).search({ cursor: page.nextCursor! })).toMatchObject({ kind: "passages", passages: [], nextCursor: null });
+  expect(await createAsyncClient({ provider }).search({ cursor: page.nextCursor! })).toMatchObject({ kind: "passages", items: [], nextCursor: null });
   expect(requests).toHaveLength(2);
   expect(requests[1].url.pathname).toBe("/v1/search-verses");
   expect(Object.fromEntries(requests[1].url.searchParams)).toEqual({ query: "lov", bible_id: "111", user_intent: "text", page_size: "9", page_token: "a+b&c" });
@@ -51,7 +52,7 @@ it("keeps unified previews separate from paged media and language-only topics", 
   const images = [{ id: "i", passage_id: "ROM.5.8" }];
   const topics = [{ text: "Peace", subtopics: ["calm"] }];
   const requests = stubYouVersion(path => {
-    if (path === "/search-unified") return { verses: [], images, videos: [{ id: "v" }], topics };
+    if (path === "/search-unified") return { verses: [], images, videos: [{ id: "v", title: "Extra" }], topics };
     if (path === "/search-images") return { images, next_page_token: "more" };
     if (path === "/search-topics") return { topics };
     if (path === "/search-videos") return { videos: [{ id: "v", title: "Hope", passage_ids: null }, { id: "w", title: "Peace", passage_ids: ["ROM.5.8"] }] };
@@ -62,12 +63,17 @@ it("keeps unified previews separate from paged media and language-only topics", 
     passages: { scope: "version", maxPageSize: 99 }, images: { scope: "version", maxPageSize: 99 },
     videos: { scope: "language", maxPageSize: 99 }, topics: { scope: "language" }, all: { scope: "version-and-language" },
   });
-  expect(await client.search({ query, kind: "all", language: "en" })).toMatchObject({
-    kind: "all", passages: [], images: [{ id: "i", passageId: "ROM.5.8" }], videos: [{ id: "v" }], topics, nextCursor: null,
+  expect(await client.search({ query, kind: "all", language: "en" })).toEqual({
+    provider: "youversion", versionId: "3034", query, kind: "all", passages: [],
+    images: [{ id: "i", passageId: "ROM.5.8" }], videos: [{ id: "v" }], topics, nextCursor: null,
   });
-  expect((await client.search({ query, kind: "images" })).nextCursor).toBeTruthy();
-  expect((await client.search({ query, kind: "topics", language: "es" })).nextCursor).toBeNull();
-  expect((await client.search({ query, kind: "videos", language: "fr" })).videos).toEqual([
+  const imagePage = await client.search({ query, kind: "images" });
+  expect(imagePage.items).toEqual([{ id: "i", passageId: "ROM.5.8" }]);
+  expect(imagePage.nextCursor).toBeTruthy();
+  expect(await client.search({ query, kind: "topics", language: "es" })).toEqual({
+    provider: "youversion", query, kind: "topics", items: topics, nextCursor: null,
+  });
+  expect((await client.search({ query, kind: "videos", language: "fr" })).items).toEqual([
     { id: "v", title: "Hope" }, { id: "w", title: "Peace", passageIds: ["ROM.5.8"] },
   ]);
   expect(requests.map(({ url }) => Object.fromEntries(url.searchParams))).toEqual([
@@ -79,14 +85,16 @@ it("keeps unified previews separate from paged media and language-only topics", 
 
 it("rejects malformed search options, repeated tokens and missing groups", async () => {
   const requests = stubYouVersion(() => ({ verses: [], next_page_token: "same" }));
-  const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
+  const client = createAsyncClient<string>({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   for (const options of [{ query: " " }, { query: "é".repeat(101) }, { query: "love", pageSize: 100 }, { cursor: "bad" },
     { query: "love", kind: "topics" as const, language: "en", pageSize: 5 }]) {
+    // @ts-expect-error JavaScript can supply a page size for unpaged topics.
     await expect(client.search(options)).rejects.toMatchObject({ code: "invalid_reference" });
   }
   await expect(client.search({ query: "hope", apiBible: { range: "ROM" } })).rejects.toMatchObject({ code: "unsupported" });
   expect(requests).toHaveLength(0);
   const page = await client.search({ query: "hope" });
+  // @ts-expect-error A continuation cannot change its query.
   await expect(client.search({ cursor: page.nextCursor!, query: "other" })).rejects.toMatchObject({ code: "invalid_reference" });
   await expect(client.search({ cursor: page.nextCursor! })).rejects.toMatchObject({ code: "invalid_response" });
   await expect(client.search({ query: "hope", kind: "images" })).rejects.toMatchObject({ code: "invalid_response" });

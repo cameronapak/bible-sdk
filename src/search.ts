@@ -23,8 +23,22 @@ const Query = Schema.Union([
   Schema.Struct({ query, kind: Schema.Literal("all"), language, versionId, youversion }),
 ]);
 type Query = typeof Query.Type;
-export type SearchOptions = Query | { cursor: string };
-type SearchKind = NonNullable<Query["kind"]>;
+export type SearchKind = NonNullable<Query["kind"]>;
+type PagedKind = Exclude<SearchKind, "topics" | "all">;
+declare const cursorKind: unique symbol;
+/** A string on the wire. Keeping it in TypeScript preserves the kind of the next page. */
+export type SearchCursor<K extends PagedKind = PagedKind> = string & { readonly [cursorKind]: K };
+type SerializedCursor = string & { readonly [cursorKind]?: never };
+type Keys<T> = T extends unknown ? keyof T : never;
+type SearchKey = Keys<Query> | "cursor";
+type Exclusive<T> = T extends unknown ? T & Partial<Record<Exclude<SearchKey, keyof T>, never>> : never;
+type Requests<Id extends string> =
+  Id extends "helloao" | "fetch-bible" | "bible-api" ? never :
+  Id extends "api-bible" ? Omit<Extract<Query, { kind?: "passages" }>, "youversion"> | { cursor: SearchCursor<"passages"> | SerializedCursor } :
+  Id extends "youversion" ? (Query & { apiBible?: never }) | { cursor: string } :
+  Query | { cursor: string };
+export type SearchOptions<Id extends string = string> = Exclusive<Requests<Id>>;
+export type SearchInput<Q> = Q & Record<Exclude<keyof Q, SearchKey>, never>;
 export type SearchCapabilities = {
   readonly [kind in SearchKind]?: {
     readonly scope: "version" | "language" | "version-and-language";
@@ -32,23 +46,44 @@ export type SearchCapabilities = {
     readonly maxPageSize?: number;
   };
 };
-export type SearchResult = {
-  provider: string;
-  kind: SearchKind;
-  query: string;
-  versionId?: string;
-  passages: readonly { sourceId: string; passageId?: string; reference?: string }[];
-  images?: readonly { id: string; passageId: string }[];
-  videos?: readonly { id: string; title?: string; passageIds?: readonly string[] }[];
-  topics?: readonly { text: string; subtopics: readonly string[] }[];
-  feedback?: { didYouMean?: readonly string[]; searchInsteadFor?: string; resolvedIntent?: string };
-  total?: number;
-  nextCursor: string | null;
+export type PassageHit = { sourceId: string; passageId?: string; reference?: string };
+export type ImageHit = { id: string; passageId: string };
+export type VideoSummary = { id: string };
+export type VideoHit = VideoSummary & { title: string; passageIds?: readonly string[] };
+export type TopicHit = { text: string; subtopics: readonly string[] };
+type Collections = {
+  passages: { items: readonly PassageHit[]; total?: number };
+  images: { items: readonly ImageHit[] };
+  videos: { items: readonly VideoHit[] };
+  topics: { items: readonly TopicHit[] };
+  all: {
+    passages: readonly PassageHit[];
+    images: readonly ImageHit[];
+    videos: readonly VideoSummary[];
+    topics: readonly TopicHit[];
+  };
 };
+type ResultData<K extends SearchKind> = Collections[K] & {
+  kind: K;
+  feedback?: { didYouMean?: readonly string[]; searchInsteadFor?: string; resolvedIntent?: string };
+};
+export type SearchResult<K extends SearchKind = SearchKind> = K extends SearchKind ? ResultData<K> & {
+  provider: string;
+  query: string;
+  nextCursor: K extends PagedKind ? SearchCursor<K> | null : null;
+} & (K extends "topics" | "videos" ? {} : { versionId: string }) : never;
+
+type CursorResult<C extends string> = C extends SearchCursor<infer K> ? K : PagedKind;
+export type SearchResponse<Q, Id extends string = string> = SearchResult<
+  Q extends { cursor: infer C extends string } ? Id extends "api-bible" ? "passages" : CursorResult<C> :
+  Q extends { kind: infer K extends SearchKind } ? K : "passages"
+>;
+
+type ProviderResult = { [K in SearchKind]: ResultData<K> & { nextToken?: string | null } }[SearchKind];
 
 export interface ProviderSearch {
   readonly capabilities: SearchCapabilities;
-  run(options: Query, token?: string): Effect.Effect<Omit<SearchResult, "provider" | "kind" | "query" | "nextCursor"> & { nextToken?: string | null }, ScriptureError>;
+  run(options: Query, token?: string): Effect.Effect<ProviderResult, ScriptureError>;
 }
 
 const Cursor = Schema.Struct({ cursor: Schema.fromJsonString(Schema.Struct({ provider: text, options: Query, token: text })) });
@@ -70,13 +105,14 @@ export const search = Effect.fnUntraced(function*(provider: string, defaultVersi
     ...options, versionId: ("versionId" in options ? options.versionId : undefined) ?? defaultVersionId,
   };
   const { nextToken, ...result } = yield* adapter.run(resolved, token);
-  if (nextToken && (!capability.maxPageSize || nextToken === token)) {
-    return yield* new ScriptureError({ code: "invalid_response", message: "The provider returned an invalid search continuation." });
+  if (result.kind !== kind || (nextToken && (!capability.maxPageSize || nextToken === token))) {
+    return yield* new ScriptureError({ code: "invalid_response", message: "The provider returned the wrong search kind or an invalid continuation." });
   }
   return {
-    provider, kind, query: options.query, ...result,
+    provider, query: options.query, ...result,
+    ...("versionId" in resolved && { versionId: resolved.versionId }),
     nextCursor: nextToken ? JSON.stringify({ provider, options: resolved, token: nextToken }) : null,
-  } satisfies SearchResult;
+  };
 });
 
 /** Keep provider identifiers even when they cannot go through getPassage (e.g. cross-chapter ranges). */

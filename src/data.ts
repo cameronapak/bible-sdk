@@ -1,19 +1,19 @@
 import { Effect } from "effect";
-import { createScriptureClient as createEffectClient } from "./data-effect.js";
+import { createScriptureClient as createEffectClient, type ClientOptions } from "./data-effect.js";
 import type { GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
-import type { SearchOptions } from "./search.js";
-export type { SearchCapabilities, SearchOptions, SearchResult } from "./search.js";
+import type { SearchInput, SearchOptions, SearchResponse } from "./search.js";
+export type { ImageHit, PassageHit, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
 
 export { ScriptureError } from "./data-types.js";
 export type { BibleBook, BibleChapter, BibleVersion, DisplayInstruction, GetPassageOptions, ScriptureErrorCode, ScripturePassage, VerseOfTheDay, VerseOfTheDayOptions } from "./data-types.js";
 
 /** Async/await boundary over the same validated Effect operations and caches. */
-export function createScriptureClient(options: Parameters<typeof createEffectClient>[0] = {}) {
+export function createScriptureClient<Id extends string = "helloao">(options: ClientOptions<Id> = {}) {
   const client = createEffectClient(options);
   return {
     provider: client.provider,
     capabilities: client.capabilities,
-    search: (options: SearchOptions) => Effect.runPromise(client.search(options)),
+    search: <Q extends SearchOptions<Id>>(options: SearchInput<Q>): Promise<SearchResponse<Q, Id>> => Effect.runPromise(client.search<Q>(options)),
     listVersions: () => Effect.runPromise(client.listVersions()),
     listBooks: (options: { versionId?: string } = {}) => Effect.runPromise(client.listBooks(options)),
     listChapters: (options: { versionId?: string; bookId: string }) => Effect.runPromise(client.listChapters(options)),

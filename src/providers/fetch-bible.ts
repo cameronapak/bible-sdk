@@ -1,7 +1,6 @@
 import { Effect, Predicate, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
-import type { BibleProvider } from "../providers.js";
 import { attributionLink, bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, withPromises, type HttpGetOptions } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
@@ -143,7 +142,7 @@ const invalidManifest = () => new ScriptureError({ code: "invalid_response", mes
 const missingFile: HttpGetOptions["check"] = ({ status, headers }) =>
   status === 200 && /^text\/html\s*(?:;|$)/i.test(headers["content-type"] ?? "") ? new ScriptureError({ code: "unavailable", message: "fetch.bible does not have this file." }) : undefined;
 
-export function createFetchBibleProvider(options: FetchBibleOptions): BibleProvider & { readonly effects: BibleDisplayProvider } {
+export function createFetchBibleProvider(options: FetchBibleOptions) {
   // Snapshot configuration so mutation cannot let cached resources bypass usage filtering.
   const usage: Usage = { ...{ commercial: false, attributionless: false, derivatives: false, limitless: true }, ...options.usage };
   const cache = requestCache();
@@ -186,7 +185,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions): BibleProvi
     const extra = yield* get("fetchBible.extras", `bibles/${versionId}/extra.json`).pipe(Effect.flatMap(extraResponse));
     return books.filter((book) => bible.books.has(book)).map((book) => ({ id: book, name: stringOr(Predicate.isObject(extra.book_names[book]) ? (extra.book_names[book] as { normal?: unknown }).normal : undefined) || englishNames.get(book)! }));
   }));
-  const effects: BibleDisplayProvider = {
+  const effects: BibleDisplayProvider & { readonly id: "fetch-bible" } = {
     id: "fetch-bible", defaultVersionId: "eng_bsb", notes: true,
     clearCache: cache.clear,
     listVersions: Effect.fn("fetchBible.listVersions")(function*() {

@@ -88,7 +88,7 @@ All five providers support `getPassage({ passageId: "JHN.3.16" })` for a known r
 const search = client.capabilities.search;
 if (search && search.passages) {
   const page = await client.search({ query: "hope" });
-  console.log(page.passages);
+  console.log(page.items);
 }
 ```
 
@@ -99,21 +99,28 @@ import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youve
 const provider = createYouVersionProvider({ yvpPublicAppKey });
 const client = createScriptureClient({ provider });
 const page = await client.search({ query: "hope", pageSize: 10 });
-const hit = page.passages[0];
+const hit = page.items[0];
 if (hit?.passageId) {
   const passage = await client.getPassage({ versionId: page.versionId, passageId: hit.passageId });
   console.log(passage.text, passage.attribution, passage.instructions);
 }
 const more = page.nextCursor ? await client.search({ cursor: page.nextCursor }) : null;
+const images = await client.search({ query: "hope", kind: "images" });
+console.log(images.items); // readonly ImageHit[]
 const preview = await client.search({ query: "hope", kind: "all", language: "en" });
+console.log(preview.passages, preview.images, preview.videos, preview.topics);
 ```
+
+Single-kind searches return `items`. Only `kind: "all"` returns four separate collections. TypeScript infers the item type from the request and preserves it when you pass `nextCursor` directly. After a cursor travels over HTTP as a plain string, check the returned `kind` before using kind-specific fields.
+
+With a known built-in provider, TypeScript rejects unsupported searches and provider-specific options. For example, an API.Bible client rejects `kind: "images"`. For a provider selected at runtime, check `capabilities.search` first. The SDK validates requests at runtime on both data surfaces.
 
 | Provider and `kind` | Results | Pagination |
 | --- | --- | --- |
 | YouVersion `passages` (default) | References, optional `feedback` such as `didYouMean`. `youversion.intent` hints at ranking (`text`, `topical`, `reference`, `unknown`). | Token, up to 99 |
-| YouVersion `images` | `images` with `id` and `passageId` for the selected Bible | Token, up to 99 |
-| YouVersion `videos` | `videos` with `id`, `title` and optional `passageIds`. Pass `language` instead of `versionId`. | Token, up to 99 |
-| YouVersion `topics` | `topics` with `text` and `subtopics`. Pass `language` instead of `versionId`. | None |
+| YouVersion `images` | `ImageHit` with `id` and `passageId` for the selected Bible | Token, up to 99 |
+| YouVersion `videos` | `VideoHit` with `id`, `title` and optional `passageIds`. Pass `language` instead of `versionId`. | Token, up to 99 |
+| YouVersion `topics` | `TopicHit` with `text` and `subtopics`. Pass `language` instead of `versionId`. | None |
 | YouVersion `all` | One unified preview with separate groups, video IDs only. Pass `language` matching the Bible, such as `en`. Accepts `youversion.intent`. | None |
 | API.Bible `passages` | Keyword matches with `total`, or passages if the provider recognizes a reference | Offset, up to 200 for keywords. None for references. |
 | AO Lab (default, also called HelloAO) | Chapter and dataset lookups only. No remote keyword search. | Unsupported |

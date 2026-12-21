@@ -381,12 +381,12 @@ it("pages API.Bible keywords and preserves unpaged reference IDs through both tr
     expect(JSON.stringify(first)).not.toContain("private");
     const last = await Effect.runPromise(createEffectClient({ provider }).search({ cursor: first.nextCursor! }));
     expect(last.nextCursor).toBeNull();
-    expect(last.passages[0].passageId).toBe("PSA.3.2");
+    expect(last.items[0].passageId).toBe("PSA.3.2");
     expect(seen.at(-1)!.url.pathname).toBe("/v1/bibles/edition/search");
     expect(Object.fromEntries(seen.at(-1)!.url.searchParams)).toEqual({ query: "hope", limit: "1", offset: "1", sort: "canonical", range: "PSA", fuzziness: "0" });
     const refs = await client.search({ query: "Psalm 3" });
     expect(refs.nextCursor).toBeNull();
-    expect(refs.passages).toEqual([{ sourceId: "PSA.3.1-PSA.3.2", passageId: "PSA.3.1-2" }, { sourceId: "PSA.3.1-PSA.4.2" }]);
+    expect(refs.items).toEqual([{ sourceId: "PSA.3.1-PSA.3.2", passageId: "PSA.3.1-2" }, { sourceId: "PSA.3.1-PSA.4.2" }]);
   }
   expect(seen).toHaveLength(6);
 });
@@ -394,7 +394,7 @@ it("pages API.Bible keywords and preserves unpaged reference IDs through both tr
 it("rejects incompatible searches before transport and fails closed on another Bible's results", async () => {
   expect(setup().client.capabilities.search).toBe(false);
   const { fetch, seen } = upstreamFetch(() => Response.json({ data: { passages: [{ id: "PSA.3", bibleId: "wrong" }] } }));
-  const client = createScriptureClient({ provider: both(fetch).direct });
+  const client = createScriptureClient<string>({ provider: both(fetch).direct });
   await expect(client.search({ query: "hope", kind: "images" })).rejects.toMatchObject({ code: "unsupported" });
   await expect(client.search({ query: "hope", youversion: { intent: "text" } })).rejects.toMatchObject({ code: "unsupported" });
   await expect(client.search({ query: "hope", pageSize: 201 })).rejects.toMatchObject({ code: "invalid_reference" });

@@ -117,11 +117,13 @@ import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youve
 const provider = createYouVersionProvider({ yvpPublicAppKey });
 const client = createScriptureClient({ provider });
 const page = await client.search({ query: "hope", pageSize: 10 });
+console.log(page.items);
 if (page.nextCursor) {
   const more = await client.search({ cursor: page.nextCursor });
-  console.log(more.passages);
+  console.log(more.items);
 }</textarea>
         </sensible-code>
+        <p>Each single-kind search returns <code>items</code>. TypeScript infers the item type from the request and keeps it on the next page. If you select a built-in provider directly, TypeScript also checks which searches and options it supports.</p>
         <p>Use <code>getPassage</code> with the page’s <code>versionId</code> and a hit’s <code>passageId</code> to read Scripture with attribution. Cross-chapter results keep only the provider’s <code>sourceId</code> and available reference. API.Bible pages keyword matches and returns recognized references in one response.</p>
         <p>YouVersion also pages images and videos. For an unpaged preview grouped by passages, images, videos and topics, use <code>client.search({ query: "hope", kind: "all", language: "en" })</code>. See the <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">search options and Effect example</a>.</p>
       </section>

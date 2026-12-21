@@ -2,7 +2,7 @@
 import { Effect } from "effect";
 import type { SearchResult } from "@faith-tools/bible-sdk/data";
 import { createScriptureClient, ScriptureError, type ScripturePassage, type ScriptureErrorCode, type VerseOfTheDay } from "@faith-tools/bible-sdk/data";
-import { createScriptureClient as createEffectClient } from "@faith-tools/bible-sdk/data/effect";
+import { createScriptureClient as createEffectClient, scripture, type BibleDataProvider, type BibleSource } from "@faith-tools/bible-sdk/data/effect";
 import { createHelloAOProvider } from "@faith-tools/bible-sdk/providers/helloao";
 import { createAOLabProvider, aoLabProvider } from "@faith-tools/bible-sdk/providers/ao-lab";
 import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
@@ -22,8 +22,39 @@ export function checkDataTypes(error: unknown) {
   });
   const regular = createScriptureClient({ provider: fetchBible });
   const native = createEffectClient({ provider: aoLab });
-  const search: Promise<SearchResult> = createScriptureClient({ provider: apiBible }).search({ query: "hope", apiBible: { range: "ROM" } });
-  const preview: Effect.Effect<SearchResult, ScriptureError> = createEffectClient({ provider: youversion }).search({ query: "hope", kind: "all", language: "en" });
+  const server = createScriptureClient({ provider: apiBible });
+  const yv = createEffectClient({ provider: youversion });
+  const search: Promise<SearchResult<"passages">> = server.search({ query: "hope", apiBible: { range: "ROM" } });
+  const preview: Effect.Effect<SearchResult<"all">, ScriptureError> = yv.search({ query: "hope", kind: "all", language: "en" });
+  const topics: Effect.Effect<SearchResult<"topics">, ScriptureError, BibleSource> = scripture.search({ query: "hope", kind: "topics", language: "en" });
+  const videos: Effect.Effect<SearchResult<"videos">, ScriptureError> = yv.search({ query: "hope", kind: "videos", language: "en" });
+  const images = createScriptureClient({ provider: youversion }).search({ query: "hope", kind: "images" });
+  images.then(page => {
+    if (page.nextCursor) {
+      const more: Effect.Effect<SearchResult<"images">, ScriptureError> = yv.search({ cursor: page.nextCursor });
+      // @ts-expect-error API.Bible cannot resume an image search.
+      server.search({ cursor: page.nextCursor });
+      return more;
+    }
+  });
+  // @ts-expect-error API.Bible has no media search.
+  server.search({ query: "hope", kind: "images" });
+  // @ts-expect-error Provider options cannot cross adapters.
+  server.search({ query: "hope", youversion: { intent: "text" } });
+  // @ts-expect-error YouVersion cannot limit a query to a book.
+  yv.search({ query: "hope", apiBible: { range: "ROM" } });
+  // @ts-expect-error Videos require a language.
+  yv.search({ query: "hope", kind: "videos" });
+  // @ts-expect-error Unified previews cannot page.
+  yv.search({ query: "hope", kind: "all", language: "en", pageSize: 5 });
+  // @ts-expect-error Default AO Lab has no search.
+  createScriptureClient().search({ query: "hope" });
+  // @ts-expect-error Explicit AO Lab has no search.
+  native.search({ query: "hope" });
+  // @ts-expect-error fetch.bible has no remote search.
+  regular.search({ query: "hope" });
+  // @ts-expect-error bible-api.com supports reference lookup only.
+  createEffectClient({ provider: createBibleApiProvider() }).search({ query: "hope" });
   const promise: Promise<ScripturePassage> = regular.getPassage({ passageId: "JHN.3.16" });
   const effect: Effect.Effect<ScripturePassage, ScriptureError> = native.getPassage({ passageId: "JHN.3.16" });
   const bibleApi = createBibleApiProvider();
@@ -36,6 +67,23 @@ export function checkDataTypes(error: unknown) {
   const nativeCalendar: boolean = regular.capabilities.verseOfTheDay;
   if (error instanceof ScriptureError) {
     const code: ScriptureErrorCode = error.code;
-    return { code, search, preview, promise, effect, bibleApiPromise, bibleApiEffect, apiPromise, apiEffect, dailyPromise, dailyEffect, nativeCalendar, youversion, legacy, aoLabProvider };
+    return { code, search, preview, topics, videos, promise, effect, bibleApiPromise, bibleApiEffect, apiPromise, apiEffect, dailyPromise, dailyEffect, nativeCalendar, youversion, legacy, aoLabProvider };
   }
+}
+
+export async function checkDynamicSearch(provider: BibleDataProvider, cursor: string) {
+  const client = createScriptureClient({ provider });
+  const search = client.capabilities.search;
+  if (search && search.images) {
+    const images = await client.search({ query: "hope", kind: "images" });
+    images.items[0].passageId.toUpperCase();
+  }
+  const page = await client.search({ cursor });
+  // @ts-expect-error A serialized cursor needs narrowing first.
+  page.items[0].title;
+  if (page.kind === "videos") page.items[0].title.toUpperCase();
+  const preview = await client.search({ query: "hope", kind: "all", language: "en" });
+  preview.videos[0].id.toUpperCase();
+  // @ts-expect-error A preview only carries video IDs.
+  preview.videos[0].title;
 }

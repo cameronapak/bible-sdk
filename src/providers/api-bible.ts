@@ -286,7 +286,7 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
     apiKey: string | Redacted.Redacted<string>;
     client?: never;
   }
-)): BibleDisplayProvider {
+)): BibleDisplayProvider & { readonly id: "api-bible" } {
   if (inBrowser()) throw new ScriptureError({ code: "unsupported", message: "API.Bible requires a server-side client. Never expose its private key in a browser. Call this provider from your own server endpoint." });
   if (client && apiKey !== undefined) throw new ScriptureError({ code: "unsupported", message: "Pass either client or apiKey to createApiBibleProvider, not both." });
   const key = Redacted.isRedacted(apiKey) ? Redacted.make(String(Redacted.value(apiKey))) : Redacted.make(String(apiKey ?? ""));
@@ -322,11 +322,11 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
         }).pipe(Effect.flatMap(response(SearchResponse)));
         const results = data.verses ?? data.passages;
         if (results.some(hit => hit.bibleId !== id)) return yield* invalid();
-        const passages = yield* Effect.forEach(results, hit => passageHit(hit.id, compactId(hit.id), hit.reference));
-        if (!data.verses) return { versionId: id, passages };
+        const items = yield* Effect.forEach(results, hit => passageHit(hit.id, compactId(hit.id), hit.reference));
+        if (!data.verses) return { kind: "passages", items } as const;
         if (data.offset !== offset || data.limit !== limit || results.length > limit) return yield* invalid();
         const next = offset + results.length;
-        return { versionId: id, passages, total: data.total, nextToken: results.length && next < data.total ? String(next) : null };
+        return { kind: "passages", items, total: data.total, nextToken: results.length && next < data.total ? String(next) : null } as const;
       }),
     },
     listVersions: Effect.fn("apiBible.listVersions")(function*() {

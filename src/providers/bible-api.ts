@@ -95,7 +95,7 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
     };
     return { data: result, verses };
   });
-  const effects: BibleDisplayProvider = {
+  const effects: BibleDisplayProvider & { readonly id: "bible-api" } = {
     id: "bible-api", defaultVersionId: "web", cacheTimeToLive: ttl, clearCache: cache.clear,
     listVersions: Effect.fn("bibleApi.listVersions")(function*() {
       return (yield* load(url(), catalogResponse)).data.translations.map(version);
