@@ -57,8 +57,8 @@ function selectProvider() {
   edition.replaceChildren();
   const name = provider.value;
   if (name === "YouVersion" || name === "API.Bible") {
-    status.textContent = `${name} · Provider guidance only. Review your account and edition.`;
-    edition.textContent = name === "YouVersion" ? "Use your public app key in your app to check a translation." : "Run getUsage on your server. Keep your private key there.";
+    status.textContent = `${name} · These terms cover the provider. Check your account and translation for additional restrictions.`;
+    edition.textContent = name === "YouVersion" ? "To check a translation, call getUsage with a client configured with your public app key." : "Run getUsage on your server. Keep your private key there.";
     render(name === "YouVersion" ? youVersionUsage() : apiBibleUsage());
     return;
   }
@@ -70,18 +70,19 @@ function selectProvider() {
   const label = document.createElement("label");
   label.htmlFor = picker.id;
   label.textContent = "Translation";
-  status.textContent = "Checking edition metadata…";
+  status.textContent = "Loading translations…";
   const failed = () => {
     result.replaceChildren();
-    status.textContent = "Guidance unavailable. Review the provider and edition terms before use.";
+    status.textContent = "We couldn’t check this translation. Review the provider’s terms and the translation’s license before using it.";
   };
   async function update() {
     const versionId = picker.value;
     result.replaceChildren();
     if (!versionId) {
-      status.textContent = "Select an available translation to check usage.";
+      status.textContent = "Choose a translation to see how you can use it.";
       return;
     }
+    status.textContent = "Checking how you can use this translation…";
     try {
       const usage = await client.getUsage({ versionId });
       if (!picker.isConnected || picker.value !== versionId) return;

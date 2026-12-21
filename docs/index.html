@@ -93,6 +93,8 @@
         </details>
         <script>
           if (matchMedia("(width < 64rem)").matches) document.getElementById("contents").open = false;
+          // On a cold load the browser can paint before it resolves :target.
+          if (location.hash && location.hash !== "#data-sdk") document.documentElement.classList.add("opening-doc");
         </script>
       </aside>
     <main class="stack docs-content" id="content" tabindex="-1">
@@ -1197,6 +1199,14 @@ console.log(passage.text, passage.attribution.text);</textarea>
       </footer>
     </main>
     </sensible-sidebar-layout>
+    <script>
+      const initialPage = document.getElementById(location.hash.slice(1))?.closest("main > section");
+      if (initialPage) {
+        initialPage.classList.add("initial-page");
+        addEventListener("hashchange", () => initialPage.classList.remove("initial-page"), { once: true });
+      }
+      document.documentElement.classList.remove("opening-doc");
+    </script>
     <script type="module">
       import "@faith-tools/sensible-ui/code";
       import { showCode } from "./code.ts";

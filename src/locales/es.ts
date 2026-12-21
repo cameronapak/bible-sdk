@@ -1,14 +1,14 @@
 import type { Messages } from "./en";
 
 export default {
-  invalid_reference: "Comprueba el libro y los versículos. Usa un solo capítulo, por ejemplo, John 3:16-18.",
+  invalid_reference: "No encontramos esa referencia. Revisa el libro, el capítulo y los versículos.",
   unavailable: "Este pasaje no está disponible en la traducción seleccionada. Comprueba la referencia o elige otra traducción.",
-  unsupported: "Este proveedor no puede mostrar pasajes aquí. Elige otro compatible con tu dispositivo.",
+  unsupported: "No podemos mostrar este pasaje aquí. Prueba con un pasaje más corto u otra traducción.",
   authentication: "El proveedor denegó el acceso. Pide al responsable del sitio que revise las credenciales y los permisos de la aplicación.",
   rate_limit: "Se alcanzó el límite de solicitudes del proveedor. Espera antes de volver a intentarlo.",
   network: "No se pudo conectar con el proveedor. Comprueba tu conexión e inténtalo de nuevo.",
   timeout: "El proveedor tardó demasiado en responder. Inténtalo de nuevo en un momento.",
-  invalid_response: "No se pudieron leer los datos del proveedor. Inténtalo más tarde o avisa al responsable del sitio.",
+  invalid_response: "No pudimos verificar el pasaje completo. Inténtalo más tarde o elige otra traducción.",
   "card.close": "Cerrar",
   "passage.loading": "Cargando el texto bíblico",
   "passage.missing": "Especifica passage-id para mostrar el texto bíblico.",
