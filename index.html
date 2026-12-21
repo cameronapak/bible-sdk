@@ -70,10 +70,8 @@
                   <br />
                   and a light to my path.
                 </blockquote>
-                <small>Psalm 119:105 · <a href="https://berean.bible/">Berean Standard Bible</a> · <a href="https://bible.helloao.org/docs/">AO Lab</a></small>
-                <small class="limitation">
-                  Public domain per source · Plain text only
-                </small>
+                <small>Psalm 119:105 BSB</small>
+                <small><a href="https://berean.bible/">Berean Standard Bible</a> · <a aria-description="Bible text provider" href="https://bible.helloao.org/docs/">AO Lab</a></small>
               </div>
               <div data-sample="bible-api" hidden>
                 <blockquote>
@@ -81,20 +79,13 @@
                   <br />
                   and a light for my path.
                 </blockquote>
+                <small>Psalms 119:105 web</small>
                 <small>
-                  Psalm 119:105 · World English Bible.
-                  <a href="https://github.com/seven1m/open-bibles#translation-details">Public Domain</a> ·
-                  Source: <a href="https://bible-api.com/">Bible API</a>
-                </small>
-                <small class="limitation">
-                  Plain text may omit publisher formatting.
+                  <a href="https://github.com/seven1m/open-bibles#translation-details">World English Bible</a> ·
+                  <a aria-description="Bible text provider" href="https://bible-api.com/">bible-api.com</a>
                 </small>
               </div>
-              <div id="live-passage" hidden>
-                <blockquote dir="auto"></blockquote>
-                <small id="credit"></small>
-                <small class="limitation" id="rights"></small>
-              </div>
+              <div id="live-passage"></div>
             </div>
             <sensible-button-group class="choices" role="group" aria-label="Passage provider"></sensible-button-group>
             <form id="translations">
@@ -109,7 +100,7 @@
           <section>
             <svg viewBox="0 0 24 24"><path d="M2 4q6 0 10 3 4-3 10-3v15q-6 0-10 3-4-3-10-3ZM12 7v15" /></svg>
             <h2>Access Scripture</h2>
-            <p>Read a verse, range, or chapter. Use the same method across five providers.</p>
+            <p>Read a verse, a range within one chapter, or a whole chapter. API.Bible requires a server.</p>
             <a href="#example">See the code ↓</a>
           </section>
           <section>
@@ -136,7 +127,8 @@
                 Two sources.
               </h2>
               <p>
-                Switch providers to fetch Psalm 119:105. The setup and version ID change. The passage ID and result format stay the same.
+                Choose a provider to see the browser code. In the <a href="#reading">preview</a>, select Load verse to fetch Psalm 119:105.
+                The passage component adds attribution below the text. Version 0.15.0 uses longer credits than this preview.
               </p>
               <div class="install">
                 <code id="command">pnpm add @faith-tools/bible-sdk</code>
@@ -144,7 +136,8 @@
               </div>
               <output for="command"></output>
               <small>
-                Neither example needs an API key. Use <a href="/docs/#data-sdk"><code>listVersions()</code></a> to find more translations. Version IDs belong to one provider.
+                Neither example needs an API key. For a custom layout, use <a href="/docs/#data-sdk"><code>getPassage()</code></a>
+                and show the returned attribution and links below the text. Keep publisher notices intact.
               </small>
               <details>
                 <summary>More provider examples</summary>
@@ -207,7 +200,7 @@
             </div>
             <div class="grid" data-fit="keyless">
               <strong><a href="https://bible-api.com/">bible-api.com ↗</a></strong>
-              <span data-key="Access">No key · WEB</span>
+              <span data-key="Access">No key · WEB · 15 requests per 30 seconds per IP</span>
               <span data-key="Storage">Self-host source data on a reachable local server. No bulk API downloads.</span>
               <span data-key="Privacy">Hosted logs include IP and URL for 30 days.</span>
             </div>
@@ -215,7 +208,7 @@
               <strong><a href="https://platform.youversion.com/terms">YouVersion ↗</a></strong>
               <span data-key="Access">Public app key</span>
               <span data-key="Storage">Respect cache headers. No permanent copies or bulk downloads.</span>
-              <span data-key="Privacy">Keep usage reporting enabled. Newer clients store an installation ID.</span>
+              <span data-key="Privacy">Keep usage reporting enabled. The SDK stores and sends an installation ID when browser storage is available.</span>
             </div>
             <div class="grid" data-fit="paid languages search">
               <strong><a href="https://api.bible/terms-and-conditions">API.Bible ↗</a></strong>
@@ -254,7 +247,7 @@
             <section>
               <span class="status badge" data-variant="secondary">Available</span>
               <h3>Search</h3>
-              <p>Search passages with YouVersion or API.Bible. Try examples without a key.</p>
+              <p>Preview sample results without a key. Live search needs a YouVersion public app key or API.Bible on your server.</p>
               <a href="/playground/#search">Explore search →</a>
             </section>
             <section>

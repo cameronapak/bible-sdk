@@ -1,5 +1,4 @@
 import "@faith-tools/sensible-ui/code";
-import { passageError } from "./passage-error";
 
 // The old single-page manual was linked directly from bookmarks and README examples.
 function followHash() {
@@ -63,7 +62,6 @@ const status = form.querySelector('[role="status"]');
 const live = document.querySelector("#live-passage");
 let provider;
 let request = 0;
-let expiry;
 
 function exampleCode(value, versionId) {
   const api = value === "bible-api";
@@ -74,22 +72,30 @@ function exampleCode(value, versionId) {
   code.dataset.wrap = "true";
   const source = document.createElement("textarea");
   source.readOnly = true;
-  source.textContent = `import { createScriptureClient }
-  from "@faith-tools/bible-sdk/data";
+  source.textContent = `import { defineScripturePassage }
+  from "@faith-tools/bible-sdk";
 ${api ? 'import { createBibleApiProvider }\n  from "@faith-tools/bible-sdk/providers/bible-api";\n' : ""}
-const bible = createScriptureClient(${api ? "{\n  provider: createBibleApiProvider(),\n}" : ""});
-const p = await bible.getPassage({
-  versionId: "${versionId}",
-  passageId: "PSA.119.105"
-});
-console.log(p.text, p.attribution,
-  p.licenses, p.instructions);`;
+defineScripturePassage();
+const verse = document.createElement("bible-sdk-passage");
+${api ? "verse.bibleProvider = createBibleApiProvider();\n" : ""}verse.setAttribute("bible-version-id", "${versionId}");
+verse.setAttribute("passage-id", "PSA.119.105");
+verse.setAttribute("reference", "citation");
+verse.setAttribute("verse-numbers", "hide");
+document.body.append(verse);`;
   code.append(source);
   return code;
 }
 
 function showEdition() {
   const source = sources[provider];
+  live.replaceChildren();
+  for (const sample of document.querySelectorAll("#reading [data-sample]"))
+    sample.hidden = sample.dataset.sample !== provider || select.selectedIndex !== 0;
+  if (select.selectedIndex !== 0) {
+    const prompt = document.createElement("small");
+    prompt.textContent = `Select Load verse to read Psalm 119:105 in the ${select.selectedOptions[0].text}.`;
+    live.append(prompt);
+  }
   const terms = document.createElement("a");
   terms.href =
     source.editions[select.selectedIndex][2] ?? "https://github.com/seven1m/open-bibles#translation-details";
@@ -107,13 +113,10 @@ function chooseProvider(value) {
   if (value === provider) return;
   provider = value;
   request++;
-  clearTimeout(expiry);
-  clearPassage();
   load.disabled = select.disabled = false;
   load.ariaBusy = "false";
   for (const control of document.querySelectorAll(".choices button"))
     control.ariaPressed = String(control.value === value);
-  for (const sample of document.querySelectorAll("#reading [data-sample]")) sample.hidden = sample.dataset.sample !== value;
   select.replaceChildren(...sources[value].editions.map(([id, title]) => new Option(title, id)));
   showEdition();
 }
@@ -130,11 +133,6 @@ for (const group of document.querySelectorAll(".choices")) {
 }
 chooseProvider("ao-lab");
 
-function clearPassage() {
-  live.hidden = true;
-  for (const element of live.children) element.replaceChildren();
-}
-
 form.onsubmit = async (event) => {
   event.preventDefault();
   const current = ++request;
@@ -142,57 +140,33 @@ form.onsubmit = async (event) => {
   select.disabled = load.disabled = true;
   load.ariaBusy = "true";
   status.textContent = "Loading Psalm 119:105…";
+  for (const sample of document.querySelectorAll("#reading [data-sample]")) sample.hidden = true;
+  live.replaceChildren();
+  function finish() {
+    if (current !== request) return;
+    select.disabled = load.disabled = false;
+    load.ariaBusy = "false";
+    status.textContent = "";
+  }
   try {
-    const { createScriptureClient } = await import("./data.ts");
+    const { defineScripturePassage } = await import("./scripture-passage.ts");
     const adapter =
       provider === "bible-api" ? (await import("./providers/bible-api.ts")).createBibleApiProvider() : undefined;
     if (current !== request) return;
-    const bible = createScriptureClient({ provider: adapter });
-    const passage = await bible.getPassage({ versionId, passageId: "PSA.119.105" });
+    defineScripturePassage();
+    const verse = document.createElement("bible-sdk-passage");
+    verse.bibleProvider = adapter;
+    verse.setAttribute("bible-version-id", versionId);
+    verse.setAttribute("passage-id", "PSA.119.105");
+    verse.setAttribute("reference", "citation");
+    verse.setAttribute("verse-numbers", "hide");
+    verse.addEventListener("scripture-load", finish, { once: true });
+    verse.addEventListener("scripture-error", finish, { once: true });
+    live.append(verse);
+  } catch {
     if (current !== request) return;
-    clearTimeout(expiry);
-    for (const sample of document.querySelectorAll("#reading [data-sample]")) sample.hidden = true;
-    const quote = live.querySelector("blockquote");
-    quote.textContent = passage.text.trim().replace(/\n+/g, "\n");
-    quote.dir = passage.display.direction ?? "auto";
-    document.querySelector("#credit").textContent = `Psalm 119:105 · ${passage.attribution.text}`;
-    const rights = document.querySelector("#rights");
-    const license = passage.licenses[0];
-    const publicDomain = license?.restrictions?.publicDomain === true || license?.name === "Public Domain";
-    const notes = [];
-    if (license?.name !== "Public Domain")
-      notes.push(publicDomain ? "Public domain per source" : "Review edition rights");
-    if (passage.instructions.some(({ code }) => code === "plain-text-limits")) notes.push("Plain text only");
-    rights.replaceChildren(notes.join(" · "));
-    for (const url of new Set([...passage.attribution.urls, license?.url])) {
-      if (!url?.startsWith("https://")) continue;
-      const link = document.createElement("a");
-      link.href = url;
-      if (passage.attribution.text.includes(url)) {
-        const [before, after] = passage.attribution.text.split(url);
-        link.textContent = url;
-        document.querySelector("#credit").replaceChildren(`Psalm 119:105 · ${before}`, link, after);
-      } else {
-        link.textContent = url === license?.url ? "Edition" : "Source";
-        if (rights.textContent) rights.append(" · ");
-        rights.append(link);
-      }
-    }
-    live.hidden = false;
-    status.textContent = "";
-    if (passage.cache)
-      expiry = setTimeout(() => {
-        clearPassage();
-        status.textContent = "This reading expired. Load the verse again.";
-      }, passage.cache.expiresAt - Date.now());
-  } catch (error) {
-    if (current === request)
-      status.textContent = passageError[error.code] ?? "Couldn’t load this verse. Refresh the page and try again.";
-  } finally {
-    if (current === request) {
-      select.disabled = load.disabled = false;
-      load.ariaBusy = "false";
-    }
+    finish();
+    status.textContent = "Couldn’t load the passage component. Refresh the page and try again.";
   }
 };
 
