@@ -63,7 +63,10 @@ function resetView() {
   selectTab(mobile.matches ? readTab : inspector);
 }
 mobile.addEventListener("change", resetView);
-form.addEventListener("submit", resetView);
+form.addEventListener("submit", () => {
+  resetView();
+  document.getElementById("search-status")!.scrollIntoView({ block: "nearest" });
+});
 form.querySelector(".controls")!.addEventListener("change", resetView);
 resetView();
 
