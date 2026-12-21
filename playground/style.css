@@ -36,7 +36,6 @@ header, main { width: min(92%, 1100px); margin: auto; padding: 0; }
 header, .brand, .controls, .examples, .views, [role=tab] { display: flex; align-items: center; }
 header { gap: 16px; min-height: 76px; }
 header a { text-decoration: none; color: inherit; font-weight: 500; }
-header a:hover { text-decoration: underline; }
 svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .brand, h1 { font-size: 17px; letter-spacing: -.025em; }
 .brand { gap: 8px; font-weight: 660; }
@@ -52,12 +51,10 @@ button:not([role=tab]), select { border-radius: 9999px; }
 #search-query { font-size: 21px; height: 60px; padding: 0 122px 0 52px; border: none; background: transparent; border-radius: 12px; box-shadow: none; }
 #search-query:focus-visible { outline: 2px solid var(--muted-foreground); outline-offset: -2px; }
 #search-submit { position: absolute; right: 8px; top: 8px; height: 44px; width: 94px; background: var(--primary); color: var(--primary-foreground); }
-#search-submit:hover { opacity: .85; }
 .controls { flex-wrap: wrap; gap: 4px; padding: 2px 4px 10px; }
 select, fieldset input, .live, #theme, #search-style button, .examples button, #search-next { min-height: 44px; }
 select, fieldset input { display: block; background-color: transparent; color: var(--foreground); }
 select { padding-inline: 38px 32px; font-weight: 500; background-image: none; border: none; box-shadow: none; }
-select:hover, .examples button:hover { background: var(--chrome-selected); }
 select:focus-visible { outline: 2px solid var(--foreground); outline-offset: -2px; }
 .controls label:has(select)::after { content: ""; position: absolute; right: 16px; width: 7px; height: 7px; border: solid var(--sub); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); pointer-events: none; }
 .live { --input: var(--muted-foreground); margin-left: 12px; gap: 8px; cursor: pointer; }
@@ -75,6 +72,7 @@ form:has(#search-live:checked) .examples, form:has(#search-query:disabled) :is(.
 .workspace > * { min-width: 0; }
 #read { grid-area: 1 / 1 / 3 / 2; padding: 4px 6px 8px 0; border-right: 1px solid var(--border); }
 #search-status { margin: 0; padding: 16px 16px 2px; font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
+#read:not(:has(li)) #search-status { padding-bottom: 12px; font-size: 16px; font-weight: 450; letter-spacing: normal; text-wrap: pretty; }
 #reading-note { margin: 0 16px 12px; }
 #read:not(:has(details)) #reading-note { display: none; }
 #search-results ul { list-style: none; padding: 0; margin: 6px 0; }
@@ -84,19 +82,28 @@ form:has(#search-live:checked) .examples, form:has(#search-query:disabled) :is(.
 #search-results span { display: block; font-size: 14px; font-weight: 450; color: var(--sub); letter-spacing: normal; }
 details, details:hover { border: none; background: transparent; cursor: auto; }
 summary { grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; cursor: pointer; min-height: 52px; border-radius: 12px; }
-summary:hover, details[open] summary { background: var(--chrome-selected); }
+details[open] summary { background: var(--chrome-selected); }
 summary small { color: var(--sub); font: 12px ui-monospace, monospace; letter-spacing: normal; }
 bible-sdk-passage { display: block; margin-top: 12px; font-weight: 400; letter-spacing: normal; --scripture-font-family: var(--font-sans); --scripture-font-size: 17px; --scripture-line-height: 1.5; }
 
 .views { grid-column: 2; gap: 22px; padding-inline: 20px 100px; border-bottom: 1px solid var(--border); }
+@media (width > 760px) {
+  #results-tab { display: none; }
+}
 [role=tab] { position: relative; gap: 7px; height: 54px; padding: 0 2px; font: 550 14px var(--font-sans); color: var(--sub); cursor: pointer; }
 [role=tab]:disabled { opacity: .45; cursor: default; }
-[role=tab]:hover, [role=tab][aria-selected=true] { color: var(--foreground); }
+[role=tab][aria-selected=true] { color: var(--foreground); }
+@media (hover: hover) and (pointer: fine) {
+  header a:hover { text-decoration: underline; }
+  #search-submit:hover { opacity: .85; }
+  select:hover, .examples button:hover, summary:hover { background: var(--chrome-selected); }
+  [role=tab]:hover { color: var(--foreground); }
+}
 [role=tab][aria-selected=true]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: currentColor; }
 [role=tab]:focus-visible, summary:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; border-radius: 6px; }
 #search-json, #snippet { display: flow-root; grid-column: 2; }
 #search-json:empty::before { display: block; padding: 20px; content: "Run a search to inspect the JSON response."; color: var(--sub); }
-#search-style { display: flex; width: fit-content; margin: 12px 16px 0; }
+#search-style { display: flex; width: fit-content; gap: 4px; margin: 12px 16px 0; }
 #search-style button { border: 0; background: transparent; box-shadow: none; color: var(--sub); }
 #search-style button[aria-pressed=true] { background: var(--chrome-selected); color: var(--foreground); }
 #search-style button:focus-visible { outline: 2px solid currentColor; }
@@ -121,6 +128,7 @@ sensible-code .sensible-code-toolbar { position: absolute; top: 6px; right: 6px;
   .examples button { padding-inline: 7px; }
   .workspace { display: block; margin-top: 4px; }
   .views { gap: 14px; padding-inline: 14px 0; }
+  [role=tab] { min-width: 44px; justify-content: center; }
   .views svg { display: none; }
   #read { padding: 0 0 8px; border: 0; }
   #search-status, #search-results li:not(:has(details)), summary, fieldset { padding-inline: 10px; }
@@ -131,13 +139,16 @@ sensible-code .sensible-code-toolbar { position: absolute; top: 6px; right: 6px;
   form { outline: 1px solid currentColor; }
   [aria-pressed=true], [role=tab][aria-selected=true], details[open] summary { outline: 1px solid currentColor; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  summary { transition: background-color 150ms ease-out; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  summary:not(:focus-visible) { transition: background-color 120ms var(--ease-out); }
 }
 @media (prefers-reduced-motion: reduce) {
   form *, form ::after, details::details-content { transition: none; }
 }
 @media (max-width: 370px) {
+  header { gap: 5px; font-size: 14px; }
+  .brand, h1 { font-size: 15px; }
+  .brand svg { display: none; }
   .controls svg { display: none; }
   select { padding-left: 10px; }
   .views { gap: 8px; padding-left: 8px; }

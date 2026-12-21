@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Explorer | Bible SDK</title>
+    <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./style.css" />
     <script>document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches)</script>
     <script type="module" src="./explorer.ts"></script>
@@ -67,7 +68,7 @@
             <button type="button" id="search-next" data-variant="outline" hidden>Next page</button>
           </section>
           <section id="search-json" role="tabpanel" aria-labelledby="json-tab" data-toolbar="copy"></section>
-          <section id="snippet" role="tabpanel" aria-labelledby="code-tab">
+          <section id="snippet" role="tabpanel" aria-labelledby="code-tab" hidden>
             <div id="search-style" role="group" aria-label="SDK interface">
               <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
               <button type="button" data-variant="outline" aria-pressed="false">Effect</button>

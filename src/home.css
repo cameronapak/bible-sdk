@@ -5,15 +5,6 @@
 @import "@faith-tools/sensible-ui/code/css";
 @import "./site.css";
 
-/* A late font swap can move the navigation onto another line. */
-@font-face {
-  font-family: "Home Geist";
-  font-weight: 100 900;
-  font-display: optional;
-  src: url("/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
-}
-body { font-family: "Home Geist", system-ui; }
-
 [hidden] { display: none !important; }
 button,
 a.button { border-radius: 40px; min-height: 44px; padding-inline: 17px; gap: 8px; font-family: inherit; }
@@ -22,8 +13,7 @@ a { color: inherit; text-underline-offset: 4px; }
   a:not(.button):hover { text-decoration: underline; }
   .compare .grid strong a:hover { text-decoration-color: currentColor; }
 }
-:is(a, button, select, summary) { touch-action: manipulation; }
-:is(button, a.button, summary) { user-select: none; -webkit-user-select: none; }
+a.button { user-select: none; -webkit-user-select: none; }
 :is(#reading, #privacy, .demo details) a { text-decoration: underline; text-decoration-color: var(--sub); }
 sensible-button-group button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
 :focus-visible { outline: 2px solid #4885b3; outline-offset: 3px; }
@@ -176,9 +166,7 @@ sensible-code {
 .panel pre code { line-height: 21px; }
 .panel pre code { font-size: 13px; }
 
-details { border: 0; cursor: default; translate: none; transition: none; }
-summary { cursor: pointer; }
-details:has(summary:focus-visible) summary::after { transition: none; }
+details { border: 0; cursor: default; }
 details p { max-width: 72ch; margin-bottom: 12px; }
 footer { padding: 20px 0 38px; }
 footer small { font-size: 13px; }
@@ -231,12 +219,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .steps section { display: flex; flex-direction: column; align-items: flex-start; }
 .steps a { margin-top: auto; }
 .steps svg { flex: none; }
-button, a.button { transition: scale 120ms var(--ease-out); }
-:is(button, a.button):active { transition-duration: 75ms; }
-:is(button, a.button):focus-visible { scale: none; transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  button, a.button, details > summary::after { transition: none; }
-}
 #compare .grid span { min-width: 0; }
 #compare .grid strong { overflow-wrap: anywhere; }
 

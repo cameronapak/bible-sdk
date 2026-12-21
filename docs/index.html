@@ -6,6 +6,7 @@
     <title>Bible SDK documentation and demos</title>
     <meta name="description" content="A unified Bible data SDK with async and Effect APIs, plus optional drop-in Scripture web components." />
     <link rel="canonical" href="https://bible-sdk.com/docs/" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <!-- A head stylesheet blocks first paint, so the page never shows unstyled. -->
     <link rel="stylesheet" href="/src/demo.css" />
     <script>
@@ -14,10 +15,6 @@
       const followSystem = () => document.documentElement.classList.toggle("dark", systemDark.matches);
       followSystem();
       systemDark.addEventListener("change", followSystem);
-      // Hide the page until the module below renders the code blocks, so nothing jumps in.
-      // Without JavaScript the attribute is never set; if the module fails, show the page anyway.
-      document.documentElement.dataset.loading = "";
-      setTimeout(() => delete document.documentElement.dataset.loading, 3000);
     </script>
   </head>
   <body>
@@ -76,6 +73,9 @@
             </nav>
           </sensible-sidebar>
         </details>
+        <script>
+          if (matchMedia("(width < 64rem)").matches) document.getElementById("contents").open = false;
+        </script>
       </aside>
     <main class="stack docs-content" id="content" tabindex="-1">
       <section class="stack" id="data-sdk">
@@ -108,10 +108,10 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
       </section>
 
       <section class="stack" id="search">
-        <h2>Search the selected provider</h2>
+        <h2>Search Scripture</h2>
         <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-scripture-inline-ignore>
           <div class="search-heading">
-            <h3>Search playground</h3>
+            <a href="/playground/">Open Explorer →</a>
             <label><input type="checkbox" role="switch" id="search-live" />Live search</label>
           </div>
           <div class="search-fields">
@@ -1066,7 +1066,6 @@ await Effect.runPromise(program);</textarea>
       const contents = document.getElementById("contents");
       const wideLayout = matchMedia("(min-width: 64rem)");
       const sizeContents = () => { contents.open = wideLayout.matches; };
-      sizeContents();
       wideLayout.addEventListener("change", sizeContents);
       contents.addEventListener("keydown", (event) => {
         if (event.key !== "Escape" || wideLayout.matches) return;
@@ -1280,8 +1279,6 @@ await Effect.runPromise(program);</textarea>
         showVersionCode();
       });
       showVersionCode();
-      // Every code block is rendered; reveal the page (see the head script).
-      delete document.documentElement.dataset.loading;
       followHash();
 
     </script>
