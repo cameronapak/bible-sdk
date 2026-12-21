@@ -42,9 +42,10 @@ it.each(["heading", "quote"])("isolates publisher classes and language from the 
   document.body.append(passage);
   const root = passage.shadowRoot!;
   const credit = () => root.querySelector('[part="attribution"]')?.textContent;
-  await vi.waitFor(() => expect(credit()).toBe("English عبر Source"));
+  await vi.waitFor(() => expect(credit()).toBe("English · Source"));
   passage.lang = "ja";
-  await vi.waitFor(() => expect(credit()).toBe("Source 提供の English"));
+  await vi.waitFor(() => expect(root.querySelector(".scripture-root")?.getAttribute("lang")).toBe("ja"));
+  expect(credit()).toBe("English · Source");
   expect(root.querySelector("section")?.textContent).toBe("Words");
   expect(root.querySelector("section")?.lang).toBe(layout === "quote" ? "en-GB" : "en");
 });
@@ -84,6 +85,8 @@ it("renders Bible API credits without SDK commentary and preserves verse boundar
   expect(root.querySelector('[part="text"]')?.textContent).not.toContain("Plain-text extract:");
   const attribution = root.querySelector('[part="attribution"]')!;
   expect(attribution.textContent).toContain(license);
+  expect(attribution.textContent).toMatch(/Imported source\/rights bible-api\.com$/);
+  expect(attribution.querySelector(".scripture-edition")?.hasAttribute("data-notice")).toBe(true);
   expect(attribution.textContent).not.toContain("Psalm superscriptions");
   expect(root.querySelector('[part="text"] br')).not.toBeNull();
   passage.setAttribute("verse-numbers", "hide");
@@ -148,7 +151,7 @@ it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s lo
   expect((await loaded).detail).toMatchObject({ provider: "helloao", bibleVersionId: "BSB", passageId: "JHN.3.16" });
   expect(passage.shadowRoot?.querySelector('[part="text"]')?.textContent).toContain("For God so loved the world");
   const attribution = passage.shadowRoot!.querySelector('[part="attribution"]')!;
-  expect(attribution.textContent).toBe("Berean Standard Bible via AO Lab");
+  expect(attribution.textContent).toBe("Berean Standard Bible · AO Lab");
   expect([...attribution.querySelectorAll("a")].map((a) => [a.textContent, a.href])).toEqual([
     ["Berean Standard Bible", "https://berean.bible/"],
     ["AO Lab", "https://bible.helloao.org/docs/"],
@@ -173,18 +176,21 @@ it("reorders safe credits and relabels notes across shadow hosts without another
   document.body.append(host);
   const root = passage.shadowRoot!;
   const credit = () => root.querySelector('[part="attribution"]')?.textContent;
-  await vi.waitFor(() => expect(credit()).toBe("Edition vía AO Lab"));
+  const description = () => root.querySelector(".scripture-provider a")?.getAttribute("aria-description");
+  await vi.waitFor(() => expect(description()).toBe("Proveedor del texto bíblico"));
+  expect(credit()).toBe("Edition · AO Lab");
   const note = root.querySelector("button")!;
   expect(note.getAttribute("aria-label")).toBe("Nota sobre Juan <img> 3:16");
   host.lang = "ja";
-  await vi.waitFor(() => expect(credit()).toBe("AO Lab 提供の Edition"));
+  await vi.waitFor(() => expect(description()).toBe("聖書本文の提供元"));
   expect(root.querySelector("button")).toBe(note);
   expect(note.getAttribute("aria-label")).toBe("Juan <img> 3:16の注釈");
   expect(root.querySelector('[part="citation"]')?.textContent).toBe("Juan <img> 3:16 BSB");
   expect(root.querySelector('[role="note"]')?.textContent).toBe("Original");
   passage.lang = "ar";
   passage.messages = { "attribution.via": "{provider} {provider}" };
-  await vi.waitFor(() => expect(credit()).toBe("Edition عبر AO Lab"));
+  await vi.waitFor(() => expect(description()).toBe("مزوّد النص الكتابي"));
+  expect(credit()).toBe("Edition · AO Lab");
   expect(root.querySelector(".scripture-root")?.getAttribute("dir")).toBe("rtl");
   expect(root.querySelector("section")?.dir).toBe("ltr");
   passage.messages = { "attribution.via": "{provider} <img> {translation}" };

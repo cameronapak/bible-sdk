@@ -8,9 +8,10 @@ export const SourceLanguage = Schema.String.check(Schema.makeFilter((value) => {
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
-export function attributionLink(text: string, url: string): string {
+export function attributionLink(text: string, url: string, role?: "translation"): string {
   const label = escapeHtml(text);
-  return /^https?:\/\//i.test(url) ? `<a href="${escapeHtml(url)}">${label}</a>` : label;
+  const marker = role === "translation" ? ' data-credit="translation"' : "";
+  return /^https?:\/\//i.test(url) ? `<a${marker} href="${escapeHtml(url)}">${label}</a>` : label;
 }
 
 /** Keep the standalone English display and the localizable parts from the same safe markup. */

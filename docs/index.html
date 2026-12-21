@@ -472,7 +472,8 @@ scriptureInline({ provider });</textarea>
 >&lt;/script></textarea>
             </sensible-code>
             <p>A standalone passage can set <code>provider="youversion"</code> and <code>yvp-public-app-key="YOUR_PUBLIC_APP_KEY"</code>. With JavaScript, the equivalent options are <code>{ provider: "youversion", yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" }</code>.</p>
-            <p>All built-in display providers add linked source credits. The fetch.bible adapter sanitizes native HTML, turns publisher footnotes into buttons, loads its required stylesheet, and displays attribution separately.</p>
+            <p>Short credits read “World English Bible · bible-api.com”. Longer notices keep the provider on a separate line. YouVersion passages show the edition notice without an added brand link. Translation names and provider links underline on hover and keyboard focus, and stay underlined on touchscreens. License and copyright notices stay underlined when linked.</p>
+            <p>The fetch.bible adapter sanitizes native HTML, turns publisher footnotes into buttons, loads its required stylesheet, and displays attribution separately.</p>
           </div>
         </details>
         <details>
@@ -841,7 +842,7 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>text</code></td><td>The Bible text.</td></tr>
             <tr><td><code>citation</code></td><td>The reference and version.</td></tr>
             <tr><td><code>version</code></td><td>The version abbreviation inside the citation.</td></tr>
-            <tr><td><code>attribution</code></td><td>The copyright line and Bible provider credit.</td></tr>
+            <tr><td><code>attribution</code></td><td>The edition notice and any provider credit.</td></tr>
             <tr><td><code>quote</code></td><td>The block quote in the <code>quote</code> layout.</td></tr>
             <tr><td><code>loader</code></td><td>The spinner while the text loads.</td></tr>
             <tr><td><code>error</code></td><td>The message when the text can't load.</td></tr>

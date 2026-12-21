@@ -209,8 +209,11 @@ const STYLES = `
 }
 .scripture-root .scripture-attribution a { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 60%, transparent); text-underline-offset: 0.2em; }
 .scripture-root .scripture-attribution a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.scripture-provider { display: inline-block; max-width: 100%; }
+.scripture-provider { display: inline-block; max-width: 100%; font-weight: 500; }
 .scripture-edition[data-notice] { display: block; }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .scripture-root .scripture-attribution :is(.scripture-provider a, a[data-credit="translation"]):not(:hover):not(:focus-visible) { text-decoration: none; }
+}
 @media (hover: hover) and (pointer: fine) {
   .scripture-root .scripture-attribution a:hover { text-decoration: underline; }
 }
@@ -443,6 +446,7 @@ export class ScripturePassage extends LocalizedElement {
     if (!credit) return;
     const edition = credit.querySelector(":scope > .scripture-edition")!;
     const provider = credit.querySelector(":scope > .scripture-provider")!;
+    provider.querySelector("a")?.setAttribute("aria-description", messages["attribution.providerDescription"]);
     for (const key of ["website", "rights", "copyright"] as const) {
       const label = edition.querySelector(`[data-credit="${key}"]`);
       if (label) (label.querySelector("a") ?? label).textContent = messages[`attribution.${key}`];

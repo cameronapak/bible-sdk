@@ -167,6 +167,8 @@ Use `lang` on a component or its container for English (`en`), Spanish (`es`), A
 
 This shows Spanish controls with a Hebrew translation filter. The component's own `lang` wins, then the script's `data-locale`, then inherited `lang`, then browser preferences. Cards follow their reference link unless you supply `locale`. Unsupported or unavailable catalogs fall back to English. The standalone script includes all four languages. Bundlers load non-English catalogs on demand.
 
+Short credits read “World English Bible · bible-api.com”. Longer notices keep the provider on a separate line. YouVersion passages show the edition notice without an added brand link. Translation names and provider links underline on hover and keyboard focus, and stay underlined on touchscreens. License and copyright notices stay underlined when linked.
+
 Use your application's own strings with `scriptureInline({ locale, messages })` or assign a `Partial<Messages>` to a registered element's `messages` property. Replace the object when changing translations. Explicit labels and placeholders still win.
 
 ```js
@@ -250,7 +252,7 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 | `text` | The Bible text. |
 | `citation` | The reference and version. |
 | `version` | The version abbreviation inside the citation. |
-| `attribution` | The copyright line and Bible provider credit. |
+| `attribution` | The edition notice and any provider credit. |
 | `quote` | The block quote in the `quote` layout. |
 | `loader` | The spinner while the text loads. |
 | `error` | The message when the text can't load. |

@@ -1,6 +1,6 @@
 import { Clock, Duration, Effect, Schema } from "effect";
 import { BibleBook, BibleVersion, CalendarDate, ScriptureError, type BibleDataProvider, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
-import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
+import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { youversionSearch } from "./providers/youversion-search.js";
@@ -148,7 +148,9 @@ function youversionInstallationId(): string | undefined {
 }
 
 function helloaoAttribution(translation: { name: string; licenseNotice?: string | null; licenseUrl: string; website?: string }) {
-  const edition = attributionLink(translation.licenseNotice || translation.name, translation.licenseUrl);
+  const edition = translation.licenseNotice
+    ? attributionLink(translation.licenseNotice, translation.licenseUrl)
+    : attributionLink(translation.name, translation.licenseUrl, "translation");
   const website = translation.website ? ` · ${attributionLink("Translation website", translation.website)}` : "";
   const distinct = translation.website && translation.website !== translation.licenseUrl;
   const source = "https://bible.helloao.org/docs/";
@@ -618,7 +620,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
         requestedPassageId: passageId, passageId: text.id, reference: text.reference, text: text.content,
         ...(noted ? { notes: youversionNotes(noted.content, text.content, book, chapter) } : {}),
         version: { id: String(version.id), title: version.localized_title, abbreviation: version.localized_abbreviation, language: version.language_tag, sourceLanguage: version.language_tag },
-        attribution: { text: `${attribution} · Source: YouVersion Platform`, urls: [version.publisher_url, "https://developers.youversion.com/"].filter((url): url is string => !!url) },
+        attribution: { text: attribution, urls: version.publisher_url ? [version.publisher_url] : [] },
         licenses: [], numbering: "unknown",
         display: {
           format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage", language: version.language_tag,
@@ -672,8 +674,8 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
         html,
         reference: raw.reference || passageId,
         version: { id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title, language: version.language_tag },
-        attribution: `${attribution} · Source: YouVersion Platform`,
-        ...displayCredit(escapeHtml(attribution), attributionLink("YouVersion Platform", "https://developers.youversion.com/")),
+        attribution,
+        attributionHtml: escapeHtml(attribution),
         stylesheets: youversionStylesheets(appKey, yvpApiHost),
         containerAttributes: YOUVERSION_CONTAINER_ATTRIBUTES,
         yvpBibleVersion: version,

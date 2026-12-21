@@ -72,7 +72,7 @@ Bible SDK's `reporting` display field covers API.Bible FUMS only. It has no YouV
 ## Attribution comes from version metadata on every request
 
 - The adapter uses the version's `copyright`, as the SDK and the display guide do, or its `promotional_content` when `copyright` is blank. It fails when both are blank. Both the adapter's data path and its display path fetch `GET /v1/bibles/{id}` with every passage, so attribution stays current.
-- The adapter appends "Source: YouVersion Platform" and a link to the developer docs. The maintainer accepted this factual source credit. It names the data source and does not imply endorsement, which the Terms forbid.
+- The adapter returns the publisher notice without adding a YouVersion brand link. The [Platform Terms](https://platform.youversion.com/terms) restrict use of marks, including the name, unless the applicable Tool terms or written permission allow it. Check your agreements before adding branding.
 - `publisher_url` can be an empty string. The adapter filters it out.
 
 ## Privacy: the browser client stores an installation ID

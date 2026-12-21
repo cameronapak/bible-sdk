@@ -35,8 +35,10 @@ const denied = ({ status }: { status: number }) => status === 401 || status === 
 const invalidResponse = () => new ScriptureError({ code: "invalid_response", message: "Bible API returned inconsistent passage or discovery data." });
 
 /** Key-free JSON provider. Shared by DOM-free data clients and browser displays. */
-export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: BibleApiOptions = {}) {
+export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions = {}) {
   const endpoint = providerBaseUrl(baseUrl);
+  const hosted = `${endpoint}/` === termsUrl;
+  const provider = attributionLink(hosted ? "bible-api.com" : "Bible API", endpoint);
   const cache = requestCache(ttl);
   // IDs are path segments, not references or URLs. Reject dot segments before URL parsing.
   const versionId = (id: string) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)
@@ -70,6 +72,8 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
     const item = data.translation;
     const licenseLinks = [...item.license.matchAll(/https?:\/\/[^\s)]+/g)].map(([link]) => link);
     const hebrew = item.identifier === "leningrad";
+    // WEB's publisher confirms public domain status. Don't infer that from other imports.
+    const compact = hosted && id === "web" && item.license === "Public Domain";
     const attribution = `${item.name}. ${item.license} · Source: Bible API${hebrew ? ` · ${hebrewWarning}` : ""}`;
     const result: ScripturePassage = {
       provider: "bible-api", source: { url: url(id, range.book, range.chapter), versionId: id },
@@ -85,11 +89,13 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
         ...textInstructions(),
         { code: "bible-api-source", level: "notice", appliesTo: "all", text: `${formatNotice} Received verse strings, including Unicode, punctuation and internal line breaks, are preserved; the SDK adds a line break between verses. Missing content and red-letter markers cannot be reconstructed from this JSON. Source numbering is not mapped to another edition. This is SDK guidance, not an edition attribution notice.`, urls: [termsUrl, rightsUrl] },
         { code: "bible-api-hosted-limits", level: "required", appliesTo: "all", text: "The public bible-api.com service allows 15 requests per 30 seconds per IP, prohibits whole-Bible downloads, and guarantees neither availability nor correctness. This adapter does not retry automatically. Independent clients can share an IP quota; self-hosted deployments have their own policies.", urls: [termsUrl] },
-        { code: "bible-api-license", level: "required", appliesTo: "all", text: `Preserve this edition's notice: ${item.license}. Follow its source terms. Creative Commons editions require attribution and license links and may require change notices and share-alike licensing of adaptations. A Public Domain label is the provider's assertion, not a worldwide rights guarantee.`, urls: [rightsUrl, ...licenseLinks] },
+        { code: "bible-api-license", level: "required", appliesTo: "all", text: compact
+          ? "World English Bible is public domain. Use its name only for faithful copies of the translation."
+          : `Preserve this edition's notice: ${item.license}. Follow its source terms. Creative Commons editions require attribution and license links and may require change notices and share-alike licensing of adaptations. A Public Domain label is the provider's assertion, not a worldwide rights guarantee.`, urls: [rightsUrl, ...licenseLinks] },
         ...(hebrew ? [{ code: "bible-api-hebrew-source", level: "notice" as const, appliesTo: "all" as const, text: hebrewWarning, urls: ["https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"] }] : []),
       ],
     };
-    return { data: result, verses };
+    return { data: result, verses, compact };
   });
   const effects: BibleDisplayProvider & { readonly id: "bible-api" } = {
     id: "bible-api", defaultVersionId: "web", cacheTimeToLive: ttl, clearCache: cache.clear,
@@ -113,14 +119,17 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
       return (yield* passage(id, passageId)).data;
     }),
     getPassageDisplay: Effect.fn("bibleApi.getPassageDisplay")(function*(id, passageId) {
-      const { data, verses } = yield* passage(id, passageId);
+      const { data, verses, compact } = yield* passage(id, passageId);
+      const license = data.licenses[0];
+      const attribution = displayCredit(
+        `${escapeHtml(data.version.title)}. ${attributionLink(license.name!, license.url)}${license.url !== rightsUrl ? ` · <span data-credit="rights">${attributionLink("Imported source/rights", rightsUrl)}</span>` : ""}`,
+        provider, id === "leningrad" ? hebrewWarning : undefined,
+      );
       return {
         html: verses.map((verse) => `<span class="scripture-verse" style="white-space:pre-wrap;overflow-wrap:anywhere"><sup class="scripture-verse-number">${verse.verse}</sup> ${escapeHtml(verse.text)}</span>`).join("<br>"),
         reference: data.reference, version: data.version, attribution: data.attribution.text,
-        ...displayCredit(
-          `${escapeHtml(data.version.title)}. ${attributionLink(data.licenses[0].name!, data.licenses[0].url)}${data.licenses[0].url !== rightsUrl ? ` · <span data-credit="rights">${attributionLink("Imported source/rights", rightsUrl)}</span>` : ""}`,
-          attributionLink("Bible API", endpoint), id === "leningrad" ? hebrewWarning : undefined,
-        ),
+        attributionHtml: attribution.attributionHtml,
+        credit: compact ? { editionHtml: attributionLink(data.version.title, rightsUrl, "translation"), providerHtml: provider, inline: true } : attribution.credit,
         instructions: data.instructions, licenses: data.licenses,
         direction: data.display.direction, containerAttributes: { class: "scripture-bible", lang: data.display.language || "" }, cache: data.cache,
       };

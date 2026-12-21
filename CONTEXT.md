@@ -18,7 +18,7 @@ Bible SDK is the new name for Scripture Inline. The package is `@faith-tools/bib
 - **Display provider** - Returns a `PassageDisplay` with safe HTML, attribution and provider-specific display requirements. The source can supply HTML directly or the adapter can render structured data or plain text. `BibleDisplayProvider` exposes Effect operations; `BibleProvider` is the compatible Promise interface for browser components. Data-only providers need no renderer.
 - **Bible version** - A translation chosen by `bible-version-id`. IDs are provider-specific. AO Lab defaults to `BSB`, the Berean Standard Bible. YouVersion defaults to `3034` and also accepts `yvp-bible-version-id`.
 - **Reference layout** - Where a passage shows its reference: `heading`, `citation`, `quote`, or `none`.
-- **Attribution** - The version's copyright line and the Bible provider's source credit. It always sits below the Bible text.
+- **Attribution** - The edition notice and any provider credit. It always sits below the Bible text.
 - **Public app key** - The optional browser-intended YouVersion Platform key. Official browser examples expose it, but general terms require confidential credentials. Confirm the account/Tool policy before exposure; never put private credentials in markup. The script tag's key is the page-wide default. AO Lab needs no key.
 - **Passage input** - `<bible-sdk-passage-input>`, a form field that autocompletes books, chapters, and verses into a passage ID.
 - **Translation picker** - `<bible-sdk-version-input>`, a form field that searches the selected provider's versions by name and language. It submits a provider-specific version ID, not a cross-provider mapping.

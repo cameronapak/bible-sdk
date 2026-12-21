@@ -125,6 +125,13 @@ it.each([
   expect(display.attribution).toBe(data.attribution.text);
   expect(display.attributionHtml).toContain(item.name);
   expect(display.attributionHtml).toContain(item.license);
+  if (item.identifier === "web") {
+    expect(display.credit).toEqual({
+      inline: true,
+      editionHtml: '<a data-credit="translation" href="https://github.com/seven1m/open-bibles#translation-details">World English Bible</a>',
+      providerHtml: '<a href="https://bible-api.com">bible-api.com</a>',
+    });
+  } else expect(display.credit?.editionHtml).toContain(item.license);
   expect(display.attributionHtml).not.toContain("Plain-text extract:");
   expect(display.instructions).toEqual(data.instructions);
 });
@@ -161,6 +168,7 @@ it.each([
   expect(data.licenses[0].restrictions).toBeUndefined();
   const display = await provider.getPassage("web", "JHN.3.1");
   expect(display.attribution).toBe(data.attribution.text);
+  if (license !== "Public Domain") expect(display.credit?.editionHtml).toContain(license);
   expect(display.attributionHtml).toContain('href="https://github.com/seven1m/open-bibles#translation-details"');
 });
 
@@ -247,9 +255,13 @@ it("aborts the upstream request when interrupted or past the request deadline, w
 
 it("preserves self-hosted base paths, tolerates catalogs without urls and isolates provider instances", async () => {
   const { transport, client } = setup();
-  const hosted = createScriptureClient({ provider: createBibleApiProvider({ baseUrl: "https://example.com/mount/" }) });
+  const provider = createBibleApiProvider({ baseUrl: "https://example.com/mount/" });
+  const hosted = createScriptureClient({ provider });
   const first = await hosted.getPassage({ passageId: "JHN.3.1" });
   expect(first.source.url).toBe("https://example.com/mount/data/web/JHN/3");
+  const { credit } = await provider.getPassage("web", "JHN.3.1");
+  expect(credit?.editionHtml).toContain("Public Domain");
+  expect(credit?.providerHtml).toBe('<a href="https://example.com/mount">Bible API</a>');
   const [input, init] = transport.mock.lastCall!;
   expect(String(input)).toBe("https://example.com/mount/data/web/JHN/3");
   // A plain GET without trace headers stays a CORS simple request.

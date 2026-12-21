@@ -758,7 +758,7 @@ it.effect("uses YouVersion's text API and fresh attribution, never HTML scraping
   const first = yield* client.getPassage({ passageId: "JHN.3.16-17" });
   expect(first.text).toBe("Exact words.\nNext line.");
   expect(first.source.url).toBe("https://api.example.test/v1");
-  expect(first.attribution.text).toContain("First copyright");
+  expect(first.attribution).toEqual({ text: "First copyright", urls: [] });
   expect(first.display.nativeHtml?.stylesheets.map((sheet) => sheet.kind)).toEqual(["bible", "font"]);
   expect(first.instructions).toContainEqual(expect.objectContaining({ code: "youversion-commercial-use", level: "required" }));
   expect(first.instructions).toContainEqual(expect.objectContaining({ code: "youversion-ai-use", level: "required" }));

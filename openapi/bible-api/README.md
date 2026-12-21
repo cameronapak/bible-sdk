@@ -73,7 +73,7 @@ None. The public service has no keys, tokens, or accounts, so `openapi.json` dec
 
 ## Attribution
 
-- Display each edition's returned `license` string unchanged, with the edition `name`.
+- Keep each edition's returned `license` string unchanged in data and standalone attribution. Components also show it beside the edition name except for the hosted `web` edition with the exact label `Public Domain`. Its [publisher confirms public domain status](https://worldenglish.bible/), so the component links the title to the import details instead. Self-hosted collections retain the full notice.
 - Link the [open-bibles translation details](https://github.com/seven1m/open-bibles#translation-details) for every Creative Commons edition. The API string often omits what the notes require: `tftp`, `bdl`, `blt`, `onbv`, and `blivre` return only the license name and URL. The notes name copyright holders for four of them and source credits for `bdl` (Wycliffe Associates, Door43, and a contributor manifest), and `onbv` adds a Biblica trademark notice. The adapter already adds this link whenever a license URL differs from it.
 - `leningrad` returns `See https://github.com/seven1m/open-bibles#hebrew-leningrad-codex`. Its source asks for citation with version number 26.0.
 - `Public Domain` is the importer's assertion, not a worldwide guarantee. The maintainer removed `almeida` and `ylt` in November 2026 after failing to verify their rights.

@@ -115,17 +115,18 @@ it("requires a public app key and a numeric version only for YouVersion", async 
   await expect(createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("BSB", "JHN.3.16")).rejects.toThrow("positive YouVersion");
 });
 
-it("credits YouVersion without replacing the translation's copyright notice", async () => {
+it("shows the publisher notice without adding a YouVersion brand link", async () => {
   stubYouVersion((path) => path.includes("/passages/")
     ? { id: "JHN.3.16", reference: "ヨハネによる福音書 3:16", content: "<p>Bible text</p>" }
     : { id: 3034, localized_abbreviation: "BSB", localized_title: "Berean Standard Bible", language_tag: "en", copyright: "Required translation copyright" });
   const display = await createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("3034", "JHN.3.16");
   expect(display.reference).toBe("ヨハネによる福音書 3:16");
-  expect(display.attribution).toBe("Required translation copyright · Source: YouVersion Platform");
+  expect(display.attribution).toBe("Required translation copyright");
+  expect(display.credit).toBeUndefined();
   const attribution = document.createElement("p");
   attribution.innerHTML = display.attributionHtml!;
   expect(attribution.textContent).toBe(display.attribution);
-  expect(attribution.querySelector("a")?.href).toBe("https://developers.youversion.com/");
+  expect(attribution.querySelector("a")).toBeNull();
 });
 
 it("reports Bible SDK as YouVersion's client and keeps the installation ID in this site's storage", async () => {
@@ -207,7 +208,7 @@ it("sanitizes YouVersion HTML, marks its notes, and returns its scoped styleshee
   expect(root.querySelector('.yv-v[v="16"]')?.textContent).toContain("For God");
   expect(root.querySelector(".scripture-note-text")?.textContent).toBe("Or unique");
   expect(root.querySelector(".scripture-note-button")?.getAttribute("aria-label")).toBe("Note for John 3:16");
-  expect(display.attribution).toBe("Promotional notice · Source: YouVersion Platform");
+  expect(display.attribution).toBe("Promotional notice");
   expect(display.containerAttributes).toEqual({ "data-yv-sdk": "", "data-slot": "yv-bible-renderer" });
   expect(display.stylesheets?.map(({ href }) => href)).toEqual([
     "https://cdn.youversion.com/platform/1/bible.css",
