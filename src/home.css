@@ -118,8 +118,7 @@ small { display: block; color: var(--sub); font-size: 14px; }
 .grid span { color: var(--sub); }
 .grid b { font-weight: 540; }
 .head { background: var(--tint); border-radius: 12px; border: 0; font-weight: 550; font-size: 14px; }
-.filter { margin: 20px 0 14px; display: flex; flex-wrap: wrap; gap: 4px; }
-.filter button { font-size: 14px; padding: 0 14px; }
+#project { width: min(100%, 230px); min-height: 44px; font-size: 16px; }
 .compare > small { margin-top: 16px; max-width: 88ch; }
 .demo { padding: 66px 0; border-bottom: 1px solid var(--border); }
 .demo .split { padding: 0; grid-template-columns: 0.85fr 1.15fr; gap: 6%; align-items: start; }
@@ -205,7 +204,6 @@ output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
   .grid span { display: grid; grid-template-columns: 95px 1fr; gap: 8px; }
   .grid span:before { content: attr(data-key); font-weight: 520; color: var(--foreground); }
   .head { display: none; }
-  .filter button { padding-inline: 10px; font-size: 13px; }
   .actions a.button { font-size: 14px; padding-inline: 14px; }
   .install code { font-size: 12px; }
   .panel small { min-height: 86px; }
@@ -244,7 +242,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .steps a, .demo details a { display: flex; align-items: center; min-height: 44px; }
 .verse blockquote { min-height: 2.65em; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.guide-head .filter { margin: 0; }
 .guide-head p { margin-top: 10px; max-width: 55ch; }
 .compare .head { margin-top: 24px; }
 .demo .panel .choices { justify-content: start; }
@@ -279,8 +276,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
   .actions a.button { padding-inline: 13px; font-size: 13px; }
   .steps section p { line-height: 1.55; }
   footer { padding-bottom: 22px; }
-  .filter { gap: 0; }
-  .filter button { padding-inline: 9px; }
 }
 
 @media (max-width: 450px) {
@@ -302,7 +297,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 }
 
 .guide-head > * { max-width: 100%; }
-.filter { flex-shrink: 1; }
 .grid strong a { text-underline-offset: 3px; }
 .explore .status { font-weight: 520; }
 .choices button { min-height: 44px; }

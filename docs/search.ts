@@ -16,7 +16,7 @@ const status = form.querySelector("[role=status]")!;
 const results = form.querySelector<HTMLElement>("#search-results")!;
 const output = form.querySelector<HTMLElement>("#search-output")!;
 const showJson = form.querySelector<HTMLInputElement>("#search-show-json");
-const json = form.querySelector<HTMLElement>("#search-json")!;
+const json = document.getElementById("search-json")!;
 const styles = document.querySelectorAll<HTMLButtonElement>("#search-style button");
 let response: SearchResult | undefined;
 let revision = 0;
@@ -172,7 +172,7 @@ function update(event?: Event) {
     key.value = "";
     showSearchCode();
     if (!youversion && !server) {
-      status.textContent = `${provider.value} has no native search. The SDK returns “unsupported” without sending a request.`;
+      status.textContent = `${provider.value} doesn’t support keyword search. Choose YouVersion for browser search or API.Bible for server search. No request was sent.`;
       return;
     }
     const count = render(samplePage());
@@ -283,6 +283,10 @@ async function search(more: boolean) {
     status.textContent = code === "authentication" ? "Check your YouVersion public app key and its allowed domains."
       : code === "rate_limit" ? "YouVersion’s request limit was reached. Try again later."
       : code === "invalid_reference" ? "Check your query. YouVersion accepts up to 100 characters."
+      : code === "unavailable" ? "Check the version ID and language against your app’s available translations."
+      : code === "unsupported" ? "Choose Passages or check which result types this provider supports."
+      : code === "timeout" ? "YouVersion took too long to respond. Try again in a moment."
+      : code === "invalid_response" ? "YouVersion returned unreadable results. Try again later or report the query to the site owner."
       : "YouVersion couldn’t complete this search. Check your connection, public app key and settings.";
   } finally {
     if (current === revision) busy();

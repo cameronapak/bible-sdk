@@ -1,4 +1,5 @@
 import "@faith-tools/sensible-ui/code";
+import { passageError } from "./passage-error";
 
 // The old single-page manual was linked directly from bookmarks and README examples.
 function followHash() {
@@ -184,9 +185,9 @@ form.onsubmit = async (event) => {
         clearPassage();
         status.textContent = "This reading expired. Load the verse again.";
       }, passage.cache.expiresAt - Date.now());
-  } catch {
+  } catch (error) {
     if (current === request)
-      status.textContent = "Couldn’t load this verse. Try again.";
+      status.textContent = passageError[error.code] ?? "Couldn’t load this verse. Refresh the page and try again.";
   } finally {
     if (current === request) {
       select.disabled = load.disabled = false;
@@ -195,16 +196,23 @@ form.onsubmit = async (event) => {
   }
 };
 
-const filters = document.querySelectorAll("[data-filter]");
-for (const button of filters) {
-  button.dataset.variant = "ghost";
-  button.onclick = () => {
-    const filter = button.dataset.filter;
-    for (const control of filters) control.ariaPressed = String(control === button);
-    for (const row of document.querySelectorAll("#comparison .grid:not([data-keyless])"))
-      row.hidden = filter === "keyless";
-  };
-}
+const project = document.querySelector("#project");
+const recommendation = document.querySelector("#recommendation");
+const guidance = {
+  all: recommendation.textContent,
+  keyless: "Start with AO Lab. Choose fetch.bible for publisher layouts or bible-api.com to self-host plain text.",
+  church: "Start with AO Lab’s HTML script for sermon references. Check the edition’s terms before posting or streaming Scripture.",
+  paid: "Check commercial rights for each edition. Declare commercial use with fetch.bible. API.Bible’s Starter plan excludes paid use.",
+  languages: "Start with AO Lab’s translation picker. Check language, reading direction and book coverage for each edition.",
+  search: "Use YouVersion for browser search or API.Bible on your server. Check which editions your account can search.",
+  offline: "Use a custom provider with permitted downloads. Check the edition’s redistribution and storage rights first.",
+};
+project.onchange = () => {
+  recommendation.textContent = guidance[project.value];
+  for (const row of document.querySelectorAll("#comparison .grid")) {
+    row.hidden = project.value !== "all" && !row.dataset.fit.split(" ").includes(project.value);
+  }
+};
 
 for (const button of document.querySelectorAll("[data-copy]")) {
   const message = document.querySelector(`output[for="${button.dataset.copy}"]`);

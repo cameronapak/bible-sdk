@@ -23,7 +23,37 @@ svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: 
 .brand svg { width: 27px; }
 header button, .examples button { height: 44px; border-radius: 12px; }
 #inspect[aria-expanded=true], header button:hover { background: var(--tint); }
-form { display: grid; grid-template-columns: minmax(0,1fr); }
+main { display: grid; grid-template-columns: minmax(0,1fr); }
+#reader nav { display: flex; gap: 24px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+#reader nav a { display: grid; place-items: center; min-height: 44px; text-decoration: none; color: var(--sub); font-size: 14px; font-weight: 500; border-bottom: 2px solid transparent; }
+#reader nav a[aria-current], #reader nav a:hover { color: inherit; border-color: currentColor; }
+#reference { flex-direction: row; margin: 14px 0 12px; }
+#reference button, #translation button { min-height: 44px; border-radius: 10px; }
+#reference button { padding-inline: 22px; }
+#translation button { width: 100%; justify-content: space-between; font-weight: 400; }
+#translation button span { color: var(--sub); }
+#rights { margin-top: 16px; background: transparent; border: 0; }
+#rights summary { min-height: 44px; padding: 0; font-size: 14px; }
+#reader #rights p { padding: 0 0 12px; }
+#reader #lookup .notice { margin: 12px 0 22px; }
+#load-status:not(:empty), #passage-json:not(:has(sensible-code)) { margin-block: 24px; color: var(--sub); }
+#reading { border-top: 1px solid var(--border); padding-top: 26px; overflow-wrap: anywhere; }
+#reading h2 { margin: 0; font-size: 19px; letter-spacing: -.03em; }
+#reading small { font-weight: 400; letter-spacing: 0; margin-left: 6px; }
+#reader #reading blockquote { white-space: pre-wrap; font-size: clamp(21px, 2vw, 26px); margin: 14px 0 22px; }
+#reader a { color: inherit; text-underline-offset: 3px; }
+#builder .controls { flex-wrap: wrap; margin-block: 16px; }
+#builder .controls label:has(select) { flex-basis: 135px; }
+#builder .controls:first-of-type label:first-child { flex-basis: 178px; }
+#start-preview { min-height: 44px; }
+#translation bible-sdk-version-input::part(input), #translation bible-sdk-version-input::part(language) { min-height: 44px; font-size: 16px; }
+#builder .controls label:has(input) { display: flex; align-items: center; gap: 6px; min-height: 44px; flex: none; }
+#builder .controls:not(:has(label:not([hidden]))) { display: none; }
+#preview { margin: 20px 0; border-top: 1px solid var(--border); padding-top: 24px; }
+#preview:empty { padding: 0; }
+#reader #preview p { font: 22px/1.6 Georgia, serif; color: inherit; }
+#embed h2 { font-size: 18px; margin: 0; }
+#embed p { margin: 8px 0 18px; }
 #reader { width: min(86%, 660px); margin: 0 auto; padding-block: clamp(28px,5vh,64px) 64px; }
 .title, .meta { justify-content: space-between; flex-wrap: wrap; }
 h1 { margin: 0; font-size: clamp(25px, 3vw, 38px); letter-spacing: -.055em; font-weight: 600; }
@@ -49,6 +79,7 @@ fieldset > :is(label:first-child,p,.query) { grid-column: 1 / -1; }
 #search-submit { min-height: 44px; }
 .meta { border-block: 1px solid var(--border); padding-block: 14px; gap: 4px; }
 .meta a { color: inherit; text-underline-offset: 3px; }
+#search-status { max-width: 100%; overflow-wrap: anywhere; }
 #search-results ul { list-style: none; padding: 0; margin: 0; }
 #search-results li { padding: 18px 0; overflow-wrap: anywhere; }
 #search-results li + li { border-top: 1px solid var(--border); }
@@ -62,12 +93,12 @@ mark { background: #efb32c42; color: inherit; border-radius: 4px; }
 #inspector { min-width: 0; position: sticky; top: var(--bar); height: calc(100dvh - var(--bar)); background: var(--background); border-left: 1px solid var(--border); padding: 24px; overflow: auto; overscroll-behavior: contain; }
 #inspector sensible-code { border: none; background: transparent; box-shadow: none; --code-surface: transparent; }
 #inspector pre { padding: 12px 0; font-size: 13px; line-height: 1.65; }
-[data-mode=live] #search-json:empty::after { content: "Run a live search to inspect the response."; color: var(--sub); display: block; margin-top: 24px; }
+main:has([data-mode=live]) #search-json:empty::after { content: "Run a live search to inspect the response."; color: var(--sub); display: block; margin-top: 24px; }
 .views { width: 100%; }
 .views button { flex: 1; }
 #search-style { margin-top: 20px; }
 @media (width > 820px) {
-  form:has(#inspector:not([hidden])) { grid-template-columns: minmax(0, 1.42fr) minmax(360px, 1fr); }
+  main:has(#inspector:not([hidden])) { grid-template-columns: minmax(0, 1.42fr) minmax(360px, 1fr); }
 }
 @media (width <= 820px) {
   :root, :root.dark { --bar: 58px; }
@@ -80,6 +111,9 @@ mark { background: #efb32c42; color: inherit; border-radius: 4px; }
   #inspect { padding-inline: 10px; }
   #reader:not([inert]) + #inspector { display: none; }
   #reader { width: min(90%, 620px); padding-top: 18px; }
+  #reader nav { gap: 18px; margin-bottom: 16px; }
+  #builder .controls { gap: 10px; margin-block: 10px; }
+  #builder .controls:first-of-type label:first-child { flex-basis: 100%; }
   .examples { gap: 6px; margin-top: 14px; }
   .examples button { padding: 0 8px; flex: 1; }
   #reader :is(select,input:not([type=checkbox])) { font-size: 16px; }

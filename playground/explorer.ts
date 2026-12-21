@@ -1,9 +1,16 @@
 import "@faith-tools/sensible-ui/code";
 import "../docs/search";
 import { defineScripturePassage } from "../src/scripture-passage";
+import { defineVersionInput } from "../src/version-input";
+import { createScriptureClient, ScriptureError, type ScripturePassage } from "../src/data";
+import { passageError } from "../src/passage-error";
+import { tryParsePassage } from "grab-bcv";
+import { showCode } from "../docs/code";
+import { configureComponents } from "./components";
 
 defineScripturePassage();
-const form = document.querySelector("form")!;
+defineVersionInput();
+const form = document.getElementById("search-playground")!;
 const results = document.getElementById("search-results")!;
 const inspector = document.getElementById("inspector")!;
 const inspect = document.getElementById("inspect")!;
@@ -20,7 +27,7 @@ function showInspector(open: boolean) {
 }
 inspect.onclick = () => {
   showInspector(!!inspector.hidden);
-  if (!inspector.hidden) inspector.querySelector<HTMLButtonElement>("[aria-selected=true]")!.focus();
+  if (!inspector.hidden) inspector.querySelector<HTMLButtonElement>("#embed:not([hidden]) button:not([aria-pressed]), .views:not([hidden]) [aria-selected=true]")?.focus();
 };
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && !inspector.hidden && (mobile.matches || inspector.contains(document.activeElement))) {
@@ -58,7 +65,7 @@ function syncTabs() {
   options.querySelector("summary")!.textContent = [...options.querySelectorAll("select")]
     .filter(field => !field.parentElement!.hidden)
     .map(field => field.selectedOptions[0].textContent).join(" · ");
-  json.disabled = form.dataset.mode === "unsupported";
+  json.disabled = !form.hidden && form.dataset.mode === "unsupported";
   selectTab(json.disabled || code.ariaSelected === "true" ? code : json);
 }
 form.addEventListener("change", syncTabs);
@@ -83,6 +90,7 @@ function applyTheme(passage: Element) {
 document.getElementById("theme")!.onclick = () => {
   document.documentElement.classList.toggle("dark");
   results.querySelectorAll("bible-sdk-passage").forEach(applyTheme);
+  if (document.querySelector("#builder:not([hidden]) #type-controls:not([hidden])")) configureComponents(true, passageId, versionId);
 };
 
 function addReadings() {
@@ -119,3 +127,138 @@ function addReadings() {
 }
 results.addEventListener("render", addReadings);
 addReadings();
+
+const client = createScriptureClient();
+const address = document.querySelector<HTMLInputElement>("#address")!;
+const reading = document.getElementById("reading")!;
+const status = document.getElementById("load-status")!;
+const response = document.getElementById("passage-json")!;
+const read = document.querySelector<HTMLButtonElement>("#reference button")!;
+const translation = document.getElementById("translation")!;
+let versionId = "BSB";
+let passageId = "JHN.3.16";
+let revision = 0;
+reading.querySelector("blockquote")!.textContent = excerpts[passageId];
+response.textContent = "Choose Read to inspect the live AO Lab response.";
+
+function passageCode() {
+  if (address.ariaInvalid === "true") return;
+  const effect = document.querySelector("#search-style button:last-child")!.ariaPressed === "true";
+  const call = `client.getPassage({\n  passageId: ${JSON.stringify(passageId)},\n  versionId: ${JSON.stringify(versionId)},\n})`;
+  showCode("passage-code", "js", [
+    ...(effect ? ['import { Effect } from "effect";'] : []),
+    `import { createScriptureClient } from "@faith-tools/bible-sdk/data${effect ? "/effect" : ""}";`,
+    "", "const client = createScriptureClient();",
+    `const passage = await ${effect ? `Effect.runPromise(${call})` : call};`,
+    "", "console.log(passage.text);", "console.log(passage.attribution.text);",
+  ]);
+}
+document.getElementById("search-style")!.addEventListener("click", passageCode);
+passageCode();
+
+function display(passage: ScripturePassage) {
+  const heading = reading.querySelector("h2")!;
+  const edition = document.createElement("small");
+  edition.textContent = passage.version.title;
+  heading.replaceChildren(passage.reference, " ", edition);
+  const text = reading.querySelector("blockquote")!;
+  text.textContent = passage.text;
+  text.lang = passage.display.language ?? "";
+  text.dir = passage.display.direction ?? "auto";
+  const credit = reading.querySelector("p")!;
+  credit.textContent = passage.attribution.text;
+  for (const url of new Set(passage.attribution.urls)) {
+    if (!/^https?:\/\//i.test(url)) continue;
+    const link = document.createElement("a");
+    link.href = url;
+    const node = [...credit.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.includes(url));
+    if (node) {
+      const [before, after] = node.textContent!.split(url);
+      link.textContent = url;
+      node.replaceWith(before, link, after);
+    } else {
+      link.textContent = link.hostname;
+      credit.append(" · ", link);
+    }
+  }
+  const rules = passage.licenses[0]?.restrictions;
+  const guidance = [rules?.publicDomain === true ? "AO Lab lists this edition as public domain." : "Check the publisher’s license for this edition."];
+  for (const [key, label] of [["commercialUse", "Commercial use"], ["derivatives", "Adaptations"]]) {
+    if (rules?.[key] === "allowed") guidance.push(`${label}: allowed by the listed license.`);
+    if (rules?.[key] === "not-allowed") guidance.push(`${label}: not allowed by the listed license.`);
+  }
+  for (const note of passage.instructions) if (note.code === "translation-license-notes") guidance.push(note.text);
+  document.getElementById("license")!.textContent = guidance.join(" ");
+  reading.querySelector("summary")!.textContent = `Using ${passage.version.abbreviation}`;
+  reading.hidden = false;
+  showCode("passage-json", "json", [JSON.stringify(passage, null, 2)]);
+}
+
+async function lookup() {
+  const current = ++revision;
+  const parsed = tryParsePassage(address.value.trim().replace(/[–—]/g, "-"));
+  address.ariaInvalid = String(!parsed.ok || parsed.value.rangeType === "cross_reference");
+  reading.hidden = true;
+  response.textContent = "No passage loaded.";
+  read.ariaBusy = "false";
+  if (!parsed.ok || parsed.value.rangeType === "cross_reference") {
+    status.textContent = parsed.ok ? "Split this range into separate chapters, then read one at a time."
+      : "Enter a reference like Romans 8:28–30. For a word like hope, choose Search.";
+    document.getElementById("passage-code")!.textContent = status.textContent;
+    return;
+  }
+  passageId = parsed.value.canonical;
+  passageCode();
+  read.ariaBusy = "true";
+  status.textContent = "Reading from AO Lab…";
+  try {
+    const passage = await client.getPassage({ versionId, passageId });
+    if (current !== revision) return;
+    display(passage);
+    status.textContent = "";
+  } catch (error) {
+    if (current === revision) status.textContent = error instanceof ScriptureError
+      ? passageError[error.code] : "Couldn’t load this passage. Refresh the page and try again.";
+  } finally {
+    if (current === revision) read.ariaBusy = "false";
+  }
+}
+document.getElementById("reference")!.onsubmit = event => {
+  event.preventDefault();
+  void lookup();
+};
+translation.querySelector("button")!.onclick = () => {
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.setAttribute("aria-label", "Translation");
+  picker.addEventListener("scripture-versions-load", () => picker.focus(), { once: true });
+  picker.addEventListener("change", event => {
+    versionId = (event as CustomEvent).detail.bibleVersionId;
+    void lookup();
+  });
+  translation.replaceChildren(picker);
+};
+
+function navigate() {
+  const search = location.hash === "#search" || (!location.hash && /[?&](topic|provider|kind)=/.test(location.search));
+  const components = location.hash === "#components";
+  configureComponents(components, passageId, versionId);
+  document.getElementById("embed")!.hidden = !components;
+  inspector.querySelector<HTMLElement>(".views")!.hidden = components;
+  form.hidden = !search;
+  document.getElementById("lookup")!.hidden = search || components;
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("#reader nav a")) {
+    link.ariaCurrent = link.hash === (search ? "#search" : components ? "#components" : "#passage") ? "page" : null;
+  }
+  for (const name of ["json-label", "search-json", "search-code"]) document.getElementById(name)!.hidden = !search;
+  for (const name of ["passage-label", "passage-json", "passage-code"]) document.getElementById(name)!.hidden = search;
+  const live = document.querySelector<HTMLInputElement>("#search-live")!;
+  if (!search && live.checked) live.click();
+  document.getElementById("guide")!.setAttribute("href", search ? `/docs/${location.search}#search` : components ? "/docs/#passage" : "/docs/#data-sdk");
+  syncTabs();
+  selectTab(search && !json.disabled ? json : code);
+  if (components) document.getElementById("snippet")!.hidden = true;
+  if (mobile.matches) showInspector(false);
+  inspector.scrollTop = 0;
+}
+window.addEventListener("hashchange", navigate);
+navigate();

@@ -2,21 +2,38 @@
 
 > One JavaScript interface for reading Scripture from five providers. The package supplies adapters, not Scripture rights or credentials.
 
-Install with `pnpm add @faith-tools/bible-sdk`. The async data client works without a DOM. AO Lab is the default and needs no API key.
+Install with `npm install @faith-tools/bible-sdk`. AO Lab is the default and needs no API key. Check the provider and publisher terms for the edition and use before fetching.
+
+## Add Scripture cards to an article
+
+Run this browser module after the article mounts. Scope the reference finder to prose the framework won't rewrite. Call `cards.stop()` before unmounting. For static HTML, use the [script tag](https://bible-sdk.com/docs/#getting-started) instead of also registering components.
+
+```js
+import { scriptureInline } from "@faith-tools/bible-sdk";
+
+const article = document.querySelector("article");
+if (!article) throw new Error("Mount the article first.");
+const cards = scriptureInline({ root: article, trigger: "click" });
+```
+
+Verify with `<article>Read John 3:16.</article>`. Opening the link should show the passage and credit. A reference inside `code` should stay plain text.
+
+## Read a passage without a DOM
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const bible = createScriptureClient();
-const versions = await bible.listVersions();
-// Check the provider and publisher terms for this edition and use before fetching.
-const passage = await bible.getPassage({ versionId: "BSB", passageId: "PSA.119.105" });
+const passage = await bible.getPassage({ versionId: "BSB", passageId: "JHN.3.16-18" });
 ```
 
 Use IDs from the selected provider's catalog. Never substitute a different edition when a passage is unavailable. Preserve passage.text, its line breaks and direction. Show passage.attribution after the text with its links. Read passage.licenses and passage.instructions for display guidance. They do not grant permission. Verify storage, redistribution, commercial and AI rights separately before use. Keep restricted text out of model context and logs.
 
 ## Request rules
 
+- For plain text use `textContent`, `white-space: pre-wrap`, `passage.display.direction` and `passage.display.language`. For publisher formatting use `<bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage>` after `defineScripturePassage()` from the root package. Sanitize any publisher HTML before rendering it yourself.
+- For keyword search check `client.capabilities.search` and the requested kind. Only YouVersion (approved public app key) and API.Bible (server only) support passage search. Fetch a hit with `getPassage` using the returned version and passage IDs. Never scan a downloaded Bible as a fallback.
+- For native Effect import `createScriptureClient` from `@faith-tools/bible-sdk/data/effect` and run the returned Effect with `yield*` inside `Effect.gen` or `Effect.runPromise`. Promise callers need only `/data`.
 - Use uppercase USFM book IDs: `JHN.3`, `JHN.3.16` or `JHN.3.16-18`. Split cross-chapter ranges into separate requests.
 - Keep the passage ID when switching providers. Choose a version from the new catalog. Defaults: AO Lab `BSB`, fetch.bible `eng_bsb`, bible-api.com `web`, YouVersion `3034`. API.Bible requires an explicit authorized version ID on the server.
 - Catch `ScriptureError` from `@faith-tools/bible-sdk/data`. Check `code`: `invalid_reference`, `unavailable`, `unsupported`, `authentication`, `rate_limit`, `network`, `timeout` or `invalid_response`. Do not expose `cause` or silently switch editions.

@@ -2,6 +2,7 @@ import { Clock, Effect } from "effect";
 import { fetchDisplayEffect, resolveProvider, resolveProviderEffect, providerDefaults as defaults, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
 import { providerCache } from "./data-helpers";
 import { ScriptureError } from "./data-types";
+import { passageError } from "./passage-error";
 import { listen, nextFrame, waitForEvent } from "./dom-runtime";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
 
@@ -372,7 +373,7 @@ export class ScripturePassage extends HTMLElement {
     this.cancelCache?.();
     if (this.isConnected) this.cancelLoad = Effect.runCallback(this.load(this.generation).pipe(
       Effect.catch((error) => Effect.sync(() => {
-        this.showError("Unable to display Bible text. Check the provider, version, and passage.");
+        this.showError(passageError[error.code]);
         this.dispatchEvent(new CustomEvent("scripture-error", { detail: error }));
       })),
       Effect.scoped,

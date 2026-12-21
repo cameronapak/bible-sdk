@@ -229,7 +229,9 @@ it("discards late results after a provider change and retries rejected requests"
   const failed = nextEvent(passage, "scripture-error");
   passage.bibleProvider = current;
   await failed;
-  expect(passage.shadowRoot?.querySelector('[role="alert"]')).not.toBeNull();
+  const alert = passage.shadowRoot?.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("Check your connection");
+  expect(alert?.textContent).not.toContain("Temporary outage");
   const loaded = nextEvent(passage);
   passage.bibleProvider = current;
   await loaded;
