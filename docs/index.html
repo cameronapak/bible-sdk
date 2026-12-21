@@ -27,8 +27,7 @@
         Bible SDK
       </a>
       <nav>
-        <a href="/llms.txt">For agents</a>
-        <a href="https://github.com/cameronapak/bible-sdk">GitHub ↗</a>
+        <a href="/playground/" data-search-link>Explorer ↗</a>
         <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
           <svg class="moon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg
           ><svg class="sun" viewBox="0 0 24 24">
@@ -41,17 +40,18 @@
     <sensible-sidebar-layout class="docs-layout">
       <aside class="docs-sidebar" aria-label="Page contents">
         <details id="contents" open>
-          <summary>On this page</summary>
+          <summary>Browse docs</summary>
           <sensible-sidebar>
             <nav aria-label="Documentation">
-              <h2>Getting started</h2>
+              <details open><summary>Start building</summary>
               <ul>
                 <li><a href="#data-sdk">Get your first passage</a></li>
                 <li><a href="#search">Search Scripture</a></li>
                 <li><a href="#getting-started">Add Scripture to HTML</a></li>
                 <li><a href="#switch-providers">Switch providers</a></li>
               </ul>
-              <h2>Guides</h2>
+              </details>
+              <details><summary>Plan your integration</summary>
               <ul>
                 <li><a href="#providers">Choose a provider</a></li>
                 <li><a href="#permissions">Before you publish</a></li>
@@ -59,17 +59,23 @@
                 <li><a href="#offline">Caching and offline use</a></li>
                 <li><a href="#verse-of-the-day">Verse of the day</a></li>
               </ul>
-              <h2>Reference</h2>
+              </details>
+              <details><summary>API reference</summary>
               <ul>
                 <li><a href="#data-reference">Data API</a></li>
                 <li><a href="#request-policy">Errors and caching</a></li>
+                <li><a href="#javascript">JavaScript setup</a></li>
+                <li><a href="#native-effect">Native Effect</a></li>
+              </ul>
+              </details>
+              <details><summary>Components</summary>
+              <ul>
                 <li><a href="#references">Bible references</a></li>
                 <li><a href="#passage">Passage</a></li>
                 <li><a href="#passage-input">Passage input</a></li>
                 <li><a href="#version-input">Translation picker</a></li>
-                <li><a href="#javascript">JavaScript setup</a></li>
-                <li><a href="#native-effect">Native Effect</a></li>
               </ul>
+              </details>
             </nav>
           </sensible-sidebar>
         </details>
@@ -79,11 +85,9 @@
       </aside>
     <main class="stack docs-content" id="content" tabindex="-1">
       <section class="stack" id="data-sdk">
-        <div class="cluster"><span>Documentation</span><span class="badge" data-variant="secondary">Preview</span></div>
         <h1>Get your first passage</h1>
-        <p>Fetch Scripture in a browser, Node or Bun. Start with AO Lab’s Berean Standard Bible without an API key, or <a href="#providers">choose another provider</a>.</p>
-        <p>Working in HTML? <a href="#getting-started">Add a passage without a build step</a>.</p>
-        <sensible-code language="sh" data-wrap="true">
+        <p>Read John 3:16–18 from AO Lab’s Berean Standard Bible. No API key required.</p>
+        <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
           <textarea readonly>pnpm add @faith-tools/bible-sdk</textarea>
         </sensible-code>
         <sensible-code language="js" data-wrap="true">
@@ -98,20 +102,23 @@ console.log(passage.attribution.text);
 console.log(passage.instructions);</textarea>
         </sensible-code>
         <p>Before displaying John 3:16–18, <a href="#permissions">check the translation’s terms</a>. Keep the attribution with the passage.</p>
-        <h2>Explore a translation</h2>
+        <details><summary>List versions, books and chapters</summary>
+        <div class="stack">
         <p>Use the same client to discover available versions, books and chapters. See the <a href="#passage-data">passage fields</a> for what each reading includes.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>const versions = await scripture.listVersions();
 const books = await scripture.listBooks({ versionId: "BSB" });
 const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" });</textarea>
         </sensible-code>
+        </div></details>
+        <p>Working in HTML? <a href="#getting-started">Add a passage without a build step</a>.</p>
       </section>
 
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
         <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-scripture-inline-ignore>
           <div class="search-heading">
-            <a href="/playground/">Open Explorer →</a>
+            <a href="/playground/" data-search-link>Open Explorer →</a>
             <label><input type="checkbox" role="switch" id="search-live" />Live search</label>
           </div>
           <div class="search-fields">
@@ -136,6 +143,11 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
               </select>
             </div>
           </div>
+          <div class="examples segmented" role="group" aria-label="Example searches">
+            <button type="button" value="hope">Hope</button>
+            <button type="button" value="peace">Peace</button>
+            <button type="button" value="love">Love</button>
+          </div>
           <p id="search-server" hidden>API.Bible searches passages on your server. Keep its private key there. <a href="#api-bible">See server setup</a>.</p>
           <fieldset id="search-settings" class="demo-controls stack" disabled hidden>
             <div>
@@ -158,7 +170,7 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
           </fieldset>
           <div class="search-heading search-status-row">
             <p role="status" id="search-status"></p>
-            <label hidden><input type="checkbox" role="switch" id="search-show-json" aria-controls="search-json" />Show JSON</label>
+            <label hidden><input type="checkbox" role="switch" id="search-show-json" aria-controls="search-json" /><span id="json-label">Example JSON</span></label>
             <button type="button" id="search-next" data-variant="outline" hidden>Next page</button>
           </div>
           <div id="search-output" hidden>
@@ -168,7 +180,7 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
         </form>
         <div class="search-heading">
           <h3>SDK code</h3>
-          <div id="search-style" role="group" aria-label="SDK interface">
+          <div id="search-style" class="segmented" role="group" aria-label="SDK interface">
             <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
             <button type="button" data-variant="outline" aria-pressed="false">Effect</button>
           </div>
@@ -1036,7 +1048,11 @@ await Effect.runPromise(program);</textarea>
         <p>The async API, the Effect API and the web components all run one Effect implementation. <a href="https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0002-effect-native-architecture.md">ADR 0002</a> records how providers are built and what is planned, such as Effect UI for component internals. Planned work keeps these APIs compatible.</p>
       </section>
 
+      <nav id="pager" aria-label="More documentation"></nav>
       <footer class="stack text-muted-foreground" style="--layout-gap: 0.5rem">
+        <p><a href="/llms.txt">For agents</a> · <a href="https://github.com/cameronapak/bible-sdk">GitHub ↗</a></p>
+        <details><summary>Credits and affiliations</summary>
+        <div class="stack">
         <p>
           From <a href="https://cameronpak.com">Cameron Pak</a>, part of
           <a href="https://faith.tools">Faith Tools Software Solutions, LLC</a>. © 2026.
@@ -1046,6 +1062,7 @@ await Effect.runPromise(program);</textarea>
           by YouVersion or Life.Church. AO Lab is the default Bible data source; YouVersion, fetch.bible, bible-api.com, and server-only API.Bible are optional.
         </p>
         <p>Default Bible text from <a href="https://bible.helloao.org/docs/">AO Lab's Free Use Bible API</a>, with optional <a href="https://developers.youversion.com/">YouVersion Platform</a>, <a href="https://fetch.bible/">fetch.bible</a>, <a href="https://bible-api.com/">bible-api.com</a>, and server-only <a href="https://api.bible/">API.Bible</a> support. References parsed by <a href="https://github.com/dpshde/grab-bcv">grab-bcv</a>, and links open <a href="https://route.bible">route.bible</a>, both by <a href="https://github.com/dpshde">Dylan Shade</a>. Styled with <a href="https://sensibleui.com">Sensible UI</a>.</p>
+        </div></details>
       </footer>
     </main>
     </sensible-sidebar-layout>
@@ -1088,47 +1105,50 @@ await Effect.runPromise(program);</textarea>
       const entries = Array.from(contents.querySelectorAll("a"), link => ({
         link, target: document.getElementById(link.hash.slice(1)),
       }));
-      let current;
-      const trackSection = () => {
-        const active = entries.findLast(({ target }) => {
-          const { top, bottom } = target.getBoundingClientRect();
-          return top <= 112 && (!target.matches("details") || (target.open && bottom > 112));
-        }) ?? entries[0];
-        if (active === current) return;
-        current?.link.removeAttribute("aria-current");
-        current = active;
-        current.link.setAttribute("aria-current", "location");
-        if (wideLayout.matches) {
-          const rail = contents.parentElement;
-          const top = current.link.getBoundingClientRect().top - rail.getBoundingClientRect().top;
-          if (top < 0 || top + current.link.offsetHeight > rail.clientHeight) rail.scrollTop += top - rail.clientHeight / 2;
-        }
-      };
-      window.addEventListener("scroll", trackSection);
-      new ResizeObserver(trackSection).observe(document.querySelector("main"));
-
-      // Deep links reveal reference material even when its accordion starts closed.
+      const pages = entries.filter(({ target }) => target.matches("main > section"));
       const followHash = () => {
-        const target = document.getElementById(location.hash.slice(1));
-        if (!target) return;
+        const fragment = document.getElementById(location.hash.slice(1));
+        const page = fragment?.closest("main > section") ?? pages[0].target;
+        const target = page.contains(fragment) ? fragment : page;
+        const active = entries.find(entry => entry.target !== page && entry.target.contains(target))
+          ?? pages.find(entry => entry.target === page);
+        for (const { link } of entries) link.removeAttribute("aria-current");
+        active.link.setAttribute("aria-current", "page");
+        for (const group of contents.querySelectorAll("nav details")) group.open = group.contains(active.link);
+        const pager = document.getElementById("pager");
+        pager.replaceChildren();
+        const index = pages.findIndex(entry => entry.target === page);
+        for (const step of [-1, 1]) {
+          const neighbor = pages[index + step];
+          if (!neighbor) continue;
+          const link = neighbor.link.cloneNode(true);
+          link.rel = step < 0 ? "prev" : "next";
+          if (step < 0) link.prepend("← ");
+          else link.append(" →");
+          pager.append(link);
+        }
+        document.title = `${active.link.textContent} | Bible SDK`;
+        document.querySelector(".skip-link").hash = page.id;
         let parent = target.closest("details");
         while (parent) {
           parent.open = true;
           parent = parent.parentElement.closest("details");
         }
-        // Opening an accordion changes the scroll extent after native fragment navigation.
-        target.scrollIntoView({ behavior: "instant", block: "start" });
-        if (!wideLayout.matches) {
+        if (page.querySelector("bible-sdk-passage")) defineScripturePassage();
+        if (page.querySelector("bible-sdk-passage-input")) definePassageInput();
+        if (page.querySelector("bible-sdk-version-input")) defineVersionInput();
+        if (location.hash === "#content") return;
+        if (target === page) requestAnimationFrame(() => window.scrollTo(0, 0));
+        else target.scrollIntoView({ behavior: "instant", block: "start" });
+        if (fragment) {
           const focus = target.querySelector(":scope > :is(summary,h1,h2)") ?? target;
           if (!focus.matches("summary")) focus.tabIndex = -1;
           focus.focus({ preventScroll: true });
         }
       };
       window.addEventListener("hashchange", followHash);
+      for (const block of document.querySelectorAll("sensible-code")) block.dataset.toolbar = "copy";
 
-      defineScripturePassage();
-      definePassageInput();
-      defineVersionInput();
       const demo = document.getElementById("layout-demo");
       // The SDK follows the OS. Only the docs preview has a manual theme override.
       const syncTheme = () => {

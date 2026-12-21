@@ -4,7 +4,7 @@ export function showCode(target: string, language: string, lines: string[]) {
   const code = document.createElement("sensible-code");
   code.setAttribute("language", language);
   code.dataset.wrap = "true";
-  if (container.dataset.toolbar) code.dataset.toolbar = container.dataset.toolbar;
+  code.dataset.toolbar = "copy";
   const source = document.createElement("textarea");
   source.readOnly = true;
   source.textContent = lines.join("\n");

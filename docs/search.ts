@@ -31,26 +31,46 @@ const examples = new Map([
   ["peace", { ids: ["JHN.14.27", "PHP.4.7", "ISA.26.3"], related: ["Rest", "Trust"] }],
   ["love", { ids: ["1CO.13.4-7", "JHN.3.16", "1JN.4.19"], related: ["Kindness", "Grace"] }],
 ]);
-// The embedded demo has a fixed example. Explorer keeps its query outside the live settings.
 const queryInput = input("query");
-const editable = !settings.contains(queryInput);
-const exampleQuery = () => editable ? queryInput.value.trim() : queryInput.defaultValue;
+const topics = form.querySelectorAll<HTMLButtonElement>(".examples button");
+const params = new URLSearchParams(location.search);
+const initialTopic = params.get("topic") ?? "";
+let topic = examples.has(initialTopic) ? initialTopic : "hope";
+queryInput.value = topic;
+for (const [name, select] of [["provider", provider], ["kind", kind]] as const) {
+  select.value = [...select.options].find(option => option.value === params.get(name))?.value ?? select.options[0].value;
+}
+const initialStyle = params.get("style") === "effect" ? styles[1] : styles[0];
+for (const button of styles) button.ariaPressed = String(button === initialStyle);
+
+// Share only curated examples. Live input and credentials never enter links or history.
+function syncExampleLinks() {
+  const search = new URLSearchParams();
+  if (provider.selectedIndex) search.set("provider", provider.value);
+  if (kind.selectedIndex) search.set("kind", kind.value);
+  if (topic !== "hope") search.set("topic", topic);
+  if (styles[1].ariaPressed === "true") search.set("style", "effect");
+  const url = new URL(location.href);
+  url.search = search.toString();
+  if (url.href !== location.href) history.replaceState(history.state, "", url);
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-search-link]")) link.search = url.search;
+}
 
 function samplePage(): SearchResult {
-  const query = exampleQuery();
-  const example = examples.get(query.toLowerCase());
+  const query = topic;
+  const example = examples.get(query)!;
   const samples: Groups = {
-    passages: (example?.ids ?? []).map(sourceId => ({ sourceId, passageId: sourceId })),
-    images: example ? [{ id: "example-image", passageId: example.ids[0] }] : [],
-    videos: example ? [{ id: "example-video" }] : [],
-    topics: example ? [{ text: query[0].toUpperCase() + query.slice(1), subtopics: example.related }] : [],
+    passages: example.ids.map(sourceId => ({ sourceId, passageId: sourceId })),
+    images: [{ id: "example-image", passageId: example.ids[0] }],
+    videos: [{ id: "example-video" }],
+    topics: [{ text: query[0].toUpperCase() + query.slice(1), subtopics: example.related }],
   };
   const base = { query, nextCursor: null, provider: "youversion" };
   const versionId = input("version").defaultValue;
   switch (kind.value) {
     case "all": return { ...base, kind: "all", versionId, ...samples };
     case "topics": return { ...base, kind: "topics", items: samples.topics };
-    case "videos": return { ...base, kind: "videos", items: example ? [{ id: "example-video", title: `What is ${query}?` }] : [] };
+    case "videos": return { ...base, kind: "videos", items: [{ id: "example-video", title: `What is ${query}?` }] };
     case "images": return { ...base, kind: "images", versionId, items: samples.images };
     default: return provider.value === "API.Bible"
       ? { ...base, provider: "api-bible", kind: "passages", versionId: "bba9f40183526463-01", items: samples.passages, total: samples.passages.length }
@@ -141,6 +161,12 @@ function update(event?: Event) {
   kind.parentElement!.hidden = !youversion && !server;
   kind.disabled = !youversion;
   settings.hidden = settings.disabled = !live.checked;
+  if (event?.type !== "input") syncExampleLinks();
+  form.dataset.mode = live.checked ? "live" : youversion || server ? "example" : "unsupported";
+  for (const button of topics) button.ariaPressed = String(button.value === topic);
+  const label = document.getElementById("json-label")!;
+  label.textContent = live.checked ? "Live JSON" : "Example JSON";
+  json.setAttribute("aria-label", label.textContent);
   render();
   if (!live.checked) {
     key.value = "";
@@ -150,10 +176,7 @@ function update(event?: Event) {
       return;
     }
     const count = render(samplePage());
-    status.textContent = !editable ? "Example results for “hope” · No request sent"
-      : count ? `${count} example ${count === 1 ? "result" : "results"} for “${exampleQuery()}”`
-      : youversion ? "No sample for this query. Try hope, peace or love, or turn on Live search to search YouVersion."
-      : "No sample for this query. Try hope, peace or love, or run the server code for your query.";
+    status.textContent = `${count} example ${count === 1 ? "result" : "results"} for “${topic}”`;
     return;
   }
   for (const [name, kinds] of Object.entries({
@@ -168,7 +191,7 @@ function update(event?: Event) {
 
 function request(): SearchOptions<"youversion"> {
   const value = (name: string) => live.checked ? input(name).value : input(name).defaultValue;
-  const query = live.checked ? value("query") : exampleQuery();
+  const query = live.checked ? value("query") : topic;
   const versionId = value("version");
   const language = value("language");
   const pageSize = Number(value("size"));
@@ -192,7 +215,7 @@ function showSearchCode() {
         'const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });');
       break;
     case "API.Bible":
-      options = { query: exampleQuery(), pageSize: Number(input("size").defaultValue) };
+      options = { query: topic, pageSize: Number(input("size").defaultValue) };
       lines.unshift("// Server only. Use an edition licensed for your app.");
       lines.push('import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";', "",
         'const apiKey = process.env.API_DOT_BIBLE_API_KEY;',
@@ -270,6 +293,7 @@ showJson?.addEventListener("change", displayJson);
 for (const style of styles) {
   style.addEventListener("click", () => {
     for (const button of styles) button.setAttribute("aria-pressed", String(button === style));
+    syncExampleLinks();
     showSearchCode();
   });
 }
@@ -277,20 +301,25 @@ provider.addEventListener("change", update);
 kind.addEventListener("change", update);
 live.addEventListener("change", update);
 settings.addEventListener("input", update);
-if (editable) queryInput.addEventListener("input", () => {
-  if (live.checked) return update();
-  render();
-  showSearchCode();
-  status.textContent = "Press Search to check the examples.";
-});
+for (const button of topics) {
+  button.onclick = () => {
+    topic = queryInput.value = button.value;
+    update();
+  };
+}
 form.addEventListener("submit", event => {
   event.preventDefault();
   if (!live.checked) return update();
   void search(false);
 });
 next.addEventListener("click", () => void search(true));
-window.addEventListener("pagehide", () => {
+function leaveLiveSearch() {
+  if (!live.checked) return;
   live.checked = false;
   update();
+}
+window.addEventListener("pagehide", leaveLiveSearch);
+window.addEventListener("hashchange", () => {
+  if (!form.getClientRects().length) leaveLiveSearch();
 });
 update();
