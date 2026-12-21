@@ -102,7 +102,9 @@ function readManifest(raw: unknown, usage: Usage) {
   }
   const bibles: Bible[] = [];
   for (const [id, value] of entries(manifest.bibles)) {
-    const bible = languages.has(id.slice(0, 3)) && id !== "." && id !== ".." ? readBible(id, value, standard) : undefined;
+    // A dot segment changes the path, and encodeURIComponent throws on lone surrogates.
+    const validSegment = id !== "." && id !== ".." && !/\p{Surrogate}/u.test(id);
+    const bible = validSegment && languages.has(id.slice(0, 3)) ? readBible(id, value, standard) : undefined;
     if (!bible) ignored.push(`bibles/${id}`);
     else {
       const licenses = bible.licenses.filter(allows(usage));
@@ -150,10 +152,6 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
   if (!/^https?:$/.test(css.protocol) || css.username || css.password) {
     throw new TypeError("stylesheetUrl must be an HTTP(S) URL without credentials.");
   }
-  const nativeHtml = {
-    containerAttributes: { class: "fetch-bible fb-plain scripture-bible no-notes no-chapters" },
-    stylesheets: [{ kind: "bible" as const, href: css.href }],
-  };
   const redirect = options.baseUrl === undefined ? undefined : "error";
   const get = (operation: string, path: string) => httpGetJson(operation, `${endpoint}${path}`, { check: missingFile, redirect });
   const version = (bible: Bible) => ({
@@ -258,6 +256,10 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
           && (chapter !== limit.firstChapter || last === undefined || last >= limit.firstVerse)
           && (chapter !== limit.lastChapter || first === undefined || first <= limit.lastVerse),
       }));
+      const nativeHtml = {
+        containerAttributes: { class: "fetch-bible fb-plain scripture-bible no-notes no-chapters" },
+        stylesheets: [{ kind: "bible" as const, href: css.href }],
+      };
       return {
         provider: "fetch-bible", source: { url: `${endpoint}${bookPath(versionId, nativeBook, "txt")}`, versionId: bible.id },
         requestedPassageId: passageId, passageId,
@@ -277,6 +279,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     }),
     getPassageDisplay: Effect.fn("fetchBible.getPassageDisplay")(function*(versionId: string, passageId: string) {
       const data = yield* effects.getPassageData(versionId, passageId);
+      const nativeHtml = data.display.nativeHtml!;
       const { book, chapter, first, last } = yield* passageRange(passageId);
       const contents = yield* htmlBook(versionId, book.toLowerCase());
       const bible = yield* availableBible(versionId);
