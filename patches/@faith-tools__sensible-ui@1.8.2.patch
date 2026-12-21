@@ -1,14 +1,74 @@
+diff --git a/dist/sensible-ui.css b/dist/sensible-ui.css
+--- a/dist/sensible-ui.css
++++ b/dist/sensible-ui.css
+@@ -1882,5 +1882,5 @@
+     textarea,
+     select
+   ):is(.dark *) {
+-    background: color-mix(in oklab, var(--input) 30%, transparent);
++    background-color: color-mix(in oklab, var(--input) 30%, transparent);
+   }
+@@ -6808,1 +6808,32 @@
+ /* src/css/index.css */
++
++@layer utilities {
++  .segmented {
++    display: flex;
++    inline-size: fit-content;
++    max-inline-size: 100%;
++    background: var(--muted);
++    border-radius: var(--radius);
++    padding: 3px;
++    gap: 2px;
++  }
++  .segmented > button {
++    min-block-size: 44px;
++    padding-inline: 14px;
++    border-radius: calc(var(--radius) - 2px);
++    font: 500 14px var(--font-sans, system-ui);
++    color: var(--muted-foreground);
++    background: transparent;
++    border: none;
++    box-shadow: none;
++    cursor: pointer;
++  }
++  .segmented > button:hover { color: var(--foreground); }
++  .segmented > button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
++  .segmented > button:disabled { opacity: .5; cursor: default; }
++  .segmented > button:is([aria-pressed=true], [aria-selected=true]) {
++    color: var(--foreground);
++    background: var(--card);
++    box-shadow: 0 1px 3px #0002;
++  }
++}
 diff --git a/src/css/code.css b/src/css/code.css
-index 112b3590fce9151cbb83ddab3f9e0834e9bc0602..e690ece26745321fe4913219843df462b7a6076d 100644
 --- a/src/css/code.css
 +++ b/src/css/code.css
-@@ -61,7 +61,48 @@
+@@ -61,7 +61,65 @@
      max-width: 100%;
      margin-inline-start: auto;
    }
 +}
+-
 +
 +@layer utilities {
++  sensible-code[language="sh"][data-toolbar="copy"] {
++    display: flex;
++    align-items: center;
++    background: var(--code-surface);
++  }
++  sensible-code[language="sh"][data-toolbar="copy"] .sensible-code-toolbar {
++    order: 1;
++    margin-inline-start: auto;
++    flex-shrink: 0;
++  }
++  sensible-code[language="sh"][data-toolbar="copy"] > :is(pre, textarea) {
++    flex: 1;
++    min-width: 0;
++    margin: 0;
++    padding-block: 12px;
++  }
++  sensible-code[language="sh"][data-toolbar="copy"] > textarea { margin-inline-end: 7em; }
 +  /* A host with its own title can keep the copy action and wrap by default. */
 +  sensible-code[data-toolbar="copy"] .sensible-code-toolbar {
 +    padding: 0;
@@ -28,7 +88,6 @@ index 112b3590fce9151cbb83ddab3f9e0834e9bc0602..e690ece26745321fe4913219843df462
 +    box-shadow: none;
 +    gap: 0.5em;
 +  }
--
 +
 +  sensible-code[data-toolbar="copy"] .sensible-code-actions button:not([aria-pressed])::before {
 +    content: "";
