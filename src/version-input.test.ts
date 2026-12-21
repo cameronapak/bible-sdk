@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import type { BibleProvider, BibleVersion } from "./providers";
+import { Effect } from "effect";
+import { createScriptureClient, ScriptureError } from "./data";
+import { definePassageInput } from "./passage-input";
+import { createAOLabProvider, type BibleProvider, type BibleVersion } from "./providers";
 import { defineVersionInput } from "./version-input";
 
 // jsdom does not implement form-associated internals. Real-browser checks cover forms.
 const setFormValue = vi.fn();
 HTMLElement.prototype.attachInternals = () => ({ labels: [], setFormValue, setValidity() {} }) as unknown as ElementInternals;
 defineVersionInput();
+definePassageInput();
 afterEach(() => { document.body.replaceChildren(); defineVersionInput({ provider: "helloao", bibleVersionId: undefined }); });
 
 const versions: BibleVersion[] = [
@@ -20,6 +24,124 @@ const provider = (listVersions: () => Promise<BibleVersion[]>): BibleProvider =>
 function nextEvent(element: HTMLElement, name = "scripture-versions-load"): Promise<CustomEvent> {
   return new Promise((resolve) => element.addEventListener(name, (event) => resolve(event as CustomEvent), { once: true }));
 }
+
+it("follows only the linked picker, sharing book discovery and preserving the passage across resets and stale replies", async () => {
+  const source = createAOLabProvider();
+  let finish!: () => void;
+  const late = new Promise<{ id: string; title: string }[]>(resolve => {
+    finish = () => resolve([{ id: "JHN", title: "Late" }]);
+  });
+  const listBooks = vi.fn((id: string) => id === "ENGWEBP" ? Effect.promise(() => late)
+    : Effect.succeed([{ id: "JHN", title: id === "spa_rv" ? "Juan" : "John" }]));
+  const provider = { ...source, effects: { ...source.effects, listBooks, listVersions: () => Effect.succeed(versions) } };
+  const picker = document.createElement("bible-sdk-version-input");
+  const field = document.createElement("bible-sdk-passage-input");
+  field.id = "passage";
+  field.value = "JHN.3.16";
+  const changed = vi.fn();
+  field.addEventListener("change", changed);
+  const input = field.shadowRoot!.querySelector("input")!;
+  picker.bibleProvider = provider;
+  picker.setAttribute("passage-input-id", field.id);
+  const loaded = nextEvent(picker);
+  document.body.append(picker, field);
+  await loaded;
+  await vi.waitFor(() => expect(field.books?.[0].title).toBe("John"));
+  picker.value = "ENGWEBP";
+  await vi.waitFor(() => expect(listBooks).toHaveBeenCalledWith("ENGWEBP"));
+  picker.value = "spa_rv";
+  await vi.waitFor(() => expect(input.value).toBe("Juan 3:16"));
+  finish();
+  await createScriptureClient({ provider }).listBooks({ versionId: "spa_rv" });
+  expect(input.value).toBe("Juan 3:16");
+  picker.formResetCallback();
+  await vi.waitFor(() => expect(field.books?.[0].title).toBe("John"));
+  expect(listBooks).toHaveBeenCalledTimes(3);
+  expect(field.value).toBe("JHN.3.16");
+  expect(changed).not.toHaveBeenCalled();
+  picker.removeAttribute("passage-input-id");
+  picker.value = "spa_rv";
+  expect(field.books).toBeUndefined();
+});
+
+it("binds late and replaced inputs and retries failed book discovery without showing English names", async () => {
+  const source = createAOLabProvider();
+  const error = new ScriptureError({ code: "network", message: "Offline" });
+  const listBooks = vi.fn().mockReturnValueOnce(Effect.fail(error)).mockReturnValue(Effect.succeed([{ id: "JHN", title: "Juan" }]));
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.bibleProvider = { ...source, effects: { ...source.effects, listBooks, listVersions: () => Effect.succeed(versions) } };
+  picker.setAttribute("value", "spa_rv");
+  picker.setAttribute("passage-input-id", "reading");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = host.attachShadow({ mode: "open" });
+  const loaded = nextEvent(picker);
+  root.append(picker);
+  await loaded;
+  const field = document.createElement("bible-sdk-passage-input");
+  field.id = "reading";
+  field.value = "JHN.3.16";
+  const failed = vi.fn();
+  field.addEventListener("scripture-error", failed);
+  root.append(field);
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+  expect(field.shadowRoot!.querySelector("input")!.value).toBe("JHN 3:16");
+  picker.formResetCallback();
+  await vi.waitFor(() => expect(field.books?.[0].title).toBe("Juan"));
+  const replacement = document.createElement("si-passage-input");
+  replacement.id = field.id;
+  field.replaceWith(replacement);
+  await vi.waitFor(() => expect(replacement.books?.[0].title).toBe("Juan"));
+  expect(field.books).toBeUndefined();
+  replacement.id = "other";
+  await vi.waitFor(() => expect(replacement.books).toBeUndefined());
+  expect(listBooks).toHaveBeenCalledTimes(2);
+  root.replaceChildren();
+});
+
+it("uses English plural rules for missing catalogs while keeping overrides", async () => {
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.bibleProvider = provider(async () => []);
+  picker.lang = "fr";
+  picker.messages = { "versionInput.search": "Find" };
+  picker.setAttribute("value", "");
+  const loaded = nextEvent(picker);
+  document.body.append(picker);
+  await loaded;
+  expect(picker.shadowRoot!.querySelector("input")!.placeholder).toBe("Find");
+  expect(picker.shadowRoot!.querySelector('[role="status"]')!.textContent).toBe("0 translations available");
+  expect(picker.shadowRoot!.querySelector(".root")?.getAttribute("lang")).toBe("en");
+});
+
+it("localizes counts and controls without changing the filter, query, submitted value or active option", async () => {
+  const list = vi.fn(async () => versions);
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.bibleProvider = provider(list);
+  picker.setAttribute("language", "en");
+  picker.setAttribute("aria-label", "Host label");
+  picker.lang = "ar-EG";
+  const loaded = nextEvent(picker);
+  document.body.append(picker);
+  await loaded;
+  const root = picker.shadowRoot!;
+  const input = root.querySelector("input")!;
+  const status = root.querySelector('[role="status"]')!;
+  await vi.waitFor(() => expect(status.textContent).toBe("ترجمتان متاحتان"));
+  input.value = "World";
+  input.dispatchEvent(new Event("input"));
+  const active = input.getAttribute("aria-activedescendant");
+  setFormValue.mockClear();
+  picker.lang = "es";
+  await vi.waitFor(() => expect(status.textContent).toBe("1 traducción"));
+  expect(input.placeholder).toBe("Buscar traducciones");
+  expect(input.getAttribute("aria-label")).toBe("Host label");
+  expect(input.getAttribute("aria-activedescendant")).toBe(active);
+  expect(input.value).toBe("World");
+  expect(root.querySelector("select")?.value).toBe("en");
+  expect(picker.value).toBe("BSB");
+  expect(setFormValue).not.toHaveBeenCalled();
+  expect(list).toHaveBeenCalledTimes(1);
+});
 
 it("resets to the configured page version while keeping same-ID providers isolated", async () => {
   defineVersionInput({ provider: provider(async () => versions), bibleVersionId: "ENGWEBP" });

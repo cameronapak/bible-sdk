@@ -1,8 +1,11 @@
 // Drop-in entry: <script src="bible-sdk.js"></script> (scripture-inline.js remains compatible).
 import { definePassageInput, defineVersionInput, defineScripturePassage, scriptureInline, type Mode, type ReferenceLayout, type Trigger, type ProviderOptions } from "./index";
 
+import { scriptDefaults } from "./i18n";
+
 const script = document.currentScript as HTMLScriptElement | null;
 const data = script?.dataset ?? {};
+scriptDefaults.locale = data.locale;
 
 const providerOptions: ProviderOptions = {
   provider: data.provider as ProviderOptions["provider"],

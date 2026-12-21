@@ -3,6 +3,10 @@ import { Effect } from "effect";
 import { REF_CLASS, unwrapReferences, wrapReferences } from "./scan";
 import type { ReferenceLayout } from "./scripture-passage";
 import type { ProviderOptions } from "./providers";
+import type { LocalizationOptions } from "./i18n";
+
+export type { LocalizationOptions } from "./i18n";
+export type { Messages } from "./locales/en";
 
 export { findReferences, type FoundReference } from "./find";
 export { unwrapReferences, wrapReferences } from "./scan";
@@ -15,7 +19,7 @@ export { aoLabProvider, createAOLabProvider, helloaoProvider, createYouVersionPr
 export type Mode = "link" | "card";
 export type Trigger = "click" | "hover";
 
-export type ScriptureInlineOptions = ProviderOptions & {
+export type ScriptureInlineOptions = ProviderOptions & LocalizationOptions & {
   /** "link" opens route.bible. "card" shows the passage in a card. Default: "card". */
   mode?: Mode;
   /** What opens a card: "click", or "hover" with a mouse (taps and clicks still work). Default: "click". */

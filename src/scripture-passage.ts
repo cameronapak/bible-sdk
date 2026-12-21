@@ -2,7 +2,7 @@ import { Clock, Effect } from "effect";
 import { fetchDisplayEffect, resolveProvider, resolveProviderEffect, providerDefaults as defaults, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
 import { providerCache } from "./data-helpers";
 import { ScriptureError } from "./data-types";
-import { passageError } from "./passage-error";
+import { LocalizedElement } from "./i18n";
 import { listen, nextFrame, waitForEvent } from "./dom-runtime";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
 
@@ -203,11 +203,14 @@ const STYLES = `
   display: block;
   max-width: var(--scripture-max-width, 32rem);
   margin-block-start: 1rem;
-  font: 0.75rem/1.5 var(--yv-font-sans, system-ui, sans-serif);
+  overflow-wrap: anywhere;
+  font: 0.8125rem/1.5 var(--yv-font-sans, system-ui, sans-serif);
   color: var(--yv-muted-foreground, var(--scripture-muted));
 }
-.scripture-root .scripture-attribution a { color: inherit; text-decoration: none; text-underline-offset: 0.15em; }
+.scripture-root .scripture-attribution a { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 60%, transparent); text-underline-offset: 0.2em; }
 .scripture-root .scripture-attribution a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.scripture-provider { display: inline-block; max-width: 100%; }
+.scripture-edition[data-notice] { display: block; }
 @media (hover: hover) and (pointer: fine) {
   .scripture-root .scripture-attribution a:hover { text-decoration: underline; }
 }
@@ -235,7 +238,7 @@ const LAYOUTS: readonly ReferenceLayout[] = ["heading", "citation", "quote", "no
  * `--scripture-font-size`, `--scripture-line-height`, `--scripture-font-family`, `--scripture-max-width`.
  * Parts: `text`, `citation`, `version`, `attribution`, `quote`, `loader`, `error`.
  */
-export class ScripturePassage extends HTMLElement {
+export class ScripturePassage extends LocalizedElement {
   // verse-numbers, red-letter, headings, and notes are pure CSS, so they need no callback.
   static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "direction"];
 
@@ -335,6 +338,7 @@ export class ScripturePassage extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.bindLocale();
     this.cancelTheme = Effect.runCallback(Effect.all([
       listen(this.systemDark, "change", this.onSystemTheme),
       listen(this.ownerDocument, "visibilitychange", () => this.refreshExpired()),
@@ -346,6 +350,7 @@ export class ScripturePassage extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    super.disconnectedCallback();
     this.cancelTheme?.();
     this.cancelAnimation?.();
     this.generation += 1;
@@ -373,7 +378,7 @@ export class ScripturePassage extends HTMLElement {
     this.cancelCache?.();
     if (this.isConnected) this.cancelLoad = Effect.runCallback(this.load(this.generation).pipe(
       Effect.catch((error) => Effect.sync(() => {
-        this.showError(passageError[error.code]);
+        this.showError(error.code);
         this.dispatchEvent(new CustomEvent("scripture-error", { detail: error }));
       })),
       Effect.scoped,
@@ -410,7 +415,41 @@ export class ScripturePassage extends HTMLElement {
     if (!this.loaded || this.getAttribute("aria-busy")) return;
     this.releaseNote();
     this.root.replaceChildren(...this.compose(this.loaded.display, this.loaded.passageId));
+    this.localizeDisplay(this.root);
     this.applyTheme();
+  }
+
+  private errorKey?: ScriptureError["code"] | "passage.missing" | "passage.cleared";
+
+  protected localize(): void {
+    const loader = this.root.querySelector(".scripture-loading");
+    loader?.setAttribute("aria-label", this.ui.messages["passage.loading"]);
+    const alert = this.root.querySelector('[part="error"]');
+    if (alert && this.errorKey) alert.textContent = this.ui.messages[this.errorKey];
+    // The display may already be staged while fonts load. Update it without replacing Scripture or open notes.
+    this.localizeDisplay(this.root);
+  }
+
+  private localizeDisplay(root: HTMLElement) {
+    const { messages, locale } = this.ui;
+    for (const button of root.querySelectorAll<HTMLElement>(".scripture-note-button[data-reference]")) {
+      button.lang = locale;
+      button.setAttribute("aria-label", messages["passage.note"].replace("{reference}", () => button.dataset.reference!));
+    }
+    // Publisher HTML can contain the same class names. Only touch the SDK's own layout.
+    const stage = root.querySelector(":scope > .scripture-stage") ?? root;
+    const layout = stage.querySelector(":scope > .scripture-quote") ?? stage;
+    const credit = layout.querySelector(":scope > .scripture-attribution > .scripture-credit");
+    if (!credit) return;
+    const edition = credit.querySelector(":scope > .scripture-edition")!;
+    const provider = credit.querySelector(":scope > .scripture-provider")!;
+    for (const key of ["website", "rights", "copyright"] as const) {
+      const label = edition.querySelector(`[data-credit="${key}"]`);
+      if (label) (label.querySelector("a") ?? label).textContent = messages[`attribution.${key}`];
+    }
+    const template = edition.hasAttribute("data-notice") ? `{translation} ${messages["attribution.provider"]}` : messages["attribution.via"];
+    credit.replaceChildren(...template.split(/(\{translation\}|\{provider\})/).map(part =>
+      part === "{translation}" ? edition : part === "{provider}" ? provider : part));
   }
 
   /** Builds the passage, its reference and version in the chosen layout, and its attribution. */
@@ -425,10 +464,11 @@ export class ScripturePassage extends HTMLElement {
       return node;
     };
     const parsed = tryParsePassage(passageId);
-    const reference = parsed.ok ? formatPassageForDisplay(parsed.value) : passageId;
+    const reference = display.reference?.trim() || (parsed.ok ? formatPassageForDisplay(parsed.value) : passageId);
 
     const scripture = doc.createElement("section");
     scripture.setAttribute("part", "text");
+    if (display.version.language) scripture.lang = display.version.language;
     for (const [name, value] of Object.entries(display.containerAttributes ?? {})) scripture.setAttribute(name, value);
     // "ltr" or "rtl" overrides the passage's own direction, like the React SDK's scriptureDirection.
     const direction = this.getAttribute("direction");
@@ -439,16 +479,34 @@ export class ScripturePassage extends HTMLElement {
     // The citation carries the reference and version; the layout only moves it.
     const citation = el("p", "scripture-citation", "citation");
     if (display.yvpBibleVersion) citation.setAttribute("data-yv-sdk", "");
-    citation.append(reference, " ", el("span", "scripture-version", "version", display.version.abbreviation));
+    const title = doc.createElement("bdi");
+    title.textContent = reference;
+    if (display.reference) title.lang = scripture.lang || display.version.language || "";
+    citation.append(title, " ", el("span", "scripture-version", "version", display.version.abbreviation));
 
     // SDK display policy keeps attribution visible; exact legal duties vary by edition.
     const attribution = el("p", "scripture-attribution", "attribution");
     if (display.yvpBibleVersion) attribution.setAttribute("data-yv-sdk", "");
-    const attributionText = doc.createElement("bdi");
-    attributionText.setAttribute("dir", "auto");
-    if (display.attributionHtml !== undefined) attributionText.innerHTML = display.attributionHtml;
-    else attributionText.textContent = display.attribution;
-    attribution.append(attributionText);
+    if (display.credit) {
+      const credit = doc.createElement("span");
+      credit.className = "scripture-credit";
+      const edition = doc.createElement("bdi");
+      edition.className = "scripture-edition";
+      edition.toggleAttribute("data-notice", !display.credit.inline);
+      edition.innerHTML = display.credit.editionHtml;
+      const provider = doc.createElement("bdi");
+      provider.className = "scripture-provider";
+      provider.innerHTML = display.credit.providerHtml;
+      credit.append(edition, provider);
+      attribution.append(credit);
+      if (display.credit.warning) attribution.append(" · ", display.credit.warning);
+    } else {
+      const attributionText = doc.createElement("bdi");
+      attributionText.dir = "auto";
+      if (display.attributionHtml !== undefined) attributionText.innerHTML = display.attributionHtml;
+      else attributionText.textContent = display.attribution;
+      attribution.append(attributionText);
+    }
 
     switch (this.referenceLayout) {
       case "heading":
@@ -471,17 +529,18 @@ export class ScripturePassage extends HTMLElement {
     loading.className = "scripture-loading";
     loading.setAttribute("part", "loader");
     loading.setAttribute("role", "status");
-    loading.setAttribute("aria-label", "Loading Bible text");
+    loading.setAttribute("aria-label", this.ui.messages["passage.loading"]);
     loading.innerHTML = LOADER_SVG;
     this.releaseNote();
     this.root.replaceChildren(loading);
   }
 
-  private showError(message: string): void {
+  private showError(key: NonNullable<ScripturePassage["errorKey"]>): void {
+    this.errorKey = key;
     const alert = this.ownerDocument.createElement("p");
     alert.setAttribute("role", "alert");
     alert.setAttribute("part", "error");
-    alert.textContent = message;
+    alert.textContent = this.ui.messages[key];
     this.removeAttribute("aria-busy");
     this.releaseNote();
     this.root.replaceChildren(alert);
@@ -491,7 +550,7 @@ export class ScripturePassage extends HTMLElement {
     this.loaded = null;
     const passageId = this.getAttribute("passage-id")?.trim();
     if (!passageId) {
-      this.showError("Set passage-id to display Bible text.");
+      this.showError("passage.missing");
       return;
     }
 
@@ -512,7 +571,7 @@ export class ScripturePassage extends HTMLElement {
         this.cancelAnimation?.();
         this.loaded = null;
         this.root.style.minHeight = `${this.root.getBoundingClientRect().height}px`;
-        this.showError("Bible text was cleared. Reload the passage after reviewing access.");
+        this.showError("passage.cleared");
       }).pipe(Effect.andThen(Effect.never), Effect.scoped));
       // Subscribe before yielding so a same-turn purge cancels queued work too.
       // Keep same-turn attribute changes coalesced before requesting content.
@@ -539,6 +598,7 @@ export class ScripturePassage extends HTMLElement {
       stage.className = "scripture-stage";
       stage.setAttribute("aria-hidden", "true");
       stage.append(...parts);
+      this.localizeDisplay(stage);
       this.root.append(stage);
       yield* Effect.addFinalizer(() => Effect.sync(() => stage.remove()));
       void stage.offsetHeight;
@@ -567,6 +627,7 @@ export class ScripturePassage extends HTMLElement {
       this.removeAttribute("aria-busy");
       this.dispatchEvent(new CustomEvent("scripture-load", { detail: {
         provider: provider.id, bibleVersionId: versionId, passageId, bibleVersion: display.version,
+        ...(display.reference ? { reference: display.reference } : {}),
         ...(display.reporting ? { reporting: display.reporting } : {}),
         ...(display.cache ? { cache: display.cache } : {}),
         ...(display.yvpBibleVersion ? { yvpBibleVersionId: Number(versionId), yvpBibleVersion: display.yvpBibleVersion } : {}),

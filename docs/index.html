@@ -728,6 +728,8 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>data-yvp-api-host</code><br /><code>yvpApiHost</code></td><td>YouVersion's API</td><td>Another YouVersion API host, for testing.</td></tr>
             <tr><td><code>data-mode</code><br /><code>mode</code></td><td><code>card</code></td><td><code>card</code> opens a Scripture card; <code>link</code> links to route.bible.</td></tr>
             <tr><td><code>data-trigger</code><br /><code>trigger</code></td><td><code>click</code></td><td><code>hover</code> also opens cards on mouse hover.</td></tr>
+            <tr><td><code>data-locale</code><br /><code>locale</code></td><td>Inherited</td><td>Interface language. The script sets the page default. JavaScript sets it for this instance’s cards.</td></tr>
+            <tr><td><code>messages</code></td><td>Built-in catalog</td><td>JavaScript only. Override card and passage text, for example <code>messages: { "card.close": "Cerrar pasaje" }</code>.</td></tr>
             <tr><td><code>data-yvp-bible-version-id</code><br /><code>yvpBibleVersionId</code></td><td><code>3034</code></td><td>YouVersion-only alias. <code>bibleVersionId</code> takes precedence.</td></tr>
             <tr><td><code>data-reference</code><br /><code>reference</code></td><td><code>heading</code></td><td>The card's reference layout, as on <a href="#passage">bible-sdk-passage</a>.</td></tr>
             <tr><td><code>data-notes</code><br /><code>notes</code></td><td>Shown</td><td><code>hide</code> (or <code>false</code> in JavaScript) removes publisher footnotes from cards, as <code>notes="hide"</code> does on <a href="#passage">bible-sdk-passage</a>.</td></tr>
@@ -754,7 +756,7 @@ const passage = await Effect.runPromise(program);</textarea>
           </div>
           <div class="auto-grid" style="--min-item-size: 14rem" id="passage-picker">
             <div><label for="pick-passage">Passage</label><bible-sdk-passage-input id="pick-passage" value="JHN.3.16" placeholder="Romans 8 or John 3:16"></bible-sdk-passage-input></div>
-            <div><label for="pick-version">Translation</label><bible-sdk-version-input id="pick-version" value="BSB"></bible-sdk-version-input></div>
+            <div><label for="pick-version">Translation</label><bible-sdk-version-input id="pick-version" passage-input-id="pick-passage" value="BSB"></bible-sdk-version-input></div>
           </div>
           <div class="cluster" id="content-switches">
             <label><input type="checkbox" role="switch" data-attribute="verse-numbers" data-off="hide" checked />Verse numbers</label>
@@ -802,6 +804,7 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>yvp-bible-version-id</code></td><td><code>3034</code></td><td>YouVersion-only alias. <code>bible-version-id</code> takes precedence.</td></tr>
             <tr><td><code>passage-id</code></td><td>None</td><td>A USFM passage, such as <code>ROM.8.28-30</code>, or a whole chapter, <code>ROM.8</code>. Required.</td></tr>
             <tr><td><code>reference</code></td><td><code>heading</code></td><td>Where the reference shows: <code>heading</code>, <code>citation</code>, <code>quote</code>, or <code>none</code>.</td></tr>
+            <tr><td><code>lang</code></td><td>Inherited</td><td>Interface language for controls, credits and errors. Use <code>en</code>, <code>es</code>, <code>ar</code> or <code>ja</code>. Scripture and publisher notices stay unchanged.</td></tr>
             <tr><td><code>verse-numbers</code></td><td>Shown</td><td><code>hide</code> removes verse numbers.</td></tr>
             <tr><td><code>headings</code></td><td>Shown</td><td><code>hide</code> removes section headings.</td></tr>
             <tr><td><code>notes</code></td><td>Shown</td><td><code>hide</code> removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. AO Lab, YouVersion, fetch.bible, and API.Bible supply notes.</td></tr>
@@ -851,7 +854,7 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><th scope="col">Event</th><th scope="col">Detail</th><th scope="col">When</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>scripture-load</code></td><td><code>provider</code>, <code>passageId</code>, <code>bibleVersionId</code>, <code>bibleVersion</code></td><td>The passage has rendered, not necessarily become visible. The version has <code>id</code>, <code>abbreviation</code>, and <code>title</code>. API.Bible also supplies <code>reporting</code> and <code>cache</code>. YouVersion includes the original <code>yvpBibleVersionId</code> and <code>yvpBibleVersion</code>.</td></tr>
+            <tr><td><code>scripture-load</code></td><td><code>provider</code>, <code>passageId</code>, <code>bibleVersionId</code>, <code>bibleVersion</code>, optional <code>reference</code></td><td>The passage has rendered, not necessarily become visible. <code>reference</code> is the edition’s display text. The version has <code>id</code>, <code>abbreviation</code>, and <code>title</code>. API.Bible also supplies <code>reporting</code> and <code>cache</code>. YouVersion includes the original <code>yvpBibleVersionId</code> and <code>yvpBibleVersion</code>.</td></tr>
             <tr><td><code>scripture-error</code></td><td>The error</td><td>The passage could not load.</td></tr>
           </tbody>
         </table>
@@ -884,7 +887,9 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>value</code></td><td>Empty</td><td>The starting passage, as a USFM ID such as <code>JHN.3.16</code>.</td></tr>
             <tr><td><code>name</code></td><td>None</td><td>The form field name. The form submits the passage ID.</td></tr>
             <tr><td><code>placeholder</code></td><td>None</td><td>Hint text in the empty field.</td></tr>
-            <tr><td><code>book-order</code></td><td><code>canonical</code></td><td><code>canonical</code> lists books Genesis to Revelation; <code>alphabetical</code> lists them A to Z.</td></tr>
+            <tr><td><code>book-order</code></td><td><code>canonical</code></td><td>Keep the book list’s order or use <code>alphabetical</code> to sort titles.</td></tr>
+            <tr><td><code>books</code></td><td>English parser</td><td>JavaScript property only. Set <code>input.books = await client.listBooks({ versionId })</code> when selecting an edition. For example, <code>spa_r09</code> displays “Juan 3:16” and submits <code>JHN.3.16</code>. The parser still determines supported books and verse counts.</td></tr>
+            <tr><td><code>lang</code></td><td>Inherited</td><td>Interface language for counts and feedback. The edition supplies book names.</td></tr>
             <tr><td><code>disabled</code></td><td>Off</td><td>Turns the field off.</td></tr>
           </tbody>
         </table>
@@ -930,8 +935,10 @@ const passage = await Effect.runPromise(program);</textarea>
           <tbody>
             <tr><td><code>value</code></td><td>The script's version, or provider default</td><td>The selected provider's translation ID, such as <code>BSB</code>.</td></tr>
             <tr><td><code>name</code></td><td>None</td><td>The form field name. The form submits the translation ID.</td></tr>
+            <tr><td><code>passage-input-id</code></td><td>None</td><td>ID of a passage input in the same document or shadow root. The linked field shows book IDs until the provider supplies titles. If discovery fails, the field emits <code>scripture-error</code>. Select the edition again or reset the form to retry.</td></tr>
             <tr><td><code>language</code></td><td>Selected translation or browser language</td><td>A language tag such as <code>en</code>, or <code>all</code>. Filters choices, not the selected passage.</td></tr>
-            <tr><td><code>placeholder</code></td><td><code>Search translations</code></td><td>Hint text in the search field.</td></tr>
+            <tr><td><code>lang</code></td><td>Inherited</td><td>Interface language. <code>lang="es" language="he"</code> shows Spanish controls with a Hebrew translation filter.</td></tr>
+            <tr><td><code>placeholder</code></td><td>Localized <code>Search translations</code></td><td>Hint text in the search field.</td></tr>
             <tr><td><code>disabled</code></td><td>Off</td><td>Turns the field off.</td></tr>
             <tr><td><code>provider</code></td><td>The script's provider, or <code>ao-lab</code></td><td><code>ao-lab</code> or <code>youversion</code>. <code>helloao</code> is a deprecated input alias.</td></tr>
             <tr><td><code>yvp-public-app-key</code></td><td>The script tag's key</td><td>Your public app key. Required only for YouVersion.</td></tr>

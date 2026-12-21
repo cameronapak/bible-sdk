@@ -1,5 +1,5 @@
 import { Clock, Effect, Layer, Schema } from "effect";
-import { createAOLabProvider, aoLabProvider, type BibleProvider } from "./providers.js";
+import { createAOLabProvider, aoLabProvider, listBooksEffect, type BibleProvider } from "./providers.js";
 import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
 import { bookId, passageRange, providerCache } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
@@ -88,7 +88,7 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
     notes: source.notes,
     search: source.search,
     listVersions: () => cache.get("versions", () => source.listVersions().pipe(Effect.tap(response(Schema.Array(BibleVersion))))),
-    listBooks: (id) => cache.get(JSON.stringify(["books", id]), () => source.listBooks(id).pipe(Effect.tap(response(Schema.Array(BibleBook))))),
+    listBooks: (id) => listBooksEffect(source, id),
     listChapters: (id, book) => cache.get(JSON.stringify(["chapters", id, book]), () => source.listChapters(id, book).pipe(Effect.tap(response(Schema.Array(BibleChapter))))),
     getPassageData: (id, passageId, options) => source.getPassageData(id, passageId, options),
     getVerseOfTheDay: source.getVerseOfTheDay ? (date) => source.getVerseOfTheDay!(date) : undefined,

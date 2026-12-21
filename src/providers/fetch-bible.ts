@@ -1,7 +1,7 @@
 import { Effect, Predicate, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
-import { attributionLink, bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises, type HttpGetOptions } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 
@@ -25,7 +25,6 @@ const stylesheet = "https://cdn.jsdelivr.net/npm/@gracious.tech/fetch-client@2.6
 // The rest of this section ports logic from the MIT-0 fetch.bible client 2.6.0 (@gracious.tech/fetch-client and
 // @gracious.tech/bible-references 1.2.1). openapi/fetch-bible/README.md lists what it must preserve.
 const books = "gen exo lev num deu jos jdg rut 1sa 2sa 1ki 2ki 1ch 2ch ezr neh est job psa pro ecc sng isa jer lam ezk dan hos jol amo oba jon mic nam hab zep hag zec mal mat mrk luk jhn act rom 1co 2co gal eph php col 1th 2th 1ti 2ti tit phm heb jas 1pe 2pe 1jn 2jn 3jn jud rev".split(" ");
-const englishNames = new Map(books.map((book, index) => [book, ["Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel", "1 Kings", "2 Kings", "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job", "Psalms", "Proverbs", "Ecclesiastes", "Song of Songs", "Isaiah", "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel", "Amos", "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah", "Haggai", "Zechariah", "Malachi", "Matthew", "Mark", "Luke", "John", "Acts", "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians", "Philippians", "Colossians", "1 Thessalonians", "2 Thessalonians", "1 Timothy", "2 Timothy", "Titus", "Philemon", "Hebrews", "James", "1 Peter", "2 Peter", "1 John", "2 John", "3 John", "Jude", "Revelation"][index]!]));
 
 type Usage = Required<FetchBibleOptions["usage"]>;
 type Restrictions = {
@@ -63,7 +62,7 @@ function readBible(id: string, value: unknown, standard: ReadonlyMap<string, Omi
   if (!Predicate.isObject(rawName) || !Predicate.isObject(copyright) || !Predicate.isNumber(year)) return undefined;
   const name = { local: stringOr(rawName.local), localAbbrev: stringOr(rawName.local_abbrev), english: stringOr(rawName.english), englishAbbrev: stringOr(rawName.english_abbrev) };
   // `true` means the whole testament. Availability ignores `partial`, as upstream.
-  const testament = (value: unknown, all: readonly string[]) => value === true ? all : strings(value).filter((book) => englishNames.has(book));
+  const testament = (value: unknown, all: readonly string[]) => value === true ? all : strings(value).filter((book) => books.includes(book));
   const available = new Set([...testament(value.books_ot, books.slice(0, 39)), ...testament(value.books_nt, books.slice(39))]);
   const licenses = (Array.isArray(copyright.licenses) ? copyright.licenses : []).flatMap((item: unknown): License[] => {
     if (!Predicate.isObject(item)) return [];
@@ -112,7 +111,8 @@ function readManifest(raw: unknown, usage: Usage) {
     }
   }
   bibles.sort((a, b) => a.name.local.localeCompare(b.name.local));
-  return { bibles: new Map(bibles.map((bible) => [bible.id, bible])), languages, ignored };
+  const englishNames = new Map(entries(manifest.book_names_english));
+  return { bibles: new Map(bibles.map((bible) => [bible.id, bible])), languages, ignored, englishNames };
 }
 
 // Index 0 is a placeholder at both levels. Empty verse slots stay. An omitted end verse means the end of the chapter.
@@ -135,7 +135,7 @@ const textPart = Schema.Union([Schema.String, Schema.Struct({ type: Schema.Liter
 const chapters = <S extends Schema.Top>(verse: S) => Schema.Array(Schema.Array(verse)).check(Schema.isMinLength(2));
 const textBookResponse = decodeResponse(Schema.Struct({ contents: chapters(Schema.Array(textPart)) }));
 const htmlBookResponse = decodeResponse(Schema.Struct({ contents: chapters(Schema.Array(Schema.String)) }));
-// A malformed name falls back to English, as upstream, instead of failing the book list.
+// A malformed name must not fail the whole book list.
 const extraResponse = decodeResponse(Schema.Struct({ book_names: Schema.Record(Schema.String, Schema.Unknown) }));
 const languagesResponse = decodeResponse(Schema.Array(SourceLanguage));
 const invalidManifest = () => new ScriptureError({ code: "invalid_response", message: "fetch.bible returned an invalid manifest." });
@@ -186,11 +186,16 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     yield* availableBible(versionId, book);
     return (yield* cache.get(JSON.stringify([versionId, book, "html"]), () => get("fetchBible.htmlBook", bookPath(versionId, book, "html")).pipe(Effect.flatMap(htmlBookResponse)))).contents;
   });
-  // Local book names, falling back to English when a name is empty.
+  // Use only names supplied by the edition or the source collection.
   const bookList = (versionId: string) => cache.get(JSON.stringify([versionId, "books"]), () => Effect.gen(function*() {
     const bible = yield* availableBible(versionId);
+    const { englishNames } = yield* catalog();
     const extra = yield* get("fetchBible.extras", `bibles/${encodeURIComponent(versionId)}/extra.json`).pipe(Effect.flatMap(extraResponse));
-    return books.filter((book) => bible.books.has(book)).map((book) => ({ id: book, name: stringOr(Predicate.isObject(extra.book_names[book]) ? (extra.book_names[book] as { normal?: unknown }).normal : undefined) || englishNames.get(book)! }));
+    return books.filter((book) => bible.books.has(book)).map((id) => {
+      const local = extra.book_names[id];
+      const title = Predicate.isObject(local) ? stringOr(local.normal).trim() : "";
+      return { id, name: title || stringOr(englishNames.get(id)).trim() || id.toUpperCase() };
+    });
   }));
   const effects: BibleDisplayProvider & { readonly id: "fetch-bible" } = {
     id: "fetch-bible", defaultVersionId: "eng_bsb", notes: true,
@@ -288,9 +293,12 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
           allowedTags: sanitizeHtml.defaults.allowedTags,
           allowedAttributes: { "*": ["class", "data-c", "data-v", "dir", "lang"], a: ["href"] },
           allowedSchemes: ["http", "https"],
-        }, "fetch-bible", book).html,
-        version: data.version, attribution: data.attribution.text,
-        attributionHtml: `${sanitizeHtml(htmlAttribution(bible, bible.licenses[0]!), { allowedTags: ["a"], allowedAttributes: { a: ["href"] }, allowedSchemes: ["http", "https"] }).trim()} · Source: ${attributionLink("fetch.bible", "https://fetch.bible/")}`,
+        }, "fetch-bible", book, data.reference).html,
+        reference: data.reference, version: data.version, attribution: data.attribution.text,
+        ...displayCredit(
+          sanitizeHtml(htmlAttribution(bible, bible.licenses[0]!), { allowedTags: ["a"], allowedAttributes: { a: ["href"] }, allowedSchemes: ["http", "https"] }).trim(),
+          attributionLink("fetch.bible", "https://fetch.bible/"),
+        ),
         instructions: data.instructions, licenses: data.licenses,
         direction: data.display.direction,
         containerAttributes: { ...nativeHtml.containerAttributes, lang: data.display.language || "" },

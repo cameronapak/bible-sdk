@@ -4,8 +4,9 @@ import { listen, nextFrame, waitForEvent } from "./dom-runtime";
 import { SCRIPTURE_PASSAGE_TAG, defineScripturePassage, type ReferenceLayout } from "./scripture-passage";
 import css from "./card.css?inline";
 import { resolveProvider, type ProviderOptions } from "./providers";
+import { watchLocale, type LocalizationOptions } from "./i18n";
 
-export type CardOptions = ProviderOptions & {
+export type CardOptions = ProviderOptions & LocalizationOptions & {
   /** How the card's passage shows its reference, as on <si-passage>. */
   reference: ReferenceLayout;
   /** Show publisher footnotes. Default: true. false matches notes="hide" on <si-passage>. */
@@ -31,6 +32,7 @@ export function createScriptureCard({ reference, notes = true, ...options }: Car
   shadow.append(style);
 
   let card: HTMLElement | null = null;
+  let stopLocale: (() => void) | undefined;
   let anchor: HTMLElement | null = null;
   // A hover-opened card closes when the pointer leaves; a click pins it open.
   let openedByHover = false;
@@ -71,6 +73,8 @@ export function createScriptureCard({ reference, notes = true, ...options }: Car
     const closing = card;
     if (!closing) return;
     const returnFocus = anchor;
+    stopLocale?.();
+    stopLocale = undefined;
     card = null;
     anchor = null;
     removeListeners();
@@ -113,15 +117,26 @@ export function createScriptureCard({ reference, notes = true, ...options }: Car
       <div class="body" aria-live="polite"></div>`;
 
     const text = document.createElement(SCRIPTURE_PASSAGE_TAG);
+    text.messages = options.messages;
+    const closeButton = card.querySelector(".close")!;
+    stopLocale = watchLocale(target, card, options, ui => {
+      closeButton.setAttribute("aria-label", ui.messages["card.close"]);
+      text.lang = ui.locale;
+    });
     text.bibleProvider = provider;
     text.setAttribute("bible-version-id", versionId);
     text.setAttribute("passage-id", passageId);
     text.setAttribute("theme", "auto");
     text.setAttribute("reference", reference);
     if (!notes) text.setAttribute("notes", "hide");
+    const dialog = card;
+    text.addEventListener("scripture-load", (event) => {
+      const { reference } = (event as CustomEvent).detail;
+      if (reference) dialog.setAttribute("aria-label", reference);
+    });
     text.addEventListener("scripture-error", (event) => console.error("[scripture-inline]", (event as CustomEvent).detail));
     card.querySelector(".body")!.append(text);
-    card.querySelector(".close")!.addEventListener("click", () => close());
+    closeButton.addEventListener("click", () => close());
     card.addEventListener("pointerenter", () => cancelHover?.());
     card.addEventListener("pointerleave", unhover);
     shadow.append(card);

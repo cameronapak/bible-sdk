@@ -275,6 +275,7 @@ it("replaces API.Bible footnotes with escaped buttons, excluding reference label
     '<span class="f" data-verse-id="PSA.3.2"><span class="fr">3:2 </span><span class="ft">Or &lt;img onerror=bad&gt; &amp; </span><em>more</em></span>' +
     '<span class="x" data-verse-id="PSA.3.2">Cross reference</span><span class="f">Ambiguous</span>'));
   const display = await Effect.runPromise(provider.getPassageDisplay("edition", "PSA.3.1-2"));
+  expect(display.reference).toBe("Test reference");
   expect(upstream.passages.get.mock.calls.map((call) => call[2].includeNotes)).toEqual([true]);
   expect(display.html).toContain('role="note">Or &lt;img onerror=bad&gt; &amp; more</span>');
   expect(display.html).not.toMatch(/<img|Cross reference|Ambiguous|class="fr"/);

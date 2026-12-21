@@ -1,11 +1,11 @@
 import sanitizeHtml from "sanitize-html";
-import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
-import { noteHtml } from "../providers.js";
+import { tryParsePassage } from "grab-bcv";
+import { noteReference, publisherNote } from "../providers.js";
 
 export type PublisherNote = { passageId: string; offset: number; text: string };
 
 // Keep provider HTML on its original allowlist. Only the SDK may insert buttons.
-export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, source: "fetch-bible" | "api-bible", book: string) {
+export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, source: "fetch-bible" | "api-bible", book: string, passageReference: string) {
   const verseIds = new Set<string>();
   const inserts: { at: number; html: string }[] = [];
   const fetchBible = source === "fetch-bible";
@@ -36,7 +36,10 @@ export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, so
       const text = frame.text.trim();
       if (!noteDepth && text && verse && (fetchBible || verse === frame.attribs["data-verse-id"])) {
         const parsed = tryParsePassage(verse);
-        if (parsed.ok) inserts.push({ at: frame.tagPosition, html: noteHtml(`Note for ${formatPassageForDisplay(parsed.value)}`, text) });
+        if (parsed.ok) {
+          const { chapter, verse } = parsed.value.start;
+          inserts.push({ at: frame.tagPosition, html: publisherNote(noteReference(passageReference, chapter, String(verse)), text) });
+        }
       }
       return true;
     },

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import type { BibleProvider } from "./providers";
+import { createAOLabProvider, type BibleProvider } from "./providers";
 import { createScriptureClient } from "./data";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { BIBLE_TOKENS, defineScripturePassage } from "./scripture-passage";
@@ -24,6 +24,30 @@ HTMLElement.prototype.animate = () => ({ finished: Promise.resolve() }) as unkno
 function nextEvent(element: HTMLElement, name = "scripture-load"): Promise<CustomEvent> {
   return new Promise((resolve) => element.addEventListener(name, (event) => resolve(event as CustomEvent), { once: true }));
 }
+
+it.each(["heading", "quote"])("isolates publisher classes and language from the %s UI", async (layout) => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.lang = "ar";
+  passage.setAttribute("reference", layout);
+  passage.setAttribute("passage-id", "JHN.3.16");
+  passage.bibleProvider = {
+    id: "fixture", defaultVersionId: "test",
+    async getPassage() { return {
+      html: '<div class="scripture-attribution"><span class="scripture-credit">Words</span></div>',
+      version: { id: "test", title: "English", abbreviation: "E", language: "en" },
+      containerAttributes: layout === "quote" ? { lang: "en-GB" } : undefined,
+      attribution: "English via Source", credit: { editionHtml: "English", providerHtml: "Source", inline: true },
+    }; },
+  };
+  document.body.append(passage);
+  const root = passage.shadowRoot!;
+  const credit = () => root.querySelector('[part="attribution"]')?.textContent;
+  await vi.waitFor(() => expect(credit()).toBe("English عبر Source"));
+  passage.lang = "ja";
+  await vi.waitFor(() => expect(credit()).toBe("Source 提供の English"));
+  expect(root.querySelector("section")?.textContent).toBe("Words");
+  expect(root.querySelector("section")?.lang).toBe(layout === "quote" ? "en-GB" : "en");
+});
 
 it("reports a malformed YouVersion host instead of leaving the passage busy", async () => {
   const passage = document.createElement("bible-sdk-passage");
@@ -124,12 +148,51 @@ it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s lo
   expect((await loaded).detail).toMatchObject({ provider: "helloao", bibleVersionId: "BSB", passageId: "JHN.3.16" });
   expect(passage.shadowRoot?.querySelector('[part="text"]')?.textContent).toContain("For God so loved the world");
   const attribution = passage.shadowRoot!.querySelector('[part="attribution"]')!;
-  expect(attribution.textContent).toBe("Berean Standard Bible. · Source: AO Lab Free Use Bible API");
+  expect(attribution.textContent).toBe("Berean Standard Bible via AO Lab");
   expect([...attribution.querySelectorAll("a")].map((a) => [a.textContent, a.href])).toEqual([
     ["Berean Standard Bible", "https://berean.bible/"],
-    ["AO Lab Free Use Bible API", "https://bible.helloao.org/docs/"],
+    ["AO Lab", "https://bible.helloao.org/docs/"],
   ]);
   expect(passage.shadowRoot?.querySelector("link")).toBeNull();
+});
+
+it("reorders safe credits and relabels notes across shadow hosts without another load", async () => {
+  const paths = stubAOLab(() => ({
+    translation: { id: "BSB", name: "Edition", language: "eng", textDirection: "ltr", licenseUrl: "https://example.org/", website: "https://example.org/" },
+    book: { name: "Juan <img>" }, numberOfVerses: 36,
+    chapter: { number: 3, content: [{ type: "verse", number: 16, content: ["Text", { noteId: 1 }] }], footnotes: [{ noteId: 1, text: "Original" }] },
+  }));
+  const host = document.createElement("div");
+  host.lang = "es-MX";
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = createAOLabProvider();
+  passage.setAttribute("passage-id", "JHN.3.16");
+  const loads = vi.fn();
+  passage.addEventListener("scripture-load", loads);
+  host.attachShadow({ mode: "open" }).append(passage);
+  document.body.append(host);
+  const root = passage.shadowRoot!;
+  const credit = () => root.querySelector('[part="attribution"]')?.textContent;
+  await vi.waitFor(() => expect(credit()).toBe("Edition vía AO Lab"));
+  const note = root.querySelector("button")!;
+  expect(note.getAttribute("aria-label")).toBe("Nota sobre Juan <img> 3:16");
+  host.lang = "ja";
+  await vi.waitFor(() => expect(credit()).toBe("AO Lab 提供の Edition"));
+  expect(root.querySelector("button")).toBe(note);
+  expect(note.getAttribute("aria-label")).toBe("Juan <img> 3:16の注釈");
+  expect(root.querySelector('[part="citation"]')?.textContent).toBe("Juan <img> 3:16 BSB");
+  expect(root.querySelector('[role="note"]')?.textContent).toBe("Original");
+  passage.lang = "ar";
+  passage.messages = { "attribution.via": "{provider} {provider}" };
+  await vi.waitFor(() => expect(credit()).toBe("Edition عبر AO Lab"));
+  expect(root.querySelector(".scripture-root")?.getAttribute("dir")).toBe("rtl");
+  expect(root.querySelector("section")?.dir).toBe("ltr");
+  passage.messages = { "attribution.via": "{provider} <img> {translation}" };
+  await vi.waitFor(() => expect(credit()).toBe("AO Lab <img> Edition"));
+  expect(root.querySelector("img")).toBeNull();
+  expect([...root.querySelectorAll("a")].map(a => a.href)).toEqual(["https://bible.helloao.org/docs/", "https://example.org/"]);
+  expect(paths).toHaveLength(1);
+  expect(loads).toHaveBeenCalledTimes(1);
 });
 
 it("removes the spinner before showing Scripture, even while the entrance animation is running", async () => {

@@ -2,7 +2,7 @@ import { Clock, Effect, Redacted, Schema, Stream } from "effect";
 import { FetchHttpClient, Headers, HttpClient } from "effect/http";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
-import { bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
+import { bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request, requestEffect } from "../runtime.js";
 import { passageHit, unsupportedSearch } from "../search.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
@@ -399,14 +399,14 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       const { html, verseIds } = sanitizePassage(data.content, {
         allowedTags: ["p", "span", "sup", "br", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "i", "b", "table", "thead", "tbody", "tfoot", "tr", "th", "td"],
         allowedAttributes: { "*": ["class", "dir", "lang", "data-verse-id", "data-verse-org-ids", "data-number", "data-sid", "data-vid"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
-      }, "api-bible", book);
+      }, "api-bible", book, data.reference);
       yield* validateCoverage(verseIds, passageId);
       const notice = plainNotice(data.copyright);
       const label = version(bible).abbreviation || version(bible).title;
       return {
-        html, version: version(bible),
+        html, reference: data.reference, version: version(bible),
         attribution: `${notice} · ${label} · Copyright information · Source: API.Bible`,
-        attributionHtml: `${escapeHtml(notice)} · ${escapeHtml(label)} · <a href="${escapeHtml(copyrightUrl)}">Copyright information</a> · Source: <a href="${sourceUrl}">API.Bible</a>`,
+        ...displayCredit(`${escapeHtml(notice)} · ${escapeHtml(label)} · <a data-credit="copyright" href="${escapeHtml(copyrightUrl)}">Copyright information</a>`, `<a href="${sourceUrl}">API.Bible</a>`),
         direction: direction(bible),
         containerAttributes: { class: "scripture-bible api-bible scripture-styles", lang: version(bible).language },
         stylesheets: [{ kind: "bible", href: scriptureStyles }],

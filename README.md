@@ -157,6 +157,31 @@ const program = createEffectClient({ provider }).search({ query: "hope", kind: "
 
 [Reference cards](https://bible-sdk.com/docs/#references) · [Passage layouts](https://bible-sdk.com/docs/#passage) · [Passage picker](https://bible-sdk.com/docs/#passage-input) · [Translation picker](https://bible-sdk.com/docs/#version-input)
 
+### Interface language
+
+Use `lang` on a component or its container for English (`en`), Spanish (`es`), Arabic (`ar`) or Japanese (`ja`). Regional tags such as `es-MX` use the base catalog. Changing `lang` updates labels, counts, errors and credits in place. Scripture, publisher notices, book names and accepted reference syntax stay unchanged.
+
+```html
+<bible-sdk-version-input lang="es" language="he"></bible-sdk-version-input>
+```
+
+This shows Spanish controls with a Hebrew translation filter. The component's own `lang` wins, then the script's `data-locale`, then inherited `lang`, then browser preferences. Cards follow their reference link unless you supply `locale`. Unsupported or unavailable catalogs fall back to English. The standalone script includes all four languages. Bundlers load non-English catalogs on demand.
+
+Use your application's own strings with `scriptureInline({ locale, messages })` or assign a `Partial<Messages>` to a registered element's `messages` property. Replace the object when changing translations. Explicit labels and placeholders still win.
+
+```js
+scriptureInline({
+  locale: "es",
+  messages: {
+    "card.close": "Cerrar pasaje",
+    "attribution.via": "{translation} a través de {provider}",
+    "attribution.provider": "Fuente: {provider}",
+  },
+});
+```
+
+Use [the English catalog](src/locales/en.ts) for keys and placeholders. Keep each named slot once, in any order. Count messages use plural categories with a required `other` form and optional `{count}`. Messages render as text. The SDK owns the links. Custom providers can leave `attributionHtml` or `attribution` intact, or supply `credit` with safe `editionHtml`, `providerHtml`, optional plain `warning` and `inline: true` for a short credit. Sanitize all HTML before returning it.
+
 <details>
 <summary>Reference cards: script options</summary>
 
@@ -168,6 +193,8 @@ const program = createEffectClient({ provider }).search({ query: "hope", kind: "
 | `data-yvp-api-host` / `yvpApiHost` | YouVersion's API | Another YouVersion API host, for testing. |
 | `data-mode` / `mode` | `card` | `card` opens a Scripture card. `link` links to route.bible. |
 | `data-trigger` / `trigger` | `click` | `hover` also opens cards on mouse hover. |
+| `data-locale` / `locale` | Inherited | Interface language. The script sets the page default. JavaScript sets it for this instance's cards. |
+| `messages` | Built-in catalog | JavaScript only. Override individual card and passage messages. |
 | `data-yvp-bible-version-id` / `yvpBibleVersionId` | `3034` | YouVersion-only alias. `bibleVersionId` takes precedence. |
 | `data-reference` / `reference` | `heading` | The card's reference layout, as on `<bible-sdk-passage>`. |
 | `data-notes` / `notes` | Shown | `hide` (or `false` in JavaScript) removes publisher footnotes from cards, as `notes="hide"` does on `<bible-sdk-passage>`. |
@@ -190,6 +217,7 @@ const program = createEffectClient({ provider }).search({ query: "hope", kind: "
 | `yvp-bible-version-id` | `3034` | YouVersion-only alias. `bible-version-id` takes precedence. |
 | `passage-id` | None | A USFM passage such as `ROM.8.28-30`, or a whole chapter such as `ROM.8`. Required. |
 | `reference` | `heading` | Where the reference shows: `heading`, `citation`, `quote`, or `none`. |
+| `lang` | Inherited | Interface language for controls, credits and errors. Does not select a Bible version. |
 | `verse-numbers` | Shown | `hide` removes verse numbers. |
 | `headings` | Shown | `hide` removes section headings. |
 | `notes` | Shown | `hide` removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. AO Lab, YouVersion, fetch.bible, and API.Bible supply notes. |
@@ -229,7 +257,7 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 
 | Event | Detail | When |
 | --- | --- | --- |
-| `scripture-load` | `provider`, `passageId`, `bibleVersionId`, `bibleVersion` | The passage has rendered, not necessarily become visible. `bibleVersion` has `id`, `abbreviation`, and `title`. API.Bible also supplies `reporting` and `cache`. YouVersion includes the original `yvpBibleVersionId` and `yvpBibleVersion`. |
+| `scripture-load` | `provider`, `passageId`, `bibleVersionId`, `bibleVersion`, optional `reference` | The passage has rendered, not necessarily become visible. `reference` is the edition’s display text. `bibleVersion` has `id`, `abbreviation`, and `title`. API.Bible also supplies `reporting` and `cache`. YouVersion includes the original `yvpBibleVersionId` and `yvpBibleVersion`. |
 | `scripture-error` | The error | The passage could not load. |
 
 </details>
@@ -246,12 +274,35 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 
 Use the field to choose a book, chapter, verse, or range. Focus the empty field to browse every book. Type "Roman 8" to find Romans 8. The field stores a USFM ID such as `ROM.8` or `ROM.8.1`.
 
+Passages and cards use the reference returned by the selected Bible source. Custom display providers can return `PassageDisplay.reference` as plain text. Providers that omit it keep the original reference formatting.
+
+Link the translation picker to a passage input by ID. The picker loads the selected edition’s book names on startup, selection changes and form reset. The passage ID stays the same.
+
+```html
+<bible-sdk-version-input passage-input-id="reading" value="spa_r09"></bible-sdk-version-input>
+<bible-sdk-passage-input id="reading" value="JHN.3.16"></bible-sdk-passage-input>
+```
+
+The standalone input uses the English parser by default. If your app manages the edition itself, assign its book list after registration and again when the edition changes:
+
+```js
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const input = document.querySelector("bible-sdk-passage-input");
+input.books = await client.listBooks({ versionId: "spa_r09" });
+```
+
+Type `Juan 3:16` or choose it from the suggestions. The form still submits `JHN.3.16`. The list supplies names for books the parser supports. Chapter and verse counts still follow the parser, so check availability with the provider. Changing `lang` does not translate titles or change the reference finder.
+
 | Attribute | Default | Purpose |
 | --- | --- | --- |
 | `value` | Empty | The starting passage, as a USFM ID such as `JHN.3.16`. |
 | `name` | None | The form field name. The form submits the passage ID. |
 | `placeholder` | None | Hint text in the empty field. |
-| `book-order` | `canonical` | `canonical` lists books Genesis to Revelation. `alphabetical` lists them A to Z. |
+| `book-order` | `canonical` | Keep the book list’s order or use `alphabetical` to sort titles. |
+| `books` | English parser | JavaScript property only. Assign the selected edition’s `listBooks` result. |
+| `lang` | Inherited | Interface language for counts and feedback. The edition supplies book names. |
 | `disabled` | Off | Turns the field off. |
 
 | Event | Detail | When |
@@ -288,8 +339,10 @@ Use the arrow keys and Enter to choose a translation, or Escape to close the lis
 | --- | --- | --- |
 | `value` | The script's version, or provider default | The selected provider's translation ID, such as `BSB`. |
 | `name` | None | The form field name. The form submits the translation ID. |
+| `passage-input-id` | None | ID of a passage input in the same document or shadow root. The linked field shows book IDs until the provider supplies titles. If discovery fails, the field emits `scripture-error`. Select the edition again or reset the form to retry. |
 | `language` | Selected translation or browser language | A language tag such as `en`, or `all`. Filters choices, not the selected passage. |
-| `placeholder` | `Search translations` | Hint text in the search field. |
+| `lang` | Inherited | Interface language, independent of the `language` filter. |
+| `placeholder` | Localized `Search translations` | Hint text in the search field. |
 | `disabled` | Off | Turns the field off. |
 | `provider` | The script's provider, or `ao-lab` | `ao-lab` or `youversion`. `helloao` is a deprecated input alias. |
 | `yvp-public-app-key` | The script tag's key | Your public app key. Required only for YouVersion. |

@@ -77,7 +77,7 @@
   /* Floats in the corner so the passage's own layout, not a header, leads the card. */
   position: absolute;
   top: 12px;
-  right: 12px;
+  inset-inline-end: 12px;
   z-index: 1;
   display: grid;
   place-items: center;
@@ -126,4 +126,3 @@
 .body > *::part(error) {
   margin-block-start: 28px;
 }
-

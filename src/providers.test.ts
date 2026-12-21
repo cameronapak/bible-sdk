@@ -117,9 +117,10 @@ it("requires a public app key and a numeric version only for YouVersion", async 
 
 it("credits YouVersion without replacing the translation's copyright notice", async () => {
   stubYouVersion((path) => path.includes("/passages/")
-    ? { id: "JHN.3.16", reference: "John 3:16", content: "<p>Bible text</p>" }
+    ? { id: "JHN.3.16", reference: "ヨハネによる福音書 3:16", content: "<p>Bible text</p>" }
     : { id: 3034, localized_abbreviation: "BSB", localized_title: "Berean Standard Bible", language_tag: "en", copyright: "Required translation copyright" });
   const display = await createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("3034", "JHN.3.16");
+  expect(display.reference).toBe("ヨハネによる福音書 3:16");
   expect(display.attribution).toBe("Required translation copyright · Source: YouVersion Platform");
   const attribution = document.createElement("p");
   attribution.innerHTML = display.attributionHtml!;

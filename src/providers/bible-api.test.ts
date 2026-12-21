@@ -71,6 +71,7 @@ it("preserves asymmetric range text, internal breaks, source numbering gaps and 
   await expect(client.getPassage({ passageId: "JHN.3.1-5" })).rejects.toMatchObject({ code: "unavailable" });
   await expect(client.getPassage({ passageId: "JHN.3.4-2" })).rejects.toMatchObject({ code: "invalid_reference" });
   const display = await provider.getPassage("pddpt", "JHN.3.2-4");
+  expect(display.reference).toBe("Juan 3:2-4");
   expect(display.html).toContain("&lt;script&gt;literal&lt;/script&gt; &amp; words.");
   expect(display.html).not.toContain("<script>");
   expect(display.html).toContain('class="scripture-verse-number">4</sup>');

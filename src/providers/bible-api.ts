@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
-import { attributionLink, bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises } from "../runtime.js";
 
 export type BibleApiOptions = {
@@ -116,8 +116,11 @@ export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: Bi
       const { data, verses } = yield* passage(id, passageId);
       return {
         html: verses.map((verse) => `<span class="scripture-verse" style="white-space:pre-wrap;overflow-wrap:anywhere"><sup class="scripture-verse-number">${verse.verse}</sup> ${escapeHtml(verse.text)}</span>`).join("<br>"),
-        version: data.version, attribution: data.attribution.text,
-        attributionHtml: `${escapeHtml(data.version.title)}. ${attributionLink(data.licenses[0].name!, data.licenses[0].url)}${data.licenses[0].url !== rightsUrl ? ` · ${attributionLink("Imported source/rights", rightsUrl)}` : ""} · Source: ${attributionLink("Bible API", endpoint)}${id === "leningrad" ? ` · ${escapeHtml(hebrewWarning)}` : ""}`,
+        reference: data.reference, version: data.version, attribution: data.attribution.text,
+        ...displayCredit(
+          `${escapeHtml(data.version.title)}. ${attributionLink(data.licenses[0].name!, data.licenses[0].url)}${data.licenses[0].url !== rightsUrl ? ` · <span data-credit="rights">${attributionLink("Imported source/rights", rightsUrl)}</span>` : ""}`,
+          attributionLink("Bible API", endpoint), id === "leningrad" ? hebrewWarning : undefined,
+        ),
         instructions: data.instructions, licenses: data.licenses,
         direction: data.display.direction, containerAttributes: { class: "scripture-bible", lang: data.display.language || "" }, cache: data.cache,
       };

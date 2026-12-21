@@ -5,11 +5,15 @@ import {
   formatPassageForDisplay,
   getChapterCount,
   getVerseCount,
+  isOsisBookCode,
   resolveBookAlias,
   tryParsePassage,
   type AutocompletePassageSuggestion,
   type OsisBookCode,
 } from "grab-bcv";
+import { LocalizedElement, type InterfaceText } from "./i18n";
+import { passageInputConnection } from "./dom-runtime";
+import type { BibleBook } from "./data-types";
 
 export const PASSAGE_INPUT_TAG = "si-passage-input";
 /** @deprecated The rebrand omitted the d in SDK. Use BIBLE_SDK_PASSAGE_INPUT_TAG. */
@@ -73,6 +77,7 @@ input:disabled { cursor: not-allowed; opacity: 0.5; }
 [role="option"] {
   /* Baseline alignment keeps the smaller count on the label's line. */
   display: flex;
+  overflow-wrap: anywhere;
   align-items: baseline;
   gap: 1rem;
   padding: 0.375rem 0.5rem;
@@ -94,9 +99,11 @@ input:disabled { cursor: not-allowed; opacity: 0.5; }
 
 let ids = 0;
 
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 export type BookOrder = "canonical" | "alphabetical";
+
+// Readers often type Arabic titles without the edition's vowel marks. Keep the original for display.
+const titleKey = (value: string) => value.normalize().toLowerCase().replace(/[\u064b-\u0652\u0670]/g, "");
 
 const ALPHABETICAL = [...OSIS_BOOK_CODES].sort((a, b) =>
   OSIS_BOOK_NAMES[a].localeCompare(OSIS_BOOK_NAMES[b], undefined, { numeric: true }),
@@ -149,12 +156,12 @@ function chaptersOf(book: OsisBookCode): AutocompletePassageSuggestion[] {
 }
 
 /** The count shown beside a suggestion: chapters for a book, verses for a chapter. */
-function suggestionCount({ kind, canonical }: AutocompletePassageSuggestion): string {
+function suggestionCount({ kind, canonical }: AutocompletePassageSuggestion, ui: InterfaceText): string {
   const [book, chapter] = canonical.split(".") as [OsisBookCode, string];
-  if (kind === "book") return count(getChapterCount(book), "chapter");
+  if (kind === "book") return ui.count("passageInput.chapters", getChapterCount(book));
   if (kind === "chapter") {
     const verses = getVerseCount(book, Number(chapter));
-    return verses ? count(verses, "verse") : "";
+    return verses ? ui.count("passageInput.verses", verses) : "";
   }
   return "";
 }
@@ -167,9 +174,11 @@ export type PassageInputDetail = { passageId: string; label: string };
  * `name`, and fires `change` with `detail: { passageId, label }` when the passage changes.
  * Parts: `input`, `listbox`, `option`, `count`.
  */
-export class ScripturePassageInput extends HTMLElement {
+export class ScripturePassageInput extends LocalizedElement {
+  private errorKey?: "passageInput.range" | "passageInput.invalid";
   static formAssociated = true;
-  static observedAttributes = ["value", "placeholder", "disabled", "book-order"];
+  static observedAttributes = ["value", "placeholder", "disabled", "book-order", "id"];
+  private tree?: Node;
 
   private readonly internals = this.attachInternals();
   private readonly input = document.createElement("input");
@@ -177,6 +186,8 @@ export class ScripturePassageInput extends HTMLElement {
   private suggestions: AutocompletePassageSuggestion[] = [];
   private active = -1;
   private committed = "";
+  private catalog?: readonly BibleBook[];
+  private titles = new Map<OsisBookCode, string>();
 
   constructor() {
     super();
@@ -200,6 +211,7 @@ export class ScripturePassageInput extends HTMLElement {
 
     this.input.addEventListener("input", () => {
       // Editing clears an error until the next commit checks again.
+      this.errorKey = undefined;
       this.input.removeAttribute("aria-invalid");
       this.internals.setValidity({});
       this.suggest();
@@ -213,7 +225,7 @@ export class ScripturePassageInput extends HTMLElement {
     this.input.addEventListener("change", (event) => event.stopPropagation());
     this.input.addEventListener("blur", () => {
       this.close();
-      this.commit(this.input.value);
+      if (this.input.value !== this.label(this.committed)) this.commit(this.input.value);
     });
     // Keep focus in the field while the pointer picks an option.
     this.list.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -239,13 +251,32 @@ export class ScripturePassageInput extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.bindLocale();
+    this.tree = this.getRootNode();
+    if (this.id) this.tree.dispatchEvent(new Event(passageInputConnection));
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this.id) this.tree?.dispatchEvent(new Event(passageInputConnection));
+    this.tree = undefined;
+  }
+
+  protected localize(): void {
     // The field takes its accessible name from this element's labels.
     const label = this.getAttribute("aria-label") ?? [...this.internals.labels].map((l) => l.textContent?.trim()).join(" ");
-    if (label) this.input.setAttribute("aria-label", label);
+    this.input.setAttribute("aria-label", label || this.ui.messages["passageInput.label"]);
+    if (this.errorKey) this.internals.setValidity({ customError: true }, this.ui.messages[this.errorKey], this.input);
+    for (const badge of this.list.querySelectorAll(".si-passage-count")) {
+      badge.textContent = suggestionCount(this.suggestions[Number(badge.parentElement!.dataset.index)], this.ui);
+    }
+    const empty = this.list.querySelector("[aria-disabled]");
+    if (empty) empty.textContent = this.ui.messages["passageInput.empty"];
   }
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
-    if (name === "value") this.commit(value ?? "", false);
+    if (name === "id") this.tree?.dispatchEvent(new Event(passageInputConnection));
+    else if (name === "value") this.commit(value ?? "", false);
     else if (name === "placeholder") this.input.placeholder = value ?? "";
     else if (name === "disabled") this.input.disabled = value !== null;
     else if (!this.list.hidden) this.suggest();
@@ -258,6 +289,53 @@ export class ScripturePassageInput extends HTMLElement {
 
   set value(value: string) {
     this.commit(value, false);
+  }
+
+  /** Assign the selected edition's listBooks result. Without one this is the standalone English input. */
+  get books() { return this.catalog; }
+  set books(books: readonly BibleBook[] | undefined) {
+    const editing = this.input.value !== this.label(this.committed);
+    this.catalog = books;
+    this.titles.clear();
+    const ids = new Map<string, OsisBookCode>();
+    for (const { id, title } of books ?? []) {
+      if (!isOsisBookCode(id)) continue;
+      const name = title.trim() || id;
+      const key = titleKey(name);
+      const other = ids.get(key);
+      // Identical names must round-trip to distinct IDs when the reader edits a chapter.
+      if (other) this.titles.set(other, other);
+      this.titles.set(id, other ? id : name);
+      ids.set(key, id);
+    }
+    if (books) this.input.dir = "auto";
+    else this.input.removeAttribute("dir");
+    if (!editing) this.input.value = this.label(this.committed);
+    if (!this.list.hidden) this.suggest();
+  }
+
+  private label(id: string) {
+    if (!id) return "";
+    const [book, chapter, verses] = id.split(".") as [OsisBookCode, string?, string?];
+    const name = this.catalog ? this.titles.get(book) ?? book : OSIS_BOOK_NAMES[book];
+    return chapter ? `${name} ${chapter}${verses ? `:${verses}` : ""}` : name;
+  }
+
+  // Resolve only a complete publisher title. The parser still owns chapter and verse syntax.
+  private parserText(text: string) {
+    if (!this.catalog) return text;
+    const lower = titleKey(text);
+    // A numbered title such as “Juan 1” can start with another complete title.
+    let longest = 0;
+    let parsed = text;
+    for (const [id, name] of this.titles) {
+      const key = titleKey(name);
+      if (key.length > longest && lower.startsWith(key) && /^\s+\d/.test(lower.slice(key.length))) {
+        longest = key.length;
+        parsed = OSIS_BOOK_NAMES[id] + lower.slice(longest);
+      }
+    }
+    return parsed;
   }
 
   get form(): HTMLFormElement | null {
@@ -294,22 +372,23 @@ export class ScripturePassageInput extends HTMLElement {
 
   /** Parses `text`. A passage replaces the text with its display form, such as "Romans 8". */
   private commit(text: string, notify = true): void {
-    const trimmed = text.trim();
+    const trimmed = this.parserText(text.trim());
     const parsed = trimmed ? tryParsePassage(trimmed) : null;
     // Passage providers serve one chapter at most, so a passage cannot cross chapters.
     const spans = parsed?.ok && (parsed.value.start.book !== parsed.value.end.book || parsed.value.start.chapter !== parsed.value.end.chapter);
     if ((parsed && !parsed.ok) || spans) {
       // Keep what the reader typed so they can fix it.
-      const message = spans ? "Choose verses within one chapter." : "Enter a Bible passage, such as Romans 8.";
+      this.errorKey = spans ? "passageInput.range" : "passageInput.invalid";
       this.input.value = text;
       this.input.setAttribute("aria-invalid", "true");
-      this.internals.setValidity({ customError: true }, message, this.input);
+      this.internals.setValidity({ customError: true }, this.ui.messages[this.errorKey], this.input);
       return;
     }
+    this.errorKey = undefined;
     this.input.removeAttribute("aria-invalid");
     this.internals.setValidity({});
     const passageId = parsed?.value.canonical ?? "";
-    const label = parsed ? formatPassageForDisplay(parsed.value) : "";
+    const label = this.label(passageId);
     this.input.value = label;
     if (passageId === this.committed) return;
     this.committed = passageId;
@@ -369,7 +448,8 @@ export class ScripturePassageInput extends HTMLElement {
   }
 
   private suggest(): void {
-    this.suggestions = this.options(this.input.value.trim());
+    const text = this.input.value.trim();
+    this.suggestions = this.catalog ? this.editionOptions(text) : this.options(text);
     this.active = -1;
     this.list.replaceChildren(
       ...this.suggestions.map((suggestion, index) => {
@@ -379,8 +459,10 @@ export class ScripturePassageInput extends HTMLElement {
         option.setAttribute("role", "option");
         option.setAttribute("part", "option");
         option.setAttribute("aria-selected", "false");
-        option.textContent = unbreakable(suggestion.label);
-        const total = suggestionCount(suggestion);
+        const title = document.createElement("bdi");
+        title.textContent = unbreakable(suggestion.label);
+        option.append(title);
+        const total = suggestionCount(suggestion, this.ui);
         if (total) {
           const badge = document.createElement("span");
           badge.className = "si-passage-count";
@@ -397,12 +479,30 @@ export class ScripturePassageInput extends HTMLElement {
       empty.setAttribute("role", "option");
       empty.setAttribute("part", "option");
       empty.setAttribute("aria-disabled", "true");
-      empty.textContent = "No passage matches";
+      empty.textContent = this.ui.messages["passageInput.empty"];
       this.list.append(empty);
     }
     this.list.hidden = !this.list.childElementCount;
     this.input.setAttribute("aria-expanded", String(!this.list.hidden));
     this.input.removeAttribute("aria-activedescendant");
+  }
+
+  private editionOptions(text: string): AutocompletePassageSuggestion[] {
+    const query = titleKey(text);
+    const matches = [...this.titles].filter(([, name]) => titleKey(name).startsWith(query));
+    const exact = matches.find(([, name]) => titleKey(name) === query);
+    if (matches.length && !exact) {
+      if (this.bookOrder === "alphabetical") {
+        const collator = new Intl.Collator(this.ui.locale, { numeric: true });
+        matches.sort((a, b) => collator.compare(a[1], b[1]));
+      }
+      return matches.map(([canonical, label]) => ({ kind: "book", canonical, label, insertText: label }));
+    }
+    const suggestions = exact ? chaptersOf(exact[0]) : this.options(this.parserText(text));
+    return suggestions.filter(s => this.titles.has(s.canonical.split(".")[0] as OsisBookCode)).map(s => {
+      const label = this.label(s.canonical);
+      return { ...s, label, insertText: label };
+    });
   }
 
   private highlight(index: number): void {
@@ -432,7 +532,7 @@ export class ScripturePassageInput extends HTMLElement {
       return;
     }
     this.close();
-    this.commit(suggestion.insertText);
+    this.commit(suggestion.canonical);
   }
 
   private onKeydown(event: KeyboardEvent): void {
@@ -450,7 +550,7 @@ export class ScripturePassageInput extends HTMLElement {
       }
       case "Enter": {
         // Typed text that is already a passage wins, so "Rom 8:28-30" needs no suggestion.
-        const typed = tryParsePassage(this.input.value.trim());
+        const typed = tryParsePassage(this.parserText(this.input.value.trim()));
         if (open) event.preventDefault();
         // An empty field has nothing to pick; Enter just closes the book list.
         if (!this.input.value.trim() && this.active < 0) {

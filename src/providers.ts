@@ -1,20 +1,23 @@
 import { Clock, Duration, Effect, Schema } from "effect";
-import { BibleVersion, CalendarDate, ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
-import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
+import { BibleBook, BibleVersion, CalendarDate, ScriptureError, type BibleDataProvider, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { youversionSearch } from "./providers/youversion-search.js";
-import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
 
 export type { BibleVersion } from "./data-types.js";
 
 /** Provider-owned HTML must be safe to insert into a shadow root. */
 export type PassageDisplay = {
   html: string;
+  /** Plain reference from the selected edition, independent of the interface language. */
+  reference?: string;
   version: BibleVersion;
   attribution: string;
   /** Optional safe HTML for linked attribution; plain attribution remains available. */
   attributionHtml?: string;
+  /** Optional safe attribution fragments. The renderer never translates the notice itself. */
+  credit?: { editionHtml: string; providerHtml: string; warning?: string; inline?: boolean };
   direction?: "ltr" | "rtl";
   containerAttributes?: Readonly<Record<string, string>>;
   stylesheets?: readonly { kind: "bible" | "font"; href: string }[];
@@ -145,9 +148,18 @@ function youversionInstallationId(): string | undefined {
 }
 
 function helloaoAttribution(translation: { name: string; licenseNotice?: string | null; licenseUrl: string; website?: string }) {
+  const edition = attributionLink(translation.licenseNotice || translation.name, translation.licenseUrl);
+  const website = translation.website ? ` · ${attributionLink("Translation website", translation.website)}` : "";
+  const distinct = translation.website && translation.website !== translation.licenseUrl;
+  const source = "https://bible.helloao.org/docs/";
   return {
     text: `${translation.licenseNotice || `${translation.name}. ${translation.licenseUrl}`}${translation.website ? " · Translation website" : ""} · Source: AO Lab Free Use Bible API`,
-    html: `${translation.licenseNotice ? attributionLink(translation.licenseNotice, translation.licenseUrl) : `${attributionLink(translation.name, translation.licenseUrl)}.`}${translation.website ? ` · ${attributionLink("Translation website", translation.website)}` : ""} · Source: ${attributionLink("AO Lab Free Use Bible API", "https://bible.helloao.org/docs/")}`,
+    attributionHtml: `${edition}${translation.licenseNotice ? "" : "."}${website} · Source: ${attributionLink("AO Lab Free Use Bible API", source)}`,
+    credit: {
+      editionHtml: edition + (distinct ? `<span data-credit="website">${website}</span>` : ""),
+      providerHtml: attributionLink("AO Lab", source),
+      inline: !translation.licenseNotice && !distinct,
+    },
   };
 }
 
@@ -209,8 +221,21 @@ const NOTE_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" s
  * A publisher footnote: a button that opens its note in a popover. Components show it unless
  * `notes="hide"` is set. Custom display providers can emit this markup for their own notes.
  */
-export const noteHtml = (label: string, text: string) =>
-  `<span class="scripture-note"><button type="button" class="scripture-note-button" aria-expanded="false" aria-label="${escapeHtml(label)}">${NOTE_ICON}</button><span class="scripture-note-text" role="note">${escapeHtml(text)}</span></span>`;
+export const noteHtml = (label: string, text: string, reference?: string) =>
+  `<span class="scripture-note"><button type="button" class="scripture-note-button" aria-expanded="false" aria-label="${escapeHtml(label)}"${reference ? ` data-reference="${escapeHtml(reference)}"` : ""}>${NOTE_ICON}</button><span class="scripture-note-text" role="note">${escapeHtml(text)}</span></span>`;
+
+export const publisherNote = (reference: string, text: string) => noteHtml(`Note for ${reference}`, text, reference);
+
+// Only replace a recognized numeric suffix. A publisher may use a completely different reference format.
+export function noteReference(reference: string, chapter: number, verse: string) {
+  if (!/^\d+$/.test(verse)) return reference;
+  const suffix = new RegExp(` ${chapter}(:\\d+([-–]\\d+)?)?$`);
+  return suffix.test(reference) ? reference.replace(suffix, ` ${chapter}:${verse}`) : `${reference} (${chapter}:${verse})`;
+}
+
+function chapterReference(name: string, { chapter, first, last }: { chapter: number; first?: number; last?: number }) {
+  return `${name} ${chapter}${first === undefined ? "" : `:${first}${last !== first ? `-${last}` : ""}`}`;
+}
 
 // Named entities that appear in Bible HTML. An unknown entity stays as written, so the
 // Scripture comparison below fails and the note is left out rather than misplaced.
@@ -426,7 +451,7 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
         source: { url: chapterUrl(versionId, book, chapter), versionId },
         requestedPassageId: passageId,
         passageId,
-        reference: `${result.book.name} ${chapter}${first === undefined ? "" : `:${first}${last !== first ? `-${last}` : ""}`}`,
+        reference: chapterReference(result.book.name || book, { chapter, first, last }),
         text: plain,
         notes,
         version: {
@@ -479,7 +504,7 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
           if (item.number >= first && item.number <= last) {
             html += `${before}<span class="scripture-verse">${verseHtml(item.content, item.number)}</span> `.replace(NOTE_MARK, (_, id) => {
               const note = footnotes.get(Number(id));
-              return note ? noteHtml(`Note for ${result.book.name} ${range.chapter}:${item.number}`, note) : "";
+              return note ? publisherNote(`${result.book.name || range.book} ${range.chapter}:${item.number}`, note) : "";
             });
           }
           before = "";
@@ -489,9 +514,11 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
       const attribution = helloaoAttribution(translation);
       return {
         html,
+        reference: chapterReference(result.book.name || range.book, range),
         version: { id: translation.id, abbreviation: translation.shortName || translation.id, title: translation.name },
         attribution: attribution.text,
-        attributionHtml: attribution.html,
+        attributionHtml: attribution.attributionHtml,
+        credit: attribution.credit,
         direction: translation.textDirection,
         containerAttributes: { class: "scripture-bible", lang: translation.language },
       };
@@ -637,16 +664,16 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       const { transformYouVersionHtml } = yield* request("youversion.loadDisplay", () => import("./providers/youversion-html.js"));
       const html = yield* Effect.tryPromise({
         try: () => transformYouVersionHtml(raw.content, (key, text) => {
-          const parsed = tryParsePassage(`${book}.${chapter}${/^\d+$/.test(key) ? `.${key}` : ""}`);
-          return noteHtml(`Note for ${parsed.ok ? formatPassageForDisplay(parsed.value) : `${book} ${chapter}`}`, text);
+          return publisherNote(noteReference(raw.reference || `${book} ${chapter}`, chapter, key), text);
         }),
         catch: (cause) => cause instanceof ScriptureError ? cause : new ScriptureError({ code: "invalid_response", message: "YouVersion HTML could not be displayed.", cause }),
       });
       return {
         html,
-        version: { id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title },
+        reference: raw.reference || passageId,
+        version: { id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title, language: version.language_tag },
         attribution: `${attribution} · Source: YouVersion Platform`,
-        attributionHtml: `${escapeHtml(attribution)} · Source: ${attributionLink("YouVersion Platform", "https://developers.youversion.com/")}`,
+        ...displayCredit(escapeHtml(attribution), attributionLink("YouVersion Platform", "https://developers.youversion.com/")),
         stylesheets: youversionStylesheets(appKey, yvpApiHost),
         containerAttributes: YOUVERSION_CONTAINER_ATTRIBUTES,
         yvpBibleVersion: version,
@@ -685,6 +712,12 @@ export const listBibleVersionsEffect = Effect.fn("scripture.listBibleVersions")(
 /** Lists versions available from the configured provider, never a cross-provider guess. */
 export function listBibleVersions(options: ProviderOptions = {}): Promise<BibleVersion[]> {
   return Effect.runPromise(listBibleVersionsEffect(options));
+}
+
+export function listBooksEffect(source: BibleDataProvider, versionId: string) {
+  return providerCache(source).get(JSON.stringify(["books", versionId]), () => source.listBooks(versionId).pipe(
+    Effect.tap(decodeResponse(Schema.Array(BibleBook))),
+  ));
 }
 
 // Share provider identity and invalidation with the data client, never with another provider.

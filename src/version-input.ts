@@ -1,5 +1,8 @@
 import { Effect } from "effect";
-import { listBibleVersionsEffect, providerDefaults, resolveProvider, resolveProviderEffect, type BibleProvider, type BibleVersion, type ProviderOptions } from "./providers";
+import { passageInputConnection } from "./dom-runtime";
+import { LocalizedElement } from "./i18n";
+import type { ScripturePassageInput } from "./passage-input";
+import { listBibleVersionsEffect, listBooksEffect, providerDefaults, resolveProvider, resolveProviderEffect, type BibleProvider, type BibleVersion, type ProviderOptions } from "./providers";
 
 export const VERSION_INPUT_TAG = "si-version-input";
 /** @deprecated The rebrand omitted the d in SDK. Use BIBLE_SDK_VERSION_INPUT_TAG. */
@@ -55,9 +58,9 @@ let ids = 0;
 const labelOf = (version: BibleVersion) => `${version.title} (${version.abbreviation})`;
 
 /** A form-associated translation picker. Search names/abbreviations, not provider IDs. */
-export class ScriptureVersionInput extends HTMLElement {
+export class ScriptureVersionInput extends LocalizedElement {
   static formAssociated = true;
-  static observedAttributes = ["value", "language", "provider", "yvp-public-app-key", "yvp-api-host", "placeholder", "disabled"];
+  static observedAttributes = ["value", "language", "provider", "yvp-public-app-key", "yvp-api-host", "placeholder", "disabled", "passage-input-id"];
 
   private readonly internals = this.attachInternals();
   private readonly input = document.createElement("input");
@@ -76,6 +79,10 @@ export class ScriptureVersionInput extends HTMLElement {
   private generation = 0;
   private scheduled = false;
   private cancelLoad?: () => void;
+  private cancelBooks?: () => void;
+  private linkedInput?: ScripturePassageInput;
+  private tree?: Document | ShadowRoot;
+  private readonly onInputConnection = () => this.syncBooks(false);
   private loading = false;
   private failed = false;
   private formDisabled = false;
@@ -103,7 +110,6 @@ export class ScriptureVersionInput extends HTMLElement {
     this.input.type = "text";
     this.input.autocomplete = "off";
     this.input.spellcheck = false;
-    this.input.placeholder = "Search translations";
     this.input.setAttribute("part", "input");
     this.input.setAttribute("role", "combobox");
     this.input.setAttribute("aria-autocomplete", "list");
@@ -111,15 +117,12 @@ export class ScriptureVersionInput extends HTMLElement {
     this.list.id = `${VERSION_INPUT_TAG}-${++ids}`;
     this.list.setAttribute("part", "listbox");
     this.list.setAttribute("role", "listbox");
-    this.list.setAttribute("aria-label", "Bible translations");
     this.list.hidden = true;
     this.input.setAttribute("aria-controls", this.list.id);
     this.language.setAttribute("part", "language");
-    this.language.setAttribute("aria-label", "Translation language");
     this.status.setAttribute("role", "status");
     this.status.setAttribute("part", "status");
     this.retry.type = "button";
-    this.retry.textContent = "Retry";
     this.retry.setAttribute("part", "retry");
     this.retry.hidden = true;
     this.retry.addEventListener("click", () => this.scheduleLoad());
@@ -166,16 +169,58 @@ export class ScriptureVersionInput extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this.input.setAttribute("aria-label", this.getAttribute("aria-label") || [...this.internals.labels].map((label) => label.textContent?.trim()).join(" ") || "Bible translation");
+    this.bindLocale();
+    this.tree = this.getRootNode() as Document | ShadowRoot;
+    this.tree.addEventListener(passageInputConnection, this.onInputConnection);
     this.scheduleLoad();
   }
-  disconnectedCallback(): void { this.generation++; this.cancelLoad?.(); this.close(); }
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.tree?.removeEventListener(passageInputConnection, this.onInputConnection);
+    this.tree = undefined;
+    this.generation++;
+    this.cancelLoad?.();
+    this.syncBooks();
+    this.close();
+  }
+
+  protected localize(): void {
+    const m = this.ui.messages;
+    this.input.setAttribute("aria-label", this.getAttribute("aria-label") || [...this.internals.labels].map((label) => label.textContent?.trim()).join(" ") || m["versionInput.label"]);
+    this.input.placeholder = this.getAttribute("placeholder") ?? m["versionInput.search"];
+    this.retry.textContent = m["versionInput.retry"];
+    this.language.setAttribute("aria-label", m["versionInput.language"]);
+    this.list.setAttribute("aria-label", m["versionInput.list"]);
+    const all = this.language.querySelector("option[value=all]");
+    if (all) all.textContent = m["versionInput.all"];
+    this.showStatus();
+  }
+
+  private searching = false;
+  private showStatus() {
+    const m = this.ui.messages;
+    if (this.loading) {
+      if (this.status.lastChild) this.status.lastChild.textContent = m["versionInput.loading"];
+      return;
+    }
+    const error = this.failed ? m["versionInput.error"] : this.requestedId && !this.selected && this.provider ? m["versionInput.invalid"] : "";
+    this.internals.setValidity(error ? { customError: true } : {}, error, this.input);
+    this.input.setAttribute("aria-invalid", String(Boolean(error)));
+    if (this.searching && !this.failed) {
+      this.status.textContent = this.filtered.length ? this.ui.count("versionInput.matches", this.filtered.length) : m["versionInput.empty"];
+    } else if (error) this.status.textContent = error;
+    else if (this.provider) {
+      const language = this.language.value;
+      this.status.textContent = this.ui.count("versionInput.available", this.versions.filter(v => !language || language === "all" || v.language === language).length);
+    }
+  }
   attributeChangedCallback(name: string, old: string | null, value: string | null): void {
     if (old === value) return;
     if (name === "value") this.value = value ?? "";
-    else if (name === "placeholder") this.input.placeholder = value ?? "Search translations";
+    else if (name === "placeholder") this.input.placeholder = value ?? this.ui.messages["versionInput.search"];
     else if (name === "disabled") this.updateDisabled();
-    else if (name === "language") { this.language.value = value ?? "all"; this.close(); }
+    else if (name === "language") { this.language.value = value ?? "all"; this.close(); this.showStatus(); }
+    else if (name === "passage-input-id") this.syncBooks();
     else if (this.isConnected) this.scheduleLoad();
   }
 
@@ -213,6 +258,10 @@ export class ScriptureVersionInput extends HTMLElement {
     if (disabled) this.close();
   }
   private close(): void {
+    if (this.searching) {
+      this.searching = false;
+      this.showStatus();
+    }
     this.list.hidden = true;
     this.input.setAttribute("aria-expanded", "false");
     this.input.removeAttribute("aria-activedescendant");
@@ -250,7 +299,8 @@ export class ScriptureVersionInput extends HTMLElement {
       }
       return option;
     }));
-    this.status.textContent = this.filtered.length ? `${this.filtered.length} translations` : "No matching translations. Try another search or language.";
+    this.searching = true;
+    this.showStatus();
     this.list.hidden = !this.filtered.length;
     this.input.setAttribute("aria-expanded", String(!this.list.hidden));
     this.highlight(Math.max(0, this.filtered.findIndex((version) => version.id === this.value)));
@@ -261,22 +311,41 @@ export class ScriptureVersionInput extends HTMLElement {
     this.selected = this.versions.find((version) => version.id === id);
     this.input.value = this.selected ? labelOf(this.selected) : "";
     this.internals.setFormValue(this.selected?.id ?? null);
-    const invalid = Boolean(id && !this.selected && this.provider);
-    this.internals.setValidity(invalid ? { customError: true } : {}, invalid ? "This translation is not available from the selected provider." : "", this.input);
-    this.input.setAttribute("aria-invalid", String(invalid));
-    if (invalid) this.status.textContent = "This translation is not available from the selected provider.";
-    else this.status.textContent = `${this.versions.filter((version) => !this.language.value || this.language.value === "all" || version.language === this.language.value).length} translations available`;
+    this.searching = false;
+    this.showStatus();
     this.close();
+    if (previous !== this.value || !this.linkedInput?.books?.length) this.syncBooks();
     if (notify && previous !== this.value) {
       this.dispatchEvent(new CustomEvent<VersionInputDetail>("change", { bubbles: true, detail: { provider: this.provider!.id, bibleVersionId: this.value, bibleVersion: this.selected ?? null } }));
     }
   }
+  private syncBooks(refresh = true): void {
+    const id = this.getAttribute("passage-input-id");
+    const target = id && this.tree?.getElementById(id);
+    const input = target && "books" in target ? target as ScripturePassageInput : undefined;
+    if (!refresh && input === this.linkedInput) return;
+    this.cancelBooks?.();
+    this.cancelBooks = undefined;
+    if (this.linkedInput && input !== this.linkedInput) this.linkedInput.books = undefined;
+    this.linkedInput = input;
+    if (!input) return;
+
+    // An empty catalog shows IDs. Only an unlinked field uses standalone English names.
+    input.books = [];
+    if (this.loading || !this.value || !this.provider?.effects) return;
+    this.cancelBooks = Effect.runCallback(listBooksEffect(this.provider.effects, this.value).pipe(
+      Effect.tap(books => Effect.sync(() => { input.books = books; })),
+      Effect.catch(error => Effect.sync(() => input.dispatchEvent(new CustomEvent("scripture-error", { detail: error })))),
+    ));
+  }
+
   private scheduleLoad(): void {
     this.generation++;
     this.cancelLoad?.();
     if (this.scheduled) return;
     this.scheduled = true;
     this.loading = true;
+    this.syncBooks();
     this.internals.setFormValue(null);
     this.updateDisabled();
     queueMicrotask(() => {
@@ -286,11 +355,9 @@ export class ScriptureVersionInput extends HTMLElement {
           this.selected = undefined;
           this.versions = [];
           this.input.value = "";
-          this.status.textContent = "Unable to load translations.";
-          this.internals.setValidity({ customError: true }, "Unable to load translations.", this.input);
-          this.input.setAttribute("aria-invalid", "true");
           this.loading = false;
           this.failed = true;
+          this.showStatus();
           this.updateDisabled();
           this.retry.hidden = false;
           this.dispatchEvent(new CustomEvent("scripture-error", { detail: error }));
@@ -301,7 +368,8 @@ export class ScriptureVersionInput extends HTMLElement {
   private readonly load = Effect.fn("scripture.versionInput.load")(function*(this: ScriptureVersionInput, generation: number) {
     this.failed = false;
     this.retry.hidden = true;
-    this.status.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>Loading translations';
+    this.status.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
+    this.status.append(this.ui.messages["versionInput.loading"]);
     this.internals.setValidity({});
     this.input.setAttribute("aria-invalid", "false");
       const provider = yield* resolveProviderEffect({
@@ -316,13 +384,13 @@ export class ScriptureVersionInput extends HTMLElement {
       this.versions = [...versions].sort((a, b) => a.title.localeCompare(b.title));
       const languages = new Map<string, string>();
       for (const version of versions) if (version.language) languages.set(version.language, version.languageName || version.language);
-      this.language.replaceChildren(new Option("All languages", "all"), ...[...languages].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
+      this.language.replaceChildren(new Option(this.ui.messages["versionInput.all"], "all"), ...[...languages].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
       const wanted = this.requestedId ?? this.defaultValue(provider);
       const selected = versions.find((version) => version.id === wanted);
       const language = this.getAttribute("language") || selected?.language || new Intl.Locale(navigator.language).language;
       this.language.value = languages.has(language) ? language : "all";
-      this.commit(wanted, false);
       this.loading = false;
+      this.commit(wanted, false);
       this.updateDisabled();
       this.dispatchEvent(new CustomEvent("scripture-versions-load", { detail: { provider: provider.id, versions } }));
   });

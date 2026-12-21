@@ -558,7 +558,8 @@ it("sanitizes native fetch.bible HTML, replaces notes and keeps attribution sepa
   expect(display.html).toContain('<sup data-v="1:2">2</sup>');
   expect(display.html).toContain('class="fb-s1"');
   expect(display.html).not.toMatch(/onclick|javascript:|<script|fb-note|Required owner credit|Before|After/);
-  expect(display.html).toContain('aria-label="Note for 3 John 1:2"');
+  expect(display.reference).toBe("Third John 1:2");
+  expect(display.html).toContain('aria-label="Note for Third John 1:2"');
   expect(display.html).toContain('role="note">Footnote</span></span>words.');
   expect(display.attribution).toContain("Required owner credit");
   expect(display.attributionHtml).toContain('<a href="https://example.com/owner">Required owner credit</a>');
@@ -632,12 +633,12 @@ it.effect("ports fetch.bible's license filter, manifest repair, book-name fallba
   expect((yield* client.listVersions()).find((version) => version.id === "eng_bsb")?.languageName).toBe("English");
   // Unknown book codes are dropped; partial books stay available.
   expect(yield* client.listBooks({ versionId: "eng_partial" })).toEqual([{ id: "PSA", title: "Psalms" }]);
-  // A whole testament expands to the bundled books, and a malformed local name falls back to English.
+  // A malformed local name falls back to the manifest name, then the book ID.
   vi.mocked(globalThis.fetch).mockImplementationOnce(async () => Response.json({ book_names: { "3jn": { normal: null }, mat: "bad" } }));
   const books = yield* client.listBooks({ versionId: "eng_custom" });
   expect(books).toHaveLength(28);
-  expect(books.slice(0, 2)).toEqual([{ id: "PSA", title: "Psalms" }, { id: "MAT", title: "Matthew" }]);
-  expect(books.slice(-3)).toEqual([{ id: "3JN", title: "3 John" }, { id: "JUD", title: "Jude" }, { id: "REV", title: "Revelation" }]);
+  expect(books.slice(0, 2)).toEqual([{ id: "PSA", title: "Psalms" }, { id: "MAT", title: "MAT" }]);
+  expect(books.slice(-3)).toEqual([{ id: "3JN", title: "3 John" }, { id: "JUD", title: "JUD" }, { id: "REV", title: "REV" }]);
   const passage = yield* client.getPassage({ versionId: "eng_custom", passageId: "3JN.1.2" });
   expect(passage.attribution.text).toBe("[Custom license - A&B] · Source: fetch.bible");
   const display = yield* provider.effects.getPassageDisplay("eng_custom", "3JN.1.2");

@@ -13,6 +13,14 @@ export function attributionLink(text: string, url: string): string {
   return /^https?:\/\//i.test(url) ? `<a href="${escapeHtml(url)}">${label}</a>` : label;
 }
 
+/** Keep the standalone English display and the localizable parts from the same safe markup. */
+export function displayCredit(editionHtml: string, providerHtml: string, warning?: string) {
+  return {
+    attributionHtml: `${editionHtml} · Source: ${providerHtml}${warning ? ` · ${escapeHtml(warning)}` : ""}`,
+    credit: { editionHtml, providerHtml, ...(warning ? { warning } : {}) },
+  };
+}
+
 const PassageId = Schema.String.check(Schema.isPattern(/^[1-4A-Z][A-Z0-9]{2}\.[1-9]\d*(?:\.[1-9]\d*(?:-[1-9]\d*)?)?$/));
 const BookId = Schema.String.check(Schema.isPattern(/^[1-4A-Z][A-Z0-9]{2}$/));
 const PassageNumber = Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER));

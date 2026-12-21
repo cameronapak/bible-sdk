@@ -1,5 +1,8 @@
 import { Effect } from "effect";
 
+// Notify linked pickers in this tree without observing every mutation on the page.
+export const passageInputConnection = "scripture-passage-input-connection";
+
 /** DOM resources live in the caller's Scope, not in detached event callbacks. */
 export const listen = (target: EventTarget, type: string, listener: EventListener, options?: AddEventListenerOptions | boolean) =>
   Effect.acquireRelease(

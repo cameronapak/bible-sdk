@@ -25,6 +25,77 @@ it.each(["bible-sdk-passage-input", "si-passage-input", "bible-sk-passage-input"
   expect(changes).toEqual([{ passageId: "ROM.8.28", label: "Romans 8:28" }]);
 });
 
+it("uses the selected edition's titles for browsing, typing and changing editions without changing IDs", () => {
+  const field = document.createElement("bible-sdk-passage-input");
+  document.body.append(field);
+  const input = field.shadowRoot!.querySelector("input")!;
+  const changes: unknown[] = [];
+  field.addEventListener("change", event => changes.push((event as CustomEvent).detail));
+  field.books = [{ id: "JHN", title: "Juan" }, { id: "1JN", title: "1 Juan" }];
+  input.focus();
+  expect([...field.shadowRoot!.querySelectorAll("bdi")].map(node => node.textContent)).toEqual(["Juan", "1\u00a0Juan"]);
+  input.value = "1 Jua";
+  input.dispatchEvent(new Event("input"));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(input.value).toBe("1 Juan ");
+  expect(field.shadowRoot!.querySelectorAll('[role="option"]')).toHaveLength(5);
+  input.value = "1 Juan 3:1-4";
+  input.dispatchEvent(new Event("input"));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(changes).toEqual([{ passageId: "1JN.3.1-4", label: "1 Juan 3:1-4" }]);
+  field.books = [{ id: "1JN", title: "ヨハネの第一の手紙" }];
+  expect(input.value).toBe("ヨハネの第一の手紙 3:1-4");
+  input.blur();
+  expect(field.value).toBe("1JN.3.1-4");
+  expect(changes).toHaveLength(1);
+  field.books = undefined;
+  expect(input.value).toBe("1 John 3:1-4");
+});
+
+it.each([true, false])("keeps overlapping titles distinct on blur and edits (shorter first: %s)", (shorterFirst) => {
+  const field = document.createElement("bible-sdk-passage-input");
+  const books = [{ id: "JHN", title: "Juan" }, { id: "1JN", title: "Juan 1" }];
+  field.books = shorterFirst ? books : books.reverse();
+  field.value = "1JN.3";
+  const input = field.shadowRoot!.querySelector("input")!;
+  const changed = vi.fn();
+  field.addEventListener("change", changed);
+  input.dispatchEvent(new Event("blur"));
+  expect(field.value).toBe("1JN.3");
+  expect(changed).not.toHaveBeenCalled();
+  input.value = "Juan 1 4:2";
+  input.dispatchEvent(new Event("blur"));
+  expect(field.value).toBe("1JN.4.2");
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("matches unvocalized Arabic while preserving the publisher’s spelling and disambiguating duplicate titles", () => {
+  const field = document.createElement("bible-sdk-passage-input");
+  field.books = [{ id: "JHN", title: "إِنْجِيلُ يُوحَنَّا" }];
+  field.value = "إنجيل يوحنا 3:16";
+  const input = field.shadowRoot!.querySelector("input")!;
+  expect(input.value).toBe("إِنْجِيلُ يُوحَنَّا 3:16");
+  expect(field.value).toBe("JHN.3.16");
+  field.books = [{ id: "1JN", title: "Juan" }, { id: "JHN", title: "Juan" }];
+  expect(input.value).toBe("JHN 3:16");
+  field.value = "1JN.1.2";
+  expect(input.value).toBe("1JN 1:2");
+});
+
+it("updates open suggestions in place and falls back to English for unsupported locales", async () => {
+  const field = document.createElement("bible-sdk-passage-input");
+  document.body.append(field);
+  const input = field.shadowRoot!.querySelector("input")!;
+  input.focus();
+  const badge = field.shadowRoot!.querySelector('[part="count"]')!;
+  field.lang = "ja";
+  await vi.waitFor(() => expect(badge.textContent).toBe("全50章"));
+  field.lang = "ar";
+  field.lang = "de-DE";
+  await vi.waitFor(() => expect(badge.textContent).toBe("50 chapters"));
+  expect(input.getAttribute("aria-expanded")).toBe("true");
+});
+
 it.effect("updates the Effect UI passage from the input's decoded change detail", () => Effect.gen(function*() {
   const Message = UiSchema.TaggedEnum({ Selected: { passageId: Schema.String, label: Schema.String } });
   const Reader = Html.component({ name: "Reader", model: Schema.String, message: Message }).make({
