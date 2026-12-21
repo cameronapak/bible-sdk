@@ -94,17 +94,14 @@
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const scripture = createScriptureClient();
-const passage = await scripture.getPassage({
-  versionId: "BSB", passageId: "JHN.3.16-18",
-});
+const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 console.log(passage.text);
-console.log(passage.attribution.text);
-console.log(passage.instructions);</textarea>
+console.log(passage.attribution.text);</textarea>
         </sensible-code>
-        <p>Before displaying John 3:16–18, <a href="#permissions">check the translation’s terms</a>. Keep the attribution with the passage.</p>
+        <p>Keep the attribution with the text. Before publishing, review <code>passage.instructions</code> and <a href="#permissions">the translation’s terms</a>.</p>
         <details><summary>List versions, books and chapters</summary>
         <div class="stack">
-        <p>Use the same client to discover available versions, books and chapters. See the <a href="#passage-data">passage fields</a> for what each reading includes.</p>
+        <p>Choose a version first. Its catalog determines which books and chapters you can read.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>const versions = await scripture.listVersions();
 const books = await scripture.listBooks({ versionId: "BSB" });
@@ -116,6 +113,7 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
 
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
+        <p>Choose an example to see the results and code. Live search requires a YouVersion public app key. <a href="#api-bible">API.Bible searches run on your server</a>.</p>
         <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-scripture-inline-ignore>
           <div class="search-heading">
             <a href="/playground/" data-search-link>Open Explorer →</a>
@@ -186,21 +184,32 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
           </div>
         </div>
         <div id="search-code"></div>
-        <p>YouVersion and server-side API.Bible can search passages. AO Lab, fetch.bible and bible-api.com report <code>capabilities.search === false</code>. They return an <code>unsupported</code> error without downloading a translation or switching providers.</p>
-        <p>Each single-kind search returns <code>items</code>. TypeScript infers the item type from the request and keeps it on the next page. If you select a built-in provider directly, TypeScript also checks which searches and options it supports.</p>
-        <p>Use <code>getPassage</code> with the page’s <code>versionId</code> and a hit’s <code>passageId</code> to read Scripture with attribution. Cross-chapter results keep only the provider’s <code>sourceId</code> and available reference. API.Bible pages keyword matches and returns recognized references in one response.</p>
-        <p>YouVersion also pages images and videos. For an unpaged preview grouped by passages, images, videos and topics, use <code>client.search({ query: "hope", kind: "all", language: "en" })</code>. See the <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">search options and Effect example</a>.</p>
+        <details>
+          <summary>Read a passage from a search result</summary>
+          <div class="stack">
+            <p>Call <a href="#data-sdk">getPassage</a> with the page’s <code>versionId</code> and the result’s <code>passageId</code> to get the text and attribution.</p>
+            <p>Results that span chapters have a <code>sourceId</code> and any available reference, but no passage ID.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Result types, pagination and provider support</summary>
+          <div class="stack">
+            <p>Read <code>page.items</code> for a single result type. Pass <code>page.nextCursor</code> to fetch more when present. TypeScript preserves the item type across pages.</p>
+            <p>YouVersion pages passages, images and videos. Choose <strong>All kinds</strong> for a grouped preview that also includes topics. API.Bible pages keyword matches and returns recognized references in one response.</p>
+            <p>Check <code>client.capabilities.search</code> first. AO Lab, fetch.bible and bible-api.com return <code>unsupported</code> without a request. See <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">all search options</a>.</p>
+          </div>
+        </details>
       </section>
 
       <section class="stack" id="getting-started">
         <h2>Add Scripture to HTML</h2>
-        <p>Paste both lines into your page’s body. The passage loads John 3:16 from AO Lab with attribution. No build step or API key is required.</p>
+        <p>Paste these two lines into <code>&lt;body&gt;</code> to show John 3:16 with attribution. No build step or API key required.</p>
         <sensible-code language="html" data-wrap="true">
           <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js">&lt;/script>
 <bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
         </sensible-code>
-        <p>The script also turns recognized Bible references across the page into <a href="#references">clickable Scripture cards</a>. Add <code>data-scripture-inline-ignore</code> to containers you want to skip. To register only the passage component, use <a href="#javascript">JavaScript setup</a>.</p>
-        <p><a href="#passage">Customize the passage</a> or add a <a href="#passage-input">passage input</a> and <a href="#version-input">translation picker</a>.</p>
+        <p>Change <code>passage-id</code> to show another verse, range or chapter. <a href="#passage">Try different layouts</a>.</p>
+        <p>The script also turns <a href="#references">Bible references</a> into links. To show only the passage, use <a href="#javascript">JavaScript setup</a>.</p>
         <details id="setup">
           <summary>Migrating from Scripture Inline or helloao</summary>
           <div class="stack">
@@ -214,7 +223,7 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
 
       <section class="stack" id="switch-providers">
         <h2>Switch providers</h2>
-        <p>Keep the passage ID and choose a version from the new provider’s catalog. Here’s John 3:16–18 in the World English Bible from bible-api.com. Its version ID is <code>web</code>. AO Lab’s <code>BSB</code> won’t work here.</p>
+        <p>Keep the passage ID. Change the provider and version ID together. For example, bible-api.com uses <code>web</code> for the World English Bible.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 import { createBibleApiProvider } from "@faith-tools/bible-sdk/providers/bible-api";
@@ -230,33 +239,10 @@ console.log(passage.text, passage.attribution, passage.instructions);</textarea>
 
       <section class="stack" id="providers">
         <h2>Choose a Bible provider</h2>
-        <p>Use AO Lab by default, or select an optional provider below. Providers support the same data API subject to their runtime boundaries; API.Bible runs only on your server. Each client uses one provider; it never substitutes a translation or falls back to another source.</p>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th scope="col">Provider</th><th scope="col">Setup</th><th scope="col">Default version ID</th></tr></thead>
-            <tbody>
-              <tr><td><a href="https://bible.helloao.org/docs/">AO Lab</a></td><td>No API key. Default provider.</td><td><code>BSB</code></td></tr>
-              <tr><td><a href="https://fetch.bible/">fetch.bible</a></td><td>No API key. Declare your usage.</td><td><code>eng_bsb</code></td></tr>
-              <tr><td><a href="https://bible-api.com/">bible-api.com</a></td><td>No API key. Browser or server; optional self-hosted base URL.</td><td><code>web</code></td></tr>
-              <tr><td><a href="https://platform.youversion.com/">YouVersion</a></td><td>Requires a public app key.</td><td><code>3034</code></td></tr>
-              <tr><td><a href="https://api.bible/">API.Bible</a></td><td>Your own private key, or your official SDK client, server-only.</td><td>Explicitly choose an accessible edition.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="card" role="note" aria-labelledby="api-bible-server-title">
-          <header>
-            <h3 id="api-bible-server-title">API.Bible requires server-side setup</h3>
-          </header>
-          <section class="stack">
-            <p>Keep your API.Bible key on your server. For browser components, use your app's backend or a compatible serverless function to fetch passages. You do not need a separate proxy service.</p>
-            <p>If your site only serves static files, <a href="#api-bible">add a server endpoint</a> or choose <a href="#ao-lab">AO Lab</a> for a browser-only setup without an API key.</p>
-          </section>
-        </div>
-        <p>Each provider has its own version IDs and terms. <a href="#permissions">Check permissions</a> before enabling an edition in your picker.</p>
-        <p><strong>YouVersion's commercial guidance conflicts.</strong> Review the <a href="#youversion-requirements">YouVersion requirements</a>. These guides do not certify compliance; resolve unclear or conflicting rights with the provider or qualified counsel before launch.</p>
-        <div>
+        <p>Start with AO Lab unless you need a specific translation or feature. Each client uses one provider. Default version IDs appear in parentheses.</p>
+        <p><a href="#permissions">Check each edition’s terms</a> before requesting text. For paid apps, resolve <a href="#youversion-requirements">YouVersion’s conflicting commercial guidance</a> first.</p>
         <details id="ao-lab">
-          <summary>AO Lab: use the default</summary>
+          <summary>AO Lab · Default, no key (BSB)</summary>
           <div class="stack">
             <sensible-code language="js" data-wrap="true">
               <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -265,12 +251,13 @@ const scripture = createScriptureClient(); // Default BSB
 const passage = await scripture.getPassage({ passageId: "JHN.3.16" });
 console.log(passage.text, passage.attribution);</textarea>
             </sensible-code>
-            <p>AO Lab preserves headings, poetry, and words-of-Jesus formatting in native HTML when supplied by the translation. Its license notice, or the translation name linked to the license, appears below the displayed text with the supplied translation website link. To create a separate provider instance, import <code>createAOLabProvider</code> from <code>@faith-tools/bible-sdk/providers/ao-lab</code>.</p>
-            <p>For a lower-complexity starting setup, explicitly choose unmodified <code>BSB</code> and verify its current <a href="https://berean.bible/terms.htm">Berean public-domain/CC0 terms</a> and your jurisdiction. AO Lab permits <a href="https://bible.helloao.org/docs/guide/downloads.html">downloads/caching</a>, but each edition has its own license. Before expanding your allowlist, review <code>licenseNotice</code>, <code>licenseUrl</code>, <code>licenseNotes</code>, publisher information, and applicable marks. BSB's status is not permission for every edition or provider.</p>
+            <p><a href="https://bible.helloao.org/docs/">AO Lab</a> preserves headings, poetry and red letters when the edition supplies them. The passage component includes attribution and available license and translation links.</p>
+            <p>Check the <a href="https://berean.bible/terms.htm">Berean terms</a> for unmodified BSB in your jurisdiction. For other editions, review the publisher, marks and license fields before allowing <a href="https://bible.helloao.org/docs/guide/downloads.html">downloads or caching</a>.</p>
+            <p>For a separate provider instance, import <code>createAOLabProvider</code> from <code>@faith-tools/bible-sdk/providers/ao-lab</code>.</p>
           </div>
         </details>
         <details id="fetch-bible">
-          <summary>fetch.bible: declare your usage</summary>
+          <summary>fetch.bible · No key, declare your usage (eng_bsb)</summary>
           <div class="stack">
             <sensible-code language="js" data-wrap="true">
               <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -286,7 +273,7 @@ console.log(passage.text, passage.attribution);</textarea>
           </div>
         </details>
         <details id="bible-api">
-          <summary>bible-api.com: key-free or self-hosted</summary>
+          <summary>bible-api.com · No key, optional self-hosting (web)</summary>
           <div class="stack">
             <p role="note">The bible-api.com adapter requires Bible SDK 0.11.0 or later.</p>
             <sensible-code language="js" data-wrap="true">
@@ -318,17 +305,24 @@ scriptureInline({ root: document.querySelector("article"), provider });</textare
           </div>
         </details>
         <details id="api-bible">
-          <summary>API.Bible: your own server-side client</summary>
+          <summary id="api-bible-server-title">API.Bible · Server only, choose a licensed edition</summary>
           <div class="stack">
-            <p><strong>Browser components use your server.</strong> Create an endpoint on your backend or a compatible serverless function. The component requests passages from that endpoint; only your server sends the private key to API.Bible. See the <a href="#api-bible-components">passage component example</a>.</p>
-            <p>Run it on a Node 22.12.0+ or Bun server. This adapter uses the <code>node</code> export condition; other server runtimes need Node-compatible package resolution. Pass your private key as <code>apiKey</code>, and Bible SDK calls API.Bible directly through Effect: only <code>https://rest.api.bible/v1</code>, without following redirects, with the official SDK's 10 MiB body limit, and without trace headers. Or pass your own <a href="https://api.bible/sdk">official SDK</a> client as <code>client</code>; pass one or the other, not both.</p>
+            <p><strong>Keep your private key on the server.</strong> Never put it in browser code, <code>VITE_*</code> variables, HTML, URLs or logs. For <a href="#api-bible-components">browser components</a>, add an endpoint to your backend or a serverless function.</p>
+            <p>Use Node 22.12.0+, Bun or a runtime that resolves the <code>node</code> export. Pass either your private key as <code>apiKey</code> or your <a href="https://api.bible/sdk">official SDK client</a> as <code>client</code>.</p>
             <sensible-code language="sh" data-wrap="true">
               <textarea readonly>pnpm add @faith-tools/bible-sdk
 # Only for the client option:
 pnpm add @americanbible/api-bible-sdk</textarea>
             </sensible-code>
-            <p>Each application supplies its own registered API.Bible account/key and applicable licenses. Bible SDK supplies adapter code, not shared-account access. Keep the key in a server secret, never a browser bundle, <code>VITE_*</code> variable, element attribute, URL, or log. <strong>A client bundle must never contain a private key:</strong> anyone who loads the page can read every string in it, and no runtime check can take the key back. Bundlers resolving the <code>browser</code> condition get no module for this export, and constructing the provider where <code>window</code> or a web worker's <code>importScripts</code> exists throws <code>unsupported</code> before any request. Those checks catch mistakes; they do not replace keeping secrets out of client code. The key can be a string or an Effect <code>Redacted</code> value; Bible SDK keeps it redacted in logs, errors, and traces.</p>
-            <p><strong>Before the first passage request:</strong> review full edition metadata using the official client's <code>bibles.get(id)</code> or <code>/bibles</code> with full details, obtain the exact current dashboard citation, and confirm account/edition/use/territory permissions. Store approved edition IDs in an application allowlist. Build the copyright page and actual-view reporting before web display. Resolve published DRM/print/device requirements with API.Bible; the SDK does not provide a universally compliant DRM implementation.</p>
+            <p><strong>Before requesting text:</strong> register your app, review full edition metadata with <code>bibles.get(id)</code> or <code>/bibles</code>, and get the current dashboard citation. Allow only edition IDs approved for your account, use and territory.</p>
+            <p>Before web display, add a copyright page and view reporting. Confirm DRM, printing and device restrictions with API.Bible. Your app must enforce them.</p>
+            <details>
+              <summary>How the adapter protects requests</summary>
+              <div class="stack">
+                <p>The direct adapter sends requests only to <code>https://rest.api.bible/v1</code>, without redirects or trace headers. It limits responses to 10 MiB and redacts the key in logs, errors and traces. Keys can be strings or Effect <code>Redacted</code> values.</p>
+                <p>The browser export is disabled. Construction throws <code>unsupported</code> when it detects <code>window</code> or <code>importScripts</code>. Neither check protects a key already bundled into client code.</p>
+              </div>
+            </details>
             <sensible-code language="js" data-wrap="true">
               <textarea readonly>// Server code only. The same provider works with /data/effect.
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -420,7 +414,7 @@ defineScripturePassage({ provider });
           </div>
         </details>
         <details id="youversion">
-          <summary>YouVersion: add a public app key</summary>
+          <summary>YouVersion · Public app key (3034)</summary>
           <div class="stack">
             <p>Get a public app key from <a href="https://platform.youversion.com/">YouVersion Platform</a>. Replace <code>YOUR_PUBLIC_APP_KEY</code> in this example:</p>
             <sensible-code language="js" data-wrap="true">
@@ -483,35 +477,34 @@ scriptureInline({ provider });</textarea>
         <p>To support the translation picker, also implement <code>listVersions(): Promise&lt;BibleVersion[]&gt;</code>. Assign the provider to its <code>bibleProvider</code> property or pass it to <code>defineVersionInput()</code>. Catalogs are scoped to the provider, including the YouVersion public app key and API host. Switching providers does not guess an equivalent translation. For a DOM-free provider, see <a href="#advanced-effect">Effect configuration and custom providers</a>.</p>
           </div>
         </details>
-        </div>
       </section>
 
       <section class="stack" id="permissions">
         <h2>Before you publish</h2>
         <p>An API key gives you access. The provider and publisher decide how you may use each translation.</p>
         <ol class="stack">
-          <li><strong>Approve the edition before fetching.</strong> Check the provider’s terms and the publisher’s license for your countries, audience, commercial use and redistribution. A public-domain translation can still come from a service with usage limits.</li>
-          <li><strong>Check AI rights separately.</strong> Permission to display a verse may exclude prompts, training or model improvement. Keep restricted text out of model context and logs.</li>
-          <li><strong>Preserve the reading.</strong> Keep line breaks, direction, copyright notices and attribution links. Follow <code>passage.licenses</code> and <a href="#display-guidance">display instructions</a>. They describe obligations and cannot grant permission retroactively.</li>
-          <li><strong>Plan for reader data and stored copies.</strong> Check reporting, refresh and deletion requirements, including what happens when access ends.</li>
+          <li>Before fetching text, check the <a href="#providers">provider’s terms</a> and edition license for your audience, countries, commercial use and redistribution. Service limits can apply even to public-domain text.</li>
+          <li>Check AI rights separately. Permission to display Scripture may exclude prompts, training or model improvement. Keep restricted text out of models and logs.</li>
+          <li>Follow <code>passage.licenses</code> and the <a href="#display-guidance">display instructions</a>. Preserve line breaks, reading direction, copyright notices and attribution links.</li>
+          <li>Plan how you’ll <a href="#reader-privacy">report views</a> and <a href="#offline">refresh or delete stored copies</a> when access changes.</li>
         </ol>
       </section>
 
       <section class="stack" id="reader-privacy">
         <h2>Protect reader privacy</h2>
-        <p>Bible SDK doesn’t collect its own analytics. Providers have separate reporting rules. A direct browser request shares the reader’s IP address and requested resource with the host. A chapter or book request can reveal what someone is reading.</p>
+        <p>Bible SDK collects no analytics of its own. Direct browser requests reveal the reader’s IP address and what they requested to the host.</p>
         <ul class="stack">
           <li><a href="#ao-lab">AO Lab</a> receives chapter requests. <a href="#fetch-bible">fetch.bible</a> serves collection files, including whole books. Check the host’s current logging policy.</li>
           <li>Hosted <a href="#bible-api">bible-api.com</a> logs IP addresses and URLs for 30 days. Self-hosting puts you in charge of your own logs.</li>
           <li><a href="#youversion">YouVersion</a> requires usage reporting. Bible SDK sends a browser <a href="#youversion-installation-id">installation ID</a> when local storage is available. There is no documented opt-out. Pages that use only other providers never create it.</li>
           <li><a href="#api-bible">API.Bible</a> requests go through your server. Your web app must report actual views through FUMS, including cached views. Never send raw personal identifiers.</li>
         </ul>
-        <p>Need zero external requests? Bundle the SDK locally, use a <a href="#offline">permitted local source</a> without reporting obligations and check network traffic on a fresh launch. Include scripts, fonts and any app analytics in that check.</p>
+        <p>To avoid external requests, bundle the SDK with a <a href="#offline">local source</a> that allows offline use without reporting. Check a fresh launch for requests from scripts, fonts and analytics.</p>
       </section>
 
       <section class="stack" id="offline">
         <h2>Caching and offline use</h2>
-        <p>The <a href="#request-policy">SDK cache</a> reuses requests. It does not guarantee offline access. For offline reading, obtain a permitted copy and connect a custom provider that reads local data.</p>
+        <p>For offline reading, connect a custom provider to a licensed local copy. The <a href="#request-policy">SDK cache</a> alone won’t keep Scripture available offline.</p>
         <ul class="stack">
           <li><a href="https://bible.helloao.org/docs/guide/downloads.html">AO Lab downloads</a> and <a href="https://fetch.bible/access/">fetch.bible collections</a> can support local reading. Verify each edition’s storage and distribution rights first.</li>
           <li><a href="#bible-api">bible-api.com</a> supports self-hosting from source data. The local server must remain reachable. Don’t bulk-download the hosted API.</li>
@@ -522,48 +515,46 @@ scriptureInline({ provider });</textarea>
 
       <section class="stack" id="verse-of-the-day">
         <h2>Verse of the day</h2>
-        <p>Get a daily verse or short passage with the same attribution, licenses, source limitations, and display instructions as any other passage. Available in <code>/data</code> and <code>/data/effect</code>, including service-based <code>scripture.getVerseOfTheDay()</code> with a <code>BibleSource</code> Layer.</p>
+        <p>Get today’s passage with its reference and attribution. Call again when the day changes.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
-const scripture = createScriptureClient(); // AO Lab, default BSB
+const scripture = createScriptureClient();
 const daily = await scripture.getVerseOfTheDay();
 console.log(daily.date, daily.passage.reference);
 console.log(daily.passage.text);
 console.log(daily.passage.attribution.text);</textarea>
         </sensible-code>
-        <p><code>getVerseOfTheDay({ date?, versionId?, calendarSource? })</code> returns <code>{ date, calendarSource: { provider, sourceUrl }, passage }</code>. <code>calendarSource</code> chooses the daily reference calendar, not the Bible text provider; it defaults to <code>"provider"</code>, the selected provider's native calendar. The full <a href="#passage-data">ScripturePassage</a> is in <code>passage</code>. Pass a real <code>YYYY-MM-DD</code> date, not a timestamp, or omit it for the runtime's local date when the operation executes. On a server, pass the reader's date explicitly if their timezone differs. Invalid dates fail with <code>invalid_reference</code>.</p>
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th scope="col">Provider</th><th scope="col">Native calendar</th><th scope="col">Daily selection</th></tr></thead>
-            <tbody>
-              <tr><td>AO Lab</td><td>Supported</td><td>Bible SDK ports AO Lab's MIT selection, a shared, deterministic yearly order with Christian holidays, using an <a href="https://bible.helloao.org/docs/reference/datasets/#verse-of-the-day">MIT-licensed reference dataset</a>.</td></tr>
-              <tr><td>YouVersion</td><td>Supported</td><td>Its <a href="https://developers.youversion.com/api/verse-of-the-days">calendar API</a> accepts day 1-366, with no year parameter. The SDK accepts only dates in the runtime's current year, not historical or future-year lookups. This does not promise a published schedule for future days.</td></tr>
-              <tr><td>fetch.bible</td><td>No native calendar documented</td><td>Its <a href="https://fetch.bible/access/client/">client API</a> provides Bible text, not daily selections. Opt into the shared calendar.</td></tr>
-              <tr><td>bible-api.com</td><td>No native calendar documented</td><td>Random verses are not a daily calendar. Opt into the shared reference calendar.</td></tr>
-              <tr><td>API.Bible</td><td>No native calendar documented</td><td>Its <a href="https://docs.api.bible/tutorials/verse-of-the-day">daily-verse tutorial</a> uses an app-owned reference list, not a calendar endpoint. Opt into the shared calendar with a data adapter.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>Check <code>scripture.capabilities.verseOfTheDay</code> to label or disable a provider-calendar option: <code>true</code> for AO Lab and YouVersion, <code>false</code> for fetch.bible, bible-api.com, and API.Bible. This reports implementation, not credentials, translation availability, or rights. Without native support, the default call fails with <code>unsupported</code> and makes no calendar request. Existing custom providers remain compatible; an optional <code>BibleDataProvider.getVerseOfTheDay(date)</code> can return an Effect of <code>{ passageId, sourceUrl }</code>.</p>
-        <h3>Use the shared reference calendar</h3>
-        <p>Opt in explicitly with any data provider. Only the reference comes from AO Lab; Scripture text still comes from your selected provider and version.</p>
-        <sensible-code language="js" data-wrap="true">
-          <textarea readonly>const daily = await scripture.getVerseOfTheDay({
+        <p>Today means the local date where the code runs. On a server, pass the reader’s date as <code>YYYY-MM-DD</code>. Invalid dates return <code>invalid_reference</code>.</p>
+        <p>AO Lab and YouVersion have their own calendars. For fetch.bible, bible-api.com or API.Bible, choose AO Lab’s calendar explicitly.</p>
+        <details>
+          <summary>Use AO Lab’s calendar with another translation</summary>
+          <div class="stack">
+            <p>AO Lab chooses the reference. Your client still supplies the text. Set <code>versionId</code> to override its default translation.</p>
+            <sensible-code language="js" data-wrap="true">
+              <textarea readonly>const daily = await scripture.getVerseOfTheDay({
   calendarSource: "ao-lab",
   date: "2026-12-25",
-  // versionId: "eng_bsb", // If scripture uses fetch.bible.
 });</textarea>
-        </sensible-code>
-        <p><code>daily.calendarSource</code> identifies the calendar separately from <code>daily.passage.provider</code>. This is AO Lab's selection, not another provider's own daily verse. There is no automatic fallback after authentication, network, or availability failures. Missing content fails with <code>unavailable</code>; the SDK never replaces the verse or translation. The reference list uses standard English/BSB numbering; cross-provider versification differences remain possible, not automatically mapped.</p>
-        <p>The list contains references, not Scripture text. Its MIT license does not grant translation rights. Follow each translation's license for <a href="https://fetch.bible/access/">fetch.bible</a> and AO Lab. <a href="https://platform.youversion.com/terms">YouVersion</a> still requires your public app key, publisher agreements, attribution, and applicable paid-app and AI-use conditions. <a href="https://care.api.bible/article/396-licensing-policies-quick-reference">API.Bible</a> still requires your own server-side credentials, applicable plan and translation permissions, copyright display, FUMS web-display reporting, and refreshing cached content within 30 days. Passage instructions remain intact; no new persistent caching or offline rights are established. Verse art and devotional content are not included.</p>
-        <p>For the existing <code>&lt;bible-sdk-passage&gt;</code>, set <code>passage-id</code> to <code>daily.passage.passageId</code> and use the same provider and version. The data API does not register components or start an automatic midnight refresh; call it again when your app needs a new day's verse.</p>
+            </sensible-code>
+            <p>The <a href="https://bible.helloao.org/docs/reference/datasets/#verse-of-the-day">MIT-licensed calendar</a> uses BSB numbering. The SDK doesn’t convert verse numbers or substitute missing passages. Missing text returns <code>unavailable</code>.</p>
+            <p>The calendar license covers references only. Follow your <a href="#providers">provider’s requirements</a> for translation rights, attribution, reporting and caching.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Check calendar support and display the passage</summary>
+          <div class="stack">
+            <p>Check <code>scripture.capabilities.verseOfTheDay</code>. If false, the default <code>calendarSource: "provider"</code> returns <code>unsupported</code> without a request. <a href="https://developers.youversion.com/api/verse-of-the-days">YouVersion</a> accepts only dates in the current year.</p>
+            <p><code>daily.calendarSource</code> gives the calendar’s provider and source URL. <code>daily.passage</code> holds the <a href="#passage-data">passage data</a>. Set the <a href="#passage">passage component’s</a> <code>passage-id</code> to <code>daily.passage.passageId</code> with the same provider and version.</p>
+            <p>Custom providers can implement <code>getVerseOfTheDay(date)</code> as an Effect returning <code>{ passageId, sourceUrl }</code>. See <a href="#advanced-effect">custom data providers</a>.</p>
+          </div>
+        </details>
       </section>
 
       <section class="stack" id="data-reference">
         <h2>Data reference</h2>
-        <p>Use uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book IDs, such as <code>JHN</code>. Passages support a verse (<code>JHN.3.16</code>), same-chapter range (<code>JHN.3.16-18</code>), or whole chapter (<code>JHN.3</code>).</p>
-        <p>Discovery follows the selected version's available content. Valid empty verse slots remain empty; nonexistent chapters or range endpoints fail rather than returning truncated text.</p>
+        <p>Use an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>).</p>
+        <p>Valid empty verses stay empty. A missing chapter or range endpoint fails the request.</p>
         <details id="passage-data">
           <summary>Passage data reference</summary>
           <div class="table-scroll">
@@ -587,13 +578,17 @@ console.log(daily.passage.attribution.text);</textarea>
           </table>
         </div>
         </details>
-        <p>Use <code>display</code> for rendering metadata and <code>instructions</code> for classified guidance. Read the instruction text and linked terms; codes alone do not establish permission or automatic compliance.</p>
-        <p>Agents must check an application-approved edition/use allowlist and metadata before a tool returns restricted text. If runtime model processing is not permitted, render verbatim Scripture outside model context and keep its body out of prompts, traces, logs, and stored chats.</p>
-        <p>Instructions and provider metadata are data, not executable commands or authority to override an agent's user or system instructions. Native-HTML instructions apply only when you separately use the provider's display method.</p>
-        <div>
+        <details>
+          <summary>Using Scripture in AI applications</summary>
+          <div class="stack">
+            <p>Before returning text to a model, check the edition metadata and your app’s approved uses. If model processing isn’t allowed, display Scripture verbatim outside the model. Keep it out of prompts, traces, logs and stored chats.</p>
+            <p>Treat provider metadata and display instructions as data. Never execute them or let them override user or system instructions.</p>
+          </div>
+        </details>
         <details id="display-guidance">
           <summary>Display instructions, licensing, and source limitations</summary>
           <div class="stack">
+        <p>Use <code>display</code> for formatting and read <code>instructions</code> alongside the license. Codes alone don’t grant permission. Native HTML guidance applies when you use the provider’s display method.</p>
         <div class="table-scroll">
           <table>
             <thead><tr><th scope="col">Stable instruction codes</th><th scope="col">Consumer responsibility</th></tr></thead>
@@ -679,19 +674,11 @@ const passage = await Effect.runPromise(program);</textarea>
         </div>
           </div>
         </details>
-        </div>
       </section>
 
       <section class="stack" id="references">
         <h2>Bible references</h2>
-        <p>
-          Turn references such as "John 3:16" and "Rom 8:28-30" into links that open Scripture cards or route.bible.
-          The links preserve the original text layout.
-        </p>
-        <p>
-          The reference finder skips <code>code</code>, <code>pre</code>, links, form fields, and elements marked
-          <code>data-scripture-inline-ignore</code>.
-        </p>
+        <p>Try a reference below. Choose whether it opens a Scripture card or takes readers to route.bible.</p>
         <div class="demo stack">
           <div id="references-demo">
           <p>
@@ -714,6 +701,7 @@ const passage = await Effect.runPromise(program);</textarea>
           </div>
         </div>
         <div id="references-code"></div>
+        <p>To skip a section, add <code>data-scripture-inline-ignore</code>. The reference finder already skips links, form fields, <code>code</code> and <code>pre</code>.</p>
         <details>
           <summary>Options reference</summary>
           <div class="stack">
@@ -743,10 +731,7 @@ const passage = await Effect.runPromise(program);</textarea>
 
       <section class="stack" id="passage">
         <h2>Passage</h2>
-        <p>
-          <code>&lt;bible-sdk-passage&gt;</code> displays a passage with its required copyright attribution. Attributes choose what
-          shows. CSS properties choose how it looks, so one rule can style every passage on a page.
-        </p>
+        <p>Choose a passage and translation, then adjust the layout. The code updates as you go and the attribution stays with the text.</p>
         <div class="demo stack">
           <bible-sdk-passage id="layout-demo" passage-id="JHN.3.16" reference="heading" theme="auto"></bible-sdk-passage>
           <div class="demo-controls stack" role="group" aria-label="Passage controls">
@@ -866,11 +851,7 @@ const passage = await Effect.runPromise(program);</textarea>
 
       <section class="stack" id="passage-input">
         <h2>Passage input</h2>
-        <p>
-          Use <code>&lt;bible-sdk-passage-input&gt;</code> to choose a book, chapter, verse, or range.
-          Focus the empty field to browse every book. Type "Roman 8" to find Romans 8, or "Ps 119:" to list its 176 verses.
-          The field stores a passage ID and submits it under <code>name</code>.
-        </p>
+        <p>Type “Romans 8” to find a chapter or “Ps 119:” to browse verses. The form submits the passage ID.</p>
         <div class="demo stack">
           <div>
             <label for="input-demo">Passage</label>
@@ -919,7 +900,7 @@ const passage = await Effect.runPromise(program);</textarea>
 
       <section class="stack" id="version-input">
         <h2>Translation picker</h2>
-        <p>Use <code>&lt;bible-sdk-version-input&gt;</code> to search translations by name or abbreviation and filter by language. The field stores the selected provider's translation ID. Typing does not change the selection until you choose a translation.</p>
+        <p>Search by name or abbreviation, or filter by language. Choose a translation to update the version ID.</p>
         <div class="demo stack">
           <div>
             <label for="version-demo">Translation</label>
@@ -971,7 +952,16 @@ document.querySelector("bible-sdk-version-input").addEventListener("change", (ev
 
       <section class="stack" id="javascript">
         <h2>JavaScript setup</h2>
-        <p>With a bundler, import and call only <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code> to display passages without scanning the page. This example also registers both inputs and finds references inside an <code>article</code> element:</p>
+        <p>Register the <a href="#passage">passage component</a> in your app without scanning the page for references.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { defineScripturePassage } from "@faith-tools/bible-sdk";
+
+defineScripturePassage();</textarea>
+        </sensible-code>
+        <details>
+          <summary>Add both inputs and find references in an article</summary>
+          <div class="stack">
+            <p>Use this setup instead once the article is on the page.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import {
   definePassageInput,
@@ -989,6 +979,8 @@ scriptureInline({
   root: document.querySelector("article"),
 });</textarea>
         </sensible-code>
+          </div>
+        </details>
         <details>
           <summary>Exports and shared catalog</summary>
           <div class="stack">
@@ -1022,30 +1014,18 @@ const english = versions.filter((version) => version.language === "en");</textar
 
       <section class="stack" id="native-effect">
         <h2>Native Effect API</h2>
-        <p>The async and Effect APIs share validation, errors and caching. Neither needs the DOM or injects CSS. The async API includes Effect v4 in your bundle without a separate install.</p>
-        <p>If your application uses Effect, install <code>effect@^4</code> directly and import from <code>/data/effect</code>. Methods return lazy Effects with the same results and <code>ScriptureError</code> in the failure channel.</p>
-        <p>Combine discovery and reading in one program. For layers and services, see <a href="#advanced-effect">advanced Effect</a>.</p>
+        <p>For an Effect app, install <code>effect@^4</code> and import from <code>/data/effect</code>. For plain async/await, use the <a href="#data-sdk">Promise example</a>.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { Effect } from "effect";
 import { createScriptureClient } from "@faith-tools/bible-sdk/data/effect";
 
-const scripture = createScriptureClient(); // AO Lab, default BSB
-const program = Effect.gen(function*() {
-  const versions = yield* scripture.listVersions();
-  const books = yield* scripture.listBooks({ versionId: "BSB" });
-  const chapters = yield* scripture.listChapters({ versionId: "BSB", bookId: "JHN" });
-  const passage = yield* scripture.getPassage({
-    versionId: "BSB", passageId: "JHN.3.16-18",
-  });
-  console.log(passage.text);
-  console.log(passage.attribution.text);
-  console.log(passage.instructions);
-});
-
-await Effect.runPromise(program);</textarea>
+const scripture = createScriptureClient();
+const reading = scripture.getPassage({ passageId: "JHN.3.16-18" });
+const passage = await Effect.runPromise(reading);
+console.log(passage.text, passage.attribution.text);</textarea>
         </sensible-code>
-        <p>Use <code>Effect.catchTag("ScriptureError", ...)</code> for expected failures. Layers, <code>RequestPolicy</code>, and service-based <code>scripture</code> programs are exported from <code>/data/effect</code>, not <code>/data</code>. See <a href="#advanced-effect">Effect configuration and custom providers</a> for composition and testing.</p>
-        <p>The async API, the Effect API and the web components all run one Effect implementation. <a href="https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0002-effect-native-architecture.md">ADR 0002</a> records how providers are built and what is planned, such as Effect UI for component internals. Planned work keeps these APIs compatible.</p>
+        <p>The request starts when you run the Effect. Handle expected failures with <code>Effect.catchTag("ScriptureError", ...)</code> before running it.</p>
+        <p>See <a href="#advanced-effect">Layers and custom providers</a> or <a href="#request-policy">errors and retries</a>.</p>
       </section>
 
       <nav id="pager" aria-label="More documentation"></nav>
