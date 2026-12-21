@@ -2,12 +2,14 @@
 
 /* Keep collapsed controls out of the tab order and code labels readable. */
 details:not([open])::details-content { visibility: hidden; }
-sensible-code .sensible-code-toolbar > span { color: var(--code-foreground); }
 :root sensible-code { --code-surface: var(--sheet); --code-foreground: var(--foreground); }
-sensible-code .sensible-code-toolbar { padding: 4px 10px 4px 14px; background: var(--tint); }
-sensible-code .sensible-code-actions button { min-height: 44px; padding-inline: 12px; font: 500 13px "Geist Variable"; border-radius: 24px; }
-sensible-code .sensible-code-actions [aria-pressed="true"] { background: var(--sheet); color: var(--foreground); border-color: var(--sub); }
-sensible-code .sensible-code-actions button:not([aria-pressed]) { min-width: 76px; }
+sensible-code:not([data-toolbar]) {
+  .sensible-code-toolbar > span { color: var(--code-foreground); }
+  .sensible-code-toolbar { padding: 4px 10px 4px 14px; background: var(--tint); }
+  .sensible-code-actions button { min-height: 44px; padding-inline: 12px; font: 500 13px "Geist Variable"; border-radius: 24px; }
+  .sensible-code-actions [aria-pressed="true"] { background: var(--sheet); color: var(--foreground); border-color: var(--sub); }
+  .sensible-code-actions button:not([aria-pressed]) { min-width: 76px; }
+}
 
 :root {
   --background: #fafaf9;

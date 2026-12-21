@@ -23,14 +23,44 @@ for (const button of form.querySelectorAll<HTMLButtonElement>(".examples button"
   };
 }
 
+const tabs = [...form.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+const [readTab, jsonTab, codeTab] = tabs;
+
+function selectTab(selected: HTMLButtonElement) {
+  for (const tab of tabs) {
+    const panel = document.getElementById(tab.getAttribute("aria-controls")!)!;
+    tab.tabIndex = tab === selected ? 0 : -1;
+    tab.setAttribute("aria-selected", String(tab === selected));
+    panel.hidden = tab !== selected && !tab.hidden;
+  }
+}
+
+for (const tab of tabs) {
+  tab.onclick = () => selectTab(tab);
+  tab.onkeydown = event => {
+    const choices = tabs.filter(item => !item.hidden && !item.disabled);
+    const index = choices.indexOf(tab);
+    let next: HTMLButtonElement;
+    switch (event.key) {
+      case "ArrowRight": next = choices[(index + 1) % choices.length]; break;
+      case "ArrowLeft": next = choices.at(index - 1)!; break;
+      case "Home": next = choices[0]; break;
+      case "End": next = choices.at(-1)!; break;
+      default: return;
+    }
+    event.preventDefault();
+    selectTab(next);
+    next.focus();
+  };
+}
+
 function resetView() {
   const available = !form.querySelector<HTMLElement>("#search-kind")!.parentElement!.hidden;
-  query.disabled = !available;
-  form.querySelector<HTMLInputElement>("[value=json]")!.disabled = !available;
-  const views = form.elements.namedItem("view") as RadioNodeList;
-  if (mobile.matches) views.value = "results";
-  else if (!available) views.value = "code";
-  else if (views.value === "results") views.value = "json";
+  query.disabled = jsonTab.disabled = !available;
+  readTab.hidden = !mobile.matches;
+  document.getElementById("read")!.role = mobile.matches ? "tabpanel" : "region";
+  const inspector = !available || codeTab.ariaSelected === "true" ? codeTab : jsonTab;
+  selectTab(mobile.matches ? readTab : inspector);
 }
 mobile.addEventListener("change", resetView);
 form.addEventListener("submit", resetView);
@@ -42,9 +72,9 @@ function addReadingLinks() {
   for (const row of results.querySelectorAll<HTMLElement>("[data-passage-id]")) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
-    const action = document.createElement("small");
-    action.textContent = "Read BSB via AO Lab";
-    summary.append(row.textContent!, action);
+    const id = document.createElement("small");
+    id.textContent = row.dataset.passageId!;
+    summary.append(row.textContent!, id);
     details.append(summary);
     details.ontoggle = () => {
       if (!details.open) return;

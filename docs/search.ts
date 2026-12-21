@@ -64,8 +64,8 @@ function reference(id: string) {
 }
 
 function displayJson() {
-  json.hidden = showJson ? !showJson.checked : false;
-  if (response && !json.hidden) showCode("search-json", "json", [JSON.stringify(response, null, 2)]);
+  if (showJson) json.hidden = !showJson.checked;
+  if (response && (!showJson || showJson.checked)) showCode("search-json", "json", [JSON.stringify(response, null, 2)]);
 }
 
 function render(page?: SearchResult) {

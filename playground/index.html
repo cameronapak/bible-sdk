@@ -23,14 +23,24 @@
     </header>
     <main>
       <form id="search-playground" autocomplete="off" aria-label="Search Scripture">
+        <div class="query">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="search-query" type="search" required pattern=".*\S.*" value="hope" aria-label="Search query" placeholder="Search Scripture" />
+          <button id="search-submit" type="submit">Search</button>
+        </div>
         <div class="controls">
-          <label>Provider<select id="search-provider">
+          <label><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></svg><select id="search-provider" aria-label="Provider">
             <option>YouVersion</option><option>API.Bible</option><option>AO Lab</option><option>fetch.bible</option><option>bible-api.com</option>
           </select></label>
-          <label>Results<select id="search-kind">
+          <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><select id="search-kind" aria-label="Result kind">
             <option value="passages">Passages</option><option value="images">Images</option><option value="videos">Videos</option><option value="topics">Topics</option><option value="all">All kinds</option>
           </select></label>
           <label class="live"><input type="checkbox" role="switch" id="search-live" /> Live search</label>
+          <div class="examples">Try
+            <button type="button" data-variant="ghost">hope</button>
+            <button type="button" data-variant="ghost">peace</button>
+            <button type="button" data-variant="ghost">love</button>
+          </div>
         </div>
         <p id="search-server" hidden>API.Bible supports passage search on your server only. <a href="/docs/#api-bible">Server setup ↗</a></p>
         <fieldset disabled hidden>
@@ -40,36 +50,29 @@
           <label>Page size<input id="search-size" type="number" min="1" max="99" value="5" required /></label>
           <p id="policy">Use a <a href="https://platform.youversion.com/" rel="noreferrer" target="_blank">public app key</a> approved for this site. Only YouVersion receives it. Leaving live mode clears it.</p>
         </fieldset>
-        <div class="query">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-          <input id="search-query" type="search" required pattern=".*\S.*" value="hope" aria-label="Search query" placeholder="Search Scripture" />
-          <button id="search-submit" type="submit">Search</button>
-        </div>
-        <div class="examples">Sample searches:
-          <button type="button" data-variant="ghost">hope</button>
-          <button type="button" data-variant="ghost">peace</button>
-          <button type="button" data-variant="ghost">love</button>
-        </div>
         <div class="workspace">
-          <div class="views" role="radiogroup" aria-label="View">
-            <label><input type="radio" name="view" value="results" checked />Results</label>
-            <label><input type="radio" name="view" value="json" />JSON</label>
-            <label><input type="radio" name="view" value="code" />Code</label>
+          <div class="views" role="tablist" aria-label="Explorer views">
+            <button type="button" role="tab" id="results-tab" aria-controls="read">Results</button>
+            <button type="button" role="tab" id="json-tab" aria-controls="search-json">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H7a2 2 0 0 0-2 2v4q0 3-3 3 3 0 3 3v4a2 2 0 0 0 2 2h2M15 3h2a2 2 0 0 1 2 2v4q0 3 3 3-3 0-3 3v4a2 2 0 0 1-2 2h-2"/></svg>JSON
+            </button>
+            <button type="button" role="tab" id="code-tab" aria-controls="snippet">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Code
+            </button>
           </div>
-          <section class="read" aria-label="Results">
+          <section id="read" aria-label="Results">
             <p id="search-status" role="status"></p>
+            <p id="reading-note">Open a passage to read the BSB via AO Lab.</p>
             <div id="search-output" hidden><div id="search-results" tabindex="-1"></div></div>
             <button type="button" id="search-next" data-variant="outline" hidden>Next page</button>
           </section>
-          <section class="inspect" aria-label="Inspector">
-            <div id="search-json" aria-label="SDK response JSON"></div>
-            <div class="snippet">
-              <sensible-button-group id="search-style" role="group" aria-label="SDK interface">
-                <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
-                <button type="button" data-variant="outline" aria-pressed="false">Effect</button>
-              </sensible-button-group>
-              <div id="search-code"></div>
+          <section id="search-json" role="tabpanel" aria-labelledby="json-tab" data-toolbar="copy"></section>
+          <section id="snippet" role="tabpanel" aria-labelledby="code-tab">
+            <div id="search-style" role="group" aria-label="SDK interface">
+              <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
+              <button type="button" data-variant="outline" aria-pressed="false">Effect</button>
             </div>
+            <div id="search-code" data-toolbar="copy"></div>
           </section>
         </div>
       </form>

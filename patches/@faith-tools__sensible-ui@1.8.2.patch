@@ -1,0 +1,54 @@
+diff --git a/src/css/code.css b/src/css/code.css
+index 112b3590fce9151cbb83ddab3f9e0834e9bc0602..e690ece26745321fe4913219843df462b7a6076d 100644
+--- a/src/css/code.css
++++ b/src/css/code.css
+@@ -61,7 +61,48 @@
+     max-width: 100%;
+     margin-inline-start: auto;
+   }
++}
++
++@layer utilities {
++  /* A host with its own title can keep the copy action and wrap by default. */
++  sensible-code[data-toolbar="copy"] .sensible-code-toolbar {
++    padding: 0;
++    background: transparent;
++  }
++
++  sensible-code[data-toolbar="copy"] :is(.sensible-code-toolbar > span, .sensible-code-wrap) {
++    display: none;
++  }
++
++  sensible-code[data-toolbar="copy"] .sensible-code-actions button:not([aria-pressed]) {
++    min-block-size: 44px;
++    min-inline-size: 7em;
++    border: none;
++    background: transparent;
++    color: var(--code-foreground);
++    box-shadow: none;
++    gap: 0.5em;
++  }
+-
++
++  sensible-code[data-toolbar="copy"] .sensible-code-actions button:not([aria-pressed])::before {
++    content: "";
++    inline-size: 1.1em;
++    block-size: 1.1em;
++    background: currentColor;
++    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='8' y='8' width='13' height='13' rx='2'/%3E%3Cpath d='M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2'/%3E%3C/svg%3E") center / contain no-repeat;
++  }
++
++  sensible-code[data-toolbar="copy"] .sensible-code-actions button:not([aria-pressed]):hover {
++    background: color-mix(in oklab, currentColor 7%, transparent);
++  }
++
++  sensible-code[data-toolbar="copy"] .sensible-code-actions button:focus-visible {
++    outline: 2px solid currentColor;
++    outline-offset: -3px;
++  }
++}
++
++@layer components {
+   sensible-code > :is(pre, textarea) {
+     overflow: auto;
+     margin: 0;
