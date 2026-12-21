@@ -9,6 +9,7 @@
       content="Bring Scripture to your app with one JavaScript SDK. Compare five Bible APIs, translation permissions, reader privacy and offline options."
     />
     <link rel="canonical" href="https://bible-sdk.com/" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/home.css" />
     <script>
       document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches);
@@ -49,8 +50,8 @@
               to five Bible providers through one JavaScript SDK.
             </p>
             <div class="actions">
-              <a class="button" href="#example">Try the example ↓</a>
-              <a class="button" data-variant="outline" href="#compare">Compare providers</a>
+              <a class="button" href="/docs/">Read the docs →</a>
+              <a class="button" data-variant="outline" href="#example">Try the example ↓</a>
             </div>
             <a class="quick" href="/docs/#getting-started">No build step? Copy the HTML script tag →</a>
           </section>
@@ -97,7 +98,7 @@
             <sensible-button-group class="choices" role="group" aria-label="Passage provider"></sensible-button-group>
             <form id="translations">
               <select aria-label="Translation for Psalm 119:105" aria-describedby="privacy"></select>
-              <button data-variant="outline">Load verse</button>
+              <button data-variant="outline" aria-describedby="privacy">Load verse</button>
               <small id="privacy"></small>
               <small role="status"></small>
             </form>
@@ -122,7 +123,7 @@
             <svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6" /></svg>
             <h2>Respect your readers</h2>
             <p>See who receives each request, what gets stored, and which sources allow offline reading.</p>
-            <a href="#compare">Compare privacy ↓</a>
+            <a href="#compare">Compare providers ↓</a>
           </section>
         </div>
         <section class="demo" id="example">
@@ -160,7 +161,7 @@
                   browser calls.
                 </small>
               </div>
-              <div data-sample="bible-api" hidden>
+              <div data-sample="bible-api" inert>
                 <small>
                   Plain text may omit formatting. Keep source notices. Hosted requests are logged.
                 </small>

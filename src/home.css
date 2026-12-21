@@ -5,12 +5,26 @@
 @import "@faith-tools/sensible-ui/code/css";
 @import "./site.css";
 
+/* A late font swap can move the navigation onto another line. */
+@font-face {
+  font-family: "Home Geist";
+  font-weight: 100 900;
+  font-display: optional;
+  src: url("/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+}
+body { font-family: "Home Geist", system-ui; }
+
 [hidden] { display: none !important; }
 button,
 a.button { border-radius: 40px; min-height: 44px; padding-inline: 17px; gap: 8px; font-family: inherit; }
 a { color: inherit; text-underline-offset: 4px; }
-a:hover { text-decoration: underline; }
-a.button:hover { text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  a:not(.button):hover { text-decoration: underline; }
+  .compare .grid strong a:hover { text-decoration-color: currentColor; }
+}
+:is(a, button, select, summary) { touch-action: manipulation; }
+:is(button, a.button, summary) { user-select: none; -webkit-user-select: none; }
+:is(#reading, #privacy, .demo details) a { text-decoration: underline; text-decoration-color: var(--sub); }
 sensible-button-group button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
 :focus-visible { outline: 2px solid #4885b3; outline-offset: 3px; }
 svg {
@@ -32,7 +46,7 @@ nav,
 footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 header,
 footer { justify-content: space-between; }
-.choices { gap: 3px; }
+.choices { gap: 3px; min-height: 44px; }
 .wrap { max-width: 1100px; margin: auto; width: 92%; }
 header { padding: 24px 0; }
 .brand { font-weight: 660; letter-spacing: -0.05em; font-size: 21px; gap: 9px; }
@@ -61,7 +75,7 @@ small { display: block; color: var(--sub); font-size: 14px; }
 .split { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6%; padding: 52px 0 72px; }
 .split > * { min-width: 0; }
 .actions { gap: 10px; }
-.actions a { font-weight: 520; }
+.actions a { font-size: 14px; font-weight: 520; }
 .art { width: 100%; height: auto; display: block; stroke: none; color: var(--foreground); }
 .verse { max-width: 460px; margin: auto; text-align: center; }
 .verse blockquote {
@@ -72,12 +86,17 @@ small { display: block; color: var(--sub); font-size: 14px; }
   margin: 16px 0 9px;
 }
 .verse small { font-size: 13px; }
-.verse .choices { margin: 12px auto 8px; }
-#translations { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 370px; margin: auto; }
-#translations select { min-width: 0; height: 44px; border-radius: 24px; padding-left: 14px; font: inherit; font-size: 14px; }
+.verse .choices { margin: 12px auto 10px; background: var(--tint); border-radius: 30px; padding: 3px; min-height: 50px; }
+.verse .choices button { flex: 1; min-width: 128px; }
+#translations { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 410px; margin: auto; }
+#translations select { min-width: 0; height: 44px; border-radius: 24px; padding-left: 14px; font: inherit; font-size: 16px; }
 #translations button { min-width: 116px; padding-inline: 10px; }
 #translations small { grid-column: 1 / -1; font-size: 12px; }
-#translations [role=status] { min-height: 18px; }
+#privacy { min-height: 3em; text-wrap: balance; }
+#privacy a { display: block; width: fit-content; margin: auto; }
+#translations [role=status] { min-height: 1.5em; }
+/* Two verse lines, up to three lines of attribution, and the license. */
+#reading { display: flow-root; font-size: clamp(21px, 2vw, 26px); min-height: calc(2.65em + 107px); }
 #live-passage { overflow-wrap: anywhere; }
 #live-passage blockquote { white-space: pre-wrap; text-wrap: balance; }
 .verse .limitation { min-height: 20px; margin-top: 3px; font-size: 12px; }
@@ -113,8 +132,10 @@ small { display: block; color: var(--sub); font-size: 14px; }
 .filter button { font-size: 14px; padding: 0 14px; }
 .compare > small { margin-top: 16px; max-width: 88ch; }
 .demo { padding: 66px 0; border-bottom: 1px solid var(--border); }
-.demo .split { padding: 0; grid-template-columns: 0.85fr 1.15fr; gap: 6%; }
+.demo .split { padding: 0; grid-template-columns: 0.85fr 1.15fr; gap: 6%; align-items: start; }
 .panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   background: var(--sheet);
   border: 1px solid var(--border);
   box-shadow: var(--shade);
@@ -122,7 +143,12 @@ small { display: block; color: var(--sub); font-size: 14px; }
   overflow: hidden;
   min-width: 0;
 }
-.panel .choices { padding: 9px 10px; }
+.panel .choices { padding: 9px 10px; min-height: 62px; }
+/* Stack both variants so wrapping in the longer example sets the row size. */
+#example-code { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 386px; }
+#example-code > * { grid-area: 1 / 1; }
+.panel > [data-sample] { grid-area: 3 / 1; }
+.panel [inert] { visibility: hidden; }
 .panel small { padding: 14px 18px; min-height: 70px; }
 .install {
   display: flex;
@@ -138,7 +164,7 @@ small { display: block; color: var(--sub); font-size: 14px; }
 .install code { font: 13px var(--font-mono); overflow-wrap: anywhere; }
 .install button { padding: 0 12px; }
 .demo details { margin-top: 18px; }
-.demo details a { display: block; padding: 10px 0; font-size: 14px; }
+.demo details a { font-size: 14px; }
 sensible-code {
   --code-surface: var(--sheet);
   --code-foreground: var(--foreground);
@@ -150,7 +176,9 @@ sensible-code {
 .panel pre code { line-height: 21px; }
 .panel pre code { font-size: 13px; }
 
-details { border: 0; cursor: default; }
+details { border: 0; cursor: default; translate: none; transition: none; }
+summary { cursor: pointer; }
+details:has(summary:focus-visible) summary::after { transition: none; }
 details p { max-width: 72ch; margin-bottom: 12px; }
 footer { padding: 20px 0 38px; }
 footer small { font-size: 13px; }
@@ -203,7 +231,12 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .steps section { display: flex; flex-direction: column; align-items: flex-start; }
 .steps a { margin-top: auto; }
 .steps svg { flex: none; }
-button, a.button { transition: none; }
+button, a.button { transition: scale 120ms var(--ease-out); }
+:is(button, a.button):active { transition-duration: 75ms; }
+:is(button, a.button):focus-visible { scale: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  button, a.button, details > summary::after { transition: none; }
+}
 #compare .grid span { min-width: 0; }
 #compare .grid strong { overflow-wrap: anywhere; }
 
@@ -215,7 +248,6 @@ button, a.button { transition: none; }
 .demo .install { margin-top: 28px; }
 .compare h2 { font-size: clamp(27px, 3vw, 36px); }
 .compare .grid strong a { text-decoration-color: var(--border); }
-.compare .grid strong a:hover { text-decoration-color: currentColor; }
 .compare .grid [data-key] { line-height: 1.55; }
 .explore { border-top: 1px solid var(--border); padding: 46px 0 38px; }
 .explore h2 { font-size: 30px; }
@@ -227,7 +259,7 @@ button, a.button { transition: none; }
 #agents summary { min-height: 52px; }
 #agents button { margin-right: 12px; vertical-align: middle; }
 #agents a { font-size: 14px; }
-.steps a { padding: 6px 0; }
+.steps a, .demo details a { display: flex; align-items: center; min-height: 44px; }
 .verse blockquote { min-height: 2.65em; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .guide-head .filter { margin: 0; }
@@ -269,10 +301,16 @@ button, a.button { transition: none; }
   .filter button { padding-inline: 9px; }
 }
 
-@media (max-width: 370px) {
+@media (max-width: 450px) {
   #translations { grid-template-columns: 1fr; }
-  #translations button { justify-self: center; }
+  #translations button { width: 100%; }
+  .actions a.button { flex: 1; }
+}
+
+@media (max-width: 370px) {
   .verse blockquote { font-size: 18px; }
+  #reading { min-height: 192px; }
+  #privacy { min-height: 4.5em; }
   nav { width: 100%; justify-content: space-between; }
   nav a { font-size: 12px; }
   .brand { font-size: 16px; }

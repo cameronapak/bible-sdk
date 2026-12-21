@@ -64,11 +64,13 @@ let provider;
 let request = 0;
 let expiry;
 
-function showCode(versionId) {
-  const api = provider === "bible-api";
+function exampleCode(value, versionId) {
+  const api = value === "bible-api";
   const code = document.createElement("sensible-code");
+  code.dataset.sample = value;
   code.setAttribute("language", "javascript");
-  code.dataset.wrap = document.querySelector("#example-code sensible-code")?.dataset.wrap ?? "true";
+  code.dataset.toolbar = "copy";
+  code.dataset.wrap = "true";
   const source = document.createElement("textarea");
   source.readOnly = true;
   source.textContent = `import { createScriptureClient }
@@ -82,21 +84,23 @@ const p = await bible.getPassage({
 console.log(p.text, p.attribution,
   p.licenses, p.instructions);`;
   code.append(source);
-  document.querySelector("#example-code").replaceChildren(code);
+  return code;
 }
 
-function showTerms() {
+function showEdition() {
   const source = sources[provider];
   const terms = document.createElement("a");
   terms.href =
     source.editions[select.selectedIndex][2] ?? "https://github.com/seven1m/open-bibles#translation-details";
-  terms.textContent = "Edition terms";
-  document.querySelector("#privacy").replaceChildren(terms, ` · Loading shares your IP with ${source.name}.`);
-}
-select.onchange = () => {
-  showTerms();
+  terms.textContent = "Translation terms";
+  document.querySelector("#privacy").replaceChildren(`${source.name} sees your IP address when you load a verse. `, terms);
+  document.querySelector("#example-code").replaceChildren(
+    ...Object.entries(sources).map(([id, { editions }]) => exampleCode(id, id === provider ? select.value : editions[0][0])),
+  );
+  for (const sample of document.querySelectorAll(".panel [data-sample]")) sample.inert = sample.dataset.sample !== provider;
   status.textContent = "";
-};
+}
+select.onchange = showEdition;
 
 function chooseProvider(value) {
   if (value === provider) return;
@@ -104,15 +108,13 @@ function chooseProvider(value) {
   request++;
   clearTimeout(expiry);
   clearPassage();
-  status.textContent = "";
   load.disabled = select.disabled = false;
   load.ariaBusy = "false";
   for (const control of document.querySelectorAll(".choices button"))
     control.ariaPressed = String(control.value === value);
-  for (const sample of document.querySelectorAll("[data-sample]")) sample.hidden = sample.dataset.sample !== value;
+  for (const sample of document.querySelectorAll("#reading [data-sample]")) sample.hidden = sample.dataset.sample !== value;
   select.replaceChildren(...sources[value].editions.map(([id, title]) => new Option(title, id)));
-  showTerms();
-  showCode(select.value);
+  showEdition();
 }
 
 for (const group of document.querySelectorAll(".choices")) {
@@ -150,7 +152,7 @@ form.onsubmit = async (event) => {
     clearTimeout(expiry);
     for (const sample of document.querySelectorAll("#reading [data-sample]")) sample.hidden = true;
     const quote = live.querySelector("blockquote");
-    quote.textContent = passage.text;
+    quote.textContent = passage.text.trim().replace(/\n+/g, "\n");
     quote.dir = passage.display.direction ?? "auto";
     document.querySelector("#credit").textContent = `Psalm 119:105 · ${passage.attribution.text}`;
     const rights = document.querySelector("#rights");
@@ -171,11 +173,11 @@ form.onsubmit = async (event) => {
         document.querySelector("#credit").replaceChildren(`Psalm 119:105 · ${before}`, link, after);
       } else {
         link.textContent = url === license?.url ? "Edition" : "Source";
-        rights.append(" · ", link);
+        if (rights.textContent) rights.append(" · ");
+        rights.append(link);
       }
     }
     live.hidden = false;
-    showCode(versionId);
     status.textContent = "";
     if (passage.cache)
       expiry = setTimeout(() => {
@@ -184,7 +186,7 @@ form.onsubmit = async (event) => {
       }, passage.cache.expiresAt - Date.now());
   } catch {
     if (current === request)
-      status.textContent = "Couldn’t load this edition. The reading hasn’t changed. Try again.";
+      status.textContent = "Couldn’t load this verse. Try again.";
   } finally {
     if (current === request) {
       select.disabled = load.disabled = false;
