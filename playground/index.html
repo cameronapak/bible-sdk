@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Explorer | Bible SDK</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script>document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches)</script>
+    <script type="module" src="./explorer.ts"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/" class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" /></svg>
+        Bible SDK
+      </a>
+      <h1>Explorer</h1>
+      <a href="/docs/#search">Docs ↗</a>
+      <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
+        <svg class="moon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg>
+        <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      </button>
+    </header>
+    <main>
+      <form id="search-playground" autocomplete="off" aria-label="Search Scripture">
+        <div class="controls">
+          <label>Provider<select id="search-provider">
+            <option>YouVersion</option><option>API.Bible</option><option>AO Lab</option><option>fetch.bible</option><option>bible-api.com</option>
+          </select></label>
+          <label>Results<select id="search-kind">
+            <option value="passages">Passages</option><option value="images">Images</option><option value="videos">Videos</option><option value="topics">Topics</option><option value="all">All kinds</option>
+          </select></label>
+          <label class="live"><input type="checkbox" role="switch" id="search-live" /> Live search</label>
+        </div>
+        <p id="search-server" hidden>API.Bible supports passage search on your server only. <a href="/docs/#api-bible">Server setup ↗</a></p>
+        <fieldset disabled hidden>
+          <label>YouVersion public app key<input type="password" id="search-key" pattern=".*\S.*" required autocomplete="off" aria-describedby="policy" /></label>
+          <label>Version ID<input id="search-version" value="3034" required inputmode="numeric" pattern="[1-9][0-9]*" /></label>
+          <label>Language<input id="search-language" value="en" required pattern="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*" /></label>
+          <label>Page size<input id="search-size" type="number" min="1" max="99" value="5" required /></label>
+          <p id="policy">Use a <a href="https://platform.youversion.com/" rel="noreferrer" target="_blank">public app key</a> approved for this site. Only YouVersion receives it. Leaving live mode clears it.</p>
+        </fieldset>
+        <div class="query">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="search-query" type="search" required pattern=".*\S.*" value="hope" aria-label="Search query" placeholder="Search Scripture" />
+          <button id="search-submit" type="submit">Search</button>
+        </div>
+        <div class="examples">Sample searches:
+          <button type="button" data-variant="ghost">hope</button>
+          <button type="button" data-variant="ghost">peace</button>
+          <button type="button" data-variant="ghost">love</button>
+        </div>
+        <div class="workspace">
+          <div class="views" role="radiogroup" aria-label="View">
+            <label><input type="radio" name="view" value="results" checked />Results</label>
+            <label><input type="radio" name="view" value="json" />JSON</label>
+            <label><input type="radio" name="view" value="code" />Code</label>
+          </div>
+          <section class="read" aria-label="Results">
+            <p id="search-status" role="status"></p>
+            <div id="search-output" hidden><div id="search-results" tabindex="-1"></div></div>
+            <button type="button" id="search-next" data-variant="outline" hidden>Next page</button>
+          </section>
+          <section class="inspect" aria-label="Inspector">
+            <div id="search-json" aria-label="SDK response JSON"></div>
+            <div class="snippet">
+              <sensible-button-group id="search-style" role="group" aria-label="SDK interface">
+                <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
+                <button type="button" data-variant="outline" aria-pressed="false">Effect</button>
+              </sensible-button-group>
+              <div id="search-code"></div>
+            </div>
+          </section>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

@@ -15,7 +15,7 @@ const next = form.querySelector<HTMLButtonElement>("#search-next")!;
 const status = form.querySelector("[role=status]")!;
 const results = form.querySelector<HTMLElement>("#search-results")!;
 const output = form.querySelector<HTMLElement>("#search-output")!;
-const showJson = input("show-json");
+const showJson = form.querySelector<HTMLInputElement>("#search-show-json");
 const json = form.querySelector<HTMLElement>("#search-json")!;
 const styles = document.querySelectorAll<HTMLButtonElement>("#search-style button");
 let response: SearchResult | undefined;
@@ -26,20 +26,31 @@ let pageNumber = 0;
 type Groups = Pick<SearchResult<"all">, Exclude<SearchKind, "all" | "videos">> & {
   videos: readonly (VideoSummary & { title?: string })[];
 };
-const samples: Groups = {
-  passages: ["ROM.15.13", "HEB.11.1", "ROM.12.12"].map(sourceId => ({ sourceId, passageId: sourceId })),
-  images: [{ id: "example-image", passageId: "ROM.15.13" }],
-  videos: [{ id: "example-video" }],
-  topics: [{ text: "Hope", subtopics: ["Faith", "Encouragement"] }],
-};
+const examples = new Map([
+  ["hope", { ids: ["ROM.15.13", "HEB.11.1", "ROM.12.12"], related: ["Faith", "Encouragement"] }],
+  ["peace", { ids: ["JHN.14.27", "PHP.4.7", "ISA.26.3"], related: ["Rest", "Trust"] }],
+  ["love", { ids: ["1CO.13.4-7", "JHN.3.16", "1JN.4.19"], related: ["Kindness", "Grace"] }],
+]);
+// The embedded demo has a fixed example. Explorer keeps its query outside the live settings.
+const queryInput = input("query");
+const editable = !settings.contains(queryInput);
+const exampleQuery = () => editable ? queryInput.value.trim() : queryInput.defaultValue;
 
 function samplePage(): SearchResult {
-  const base = { query: "hope", nextCursor: null, provider: "youversion" };
+  const query = exampleQuery();
+  const example = examples.get(query.toLowerCase());
+  const samples: Groups = {
+    passages: (example?.ids ?? []).map(sourceId => ({ sourceId, passageId: sourceId })),
+    images: example ? [{ id: "example-image", passageId: example.ids[0] }] : [],
+    videos: example ? [{ id: "example-video" }] : [],
+    topics: example ? [{ text: query[0].toUpperCase() + query.slice(1), subtopics: example.related }] : [],
+  };
+  const base = { query, nextCursor: null, provider: "youversion" };
   const versionId = input("version").defaultValue;
   switch (kind.value) {
     case "all": return { ...base, kind: "all", versionId, ...samples };
     case "topics": return { ...base, kind: "topics", items: samples.topics };
-    case "videos": return { ...base, kind: "videos", items: [{ id: "example-video", title: "What is hope?" }] };
+    case "videos": return { ...base, kind: "videos", items: example ? [{ id: "example-video", title: `What is ${query}?` }] : [] };
     case "images": return { ...base, kind: "images", versionId, items: samples.images };
     default: return provider.value === "API.Bible"
       ? { ...base, provider: "api-bible", kind: "passages", versionId: "bba9f40183526463-01", items: samples.passages, total: samples.passages.length }
@@ -53,13 +64,14 @@ function reference(id: string) {
 }
 
 function displayJson() {
-  json.hidden = !showJson.checked;
+  json.hidden = showJson ? !showJson.checked : false;
   if (response && !json.hidden) showCode("search-json", "json", [JSON.stringify(response, null, 2)]);
 }
 
 function render(page?: SearchResult) {
   response = page;
-  output.hidden = showJson.parentElement!.hidden = !page;
+  output.hidden = !page;
+  if (showJson) showJson.parentElement!.hidden = !page;
   json.replaceChildren();
   results.replaceChildren();
   if (!page) return 0;
@@ -92,6 +104,7 @@ function render(page?: SearchResult) {
         row.append(hit.text, subtopics);
       } else if ("sourceId" in hit) {
         row.append(hit.reference ?? (hit.passageId ? reference(hit.passageId) : hit.sourceId));
+        if (hit.passageId) row.dataset.passageId = hit.passageId;
       } else if ("passageId" in hit) {
         row.append(`Image · ${reference(hit.passageId)}`);
       } else {
@@ -101,6 +114,7 @@ function render(page?: SearchResult) {
     }
     results.append(list);
   }
+  results.dispatchEvent(new Event("render"));
   return count;
 }
 
@@ -135,8 +149,11 @@ function update(event?: Event) {
       status.textContent = `${provider.value} has no native search. The SDK returns “unsupported” without sending a request.`;
       return;
     }
-    status.textContent = "Example results for “hope” · No request sent";
-    render(samplePage());
+    const count = render(samplePage());
+    status.textContent = !editable ? "Example results for “hope” · No request sent"
+      : count ? `${count} example ${count === 1 ? "result" : "results"} for “${exampleQuery()}”`
+      : youversion ? "No sample for this query. Try hope, peace or love, or turn on Live search to search YouVersion."
+      : "No sample for this query. Try hope, peace or love, or run the server code for your query.";
     return;
   }
   for (const [name, kinds] of Object.entries({
@@ -151,7 +168,7 @@ function update(event?: Event) {
 
 function request(): SearchOptions<"youversion"> {
   const value = (name: string) => live.checked ? input(name).value : input(name).defaultValue;
-  const query = value("query");
+  const query = live.checked ? value("query") : exampleQuery();
   const versionId = value("version");
   const language = value("language");
   const pageSize = Number(value("size"));
@@ -175,7 +192,7 @@ function showSearchCode() {
         'const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });');
       break;
     case "API.Bible":
-      options = { query: input("query").defaultValue, pageSize: Number(input("size").defaultValue) };
+      options = { query: exampleQuery(), pageSize: Number(input("size").defaultValue) };
       lines.unshift("// Server only. Use an edition licensed for your app.");
       lines.push('import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";', "",
         'const apiKey = process.env.API_DOT_BIBLE_API_KEY;',
@@ -197,7 +214,7 @@ function showSearchCode() {
   lines.push("const client = createScriptureClient({ provider });", "");
   if (!options) {
     lines.push("console.log(client.capabilities.search); // false");
-  } else if (settings.querySelector("input:invalid:not(#search-key)")) {
+  } else if (form.querySelector("input:invalid:not(#search-key)")) {
     lines.push("// Complete the search fields above to generate the request.");
   } else {
     if (effect) lines.unshift('import { Effect } from "effect";');
@@ -249,7 +266,7 @@ async function search(more: boolean) {
   }
 }
 
-showJson.addEventListener("change", displayJson);
+showJson?.addEventListener("change", displayJson);
 for (const style of styles) {
   style.addEventListener("click", () => {
     for (const button of styles) button.setAttribute("aria-pressed", String(button === style));
@@ -260,8 +277,15 @@ provider.addEventListener("change", update);
 kind.addEventListener("change", update);
 live.addEventListener("change", update);
 settings.addEventListener("input", update);
+if (editable) queryInput.addEventListener("input", () => {
+  if (live.checked) return update();
+  render();
+  showSearchCode();
+  status.textContent = "Press Search to check the examples.";
+});
 form.addEventListener("submit", event => {
   event.preventDefault();
+  if (!live.checked) return update();
   void search(false);
 });
 next.addEventListener("click", () => void search(true));

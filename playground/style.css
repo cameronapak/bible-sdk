@@ -1,0 +1,86 @@
+@import "@faith-tools/sensible-ui";
+@import "@faith-tools/sensible-ui/code/css";
+@import "@faith-tools/sensible-ui/spinner";
+@import "../src/site.css";
+
+[hidden] { display: none !important; }
+:root { --accent-ink: #216453; --font-sans: "Geist Variable", system-ui; }
+:root.dark { --accent-ink: #94dbc2; }
+header, main { width: min(92%, 1260px); margin: auto; padding: 0; }
+header, .brand, .controls, .live, .examples, .views, .views label { display: flex; align-items: center; }
+header { gap: 16px; min-height: 76px; border-bottom: 1px solid var(--border); }
+header a { text-decoration: none; color: inherit; font-weight: 500; }
+header a:hover { text-decoration: underline; }
+svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.brand, h1 { font-size: 21px; letter-spacing: -.045em; }
+.brand { gap: 8px; font-weight: 660; }
+.brand svg { width: 30px; }
+h1 { margin: 0 auto 0 0; font-weight: 450; color: var(--sub); }
+h1::before { content: "/"; margin-right: 16px; color: var(--border); }
+form { display: block; margin: 28px 0 60px; }
+.controls label:not(.live), fieldset label { display: block; min-width: 0; }
+.controls, fieldset { gap: 14px; align-items: end; }
+.controls label, fieldset label { font-size: 13px; color: var(--sub); }
+select, fieldset input { display: block; margin-top: 5px; background-color: var(--sheet); color: var(--foreground); font-size: 16px; width: 100%; }
+select { min-width: 168px; }
+select, fieldset input, .live, #theme, #search-style button, .examples button, #search-next { min-height: 44px; }
+.live { margin-left: auto; gap: 8px; cursor: pointer; }
+fieldset { margin-top: 14px; display: grid; grid-template-columns: 2fr repeat(2, 1fr); border: none; padding: 0; }
+fieldset p, #search-server, .examples { color: var(--sub); font-size: 14px; }
+fieldset p { grid-column: 1/-1; }
+#search-server { margin-top: 14px; }
+.query { position: relative; margin-top: 18px; }
+.query svg { position: absolute; z-index: 1; pointer-events: none; top: 50%; left: 20px; transform: translateY(-50%); color: var(--sub); }
+#search-query { font-size: 21px; height: 66px; padding: 0 126px 0 56px; background: var(--sheet); border-radius: 16px; box-shadow: var(--shade); }
+#search-submit { position: absolute; right: 9px; top: 9px; height: 48px; width: 104px; background: var(--accent-ink); color: var(--background); }
+#search-submit:hover { filter: brightness(1.12); }
+.examples { margin-block: 5px; gap: 2px; }
+.examples button { padding: 0 12px; color: var(--accent-ink); }
+form:has(#search-live:checked) .examples, form:has(#search-query:disabled) :is(.examples, .query) { display: none; }
+.workspace { margin-top: 22px; display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 4%; grid-template-rows: auto 1fr; overflow-wrap: anywhere; }
+.workspace > * { min-width: 0; }
+.read { grid-area: 1 / 1 / 3 / 2; }
+.views { grid-column: 2; gap: 6px; margin-bottom: 12px; }
+.views label { min-height: 44px; padding: 0 18px; font-weight: 550; color: var(--sub); border-radius: 10px; cursor: pointer; }
+.views label:hover { background: var(--tint); }
+.views label:has(:checked) { background: var(--foreground); color: var(--background); }
+.views label:has(:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.views input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.views label:first-child, .workspace:has([value=json]:checked) .snippet, .workspace:has([value=code]:checked) #search-json { display: none; }
+#search-style { margin-bottom: 12px; }
+.inspect pre { max-height: 68dvh; }
+#search-json:empty::before { content: "Run a search to inspect the JSON response."; color: var(--sub); }
+#search-status { min-height: 56px; margin: 0; padding: 9px 0; font-size: 19px; font-weight: 550; letter-spacing: -.025em; }
+#search-results ul { list-style: none; padding: 0; }
+#search-results h4 { margin: 20px 0 8px; font-size: 14px; color: var(--sub); }
+#search-results li { border-top: 1px solid var(--border); font-size: 19px; font-weight: 530; letter-spacing: -.02em; }
+#search-results li:not(:has(details)), summary { padding: 20px 0; }
+#search-results span { display: block; font-size: 14px; font-weight: 450; color: var(--sub); letter-spacing: normal; }
+details { border: none; }
+summary { grid-template-columns: 1fr auto auto; align-items: center; cursor: pointer; }
+summary small { color: var(--accent-ink); font-size: 14px; letter-spacing: normal; }
+summary:hover small { text-decoration: underline; }
+bible-sdk-passage { display: block; padding-inline: 0; font-weight: 400; letter-spacing: normal; --scripture-font-size: 18px; }
+@media (max-width: 760px) {
+  header { min-height: 64px; gap: 8px; }
+  .brand, h1 { font-size: 17px; }
+  h1::before { margin-right: 8px; }
+  form { margin-top: 16px; }
+  .controls { flex-wrap: wrap; gap: 4px 10px; }
+  .controls label:not(.live) { flex: 1 1 40%; min-width: 0; }
+  select { min-width: 0; }
+  .live { margin: 0; }
+  fieldset { grid-template-columns: repeat(2, 1fr); }
+  fieldset label:first-child { grid-column: 1/-1; }
+  .query { margin-top: 6px; }
+  #search-query { padding-left: 42px; padding-right: 104px; font-size: 18px; }
+  .query svg { left: 12px; }
+  #search-submit { width: 84px; }
+  .examples button { padding-inline: 8px; }
+  .workspace { display: block; margin-top: 14px; }
+  .views label:first-child { display: flex; }
+  .views label { flex: 1; justify-content: center; }
+  .workspace:has([value=results]:checked) .inspect, .workspace:not(:has([value=results]:checked)) .read { display: none; }
+  #search-results li { font-size: 17px; }
+  summary small { font-size: 12px; }
+}
