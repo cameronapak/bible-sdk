@@ -64,6 +64,7 @@
   },
   "types": "./dist/types/index.d.ts",
   "sideEffects": [
+    "./docs/search.ts",
     "./dist/bible-sdk.js",
     "./dist/scripture-inline.js"
   ],
