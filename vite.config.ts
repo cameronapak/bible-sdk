@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import pkg from "./package.json" with { type: "json" };
+import { site } from "./scripts/site.ts";
 
 // `vite build` makes the drop-in browser script for script tags and CDNs.
 // `vite build --mode lib` makes the ES module for bundlers, leaving dependencies to the bundler.
@@ -10,7 +11,7 @@ export default defineConfig(({ mode, command }) => ({
   publicDir: mode === "site" || command === "serve" ? "public" : false,
   envPrefix: ["VITE_", "YVP_"],
   server: { host: true, allowedHosts: true },
-  plugins: [{
+  plugins: [(mode === "site" || command === "serve") && site, {
     name: "distribution-notices",
     async generateBundle(_options, bundle) {
       if (mode === "lib") return; // npm includes the notices alongside LICENSE.md.

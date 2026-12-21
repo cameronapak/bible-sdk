@@ -61,7 +61,7 @@
               <defs>
                 <clipPath id="cut"><path d="M5 154Q65 4 250 4T495 154Q378 222 250 222T5 154" /></clipPath>
               </defs>
-              <g clip-path="url(#cut)" id="hills"></g>
+              <!--ssg:Hills-->
             </svg>
             <div aria-live="polite" id="reading">
               <div data-sample="ao-lab">
@@ -87,11 +87,11 @@
               </div>
               <div id="live-passage"></div>
             </div>
-            <sensible-button-group class="choices" role="group" aria-label="Passage provider"></sensible-button-group>
+            <!--ssg:PassageProviders-->
             <form id="translations">
-              <select aria-label="Translation for Psalm 119:105" aria-describedby="privacy"></select>
-              <button data-variant="outline" aria-describedby="privacy">Load verse</button>
-              <small id="privacy"></small>
+              <!--ssg:Editions-->
+              <button disabled data-variant="outline" aria-describedby="privacy">Load verse</button>
+              <small id="privacy">AO Lab sees your IP address when you load a verse. <a href="https://berean.bible/terms.htm">Translation terms</a></small>
               <small role="status"></small>
             </form>
           </div>
@@ -147,8 +147,8 @@
               </details>
             </div>
             <div class="panel">
-              <sensible-button-group class="choices" role="group" aria-label="Example provider"></sensible-button-group>
-              <div id="example-code"></div>
+              <!--ssg:ExampleProviders-->
+              <div id="example-code"><!--ssg:PsalmCode--></div>
               <div data-sample="ao-lab">
                 <small>
                   No key or SDK telemetry. AO Lab receives the request, including the reader’s IP on direct
@@ -257,6 +257,7 @@
               <a href="https://github.com/cameronapak/bible-sdk/pull/58">Audio proposal ↗</a>
             </section>
           </div>
+          <a class="quick" href="/docs/#interleaf">Built with Bible SDK: Interleaf study notes →</a>
         </section>
       </main>
       <details id="agents">

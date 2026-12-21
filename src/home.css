@@ -79,7 +79,7 @@ small { display: block; color: var(--sub); font-size: 14px; }
   margin: 16px 0 9px;
 }
 .verse small { font-size: 13px; }
-.verse .choices { margin: 12px auto 10px; background: var(--tint); border-radius: 30px; padding: 3px; min-height: 50px; }
+.verse .choices { margin: 12px auto 10px; background: var(--tint); border-radius: 30px; padding: 3px; min-height: 50px; min-width: min(100%, 265px); }
 .verse .choices button { flex: 1; min-width: 128px; padding-inline: 10px; white-space: nowrap; }
 #translations { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 410px; margin: auto; }
 #translations select { min-width: 0; height: 44px; border-radius: 24px; padding-left: 14px; font: inherit; font-size: 16px; }
@@ -233,6 +233,8 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 
 .hero { padding: 30px 0 54px; }
 .hero .verse { width: 100%; }
+/* The inline illustration can span several packets before the rest of the verse arrives. */
+@media (width > 940px) { .hero .verse { min-height: 36rem; } }
 .intro p { max-width: 43ch; }
 .quick { display: inline-block; font-size: 14px; padding-block: 12px; margin-top: 8px; color: var(--sub); }
 .demo p { margin: 16px 0; font-size: 17px; max-width: 44ch; }
