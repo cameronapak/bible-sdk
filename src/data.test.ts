@@ -349,7 +349,7 @@ it("classifies source HTTP failures without exposing upstream diagnostics in the
 
 // Real upstream resource formats, deliberately tiny and asymmetric. The client library,
 // collection filtering, passage extraction, and adapter all run, not mocked book getters.
-function fetchResources() {
+function fetchCollection() {
   const restrictions = { forbid_limitless: false, forbid_commercial: false, forbid_derivatives: false, forbid_attributionless: false, forbid_other: false };
   const resource = (licenses: string[]) => ({
     name: { local: "Test Bible", local_abbrev: "TB", english: "Test Bible", english_abbrev: "TB" },
@@ -365,6 +365,11 @@ function fetchResources() {
   const name = { normal: "Third John", long: "Third John", abbrev: "3Jn" };
   const txt = { book: "3jn", name, contents: [[], [[], ["Before. "], [{ type: "heading", level: 1, contents: "Editorial title" }, "Selected ", { type: "note", contents: "Footnote" }, "words.\n\n"], [], ["After."]]] };
   const html = { book: "3jn", name, contents: [[], [["", "", ""], ["", "<p>Before.</p>", ""], ["", '<h4 class="fb-s1">Editorial title</h4><p onclick="bad()"><sup data-v="1:2">2</sup>Selected <span class="fb-note"><span>Footnote</span></span>words.<script>bad()</script><a href="javascript:bad()">link</a>', "</p>"], ["", "", ""], ["", "<p>After.</p>", ""]]] };
+  return { manifest, name, txt, html };
+}
+
+function fetchResources() {
+  const { manifest, name, txt, html } = fetchCollection();
   const counts = new Map<string, number>();
   let failBook = false;
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
@@ -384,6 +389,77 @@ function fetchResources() {
   }));
   return { counts, txt, manifest, failNextBook: () => { failBook = true; } };
 }
+
+it("keeps discovery, data, calendars and displays on their configured collections", async () => {
+  const translation = { id: "BSB", name: "Local Bible", language: "eng", licenseNotice: "Local credit", licenseUrl: "https://example.org/license" };
+  const { manifest, name, txt, html } = fetchCollection();
+  const files: Record<string, unknown> = {
+    "/ao/api/available_translations.json": { translations: [translation] },
+    "/ao/api/BSB/books.json": { books: [{ id: "3JN", name: "Local John", firstChapterNumber: 1, lastChapterNumber: 1 }] },
+    "/ao/api/BSB/3JN/1.json": { translation, book: { name: "Local John" }, chapter: { content: [{ type: "verse", number: 2, content: ["Local words."] }] } },
+    "/ao/api/d/verse-of-the-day/verses.json": { verses: [{ book: "3JN", chapter: 1, verse: 2 }] },
+    "/fb/manifest.json": manifest,
+    "/fb/bibles/eng_bsb/extra.json": { book_names: { "3jn": name } },
+    "/fb/bibles/eng_bsb/txt/3jn.json": txt,
+    "/fb/bibles/eng_bsb/html/3jn.json": html,
+  };
+  const origin = "http://127.0.0.1:8080";
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (input: string, init: globalThis.RequestInit) => {
+    requests.push(input);
+    const url = new URL(input);
+    if (url.origin !== origin || init.redirect !== "error") throw new Error("Blocked external request or redirect");
+    const file = files[url.pathname];
+    return file ? Response.json(file) : new Response(null, { status: 404 });
+  });
+  const ao = createAOLabProvider({ baseUrl: `${origin}/ao/api/` });
+  const stylesheetUrl = `${origin}/assets/client.css?v=2.6.0`;
+  const fb = createFetchBibleProvider({ baseUrl: `${origin}/fb`, stylesheetUrl, usage: { commercial: true } });
+  const local = createAsyncClient({ provider: ao });
+  const collection = createAsyncClient({ provider: fb });
+  expect(await local.listVersions()).toMatchObject([{ id: "BSB", title: "Local Bible" }]);
+  expect(await local.listBooks()).toEqual([{ id: "3JN", title: "Local John" }]);
+  expect(await collection.listVersions()).toMatchObject([{ id: "eng_bsb" }]);
+  expect(await collection.listBooks()).toContainEqual({ id: "3JN", title: "Third John" });
+  for (const client of [local, collection]) {
+    expect(await client.listChapters({ bookId: "3JN" })).toEqual([{ number: 1, passageId: "3JN.1" }]);
+  }
+  for (const calendarSource of ["provider", "ao-lab", "helloao"] as const) {
+    expect(await local.getVerseOfTheDay({ calendarSource, date: "2026-01-01" })).toMatchObject({
+      calendarSource: { sourceUrl: `${origin}/ao/api/d/verse-of-the-day/verses.json` },
+      passage: { text: "Local words.", source: { url: `${origin}/ao/api/BSB/3JN/1.json` }, attribution: { text: "Local credit · Source: AO Lab Free Use Bible API" } },
+    });
+  }
+  expect((await ao.getPassage("BSB", "3JN.1.2")).html).toContain("Local words.");
+  await expect(collection.getPassage({ versionId: "eng_nc", passageId: "3JN.1.2" })).rejects.toMatchObject({ code: "unavailable" });
+  expect(await collection.getPassage({ passageId: "3JN.1.2" })).toMatchObject({
+    text: "Selected words.", source: { url: `${origin}/fb/bibles/eng_bsb/txt/3jn.json` },
+    display: { nativeHtml: { stylesheets: [{ kind: "bible", href: stylesheetUrl }] } },
+    attribution: { text: "[Public domain - Required owner credit] · Source: fetch.bible" },
+  });
+  const display = await fb.getPassage("eng_bsb", "3JN.1.2");
+  expect(display.html).toContain("Selected");
+  expect(display.stylesheets).toEqual([{ kind: "bible", href: stylesheetUrl }]);
+  expect(new Set(requests)).toEqual(new Set(Object.keys(files).map(path => origin + path)));
+
+  requests.length = 0;
+  await expect(local.getPassage({ passageId: "JHN.3.16" })).rejects.toMatchObject({ code: "unavailable" });
+  await expect(collection.getPassage({ passageId: "PSA.1" })).rejects.toMatchObject({ code: "unavailable" });
+  expect(requests).toEqual([`${origin}/ao/api/BSB/JHN/3.json`, `${origin}/fb/bibles/eng_bsb/txt/psa.json`]);
+});
+
+it("rejects invalid stylesheet URLs before requesting data", () => {
+  for (const stylesheetUrl of ["", "/client.css", "javascript:alert(1)", "https://user@example.org/client.css"]) {
+    expect(() => createFetchBibleProvider({ stylesheetUrl, usage: { commercial: false } })).toThrow(TypeError);
+  }
+});
+
+it("rejects invalid collection roots before requesting data", () => {
+  for (const baseUrl of ["", "/relative", "file:///data", "https://user@example.org", "https://example.org/?token=x", "https://example.org/#part"]) {
+    expect(() => createAOLabProvider({ baseUrl })).toThrow(TypeError);
+    expect(() => createFetchBibleProvider({ baseUrl, usage: { commercial: false } })).toThrow(TypeError);
+  }
+});
 
 it.effect("discovers fetch.bible versions/books/chapters and returns source-scoped text, licenses, and display requirements", () => Effect.gen(function*() {
   fetchResources();

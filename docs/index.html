@@ -258,7 +258,7 @@ console.log(passage.text, passage.attribution);</textarea>
             </sensible-code>
             <p><a href="https://bible.helloao.org/docs/">AO Lab</a> preserves headings, poetry and red letters when the edition supplies them. The passage component includes attribution and available license and translation links.</p>
             <p>Check the <a href="https://berean.bible/terms.htm">Berean terms</a> for unmodified BSB in your jurisdiction. For other editions, review the publisher, marks and license fields before allowing <a href="https://bible.helloao.org/docs/guide/downloads.html">downloads or caching</a>.</p>
-            <p>For a separate provider instance, import <code>createAOLabProvider</code> from <code>@faith-tools/bible-sdk/providers/ao-lab</code>.</p>
+            <p>Import <code>createAOLabProvider</code> from <code>@faith-tools/bible-sdk/providers/ao-lab</code>. To <a href="#offline">serve your own copy</a>, pass <code>createAOLabProvider({ baseUrl: "https://example.org/ao/api" })</code> as the provider. The default is <code>https://bible.helloao.org/api</code>.</p>
           </div>
         </details>
         <details id="fetch-bible">
@@ -274,7 +274,8 @@ const scripture = createScriptureClient({
 const passage = await scripture.getPassage({ passageId: "JHN.3.16" });
 console.log(passage.text, passage.attribution);</textarea>
             </sensible-code>
-            <p>Set <code>usage.commercial</code> to your application's actual use before discovery. Revenue-generating apps must not copy the example's <code>false</code> unchanged. The <code>derivatives</code>, <code>attributionless</code>, and <code>limitless</code> filters default to <code>false</code>, <code>false</code>, and <code>true</code>. Filters are not legal permission and do not evaluate <code>forbid_other</code>; read the full translation license. Multiple licenses are alternatives: choose a suitable one and preserve attribution, license/rights-holder links, and applicable share-alike/change notices. Service-level caching/offline permission and the client's MIT-0 code license do not waive edition-specific NC/ND or other conditions. The adapter uses the official collection.</p>
+            <p>To <a href="#offline">serve your own collection</a>, add <code>baseUrl: "https://example.org/fetch/"</code> alongside <code>usage</code>. The default is <code>https://v1.fetch.bible/</code>. For local browser styles, also set <code>stylesheetUrl: "https://example.org/assets/client.css"</code>.</p>
+            <p>Set <code>usage.commercial</code> to your application's actual use before discovery. Revenue-generating apps must not copy the example's <code>false</code> unchanged. The <code>derivatives</code>, <code>attributionless</code>, and <code>limitless</code> filters default to <code>false</code>, <code>false</code>, and <code>true</code>. Filters are not legal permission and do not evaluate <code>forbid_other</code>; read the full translation license. Multiple licenses are alternatives: choose a suitable one and preserve attribution, license/rights-holder links, and applicable share-alike/change notices. Service-level caching/offline permission and the client's MIT-0 code license do not waive edition-specific NC/ND or other conditions.</p>
           </div>
         </details>
         <details id="bible-api">
@@ -499,7 +500,7 @@ scriptureInline({ provider });</textarea>
         <h2>Protect reader privacy</h2>
         <p>Bible SDK collects no analytics of its own. Direct browser requests reveal the reader’s IP address and what they requested to the host.</p>
         <ul class="stack">
-          <li><a href="#ao-lab">AO Lab</a> receives chapter requests. <a href="#fetch-bible">fetch.bible</a> serves collection files, including whole books. Check the host’s current logging policy.</li>
+          <li>By default, <a href="#ao-lab">AO Lab</a> receives chapter requests and <a href="#fetch-bible">fetch.bible</a> serves whole books. Check your chosen host’s logging policy.</li>
           <li>Hosted <a href="#bible-api">bible-api.com</a> logs IP addresses and URLs for 30 days. Self-hosting puts you in charge of your own logs.</li>
           <li><a href="#youversion">YouVersion</a> requires usage reporting. Bible SDK sends a browser <a href="#youversion-installation-id">installation ID</a> when local storage is available. There is no documented opt-out. Pages that use only other providers never create it.</li>
           <li><a href="#api-bible">API.Bible</a> requests go through your server. Your web app must report actual views through FUMS, including cached views. Never send raw personal identifiers.</li>
@@ -509,7 +510,12 @@ scriptureInline({ provider });</textarea>
 
       <section class="stack" id="offline">
         <h2>Caching and offline use</h2>
-        <p>For offline reading, connect a custom provider to a licensed local copy. The <a href="#request-policy">SDK cache</a> alone won’t keep Scripture available offline.</p>
+        <p>For local reading, pass a trusted HTTP(S) directory as <code>baseUrl</code> without credentials, query or fragment. Use the resulting provider with the data client or components. Keep the server reachable and allow cross-origin reads if needed. Serve files directly: redirects and missing files fail without a public fallback. The <a href="#request-policy">SDK cache</a> alone won’t keep Scripture available offline.</p>
+        <ul class="stack">
+          <li><a href="#ao-lab">AO Lab</a>: include <code>available_translations.json</code>, each translation’s <code>books.json</code> and chapters such as <code>BSB/JHN/3.json</code>. For daily verses include <code>d/verse-of-the-day/verses.json</code>. AO Lab displays need no external CSS.</li>
+          <li><a href="#fetch-bible">fetch.bible</a>: include <code>manifest.json</code> and each edition’s files under <code>bibles/eng_bsb/</code> or its own ID: <code>extra.json</code>, <code>txt/jhn.json</code> and <code>html/jhn.json</code> for John, for example. Some Psalm text requests also read HTML. Selecting <code>calendarSource: "ao-lab"</code> with this provider requests the hosted AO Lab calendar.</li>
+        </ul>
+        <p><strong>For offline fetch.bible displays, host the stylesheet too.</strong> Bundle the SDK, serve a copy of <code>@gracious.tech/fetch-client@2.6.0/dist/client.css</code> locally and set <code>stylesheetUrl</code> to its absolute HTTP(S) URL without credentials. Omitting it keeps jsDelivr even with a local collection. If the stylesheet fails, text still appears without the full formatting. Data clients load no CSS. Keep attribution and license links.</p>
         <ul class="stack">
           <li><a href="https://bible.helloao.org/docs/guide/downloads.html">AO Lab downloads</a> and <a href="https://fetch.bible/access/">fetch.bible collections</a> can support local reading. Verify each edition’s storage and distribution rights first.</li>
           <li><a href="#bible-api">bible-api.com</a> supports self-hosting from source data. The local server must remain reachable. Don’t bulk-download the hosted API.</li>

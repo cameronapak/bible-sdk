@@ -66,6 +66,28 @@ Check the provider's terms and the publisher's license for the exact edition **b
 
 </details>
 
+### Serve your own collection
+
+Pass the directory containing AO Lab’s `available_translations.json` or fetch.bible’s `manifest.json`. Omit `baseUrl` to keep the hosted defaults.
+
+```js
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { createAOLabProvider } from "@faith-tools/bible-sdk/providers/ao-lab";
+import { createFetchBibleProvider } from "@faith-tools/bible-sdk/providers/fetch-bible";
+
+const ao = createAOLabProvider({ baseUrl: "https://example.org/ao/api" });
+const collection = createFetchBibleProvider({
+  baseUrl: "https://example.org/fetch/",
+  stylesheetUrl: "https://example.org/assets/client.css",
+  usage: { commercial: false }, // Set this to your actual use.
+});
+const scripture = createScriptureClient({ provider: ao }); // Or use collection.
+```
+
+Use a trusted HTTP(S) URL without credentials, query or fragment. Serve the [original file layout](https://bible-sdk.com/docs/#offline) directly. Redirects and missing files fail without switching hosts. Keep edition rights, usage filters and attribution intact.
+
+For offline fetch.bible displays, bundle the SDK and serve `@gracious.tech/fetch-client@2.6.0/dist/client.css` locally. Set `stylesheetUrl` to its absolute HTTP(S) URL. Omitting it keeps jsDelivr even with a local `baseUrl`. Data clients load no CSS. AO Lab displays need no external stylesheet and use the configured collection for daily verses. With fetch.bible, opting into `calendarSource: "ao-lab"` contacts hosted AO Lab.
+
 ## Verse of the day
 
 ```js

@@ -89,7 +89,7 @@ The [privacy policy](https://fetch.bible/legal/privacy/) says Gracious Tech Pty 
 
 ## Display
 
-- Book HTML uses class names meant for the client stylesheet (`dist/client.css`). The adapter wraps passages in a `fetch-bible` container, links the 2.6.0 stylesheet from jsDelivr, and sanitizes all HTML with `sanitize-html`.
+- Book HTML uses class names meant for the client stylesheet (`dist/client.css`). The adapter wraps passages in a `fetch-bible` container, links the 2.6.0 stylesheet from jsDelivr or `stylesheetUrl`, and sanitizes all HTML with `sanitize-html`. `baseUrl` changes only the collection root.
 - The client, not the CDN, wraps each chapter of a passage in `<div class="fb-chapter" data-c="N">`, and the adapter keeps that wrapper.
 - Canonical Psalm superscriptions are `.fb-d` elements in HTML. In text they become level 3 headings, mixed with editorial headings.
 - Notes sit inside verse content in both formats. Separate them from Scripture when displaying or copying.

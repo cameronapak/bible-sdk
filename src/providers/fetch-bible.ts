@@ -2,10 +2,14 @@ import { Effect, Predicate, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
 import { attributionLink, bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
-import { decodeResponse, httpGetJson, withPromises, type HttpGetOptions } from "../runtime.js";
+import { decodeResponse, httpGetJson, providerBaseUrl, withPromises, type HttpGetOptions } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 
 export type FetchBibleOptions = {
+  /** HTTP(S) collection directory containing manifest.json. Defaults to https://v1.fetch.bible/. */
+  baseUrl?: string;
+  /** Absolute HTTP(S) URL of fetch-client 2.6.0's dist/client.css. Defaults to jsDelivr. */
+  stylesheetUrl?: string;
   /** Explicitly declare commercial use; the upstream default is noncommercial. */
   usage: {
     commercial: boolean;
@@ -15,13 +19,8 @@ export type FetchBibleOptions = {
   };
 };
 
-const endpoint = "https://v1.fetch.bible/";
 // The fetch.bible client's stylesheet, served from npm through jsDelivr. Bible SDK does not install the client.
 const stylesheet = "https://cdn.jsdelivr.net/npm/@gracious.tech/fetch-client@2.6.0/dist/client.css";
-const nativeHtml = {
-  containerAttributes: { class: "fetch-bible fb-plain scripture-bible no-notes no-chapters" },
-  stylesheets: [{ kind: "bible" as const, href: stylesheet }],
-};
 
 // The rest of this section ports logic from the MIT-0 fetch.bible client 2.6.0 (@gracious.tech/fetch-client and
 // @gracious.tech/bible-references 1.2.1). openapi/fetch-bible/README.md lists what it must preserve.
@@ -103,7 +102,7 @@ function readManifest(raw: unknown, usage: Usage) {
   }
   const bibles: Bible[] = [];
   for (const [id, value] of entries(manifest.bibles)) {
-    const bible = languages.has(id.slice(0, 3)) ? readBible(id, value, standard) : undefined;
+    const bible = languages.has(id.slice(0, 3)) && id !== "." && id !== ".." ? readBible(id, value, standard) : undefined;
     if (!bible) ignored.push(`bibles/${id}`);
     else {
       const licenses = bible.licenses.filter(allows(usage));
@@ -146,7 +145,17 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
   // Snapshot configuration so mutation cannot let cached resources bypass usage filtering.
   const usage: Usage = { ...{ commercial: false, attributionless: false, derivatives: false, limitless: true }, ...options.usage };
   const cache = requestCache();
-  const get = (operation: string, path: string) => httpGetJson(operation, `${endpoint}${path}`, { check: missingFile });
+  const endpoint = options.baseUrl === undefined ? "https://v1.fetch.bible/" : `${providerBaseUrl(options.baseUrl)}/`;
+  const css = new URL(options.stylesheetUrl ?? stylesheet);
+  if (!/^https?:$/.test(css.protocol) || css.username || css.password) {
+    throw new TypeError("stylesheetUrl must be an HTTP(S) URL without credentials.");
+  }
+  const nativeHtml = {
+    containerAttributes: { class: "fetch-bible fb-plain scripture-bible no-notes no-chapters" },
+    stylesheets: [{ kind: "bible" as const, href: css.href }],
+  };
+  const redirect = options.baseUrl === undefined ? undefined : "error";
+  const get = (operation: string, path: string) => httpGetJson(operation, `${endpoint}${path}`, { check: missingFile, redirect });
   const version = (bible: Bible) => ({
     id: bible.id, title: bible.name.local || bible.name.english,
     abbreviation: bible.name.localAbbrev || bible.name.englishAbbrev || bible.id,
@@ -169,7 +178,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     if (book && !bible.books.has(book)) return yield* new ScriptureError({ code: "unavailable", message: "Book is not available in this version." });
     return bible;
   });
-  const bookPath = (versionId: string, book: string, format: "txt" | "html") => `bibles/${versionId}/${format}/${book}.json`;
+  const bookPath = (versionId: string, book: string, format: "txt" | "html") => `bibles/${encodeURIComponent(versionId)}/${format}/${book}.json`;
   const textBook = Effect.fn("fetchBible.textBook")(function*(versionId: string, book: string) {
     const bible = yield* availableBible(versionId, book);
     const { contents } = yield* cache.get(JSON.stringify([versionId, book, "txt"]), () => get("fetchBible.textBook", bookPath(versionId, book, "txt")).pipe(Effect.flatMap(textBookResponse)));
@@ -182,7 +191,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
   // Local book names, falling back to English when a name is empty.
   const bookList = (versionId: string) => cache.get(JSON.stringify([versionId, "books"]), () => Effect.gen(function*() {
     const bible = yield* availableBible(versionId);
-    const extra = yield* get("fetchBible.extras", `bibles/${versionId}/extra.json`).pipe(Effect.flatMap(extraResponse));
+    const extra = yield* get("fetchBible.extras", `bibles/${encodeURIComponent(versionId)}/extra.json`).pipe(Effect.flatMap(extraResponse));
     return books.filter((book) => bible.books.has(book)).map((book) => ({ id: book, name: stringOr(Predicate.isObject(extra.book_names[book]) ? (extra.book_names[book] as { normal?: unknown }).normal : undefined) || englishNames.get(book)! }));
   }));
   const effects: BibleDisplayProvider & { readonly id: "fetch-bible" } = {
