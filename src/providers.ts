@@ -1,7 +1,7 @@
 import { Clock, Duration, Effect, Schema } from "effect";
 import { BibleVersion, CalendarDate, ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
 import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
-import { decodeResponse, httpGetJson, request, requestError, withPromises } from "./runtime.js";
+import { decodeResponse, httpGetJson, providerBaseUrl, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { youversionSearch } from "./providers/youversion-search.js";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
@@ -94,11 +94,6 @@ const helloaoCalendar = decodeResponse(Schema.Struct({
     id: Schema.String, month: Schema.optional(Schema.NullOr(Schema.Number)), day: Schema.optional(Schema.NullOr(Schema.Number)), dates: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
   }))),
 }));
-const AO_LAB_API = "https://bible.helloao.org/api";
-// Keeps the Error cause AO Lab's former client gave status failures; the classification is the shared one.
-const helloaoGet = (operation: string, url: string) => httpGetJson(operation, url, {
-  check: ({ status }) => status >= 200 && status < 300 ? undefined : requestError(new Error(`Failed request to ${url}. Status: ${status}`)),
-});
 // An empty collection is a 204 with no body.
 const youversionList = <S extends Schema.Constraint & { DecodingServices: never }>(item: S) => {
   const decode = decodeResponse(Schema.Struct({ data: Schema.Array(item), next_page_token: Schema.optional(Schema.NullOr(Schema.String)) }));
@@ -329,12 +324,26 @@ function verseHtml(content: readonly VersePart[], verseNumber: number): string {
   }).join("");
 }
 
-export function createAOLabProvider() {
+export type AOLabOptions = {
+  /** HTTP(S) directory containing available_translations.json. Defaults to https://bible.helloao.org/api. */
+  baseUrl?: string;
+};
+
+export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
   const cache = requestCache();
-  const chapterUrl = (versionId: string, book: string, number: number) => `${AO_LAB_API}/${encodeURIComponent(versionId)}/${encodeURIComponent(book)}/${number}.json`;
-  const calendarUrl = `${AO_LAB_API}/d/verse-of-the-day/verses.json`;
+  const endpoint = baseUrl === undefined ? "https://bible.helloao.org/api" : providerBaseUrl(baseUrl);
+  const helloaoGet = (operation: string, url: string) => {
+    // encodeURIComponent leaves dot segments intact, and URL parsing would resolve them.
+    if (/\/\.{1,2}\//.test(url)) return Effect.fail(new ScriptureError({ code: "unavailable", message: "Use an AO Lab translation identifier." }));
+    return httpGetJson(operation, url, {
+      redirect: baseUrl === undefined ? undefined : "error",
+      check: ({ status }) => status >= 200 && status < 300 ? undefined : requestError(new Error(`Failed request to ${url}. Status: ${status}`)),
+    });
+  };
+  const chapterUrl = (versionId: string, book: string, number: number) => `${endpoint}/${encodeURIComponent(versionId)}/${encodeURIComponent(book)}/${number}.json`;
+  const calendarUrl = `${endpoint}/d/verse-of-the-day/verses.json`;
   const books = (versionId: string) => cache.get(JSON.stringify(["books", versionId]), () =>
-    helloaoGet("helloao.books", `${AO_LAB_API}/${encodeURIComponent(versionId)}/books.json`).pipe(Effect.flatMap(helloaoBooks)));
+    helloaoGet("helloao.books", `${endpoint}/${encodeURIComponent(versionId)}/books.json`).pipe(Effect.flatMap(helloaoBooks)));
   const effectsChapter = (versionId: string, book: string, number: number) => cache.get(JSON.stringify(["chapter", versionId, book, number]), () =>
     helloaoGet("helloao.chapter", chapterUrl(versionId, book, number)).pipe(Effect.flatMap(helloaoChapter)));
   const effects: BibleDisplayProvider & { readonly id: "helloao" } = {
@@ -438,7 +447,7 @@ export function createAOLabProvider() {
       };
     }),
     listVersions: Effect.fn("helloao.listVersions")(function*() {
-      const { translations } = yield* cache.get("translations", () => helloaoGet("helloao.translations", `${AO_LAB_API}/available_translations.json`).pipe(Effect.flatMap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
+      const { translations } = yield* cache.get("translations", () => helloaoGet("helloao.translations", `${endpoint}/available_translations.json`).pipe(Effect.flatMap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
       return translations.map((translation) => ({
         id: translation.id,
         abbreviation: translation.shortName || translation.id,

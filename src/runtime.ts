@@ -63,7 +63,17 @@ export const requestEffect = Effect.fn("scripture.request")(function*<A>(operati
   return yield* withPolicy(operation, effect, retry);
 });
 
+export function providerBaseUrl(value: string) {
+  const base = new URL(value);
+  if (!/^https?:$/.test(base.protocol) || base.username || base.password || /[?#]/.test(base.href)) {
+    throw new TypeError("baseUrl must be an HTTP(S) URL without credentials, query, or fragment.");
+  }
+  return base.href.replace(/\/+$/, "");
+}
+
 export type HttpGetOptions = {
+  /** A self-hosted collection must not redirect reads to a public service. */
+  redirect?: RequestRedirect;
   /** Default true. false disables retries; a predicate narrows which retryable errors retry. */
   retry?: Retry;
   /** Runs on every response, including 2xx, before status mapping and JSON parsing. Header keys are lowercase. Return an error to fail with it. */
@@ -79,7 +89,7 @@ export type HttpGetOptions = {
  * It adds no trace headers. Custom headers can trigger a browser CORS preflight.
  */
 // Plain fetch instead of HttpClient keeps Effect's HTTP client out of the script tag (about 11 KB gzip).
-export const httpGetJson = Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check, setHeaders }: HttpGetOptions = {}) {
+export const httpGetJson = Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check, setHeaders, redirect }: HttpGetOptions = {}) {
   const context = yield* Effect.context<never>();
   const fetchImpl = Context.getOrUndefined(context, Fetch) ?? globalThis.fetch;
   const init = Context.getOrUndefined(context, RequestInit) ?? {};
@@ -89,7 +99,7 @@ export const httpGetJson = Effect.fn("scripture.request")(function*(operation: s
       try: async (signal): Promise<{ status: number; failure: ScriptureError } | { status: number; text: string }> => {
         const headers = new Headers(init.headers);
         setHeaders?.(headers);
-        const response = await fetchImpl(url, { ...init, method: "GET", headers, body: undefined, signal });
+        const response = await fetchImpl(url, { ...init, redirect: redirect ?? init.redirect, method: "GET", headers, body: undefined, signal });
         const responseHeaders: Record<string, string> = {};
         response.headers.forEach((value, key) => { responseHeaders[key] = value; });
         const failure = check?.({ status: response.status, headers: responseHeaders }) ?? (response.status >= 200 && response.status < 300 ? undefined : requestError({ status: response.status }));

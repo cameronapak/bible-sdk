@@ -1,7 +1,7 @@
 import { Clock, Effect, Schema } from "effect";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
 import { attributionLink, bookId, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
-import { decodeResponse, httpGetJson, withPromises } from "../runtime.js";
+import { decodeResponse, httpGetJson, providerBaseUrl, withPromises } from "../runtime.js";
 
 export type BibleApiOptions = {
   /** HTTP(S) origin and optional path of a self-hosted Bible API deployment. */
@@ -36,11 +36,7 @@ const invalidResponse = () => new ScriptureError({ code: "invalid_response", mes
 
 /** Key-free JSON provider. Shared by DOM-free data clients and browser displays. */
 export function createBibleApiProvider({ baseUrl = "https://bible-api.com" }: BibleApiOptions = {}) {
-  const base = new URL(baseUrl);
-  if (!/^https?:$/.test(base.protocol) || base.username || base.password || base.search || base.hash) {
-    throw new TypeError("Bible API baseUrl must be an HTTP(S) URL without credentials, query, or fragment.");
-  }
-  const endpoint = base.href.replace(/\/+$/, "");
+  const endpoint = providerBaseUrl(baseUrl);
   const cache = requestCache(ttl);
   // IDs are path segments, not references or URLs. Reject dot segments before URL parsing.
   const versionId = (id: string) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)

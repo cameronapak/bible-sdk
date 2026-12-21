@@ -1,1 +1,1 @@
-export { createAOLabProvider, aoLabProvider } from "../providers.js";
+export { createAOLabProvider, aoLabProvider, type AOLabOptions } from "../providers.js";
