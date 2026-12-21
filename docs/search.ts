@@ -52,8 +52,10 @@ function syncExampleLinks() {
   if (styles[1].ariaPressed === "true") search.set("style", "effect");
   const url = new URL(location.href);
   url.search = search.toString();
+  // The async feedback widget may read the activation flag after this reset.
+  if (params.has("amp")) url.searchParams.set("amp", "");
   if (url.href !== location.href) history.replaceState(history.state, "", url);
-  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-search-link]")) link.search = url.search;
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-search-link]")) link.search = search.toString();
 }
 
 function samplePage(): SearchResult {

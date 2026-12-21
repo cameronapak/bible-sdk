@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Amp walks up to the nearest selectable ancestor when picking a target.
+      window.ampPortalReviewFilter = element => !element.matches("#search-key, :has(#search-key)");
+    </script>
+    <script src="https://ampcode.com/w/pw_dwDzhHm0LrfsqgURoObPUwFGmVE8fvalN6ufX51iQMo.js" async></script>
     <title>Bible SDK documentation and demos</title>
     <meta name="description" content="A unified Bible data SDK with async and Effect APIs, plus optional drop-in Scripture web components." />
     <link rel="canonical" href="https://bible-sdk.com/docs/" />
