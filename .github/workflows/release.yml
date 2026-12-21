@@ -36,8 +36,7 @@ jobs:
     needs: select-mode
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,9 +47,18 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      # An App token lets Check run automatically when Changesets opens or updates the PR.
+      - id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       # The docs' pinned CDN URLs stay on the published version here; the publish job moves them.
       - uses: changesets/action/version@v2.2.0
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           # The GitHub API mode pushes a temporary changesets-ghcommit-temp/* branch first.
           # Cloudflare starts a preview build for it, then cancels it when the branch is
           # deleted, which marks the commit on main as failed. The Git CLI pushes directly.
