@@ -11,6 +11,40 @@ export const BibleVersion = Schema.Struct({
 });
 export type BibleVersion = typeof BibleVersion.Type;
 
+/** A calendar date, not a UTC timestamp. */
+export const CalendarDate = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
+  Schema.makeFilter((value) => {
+    const time = Date.parse(`${value}T00:00:00Z`);
+    return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+  }),
+);
+
+const UsageDecision = Schema.Struct({
+  status: Schema.Literals(["allowed", "conditional", "prohibited", "unknown", "conflicting"]),
+  reason: Schema.NonEmptyString,
+});
+
+/** Guidance for an intended use, never an entitlement or a passage refresh deadline. */
+export const VersionUsage = Schema.Struct({
+  provider: Schema.NonEmptyString,
+  version: BibleVersion,
+  commercial: UsageDecision,
+  offline: UsageDecision,
+  cache: Schema.Struct({
+    ...UsageDecision.fields,
+    refreshWithinDays: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
+    followResponseHeaders: Schema.optional(Schema.Boolean),
+  }),
+  ai: Schema.Struct({ prompt: UsageDecision, training: UsageDecision }),
+  attribution: Schema.NonEmptyString,
+  reporting: Schema.Struct({ kind: Schema.Literals(["none", "youversion", "api-bible-fums", "unknown"]), text: Schema.NonEmptyString }),
+  privacy: Schema.NonEmptyString,
+  sources: Schema.Array(Schema.Struct({ label: Schema.NonEmptyString, url: Schema.String })),
+  reviewedAt: CalendarDate,
+});
+export type VersionUsage = typeof VersionUsage.Type;
+
 export const DisplayInstruction = Schema.Struct({
   code: Schema.NonEmptyString,
   level: Schema.Literals(["required", "recommended", "notice"]),
@@ -27,7 +61,7 @@ export type BibleChapter = typeof BibleChapter.Type;
 
 export const ScripturePassage = Schema.Struct({
   provider: Schema.NonEmptyString,
-  source: Schema.Struct({ url: Schema.String, versionId: Schema.NonEmptyString }),
+  source: Schema.Struct({ url: Schema.String, versionId: Schema.NonEmptyString, urls: Schema.optional(Schema.Array(Schema.String)) }),
   requestedPassageId: Schema.NonEmptyString,
   passageId: Schema.NonEmptyString,
   reference: Schema.String,
@@ -75,15 +109,6 @@ export const ScripturePassage = Schema.Struct({
 });
 export type ScripturePassage = typeof ScripturePassage.Type;
 
-/** A calendar date, not a UTC timestamp. */
-export const CalendarDate = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
-  Schema.makeFilter((value) => {
-    const time = Date.parse(`${value}T00:00:00Z`);
-    return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
-  }),
-);
-
 export const DailyVerseReference = Schema.Struct({
   passageId: Schema.NonEmptyString,
   sourceUrl: Schema.NonEmptyString,
@@ -120,7 +145,11 @@ export interface BibleDataProvider {
   readonly cacheTimeToLive?: Duration.Input;
   /** True when getPassageData returns publisher footnotes in `notes`. */
   readonly notes?: boolean;
+  /** Accepts same-book verse ranges such as ISA.52.13-53.12. */
+  readonly crossChapter?: boolean;
   readonly search?: ProviderSearch;
+  /** Edition metadata only. Never request a passage to infer permissions. */
+  getUsage?(versionId: string): Effect.Effect<VersionUsage, ScriptureError>;
   listVersions(): Effect.Effect<BibleVersion[], ScriptureError>;
   listBooks(versionId: string): Effect.Effect<BibleBook[], ScriptureError>;
   listChapters(versionId: string, bookId: string): Effect.Effect<BibleChapter[], ScriptureError>;

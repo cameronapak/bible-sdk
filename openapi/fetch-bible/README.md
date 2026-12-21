@@ -91,6 +91,7 @@ The [privacy policy](https://fetch.bible/legal/privacy/) says Gracious Tech Pty 
 
 - Book HTML uses class names meant for the client stylesheet (`dist/client.css`). The adapter wraps passages in a `fetch-bible` container, links the 2.6.0 stylesheet from jsDelivr or `stylesheetUrl`, and sanitizes all HTML with `sanitize-html`. `baseUrl` changes only the collection root.
 - The client, not the CDN, wraps each chapter of a passage in `<div class="fb-chapter" data-c="N">`, and the adapter keeps that wrapper.
+- Cross-chapter data and displays load both TXT and HTML. Check the slot counts for open-ended chapters and verify each selected text verse against the corresponding HTML. Preserve empty slots and sanitize each displayed chapter independently. BSB Isaiah 52 and 53 had matching slot counts in both files on 2026-12-21.
 - Canonical Psalm superscriptions are `.fb-d` elements in HTML. In text they become level 3 headings, mixed with editorial headings.
 - Notes sit inside verse content in both formats. Separate them from Scripture when displaying or copying.
 - The manifest's `direction` and `script` give text direction and script.

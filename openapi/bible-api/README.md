@@ -57,6 +57,7 @@ Documented but deliberately not described: the user-input reference route `/{ref
 - Accept a self-hosted base URL (origin plus optional path). Response `url` fields use the responding host.
 - Percent-encode every path segment. The adapter's `url()` uses `encodeURIComponent`, and the generated client encodes segments too.
 - Do not retry automatically. Independent clients behind one IP share the quota, and retries hasten the abuse block.
+- The [host's limit](https://bible-api.com/) (rechecked 2026-12-21) counts requests, not chapters. Each hosted provider instance counts cache misses across discovery, data and display in a rolling 30-second window. It fails with `rate_limit` before sending a sixteenth request. Cache hits are free and clearing the cache does not reset the window. Other clients sharing an IP may exhaust the quota sooner. Self-hosted instances do not apply this guard.
 - For Promise and component access, keep the Effect provider as the source and expose Promises at the edge, as the adapter does through `httpGetJson` and `withPromises` in `src/runtime.ts`. A generated client needs a base URL (`HttpClientRequest.prependUrl`), since `servers` alone does not set one.
 - Send no trace headers. Effect's `HttpClient` adds `traceparent` and `b3` by default, which makes a browser request non-simple and triggers a CORS preflight. `httpGetJson` calls `fetch` itself and adds no headers of its own.
 

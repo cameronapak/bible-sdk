@@ -37,6 +37,10 @@
 | Native HTML display | The adapter only builds `GET /v1/fonts/1/stylesheet?app_key=…` (`getFontStylesheet`); the browser fetches it from a `<link>` |
 | `search` | `GET /v1/search-{verses,images,videos,topics,unified}` (one route per request) |
 
+Cross-chapter ranges (2026-12-21): BSB returned 404 for both `ISA.52.13-53.12` and `ISA.52.13-ISA.53.12`. For data and displays, use `listVerses` per chapter and send single-chapter IDs (`ISA.52.13-15`, `ISA.53.1-12`). Keep reporting headers on every request, fetch attribution once per SDK call and transform HTML separately per chapter so verse and note numbers stay local.
+
+For cross-chapter data, request marked HTML without headings alongside each plain-text slice even when notes are off. Reject disagreement with the edition’s verse list or the non-whitespace Scripture characters in the HTML. An ID alone cannot confirm the text is complete.
+
 Search revision (2026-12-20): checked the Apache-2.0 platform-core 3.5.0 search methods and authenticated response shapes. Keep direct GETs and reporting headers. Verses, images and videos page by token. Topics and unified results do not page. Videos use Accept-Language rather than a Bible ID. Live video hits can have null passage_ids. Return identifiers and descriptive metadata only, without playback, media display or storage rights. Search queries go to YouVersion.
 
 The file describes no other endpoint. Suggestions, highlights, notes, media detail, audio, languages, licenses, sign-in, and the full-year verse calendar are out of scope because the adapter does not use them. Schemas list only the fields that the adapter reads.

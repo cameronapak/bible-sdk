@@ -40,6 +40,8 @@ it("renders only the inclusive range, escaping text and preserving formatting, s
   const display = await provider.getPassage("test", "JHN.3.2-3");
   const section = document.createElement("section");
   section.innerHTML = display.html;
+  expect([...section.querySelectorAll("[data-scripture-passage-id]")].map((node) => [node.className, node.getAttribute("data-scripture-passage-id")]))
+    .toEqual([["scripture-verse", "JHN.3.2"], ["scripture-verse", "JHN.3.3"]]);
   // The note button and its text are separate from Scripture, and the note text is escaped.
   const note = section.querySelector(".scripture-note")!;
   expect(note.previousSibling?.textContent?.trim()).toBe("One and only");
@@ -83,6 +85,47 @@ it("supports single verses and whole chapters without including the next section
   expect(whole.html).toContain("Outside after");
 });
 
+it("addresses repeated Scripture fragments but leaves empty and editorial slots unmarked", async () => {
+  stubAOLab(() => ({
+    translation: { id: "test", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license" },
+    book: { name: "John" },
+    chapter: { content: [
+      { type: "verse", number: 0, content: ["Preface"] },
+      { type: "verse", number: 1, content: ["First"] },
+      { type: "verse", number: 1, content: [{ text: "continued", poem: 1 }] },
+      { type: "verse", number: 2, content: [{ heading: "Editorial" }, { noteId: 1 }, " "] },
+      { type: "verse", number: 3, content: [] },
+    ] },
+  }));
+  const section = document.createElement("section");
+  section.innerHTML = (await aoLabProvider.getPassage("test", "JHN.3")).html;
+  expect([...section.querySelectorAll(".scripture-verse")].map((node) => node.getAttribute("data-scripture-passage-id")))
+    .toEqual([null, "JHN.3.1", "JHN.3.1", null, null]);
+  expect(section.textContent).toContain("Preface");
+  expect(section.querySelector(".scripture-heading")?.textContent).toBe("Editorial");
+});
+
+it.each([52, 53])("rejects a truncated AO Lab chapter %i before caching it", async (truncated) => {
+  let repaired = false;
+  const paths = stubAOLab((path) => {
+    const number = Number(path.split("/").at(-1)!.split(".")[0]);
+    return {
+      translation: { id: "BSB", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license" },
+      book: { id: "ISA", name: "Isaiah" }, numberOfVerses: 15,
+      chapter: { number, content: Array.from({ length: !repaired && number === truncated ? 13 : 15 }, (_, i) =>
+        ({ type: "verse", number: i + 1, content: [`${number}:${i + 1}`] })) },
+    };
+  });
+  const provider = createAOLabProvider();
+  const client = createScriptureClient({ provider });
+  const passageId = "ISA.52.13-54.1";
+  await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(provider.getPassage("BSB", passageId)).rejects.toMatchObject({ code: "invalid_response" });
+  repaired = true;
+  expect((await client.getPassage({ passageId })).text).toContain(`${truncated}:15`);
+  expect(paths.filter(path => path.endsWith(`/${truncated}.json`))).toHaveLength(3);
+});
+
 it("includes final verses when chapter numbering has gaps", async () => {
   stubAOLab(() => ({
     translation: { id: "test", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license" },
@@ -104,9 +147,39 @@ it("includes final verses when chapter numbering has gaps", async () => {
   await expect(helloaoProvider.getPassage("test", "JHN.3.4")).rejects.toThrow("not available");
 });
 
-it("rejects cross-chapter and unavailable ranges rather than silently truncating them", async () => {
+it("selects both Isaiah endpoints using edition numbering and keeps notes local to each chapter", async () => {
+  const paths = stubAOLab((path) => {
+    const number = path.endsWith("52.json") ? 52 : 53;
+    return {
+      translation: { id: "BSB", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license", licenseNotice: "Required" },
+      book: { id: "ISA", name: "Isaiah" },
+      chapter: { number, content: (number === 52 ? [12, 13, 15] : [2, 12, 13]).map((verse) => ({
+        type: "verse", number: verse, content: [{ text: `${number}:${verse}`, poem: 1 }, { noteId: 1 }],
+      })), footnotes: [{ noteId: 1, text: `Note ${number}` }] },
+    };
+  });
+  const passageId = "ISA.52.13-53.12";
+  const client = createScriptureClient({ provider: aoLabProvider });
+  const data = await client.getPassage({ passageId, includeNotes: true });
+  expect(data).toMatchObject({ passageId, requestedPassageId: passageId, reference: "Isaiah 52:13-53:12", text: "52:13\n52:15\n\n53:2\n53:12" });
+  expect(data.notes?.[2]).toEqual({ passageId: "ISA.53.2", offset: 17, text: "Note 53" });
+  expect(data.source.urls).toEqual(paths.map((path) => `https://bible.helloao.org/api${path}`));
+  const display = await fetchDisplay(aoLabProvider, "BSB", passageId);
+  expect(display.reference).toBe(data.reference);
+  expect(display.attribution).toBe(data.attribution.text);
+  expect(display.html.match(/scripture-poetry/g)).toHaveLength(4);
+  expect(Array.from(display.html.matchAll(/data-scripture-passage-id="([^"]+)"/g), (match) => match[1]))
+    .toEqual(["ISA.52.13", "ISA.52.15", "ISA.53.2", "ISA.53.12"]);
+  expect(display.html).toContain("Note for Isaiah 53:2");
+  expect(display.html).not.toMatch(/52:12|53:13|Required/);
+  expect(paths).toEqual(["/BSB/ISA/52.json", "/BSB/ISA/53.json"]);
+  await expect(client.getPassage({ passageId: "ISA.52.14-53.12" })).rejects.toMatchObject({ code: "unavailable" });
+  await expect(client.getPassage({ passageId: "ISA.52.13-53.1" })).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("rejects mismatched chapters and unavailable ranges rather than silently truncating them", async () => {
   chapter();
-  await expect(helloaoProvider.getPassage("test", "JHN.3.2-4.1")).rejects.toThrow("cross chapters");
+  await expect(helloaoProvider.getPassage("test", "JHN.3.2-4.1")).rejects.toMatchObject({ code: "invalid_response" });
   await expect(helloaoProvider.getPassage("test", "JHN.3.3-6")).rejects.toThrow("not available");
 });
 

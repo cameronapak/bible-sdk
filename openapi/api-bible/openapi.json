@@ -280,7 +280,7 @@
         ],
         "operationId": "getPassage",
         "summary": "Get a verse or verse range",
-        "description": "Adapter: getPassageData and getPassageDisplay for verse passage IDs. The adapter sends a single verse ID or a same-chapter range written as two full verse IDs. API.Bible returns at most 200 verses and reports the range actually returned in data.id.",
+        "description": "Adapter: getPassageData and getPassageDisplay for verse passage IDs. The adapter sends a single verse ID or a same-book range written as two full verse IDs. API.Bible returns at most 200 verses and reports the range actually returned in data.id.",
         "parameters": [
           {
             "$ref": "#/components/parameters/bibleId"
@@ -804,6 +804,10 @@
               "id": {
                 "type": "string",
                 "description": "The range actually returned."
+              },
+              "verseCount": {
+                "type": "integer",
+                "description": "Required by the adapter for cross-chapter ranges to verify verse coverage. Optional for a single chapter."
               },
               "bibleId": {
                 "type": "string"

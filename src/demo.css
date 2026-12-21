@@ -115,6 +115,25 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
   padding: 2.75rem clamp(1rem,3vw,1.5rem) 1.5rem;
   box-shadow: var(--shade);
 }
+#custom-passage {
+  --scripture-muted: var(--muted-foreground);
+  min-height: 17rem;
+  justify-content: start;
+}
+#custom-passage::before { content: "Your design"; }
+#credits:not(:empty)::before {
+  content: "Added by Bible SDK";
+  display: block;
+  border-top: 1px solid var(--border);
+  padding-block: 0.75rem 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+#reference[aria-busy="true"] { padding-inline-start: 2rem; }
+#reference[aria-busy="true"]::after { margin-inline-start: 0; }
+@media (max-width: 36rem) {
+  #custom-passage { min-height: 23rem; }
+}
 .demo::before {
   content: "Live example";
   position: absolute;
@@ -179,6 +198,22 @@ footer a {
 .search-heading, .search-fields { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .search-fields { flex-wrap: wrap; }
 .search-fields > div { flex: 1 1 9rem; min-width: 0; }
+#usage-check { padding: 1.25rem; background: var(--sheet); border: 1px solid var(--border); border-radius: 16px; color-scheme: light; }
+#usage-fields { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 1rem; }
+#usage-fields select { width: 100%; min-height: 44px; }
+#usage-status { font-weight: 600; }
+#usage-result { font-size: 0.925rem; overflow-wrap: anywhere; }
+#usage-result:empty { display: none; }
+#usage-result dl > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 1rem; padding-block: 0.8rem; border-top: 1px solid var(--border); line-height: 1.5; }
+#usage-result :is(dt,dd) { padding: 0; margin: 0; border: 0; }
+#usage-result dt { font-weight: 600; }
+#usage-result [data-status=allowed] { color: light-dark(#176044, #72deb1); }
+#usage-result :is([data-status=unknown], [data-status=conditional], [data-status=conflicting]) { color: light-dark(#864608, #ffc579); }
+#usage-result [data-status=prohibited] { color: light-dark(#ac2525, #ff9999); }
+.dark #usage-check { color-scheme: dark; }
+@media (max-width: 42rem) {
+  #usage-fields, #usage-result dl > div { grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+}
 #search-playground .search-heading:first-child { flex-wrap: wrap; gap: 4px; }
 #search-playground label[for=search-query] { display: block; padding-bottom: 8px; }
 #search-playground :is(input:not([type=checkbox]),select,button) { min-height: 44px; min-width: 0; font-size: 16px; }

@@ -5,6 +5,23 @@ import { scriptureInline } from "./index";
 // MutationObserver callbacks run as a microtask after the change.
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
+it("links surrounding prose without rewriting Interleaf source before or after insertion", async () => {
+  document.body.innerHTML = `<p>Romans 8:1</p><interleaf-passage>See John 3:16</interleaf-passage>`;
+  const inline = scriptureInline({ mode: "link" });
+  try {
+    const note = document.querySelector("interleaf-passage")!;
+    expect(note.innerHTML).toBe("See John 3:16");
+    document.body.insertAdjacentHTML("beforeend", `<interleaf-passage><span>Psalm 23</span></interleaf-passage><p>Genesis 1:1</p>`);
+    note.append(" and John 3:17");
+    await settle();
+    expect(note.innerHTML).toBe("See John 3:16 and John 3:17");
+    expect(document.querySelector("interleaf-passage span")!.innerHTML).toBe("Psalm 23");
+    expect(inline.links.map((a) => a.textContent)).toEqual(["Romans 8:1", "Genesis 1:1"]);
+  } finally {
+    inline.stop();
+  }
+});
+
 it("keeps linking references and opening cards after a router swaps the body, as Turbo does", async () => {
   document.body.innerHTML = `<p>Home: John 3:16</p>`;
   const inline = scriptureInline();
