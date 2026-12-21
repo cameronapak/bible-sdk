@@ -1,5 +1,6 @@
 @import "@faith-tools/sensible-ui";
 @import "@faith-tools/sensible-ui/code/css";
+@import "@faith-tools/sensible-ui/spinner";
 @import "./site.css";
 
 .masthead, .docs-layout { width: min(92%, 1100px); margin-inline: auto; }
@@ -157,3 +158,30 @@ html[data-loading] main {
 footer a {
   color: inherit;
 }
+
+#search-playground { padding-top: 1.5rem; }
+#search-playground::before, #search-playground [hidden], #search-results:empty { display: none; }
+.search-heading, .search-fields { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.search-fields { flex-wrap: wrap; }
+.search-fields > div { flex: 1 1 9rem; min-width: 0; }
+#search-playground .search-heading:first-child { flex-wrap: wrap; gap: 4px; }
+#search-playground label[for=search-query] { display: block; padding-bottom: 8px; }
+#search-playground :is(input:not([type=checkbox]),select,button) { min-height: 44px; min-width: 0; font-size: 16px; }
+#search-playground button { white-space: nowrap; border-radius: 24px; min-width: 7rem; }
+#search-playground .search-heading > input { flex: 1 1 0; width: 0; }
+#search-playground .search-heading > label { margin: 0; white-space: nowrap; min-height: 44px; }
+#search-settings { min-width: 0; }
+#search-playground .search-heading > p { flex: 1; min-width: 0; margin: 0; }
+#search-results ul { padding: 0; margin: 0; }
+#search-results li > * { flex-shrink: 1; max-width: 100%; }
+#search-results li > span { color: var(--sub); }
+#search-playground p { color: var(--sub); font-size: 14px; }
+#search-policy { margin-top: 6px; }
+#search-results { max-height: 20rem; overflow: auto; border-block: 1px solid var(--border); }
+#search-results h4 { padding: 8px 12px; background: var(--tint); font-size: 14px; }
+#search-results li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 12px; }
+#search-results li + li { border-top: 1px solid var(--border); }
+#search-results li:has(details) { padding-block: 0; }
+#search-results details { width: 100%; border: none; background: none; }
+#search-results summary { min-height: 44px; padding: 8px 0; }
+#search-results code { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--sub); user-select: all; }

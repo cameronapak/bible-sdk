@@ -109,6 +109,59 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
 
       <section class="stack" id="search">
         <h2>Search the selected provider</h2>
+        <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-scripture-inline-ignore>
+          <div class="search-heading">
+            <h3>Search playground</h3>
+            <label><input type="checkbox" role="switch" id="search-live" />Live search</label>
+          </div>
+          <div class="search-fields">
+            <div>
+              <label for="search-provider">Provider</label>
+              <select id="search-provider">
+                <option>YouVersion</option>
+                <option>API.Bible</option>
+                <option>AO Lab</option>
+                <option>fetch.bible</option>
+                <option>bible-api.com</option>
+              </select>
+            </div>
+            <div>
+              <label for="search-kind">Result kind</label>
+              <select id="search-kind">
+                <option value="passages">Passages</option>
+                <option value="images">Images</option>
+                <option value="videos">Videos</option>
+                <option value="topics">Topics</option>
+                <option value="all">All kinds</option>
+              </select>
+            </div>
+          </div>
+          <p id="search-server" hidden>API.Bible searches passages on your server. Keep its private key there. <a href="#api-bible">See server setup</a>.</p>
+          <fieldset id="search-settings" class="demo-controls stack" disabled hidden>
+            <div>
+              <label for="search-key">YouVersion public app key</label>
+              <input id="search-key" type="password" required pattern=".*\S.*" autocomplete="off" aria-describedby="search-policy" />
+              <p id="search-policy">Use a <a href="https://platform.youversion.com/" target="_blank" rel="noreferrer">public app key</a> approved for this site. We send it only to YouVersion and clear it when you leave live mode.</p>
+            </div>
+            <div class="search-fields">
+              <div><label for="search-version">Bible version ID</label><input id="search-version" required inputmode="numeric" pattern="[1-9][0-9]*" value="3034" /></div>
+              <div><label for="search-language">Language tag</label><input id="search-language" required value="en" pattern="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*" /></div>
+              <div><label for="search-size">Results per page</label><input id="search-size" required type="number" min="1" max="99" value="5" /></div>
+            </div>
+            <div>
+              <label for="search-query">Search for</label>
+              <div class="search-heading">
+                <input id="search-query" type="search" required pattern=".*\S.*" value="hope" />
+                <button id="search-submit" type="submit">Search</button>
+              </div>
+            </div>
+          </fieldset>
+          <div class="search-heading">
+            <p role="status" id="search-status"></p>
+            <button type="button" id="search-next" data-variant="outline" hidden>Next page</button>
+          </div>
+          <div id="search-results" tabindex="0" role="region" aria-label="Search results"></div>
+        </form>
         <p>YouVersion and server-side API.Bible can search passages. AO Lab, fetch.bible and bible-api.com report <code>capabilities.search === false</code>. They return an <code>unsupported</code> error without downloading a translation or switching providers.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -999,6 +1052,7 @@ await Effect.runPromise(program);</textarea>
     </sensible-sidebar-layout>
     <script type="module">
       import "@faith-tools/sensible-ui/code";
+      import "./search.ts";
       import { definePassageInput, defineVersionInput, defineScripturePassage, scriptureInline } from "/src/index.ts";
 
       // Narrow tables stack each record. Label values from the same headers used on desktop.
