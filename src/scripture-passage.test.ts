@@ -36,16 +36,20 @@ it.each(["heading", "quote"])("isolates publisher classes and language from the 
       html: '<div class="scripture-attribution"><span class="scripture-credit">Words</span></div>',
       version: { id: "test", title: "English", abbreviation: "E", language: "en" },
       containerAttributes: layout === "quote" ? { lang: "en-GB" } : undefined,
-      attribution: "English via Source", credit: { editionHtml: "English", providerHtml: "Source", inline: true },
+      attribution: "English via Source",
+      credit: { editionHtml: "English", providerHtml: '<a href="/terms" aria-description="Publisher terms">Source</a>', inline: true },
     }; },
   };
   document.body.append(passage);
   const root = passage.shadowRoot!;
   const credit = () => root.querySelector('[part="attribution"]')?.textContent;
   await vi.waitFor(() => expect(credit()).toBe("English · Source"));
+  const description = () => root.querySelector('[part="attribution"] a')?.getAttribute("aria-description");
+  expect(description()).toBe("Publisher terms");
   passage.lang = "ja";
   await vi.waitFor(() => expect(root.querySelector(".scripture-root")?.getAttribute("lang")).toBe("ja"));
   expect(credit()).toBe("English · Source");
+  expect(description()).toBe("Publisher terms");
   expect(root.querySelector("section")?.textContent).toBe("Words");
   expect(root.querySelector("section")?.lang).toBe(layout === "quote" ? "en-GB" : "en");
 });

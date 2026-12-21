@@ -159,7 +159,7 @@ function helloaoAttribution(translation: { name: string; licenseNotice?: string 
     attributionHtml: `${edition}${translation.licenseNotice ? "" : "."}${website} · Source: ${attributionLink("AO Lab Free Use Bible API", source)}`,
     credit: {
       editionHtml: edition + (distinct ? `<span data-credit="website">${website}</span>` : ""),
-      providerHtml: attributionLink("AO Lab", source),
+      providerHtml: attributionLink("AO Lab", source, "provider"),
       inline: !translation.licenseNotice && !distinct,
     },
   };

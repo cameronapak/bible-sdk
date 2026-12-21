@@ -38,7 +38,7 @@ const invalidResponse = () => new ScriptureError({ code: "invalid_response", mes
 export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions = {}) {
   const endpoint = providerBaseUrl(baseUrl);
   const hosted = `${endpoint}/` === termsUrl;
-  const provider = attributionLink(hosted ? "bible-api.com" : "Bible API", endpoint);
+  const provider = attributionLink(hosted ? "bible-api.com" : "Bible API", endpoint, "provider");
   const cache = requestCache(ttl);
   // IDs are path segments, not references or URLs. Reject dot segments before URL parsing.
   const versionId = (id: string) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)
@@ -73,7 +73,7 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
     const licenseLinks = [...item.license.matchAll(/https?:\/\/[^\s)]+/g)].map(([link]) => link);
     const hebrew = item.identifier === "leningrad";
     // WEB's publisher confirms public domain status. Don't infer that from other imports.
-    const compact = hosted && id === "web" && item.license === "Public Domain";
+    const compact = hosted && id === "web" && item.name === "World English Bible" && item.license === "Public Domain";
     const attribution = `${item.name}. ${item.license} · Source: Bible API${hebrew ? ` · ${hebrewWarning}` : ""}`;
     const result: ScripturePassage = {
       provider: "bible-api", source: { url: url(id, range.book, range.chapter), versionId: id },

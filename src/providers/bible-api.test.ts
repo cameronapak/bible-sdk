@@ -129,7 +129,7 @@ it.each([
     expect(display.credit).toEqual({
       inline: true,
       editionHtml: '<a data-credit="translation" href="https://github.com/seven1m/open-bibles#translation-details">World English Bible</a>',
-      providerHtml: '<a href="https://bible-api.com">bible-api.com</a>',
+      providerHtml: '<a data-credit="provider" href="https://bible-api.com">bible-api.com</a>',
     });
   } else expect(display.credit?.editionHtml).toContain(item.license);
   expect(display.attributionHtml).not.toContain("Plain-text extract:");
@@ -152,6 +152,14 @@ it("keeps edition-specific rights and Hebrew warnings outside unaltered Scriptur
   expect(display.instructions).toEqual(data.instructions);
   expect(display.licenses).toEqual(data.licenses);
   expect(display.direction).toBe("rtl");
+});
+
+it("keeps the full notice when the hosted web ID has a different title", async () => {
+  const { provider, transport } = setup();
+  transport.mockResolvedValue(Response.json(chapter({ ...web, name: "Another edition" })));
+  const display = await provider.getPassage("web", "JHN.3.1");
+  expect(display.credit?.editionHtml).toContain("Public Domain");
+  expect(display.instructions?.find(i => i.code === "bible-api-license")?.text).toContain("Preserve this edition's notice: Public Domain");
 });
 
 it.each([
@@ -261,7 +269,7 @@ it("preserves self-hosted base paths, tolerates catalogs without urls and isolat
   expect(first.source.url).toBe("https://example.com/mount/data/web/JHN/3");
   const { credit } = await provider.getPassage("web", "JHN.3.1");
   expect(credit?.editionHtml).toContain("Public Domain");
-  expect(credit?.providerHtml).toBe('<a href="https://example.com/mount">Bible API</a>');
+  expect(credit?.providerHtml).toBe('<a data-credit="provider" href="https://example.com/mount">Bible API</a>');
   const [input, init] = transport.mock.lastCall!;
   expect(String(input)).toBe("https://example.com/mount/data/web/JHN/3");
   // A plain GET without trace headers stays a CORS simple request.

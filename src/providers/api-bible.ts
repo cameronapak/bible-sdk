@@ -2,7 +2,7 @@ import { Clock, Effect, Redacted, Schema, Stream } from "effect";
 import { FetchHttpClient, Headers, HttpClient } from "effect/http";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
-import { bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request, requestEffect } from "../runtime.js";
 import { passageHit, unsupportedSearch } from "../search.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
@@ -406,7 +406,7 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       return {
         html, reference: data.reference, version: version(bible),
         attribution: `${notice} · ${label} · Copyright information · Source: API.Bible`,
-        ...displayCredit(`${escapeHtml(notice)} · ${escapeHtml(label)} · <a data-credit="copyright" href="${escapeHtml(copyrightUrl)}">Copyright information</a>`, `<a href="${sourceUrl}">API.Bible</a>`),
+        ...displayCredit(`${escapeHtml(notice)} · ${escapeHtml(label)} · <a data-credit="copyright" href="${escapeHtml(copyrightUrl)}">Copyright information</a>`, attributionLink("API.Bible", sourceUrl, "provider")),
         direction: direction(bible),
         containerAttributes: { class: "scripture-bible api-bible scripture-styles", lang: version(bible).language },
         stylesheets: [{ kind: "bible", href: scriptureStyles }],

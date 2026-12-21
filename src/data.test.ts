@@ -643,7 +643,7 @@ it.effect("ports fetch.bible's license filter, manifest repair, book-name fallba
   expect(passage.attribution.text).toBe("[Custom license - A&B] · Source: fetch.bible");
   const display = yield* provider.effects.getPassageDisplay("eng_custom", "3JN.1.2");
   expect(display.html).toMatch(/^<div class="fb-chapter" data-c="1">/);
-  expect(display.attributionHtml).toBe('<a href="https://example.com/&quot;owner">A&amp;B</a>\n                (<a href="https://example.com/custom">Custom license</a>) · Source: <a href="https://fetch.bible/">fetch.bible</a>');
+  expect(display.attributionHtml).toBe('<a href="https://example.com/&quot;owner">A&amp;B</a>\n                (<a href="https://example.com/custom">Custom license</a>) · Source: <a data-credit="provider" href="https://fetch.bible/">fetch.bible</a>');
 }));
 
 it.effect("rejects malformed, descending, unsafe, and cross-chapter references before requesting data", () => Effect.gen(function*() {

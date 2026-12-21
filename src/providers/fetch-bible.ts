@@ -297,7 +297,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
         reference: data.reference, version: data.version, attribution: data.attribution.text,
         ...displayCredit(
           sanitizeHtml(htmlAttribution(bible, bible.licenses[0]!), { allowedTags: ["a"], allowedAttributes: { a: ["href"] }, allowedSchemes: ["http", "https"] }).trim(),
-          attributionLink("fetch.bible", "https://fetch.bible/"),
+          attributionLink("fetch.bible", "https://fetch.bible/", "provider"),
         ),
         instructions: data.instructions, licenses: data.licenses,
         direction: data.display.direction,

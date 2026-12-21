@@ -1,7 +1,7 @@
 # ADR 0001: Render bible-api.com as an explicitly limited plain-text extract
 
 - Date: 2026-11-15
-- Status: Accepted, amended 2026-11-16 to separate SDK guidance from edition attribution
+- Status: Accepted, amended 2026-11-16 to separate SDK guidance from edition attribution and 2026-12-21 for the hosted World English Bible credit
 - Scope: Optional bible-api.com adapter, not API.Bible, ESV or the default AO Lab provider
 
 ## Context and evidence
@@ -36,6 +36,7 @@ The [live Korean catalog](https://bible-api.com/data) supplies the English name 
 2. Add one newline between verse strings in `passage.text` and a line break between escaped verse spans in displays. Apply this uniformly, including when verse numbers are hidden. This makes known verse boundaries explicit without classifying the passage as poetry. Internal whitespace remains intact; a supplied trailing newline can therefore leave an extra blank line at a boundary. Verse-per-line is SDK presentation, not recovered publisher layout.
 3. Keep plain-text-extract limitations in the existing `bible-api-source` instruction and provider documentation, not in `attribution.text` or component `attributionHtml`. State that the SDK adds verse boundaries and cannot reconstruct missing content. Components show edition/source/rights credits, not generic SDK commentary. Removing commentary is not a content-recovery fix and does not establish publisher fidelity or native HTML.
 4. Keep the exact received edition/creator/copyright/license notice and license link. If that link points elsewhere, also show an `Imported source/rights` link to open-bibles' translation details, which retain the publisher/source paths and notices. Do not replace an old import's CC license with a newer publisher revision's terms. For example, current publisher listings and the imported PDDPT/BES notices describe different rights/revisions; the adapter has no verified basis to relicense the old import.
+   - One display exception: the [World English Bible publisher](https://worldenglish.bible/) confirms the text is public domain and reserves the name for faithful copies. Passages and cards may show `World English Bible · bible-api.com` with the title linked to the import details only when the hosted `https://bible-api.com` response matches ID `web`, name `World English Bible` and license `Public Domain` exactly. Keep the full notice for self-hosted sources and any mismatch. Data and standalone attribution always retain the license text.
 5. Retain Hebrew language/RTL metadata, unchanged joined words and slash markers, the visible source-quality warning and host-font guidance. Direction and glyph coverage do not fix source text or certify cantillation fidelity. Do not call this an equivalent to WLC or a verified reader-quality Hebrew edition.
 6. Keep the existing on-demand request, cache/deadline, clear/purge, no-retry and explicit-calendar behavior. Add no text fetches, provider fallback, bulk downloads, or ESV integration. The shared safeguards released in 0.10.2 are unchanged.
 

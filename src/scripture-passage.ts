@@ -446,7 +446,7 @@ export class ScripturePassage extends LocalizedElement {
     if (!credit) return;
     const edition = credit.querySelector(":scope > .scripture-edition")!;
     const provider = credit.querySelector(":scope > .scripture-provider")!;
-    provider.querySelector("a")?.setAttribute("aria-description", messages["attribution.providerDescription"]);
+    provider.querySelector('a[data-credit="provider"]')?.setAttribute("aria-description", messages["attribution.providerDescription"]);
     for (const key of ["website", "rights", "copyright"] as const) {
       const label = edition.querySelector(`[data-credit="${key}"]`);
       if (label) (label.querySelector("a") ?? label).textContent = messages[`attribution.${key}`];
@@ -501,6 +501,8 @@ export class ScripturePassage extends LocalizedElement {
       const provider = doc.createElement("bdi");
       provider.className = "scripture-provider";
       provider.innerHTML = display.credit.providerHtml;
+      // A provider may reuse SDK markup with its own description. Decide ownership before localization.
+      provider.querySelectorAll('a[data-credit="provider"][aria-description]').forEach(link => link.removeAttribute("data-credit"));
       credit.append(edition, provider);
       attribution.append(credit);
       if (display.credit.warning) attribution.append(" · ", display.credit.warning);

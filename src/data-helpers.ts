@@ -8,9 +8,9 @@ export const SourceLanguage = Schema.String.check(Schema.makeFilter((value) => {
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
-export function attributionLink(text: string, url: string, role?: "translation"): string {
+export function attributionLink(text: string, url: string, role?: "translation" | "provider"): string {
   const label = escapeHtml(text);
-  const marker = role === "translation" ? ' data-credit="translation"' : "";
+  const marker = role ? ` data-credit="${role}"` : "";
   return /^https?:\/\//i.test(url) ? `<a${marker} href="${escapeHtml(url)}">${label}</a>` : label;
 }
 
