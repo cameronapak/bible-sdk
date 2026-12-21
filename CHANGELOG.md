@@ -1,5 +1,11 @@
 # @faith-tools/bible-sdk
 
+## 0.15.0
+
+### Minor Changes
+
+- 08e9896: Search passages with YouVersion or server-side API.Bible through `/data` and `/data/effect`. YouVersion also supports verse images, videos, topics and a grouped preview. Check `capabilities.search` before offering search.
+
 ## 0.14.2
 
 ### Patch Changes
