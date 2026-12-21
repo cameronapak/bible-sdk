@@ -1,5 +1,6 @@
 import { createScriptureClient, ScriptureError, type SearchKind, type SearchOptions, type SearchResult, type VideoSummary } from "../src/data";
 import { createYouVersionProvider } from "../src/providers/youversion";
+import { showCode } from "./code";
 
 const form = document.querySelector<HTMLFormElement>("#search-playground")!;
 const input = (name: string) => form.querySelector<HTMLInputElement>(`#search-${name}`)!;
@@ -71,7 +72,7 @@ function busy(button?: HTMLButtonElement) {
   }
 }
 
-function update() {
+function update(event?: Event) {
   revision++;
   busy();
   cursor = null;
@@ -90,6 +91,7 @@ function update() {
   results.replaceChildren();
   if (!live.checked) {
     key.value = "";
+    showSearchCode();
     if (!youversion && !server) {
       status.textContent = `${provider.value} has no native search. The SDK returns “unsupported” without sending a request.`;
       return;
@@ -107,13 +109,15 @@ function update() {
     field.parentElement!.hidden = field.disabled = !kinds.includes(kind.value);
   }
   status.textContent = "Press Search to send your query to YouVersion.";
+  if (event?.target !== key) showSearchCode();
 }
 
 function request(): SearchOptions<"youversion"> {
-  const query = input("query").value;
-  const versionId = input("version").value;
-  const language = input("language").value;
-  const pageSize = input("size").valueAsNumber;
+  const value = (name: string) => live.checked ? input(name).value : input(name).defaultValue;
+  const query = value("query");
+  const versionId = value("version");
+  const language = value("language");
+  const pageSize = Number(value("size"));
   switch (kind.value) {
     case "all": return { kind: "all", query, language, versionId };
     case "topics": return { kind: "topics", query, language };
@@ -121,6 +125,56 @@ function request(): SearchOptions<"youversion"> {
     case "images": return { kind: "images", query, versionId, pageSize };
     default: return { kind: "passages", query, versionId, pageSize };
   }
+}
+
+function showSearchCode() {
+  const lines = ['import { createScriptureClient } from "@faith-tools/bible-sdk/data";'];
+  let options: SearchOptions | undefined;
+  switch (provider.value) {
+    case "YouVersion":
+      options = request();
+      lines.push('import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";', "",
+        'const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });');
+      break;
+    case "API.Bible":
+      options = { query: input("query").defaultValue, pageSize: Number(input("size").defaultValue) };
+      lines.unshift("// Server only. Use an edition licensed for your app.");
+      lines.push('import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";', "",
+        'const apiKey = process.env.API_DOT_BIBLE_API_KEY;',
+        'if (!apiKey) throw new Error("Set the server’s API.Bible key.");',
+        'const provider = createApiBibleProvider({ apiKey, defaultVersionId: "bba9f40183526463-01" });');
+      break;
+    case "AO Lab":
+      lines.push('import { aoLabProvider as provider } from "@faith-tools/bible-sdk/providers/ao-lab";');
+      break;
+    case "fetch.bible":
+      lines.push('import { createFetchBibleProvider } from "@faith-tools/bible-sdk/providers/fetch-bible";', "",
+        'const provider = createFetchBibleProvider({ usage: { commercial: false } });');
+      break;
+    case "bible-api.com":
+      lines.push('import { createBibleApiProvider } from "@faith-tools/bible-sdk/providers/bible-api";', "",
+        'const provider = createBibleApiProvider();');
+      break;
+  }
+  lines.push("const client = createScriptureClient({ provider });", "");
+  if (!options) {
+    lines.push("console.log(client.capabilities.search); // false");
+  } else if (settings.querySelector("input:invalid:not(#search-key)")) {
+    lines.push("// Complete the search fields above to generate the request.");
+  } else {
+    lines.push("const page = await client.search({");
+    for (const [name, value] of Object.entries(options)) {
+      lines.push(`  ${name}: ${JSON.stringify(value).replaceAll("<", "\\u003c")},`);
+    }
+    lines.push("});", options.kind === "all"
+      ? "console.log(page.passages, page.images, page.videos, page.topics);"
+      : "console.log(page.items);");
+    if ("pageSize" in options) {
+      lines.push("", "if (page.nextCursor) {", "  const more = await client.search({ cursor: page.nextCursor });",
+        "  console.log(more.items);", "}");
+    }
+  }
+  showCode("search-code", "js", lines);
 }
 
 async function search(more: boolean) {
