@@ -150,6 +150,11 @@ it("separates contractual refresh and reporting from display deadlines without f
   expect(usage).toMatchObject({ cache: { refreshWithinDays: 30 }, reporting: { kind: "api-bible-fums" },
     ai: { training: { status: "conflicting" } }, attribution: expect.stringContaining("Test copyright") });
   expect(usage.cache).not.toHaveProperty("expiresAt");
+  expect(usage.cache.reason).toMatch(/Terms require [^.]*within 30 days/);
+  expect(usage.cache.reason).toContain("recommends 14 days or less");
+  expect(usage.cache.reason).toMatch(/SDK advises [^.]*fewer than 500 consecutive verses per translation/);
+  expect(usage.cache.reason).toContain("passage response is capped at 200 verses");
+  expect(usage.sources.some(({ url }) => url.endsWith("/skills/api-bible/references/errors-and-quotas.md#caching"))).toBe(true);
   expect(await Effect.runPromise(native.getUsage())).toEqual(usage);
   expect(upstream.bibles.get).toHaveBeenCalledOnce();
   expect(upstream.chapters.get).not.toHaveBeenCalled();
@@ -193,9 +198,10 @@ it("opts into a reference calendar without losing daily passage reporting or pub
     reporting: { kind: "api-bible-fums", token: "invented-reporting-token" },
     cache: { expiresAt: expect.any(Number) },
   });
+  const usage = await client.getUsage();
   expect(daily.passage.instructions).toEqual(expect.arrayContaining([
     expect.objectContaining({ code: "api-bible-fums", level: "required" }),
-    expect.objectContaining({ code: "api-bible-cache", level: "required" }),
+    expect.objectContaining({ code: "api-bible-cache", level: "required", text: expect.stringContaining(usage.cache.reason) }),
   ]));
 });
 

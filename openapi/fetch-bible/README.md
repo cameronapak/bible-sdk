@@ -85,7 +85,7 @@ The [privacy policy](https://fetch.bible/legal/privacy/) says Gracious Tech Pty 
 - Responses carry `ETag` and `Last-Modified`, and the CDN answers `If-None-Match` with `304`. There is no `Cache-Control`, so browser caching is heuristic.
 - The manifest is about 780 KB and `eng_bsb`'s `extra.json` about 330 KB. A book's text is small: 3 John is about 2 KB.
 - fetch.bible sets no limit on how long content may be kept. Translation licenses may.
-- The adapter caches successful responses in its own `requestCache` with no expiry. A long-running process sees a republished collection only after `clearCache`.
+- The adapter caches successful responses in its own `requestCache` with no expiry. A long-running process sees a republished collection, including changed manifest licenses that feed `getUsage`, only after the client's `clearCache()` or eviction from the 256-entry cache. Hosts clear it on their own schedule, before rechecking usage, and when they learn of a license change ([docs](https://bible-sdk.com/docs/offline/#refresh-catalogs)).
 
 ## Display
 

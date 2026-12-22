@@ -72,7 +72,16 @@ FUMS takes anonymous device and session IDs, plus an optional internal user ID t
 
 ## Caching
 
-The Terms (§11, Minimum Acceptable Use) require refreshing cached content at least every **30 days**. API.Bible [recommends 14 days or less](https://care.api.bible/article/401-caching-content) and sends no change notifications. The official SDK guidance also says to cache fewer than 500 consecutive verses of a translation. Removal requests must be honored within 24 hours (§13) or 72 hours (§10, termination). The adapter uses a 14-day TTL and preserves the original `cache.expiresAt`. It does not enforce the 500-verse limit, which the host owns.
+Four limits apply, from different sources. Checked 2026-12-22.
+
+| Limit | Source | Kind |
+| --- | --- | --- |
+| Refresh at least every **30 days** | Terms §11 and Minimum Acceptable Use | Contract. Content readers can still see must be no more than 30 days out of date. |
+| Refresh every **14 days** or less | [Caching Content](https://care.api.bible/article/401-caching-content); the SDK guidance below also says 14 days | Recommendation. The care article calls it best practice, not a contractual requirement. |
+| Cache fewer than **500 consecutive verses** of a translation | SDK `skills/api-bible/references/errors-and-quotas.md`, "Caching" (`ts-v2.0.2`, unchanged on `main`) | SDK guidance on how much to store. Neither the Terms nor the care article states it. |
+| At most **200 verses** per passage response | Observed API behavior (see above) | Response cap. It limits one call, not what a host may store. |
+
+The same SDK section says lists of Bibles and books "change rarely and are safe to cache longer". API.Bible sends no change notifications. Removal requests must be honored within 24 hours (§13) or 72 hours (§10, termination). The adapter still refreshes discovery and publisher metadata after 14 days and preserves the original `cache.expiresAt`. It does not enforce the 500-verse limit, which the host owns.
 
 ## Licensing and use limits
 

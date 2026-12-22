@@ -6,7 +6,7 @@ import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, reque
 import { request, requestEffect } from "../runtime.js";
 import { passageHit, unsupportedSearch } from "../search.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
-import { apiBibleUsage } from "../usage.js";
+import { apiBibleCacheGuide, apiBibleUsage } from "../usage.js";
 
 const rendering = {
   contentType: "json", includeTitles: true,
@@ -414,7 +414,7 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
           { code: "api-bible-html", level: "notice", appliesTo: "all", text: "For rich web display, use this provider's server-side getPassageDisplay and send its safe display to the passage component through your own endpoint. It preserves native USX HTML and loads the optional official Scripture Styles stylesheet. Plain text cannot reproduce that formatting. Publisher-specific formatting and citation agreements take precedence.", urls: ["https://docs.api.bible/resources/scripture-styling/"] },
           { code: "api-bible-fums", level: "required", appliesTo: "all", text: `${usage.reporting.text} Send reporting.token with anonymous device and session identifiers.`, urls: ["https://care.api.bible/article/417-understanding-fums"] },
           { code: "api-bible-publisher", level: "required", appliesTo: "all", text: "Every quotation page must identify the translation and link to its full copyright information. Preserve the exact current publisher notice, full translation name/abbreviation, additional information, and a clickable rights-holder link there; check the applicable dashboard/Appendix A citation. publisher.copyrightHtml and infoHtml are untrusted HTML: sanitize before rendering, never insert directly. Applicable direct publisher formatting/citation agreements take precedence; resolve conflicts with API.Bible's remaining minimum requirements before use. Keep the visible API.Bible source link.", urls: [termsUrl] },
-          { code: "api-bible-cache", level: "required", appliesTo: "all", text: "cache.expiresAt is an epoch-millisecond refresh deadline, not permission for offline storage. Refresh downstream caches by that deadline. Never retain metadata or content over 30 days without refresh. Honor removal/revocation requests immediately or within their specified shorter deadline.", urls: ["https://care.api.bible/article/401-caching-content", termsUrl] },
+          { code: "api-bible-cache", level: "required", appliesTo: "all", text: `cache.expiresAt is an epoch-millisecond refresh deadline, not permission for offline storage. ${usage.cache.reason}`, urls: ["https://care.api.bible/article/401-caching-content", termsUrl, apiBibleCacheGuide] },
           { code: "api-bible-usage", level: "required", appliesTo: "all", text: "Each application needs its own private server key and applicable plan and translation licenses. The host must satisfy DRM, print/device/territory limits, content integrity, account agreements, and removal duties. A working key or this adapter does not establish compliance. Starter is noncommercial even for public-domain text.", urls: [termsUrl] },
           { code: "api-bible-ai", level: "required", appliesTo: "all", text: `${usage.ai.prompt.reason} ${usage.ai.training.reason} Confirm audio and export permissions separately.`, urls: ["https://care.api.bible/article/405-express-licensing-faqs", termsUrl] },
         ],

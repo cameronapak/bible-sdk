@@ -92,7 +92,7 @@ AO Lab's [privacy policy](https://bible.helloao.org/docs/privacy.html) says the 
 
 The terms allow caching and storage without expiry, and AO Lab offers complete downloads and self-hosting. Responses send `cache-control: max-age=86400, public` with an `ETag` and `Last-Modified`.
 
-The adapter keeps successful catalog, book, and chapter responses in memory for the life of the page, up to 256 entries, and never caches failures. The provider's `clearCache` empties it. It does not cache the calendar dataset, so each daily verse request downloads it again (69 KB uncompressed). The catalog is 1.28 MB uncompressed.
+The adapter keeps successful catalog, book, and chapter responses in memory for the life of the provider, up to 256 entries, and never caches failures. The provider's `clearCache` empties it. The catalog holds each edition's license fields, which feed `getUsage`, so a long-lived server or page can keep old license data until it clears or evicts the catalog. Hosts call the client's `clearCache()` on their own schedule, before rechecking usage, and when they learn of a license change ([docs](https://bible-sdk.com/docs/offline/#refresh-catalogs)). In browsers the next download can still come from the one-day HTTP cache. It does not cache the calendar dataset, so each daily verse request downloads it again (69 KB uncompressed). The catalog is 1.28 MB uncompressed.
 
 ## Display data
 
