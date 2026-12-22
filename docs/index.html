@@ -879,7 +879,42 @@ const passage = await Effect.runPromise(program);</textarea>
   data-mode="card"
 &gt;&lt;/script&gt;</textarea>
         </sensible-code></div>
-        <p>To skip a section, add <code>data-scripture-inline-ignore</code>. The reference finder already skips links, form fields, <code>code</code>, <code>pre</code> and notes inside <a href="#interleaf"><code>interleaf-passage</code></a>.</p>
+        <details id="reference-links">
+          <summary>Control which references get linked</summary>
+          <div class="stack">
+            <h3>Skip a section</h3>
+            <p>The embed scans the whole page. Add <code>data-scripture-inline-ignore</code> to a sidebar or any other element to leave its contents alone, including text added later.</p>
+            <sensible-code language="html" data-wrap="true"><textarea readonly>&lt;aside data-scripture-inline-ignore&gt;
+  Today's reading: John 3:16
+&lt;/aside&gt;</textarea></sensible-code>
+            <p>The reference finder already skips links, form fields, <code>code</code>, <code>pre</code> and notes inside <a href="#interleaf"><code>interleaf-passage</code></a>.</p>
+            <h3>Scan only selected areas</h3>
+            <p>If you use the npm package, run this instead of the embed script after the page loads. Replace the selectors with the areas you want to scan.</p>
+            <sensible-code language="js" data-wrap="true"><textarea readonly>import { scriptureInline } from "@faith-tools/bible-sdk";
+
+const areas = ".post-body, .sermon-notes";
+const finders = new WeakMap();
+
+function startArea(root) {
+  if (root.parentElement?.closest(areas)) return;
+  finders.set(root, scriptureInline({ root }));
+}
+
+document.querySelectorAll(areas).forEach(startArea);</textarea></sensible-code>
+            <p>Only the outermost matching area needs a finder. It also scans content added inside it, including nested sermon notes. For a new, separate area, call <code>startArea</code> after inserting it.</p>
+            <p>If you replace an entire area, stop its finder first to close any open card and remove its listeners. Use this function with the old element and its replacement:</p>
+            <sensible-code language="js" data-wrap="true"><textarea readonly>function replaceArea(oldArea, newArea) {
+  finders.get(oldArea)?.stop();
+  oldArea.replaceWith(newArea);
+  startArea(newArea);
+}</textarea></sensible-code>
+            <h3>Style reference links in one area</h3>
+            <p>Every reference link gets the <code>scripture-inline-ref</code> class. This CSS changes the color only inside posts. References elsewhere still get linked.</p>
+            <sensible-code language="css" data-wrap="true"><textarea readonly>.post-body a.scripture-inline-ref {
+  color: #276452;
+}</textarea></sensible-code>
+          </div>
+        </details>
         <details>
           <summary>Match reference links and cards to your site</summary>
           <div class="stack">
