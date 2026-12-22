@@ -24,7 +24,6 @@
 .docs-sidebar { position: sticky; top: 2rem; max-height: calc(100dvh - 4rem); overflow-y: auto; }
 .docs-layout > .docs-content { min-width: 0; max-width: 45rem; gap: 2rem; }
 @media (scripting: enabled) {
-  .opening-doc main { visibility: hidden; }
   main:has(> section.initial-page, > section:target, > section :target) > section:not(.initial-page,:target,:has(:target)),
   main:not(:has(> section.initial-page, > section:target, > section :target)) > section:not(#data-sdk) { display: none; }
 }
