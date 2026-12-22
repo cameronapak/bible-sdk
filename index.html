@@ -47,9 +47,15 @@
               <span>with confidence.</span>
             </h1>
             <p>
-              Help people read the Bible in a translation they know. Compare usage rights and privacy, then connect
-              to five Bible providers through one JavaScript SDK.
+              Help people read the Bible in a translation they know. Connect to five Bible providers with one JavaScript SDK.
             </p>
+            <div class="provider-links" aria-label="Provider setup guides" role="group">
+              <a href="/docs/#ao-lab">AO Lab</a>
+              <a href="/docs/#youversion">YouVersion</a>
+              <a href="/docs/#fetch-bible">fetch.bible</a>
+              <a href="/docs/#api-bible">API.Bible</a>
+              <a href="/docs/#bible-api">bible-api.com</a>
+            </div>
             <div class="actions">
               <a class="button" href="/playground/">Try Explorer →</a>
               <a class="button" data-variant="outline" href="/docs/">Read the docs</a>
@@ -87,6 +93,7 @@
               </div>
               <div id="live-passage"></div>
             </div>
+            <small>Live demo · No API key needed</small>
             <!--ssg:PassageProviders-->
             <form id="translations">
               <!--ssg:Editions-->
@@ -121,13 +128,9 @@
         <section class="demo" id="example">
           <div class="split">
             <div>
-              <h2>
-                One passage.
-                <br />
-                Two sources.
-              </h2>
+              <h2>Display a passage in your app</h2>
               <p>
-                Choose a provider to see the browser code. In the <a href="#reading">preview</a>, select Load verse to fetch Psalm 119:105.
+                Try AO Lab or bible-api.com without an API key. Select Load verse in the <a href="#reading">preview</a> to fetch Psalm 119:105.
                 The passage component adds attribution below the text. Version 0.15.0 uses longer credits than this preview.
               </p>
               <div class="install">
@@ -136,15 +139,15 @@
               </div>
               <output for="command"></output>
               <small>
-                Neither example needs an API key. For a custom layout, use <a href="/docs/#data-sdk"><code>getPassage()</code></a>
+                For a custom layout, use <a href="/docs/#data-sdk"><code>getPassage()</code></a>
                 and show the returned attribution and links below the text. Keep publisher notices intact.
               </small>
-              <details>
-                <summary>More provider examples</summary>
-                <a href="/docs/#fetch-bible">fetch.bible · Declare your usage</a>
-                <a href="/docs/#youversion">YouVersion · Public app key</a>
-                <a href="/docs/#api-bible">API.Bible · Private key, server only</a>
-              </details>
+              <div class="setup-guides">
+                <h3>Set up another provider</h3>
+                <a href="/docs/#youversion">YouVersion <span>Public app key ↗</span></a>
+                <a href="/docs/#fetch-bible">fetch.bible <span>Declare your usage ↗</span></a>
+                <a href="/docs/#api-bible">API.Bible <span>Private server key ↗</span></a>
+              </div>
             </div>
             <div class="panel">
               <!--ssg:ExampleProviders-->
