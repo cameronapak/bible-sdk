@@ -28,15 +28,21 @@ Add `data-trigger="hover"` to the script to open cards on mouse hover too. To sk
 
 ## Show a passage in HTML
 
-To show the full text right away, put `<bible-sdk-passage>` where you want it to appear. If you already added the tagger script, copy only the first line.
+Put `<bible-sdk-passage>` where you want readers to see the text. This example shows Psalm 119:105 with the citation below the verse. Skip the script if you already added it for the tagger.
 
 ```html
-<bible-sdk-passage passage-id="JHN.3.16-18"></bible-sdk-passage>
+<bible-sdk-passage
+  passage-id="PSA.119.105"
+  reference="citation"
+  verse-numbers="hide"
+></bible-sdk-passage>
 <script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></script>
 ```
 
+Here’s how [bible-sdk.com](https://bible-sdk.com/) pairs the passage with an illustration:
+
 <p align="center">
-  <a href="https://bible-sdk.com/docs/passage/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png" width="560" alt="Explore embedded passages: John 3:16–18 appears in full, with links to the Berean Standard Bible and AO Lab below the text."></a>
+  <a href="https://bible-sdk.com/docs/passage/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png" width="560" alt="Explore embedded passages: Psalm 119:105 beneath a sunrise, with the Berean Standard Bible and AO Lab credits below the verse."></a>
 </p>
 
 To embed a passage **without tagging other references**, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).
