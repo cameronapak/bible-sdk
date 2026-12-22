@@ -1,54 +1,59 @@
 @import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/button-group";
 @import "@faith-tools/sensible-ui/code/css";
 @import "../src/site.css";
 
 * { box-sizing: border-box; }
-body { margin: 0; --action: #246554; accent-color: var(--action); }
-.dark body { --action: #8ad8bd; }
-header, .brand, .bar, label { display: flex; align-items: center; gap: 12px; }
-header { padding: 10px max(4%, (100% - 1160px) / 2); gap: 24px; background: var(--sheet); border-bottom: 1px solid var(--border); }
-header a { color: inherit; text-decoration: none; font-weight: 500; }
-.brand { margin-right: auto; font-size: 18px; font-weight: 650; letter-spacing: -.04em; gap: 8px; }
-.brand svg { width: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-main { width: min(92%, 1160px); margin: 36px auto 64px; }
-h1, h2 { font: 600 34px/1.2 "Geist Variable", system-ui; letter-spacing: -.045em; margin: 0; }
+[hidden], #limit:empty, #copy-status:empty { display: none; }
+:root, :root.dark {
+  --font-sans: "Geist Variable", system-ui;
+  --primary: var(--foreground);
+  --primary-foreground: var(--sheet);
+  --accent: var(--tint);
+}
+.bar, label { display: flex; align-items: center; gap: 8px; }
+main { width: min(92%, 1100px); margin: 40px auto 64px; }
+h1, h2 { font-weight: 600; font-size: clamp(28px, 3vw, 38px); line-height: 1.15; letter-spacing: -.055em; margin: 0; }
 h2 { font-size: 24px; }
-p { margin: 8px 0 24px; color: var(--sub); }
-a { color: var(--action); }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 368px; align-items: start; gap: 24px; }
-section, .workspace form, dialog { padding: 0 22px; border-radius: 18px; background: var(--sheet); color: inherit; box-shadow: var(--shade); border: 1px solid var(--border); }
+p { margin: 8px 0 32px; color: var(--sub); }
+a { color: inherit; text-underline-offset: 3px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 344px; align-items: start; gap: clamp(28px, 4vw, 56px); }
+section, dialog { padding: 0 22px; border-radius: 18px; background: var(--sheet); color: inherit; box-shadow: var(--shade); border: 1px solid var(--border); }
 section { position: sticky; top: 16px; padding: 0; overflow: hidden; }
-.bar { justify-content: space-between; min-height: 58px; }
+.bar { flex-direction: row; justify-content: space-between; min-height: 58px; }
 section .bar { padding: 0 22px; }
-section strong::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 100%; background: #36a47b; }
 iframe { display: block; border: none; width: 100%; height: clamp(420px, 64vh, 660px); }
 #hint { color: var(--sub); font-size: 13px; }
-button, select, input { cursor: pointer; margin: 0; font: inherit; }
-button { background: none; border: 0; color: var(--action); font-size: 14px; font-weight: 550; min-height: 40px; padding: 0 8px; border-radius: 9px; }
-.bar button { margin-right: -8px; }
-button:hover { background: var(--tint); }
-#install { background: var(--foreground); color: var(--sheet); padding: 0 16px; }
-#install span { margin-left: 6px; }
-#install:hover { opacity: .85; }
+button { min-height: 44px; border-radius: 999px; padding-inline: 17px; font-family: inherit; }
+:focus-visible:not(body) { outline: 2px solid #4885b3; outline-offset: 3px; }
+.bar button { padding-inline: 10px; }
+.bar strong, legend { font-weight: 600; font-size: 17px; letter-spacing: -.035em; }
+#style-label { margin-right: auto; }
+#undo:disabled { opacity: .55; cursor: default; }
+.actions { border-top: 1px solid var(--border); padding: 12px 0; flex-wrap: wrap; }
+.actions button { margin: 0; padding-inline: 10px; }
+.page-colors { display: flex; justify-content: space-between; gap: 10px; }
+.page-colors label { gap: 8px; cursor: pointer; }
 #presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-#presets button { padding: 4px 4px 6px; color: inherit; border: 1px solid var(--border); font-size: 13px; border-radius: 12px; }
-#presets span { display: block; font: 26px/1.9 serif; border-radius: 8px; margin-bottom: 4px; }
-#presets [aria-pressed=true] { border-color: var(--action); box-shadow: 0 0 0 1px var(--action); color: var(--action); }
-fieldset { border: 0; border-top: 1px solid var(--border); margin: 20px 0; padding: 16px 0 0; min-width: 0; }
-legend { float: left; padding: 0; font-weight: 600; margin-bottom: 8px; }
+#presets button { display: block; height: auto; padding: 6px; color: inherit; background: var(--sheet); border: 1px solid var(--border); font-size: 13px; border-radius: 18px; }
+#presets span { display: block; font: 26px/2 serif; border-radius: 12px; margin-bottom: 4px; }
+#presets button:hover { background: var(--tint); }
+#presets [aria-pressed=true] { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
+.workspace form, fieldset { display: block; }
+fieldset { border: 0; border-top: 1px solid var(--border); border-radius: 0; margin: 22px 0; padding: 18px 0 0; min-width: 0; }
+legend { float: left; padding: 0; margin-bottom: 8px; color: inherit; }
 legend + * { clear: both; }
-label { min-height: 46px; justify-content: space-between; font-size: 14px; }
-select { border: 1px solid var(--border); background: var(--sheet); color: inherit; border-radius: 8px; height: 36px; padding-inline: 8px; width: 58%; text-overflow: ellipsis; }
+label { min-height: 52px; justify-content: space-between; font-size: 14px; font-weight: 450; }
+select, #local-font input { background-color: var(--sheet); border-radius: 12px; height: 44px; width: 58%; text-overflow: ellipsis; color: inherit; }
 input[type=range] { margin-left: auto; width: calc(58% - 60px); }
 output { text-align: right; width: 48px; color: var(--sub); font-variant-numeric: tabular-nums; }
-input[type=checkbox] { width: 19px; height: 19px; }
 .colors { display: flex; justify-content: space-between; }
-.colors label { flex-direction: column; font-size: 12px; gap: 5px; width: 18%; }
-input[type=color] { width: 100%; height: 38px; background: none; padding: 3px; border: 1px solid var(--border); border-radius: 9px; }
-input::-webkit-color-swatch-wrapper { padding: 0; }
-input::-webkit-color-swatch { border: 0; border-radius: 6px; }
+.colors label { flex-direction: column; font-size: 13px; gap: 6px; width: 18%; cursor: pointer; }
 fieldset p { font-size: 13px; margin: 10px 0; }
-#warning:empty { display: none; }
+.warning { padding: 12px; background: #fff3d7; color: #713b04; border-left: 4px solid #bc6508; border-radius: 8px; font-size: 14px; }
+.dark .warning { color: #ffdea0; background: #402c17; border-color: #ffbb63; }
+#warning { margin: 0; color: inherit; }
+#improve { color: inherit; padding: 0; text-decoration: underline; background: none; }
 dialog { margin: auto; width: min(94%, 620px); padding-block: 12px; max-height: 90dvh; }
 dialog .bar { position: sticky; top: -12px; background: var(--sheet); z-index: 2; }
 dialog::backdrop { background: #1118; }
@@ -56,16 +61,31 @@ dialog p { font-size: 14px; margin: 12px 0; }
 #local { padding: 12px; border-radius: 8px; background: var(--tint); }
 @media (max-width: 840px) {
   main { margin: 22px auto; max-width: 580px; }
-  header { gap: 12px; }
-  header a:not(.brand) { display: none; }
+  .masthead { padding-block: 12px; }
+  .masthead nav { gap: 8px; }
+  .masthead .brand { font-size: 18px; gap: 6px; }
+  .masthead .brand svg { width: 25px; }
   h1 { font-size: 26px; }
   main > p { font-size: 14px; margin-bottom: 16px; }
   .workspace { grid-template-columns: 100%; gap: 14px; }
   section { top: 0; z-index: 1; }
   iframe { height: clamp(290px, 43svh, 420px); }
   .bar { min-height: 46px; }
-  .workspace form, section .bar { padding: 0 14px; }
-  label { scroll-margin-top: calc(43svh + 62px); }
-  select { font-size: 16px; }
+  section .bar { padding: 0 14px; }
+  .workspace form :is(input, select, button, a) { scroll-margin-top: calc(clamp(290px, 43svh, 420px) + 62px); }
+  select, #local-font input { font-size: 16px; }
+  dialog { width: calc(100% - 16px); border-radius: 28px; padding-inline: 16px; }
 }
-@media (max-height: 640px) { section { position: static; } }
+@media (max-width: 540px) {
+  .masthead nav a { display: none; }
+  .bar strong { font-size: 15px; }
+}
+@media (max-width: 370px) {
+  .masthead .brand svg { display: none; }
+  .masthead .install { padding-inline: 10px; }
+  .actions button { flex: 1; }
+}
+@media (max-height: 640px) {
+  section { position: static; }
+  .workspace form :is(input, select, button, a) { scroll-margin-top: 0; }
+}

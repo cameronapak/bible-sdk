@@ -31,10 +31,11 @@ function show() {
 }
 
 window.addEventListener("preview", event => {
-  const { css, page, ink, options } = (event as CustomEvent<Preview>).detail;
+  const { css, page, ink, pageFont, options, autoOpen } = (event as CustomEvent<Preview>).detail;
   document.getElementById("theme")!.textContent = css;
   document.body.style.setProperty("--page", page);
   document.body.style.setProperty("--ink", ink);
+  document.body.style.fontFamily = pageFont;
   const { theme, ...reading } = options;
   const key = JSON.stringify(reading);
   if (finder && key === previous) finder.setTheme(theme);
@@ -44,5 +45,5 @@ window.addEventListener("preview", event => {
       provider: options.bibleVersionId === "BSB" ? sample : "ao-lab" });
     previous = key;
   }
-  show();
+  if (autoOpen) show();
 });

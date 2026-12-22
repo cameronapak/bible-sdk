@@ -19,31 +19,91 @@ const presets = {
 };
 
 const editor = document.querySelector("form")!;
+document.getElementById("theme")!.onclick = () => {
+  const dark = document.documentElement.classList.toggle("dark");
+  try { sessionStorage.setItem("docs-dark", String(dark)); } catch {}
+};
 const frame = document.querySelector("iframe")!;
 const field = (name: string) => editor.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
 const version = field("version") as HTMLSelectElement;
 for (const [id, name] of sources["ao-lab"].editions) version.add(new Option(name, id));
 
-let preset = presets.Paper;
-const choices = document.getElementById("presets")!;
-for (const [name, style] of Object.entries(presets)) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = name;
-  const sample = document.createElement("span");
-  sample.ariaHidden = "true";
-  sample.textContent = "Aa";
+type Preset = keyof typeof presets;
+let preset: Preset = "Paper";
+const choices = editor.querySelectorAll<HTMLButtonElement>("#presets button");
+const controls = editor.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select");
+const undo = editor.querySelector<HTMLButtonElement>("#undo")!;
+const copyStatus = document.getElementById("copy-status")!;
+let previous = "";
+let requestedVersion = "BSB";
+
+function applyPreset(name: Preset) {
+  preset = name;
+  for (const [key, value] of Object.entries(presets[name])) {
+    if (key !== "page") field(key).value = String(value);
+  }
+  for (const item of choices) item.setAttribute("aria-pressed", String(item.value === name));
+}
+
+for (const button of choices) {
+  const name = button.value as Preset;
+  const style = presets[name];
+  const sample = button.querySelector("span")!;
   Object.assign(sample.style, { background: style.page, color: style.link, fontFamily: style.font });
-  button.prepend(sample);
   button.onclick = () => {
-    preset = style;
-    for (const [key, value] of Object.entries(style)) {
-      if (key !== "page") field(key).value = String(value);
-    }
-    for (const item of choices.children) item.setAttribute("aria-pressed", String(item === button));
+    applyPreset(name);
     update();
+    save();
   };
-  choices.append(button);
+}
+
+function syncPage() {
+  const mode = field("pageTheme").value;
+  if (mode === "custom") return;
+  const style = presets[preset];
+  field("page").value = mode === "light" ? "#ffffff" : mode === "dark" ? presets.Night.page : style.page;
+  field("ink").value = mode === "light" ? presets.Journal.text : mode === "dark" ? presets.Night.text : style.text;
+}
+
+// Keep the design in the fragment, away from server logs. Only accept values the control can produce.
+function restore(hash: string) {
+  const params = new URLSearchParams(hash.slice(1));
+  editor.reset();
+  const name = params.get("preset");
+  applyPreset(name && Object.hasOwn(presets, name) ? name as Preset : "Paper");
+  for (const control of controls) {
+    const value = params.get(control.name);
+    if (value === null) continue;
+    if (control instanceof HTMLSelectElement) {
+      if (Array.from(control.options).some(option => option.value === value)) control.value = value;
+    } else if (control.type === "checkbox") control.checked = value !== "off";
+    else if (control.type === "color" && /^#[a-f0-9]{6}$/i.test(value)) control.value = value;
+    else if (control.type === "range" && /^\d{1,3}$/.test(value)) control.value = value;
+    else if (control.type === "text" && value.length <= control.maxLength) control.value = value;
+  }
+  update();
+}
+
+function save() {
+  const params = new URLSearchParams();
+  if (preset !== "Paper") params.set("preset", preset);
+  for (const control of controls) {
+    const key = control.name;
+    if ((key === "ink" || key === "page") && field("pageTheme").value !== "custom") continue;
+    if (key === "family" && field("pageFont").value !== "custom") continue;
+    if (control instanceof HTMLInputElement && control.type === "checkbox") {
+      if (!control.checked) params.set(key, "off");
+      continue;
+    }
+    const initial = control instanceof HTMLSelectElement ? control.options[0].value : control.defaultValue;
+    const base = key !== "page" && Object.hasOwn(presets[preset], key) ? presets[preset][key as keyof typeof presets.Paper] : initial;
+    if (control.value !== String(base)) params.set(key, control.value);
+  }
+  const hash = params.size ? `#${params}` : "";
+  if (hash === location.hash) return;
+  previous = location.hash;
+  undo.disabled = false;
+  history.replaceState(history.state, "", location.pathname + location.search + hash);
 }
 
 function luminance(hex: string) {
@@ -59,11 +119,12 @@ function contrast(a: string, b: string) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+const red = { light: "#a52424", dark: "#ff9090" };
+
 function settings() {
   const values = new FormData(editor);
   const value = (key: string) => String(values.get(key));
   const background = value("background");
-  const red = { light: "#a52424", dark: "#ff9090" };
   const theme = contrast(background, red.light) >= contrast(background, red.dark) ? "light" : "dark";
   const css = `:root {
   --scripture-link-color: ${value("link")};
@@ -84,32 +145,90 @@ scripture-card {
     theme, bibleVersionId: version.value, trigger: value("trigger") as Trigger,
     reference: value("reference") as ReferenceLayout, notes: values.has("notes"), share: values.has("share"),
   } as const;
-  const colors = { text: value("text"), "muted text": value("muted"), "red letters": red[theme], link: value("link") };
-  const low = Object.entries(colors).filter(([key, color]) => contrast(color, key === "link" ? preset.page : background) < 4.5);
-  return { css, options, page: preset.page, ink: preset.text, low: low.map(([key]) => key) };
+  const page = value("page"), ink = value("ink");
+  const pageFont = value("pageFont") === "custom" ? `"${CSS.escape(value("family"))}", serif` : value("pageFont");
+  const ratios = [
+    ["Link", contrast(value("link"), page)], ["Page text", contrast(ink, page)],
+    ["Card text", contrast(value("text"), background)], ["Muted text", contrast(value("muted"), background)],
+    ["Red letters", contrast(red[theme], background)],
+  ] as const;
+  const low = ratios.filter(([, ratio]) => ratio < 4.5).map(([name, ratio]) => `${name} ${ratio.toFixed(2)}:1`);
+  // A shared URL alone must never send the recipient's IP to a provider.
+  const autoOpen = options.trigger === "click" && (version.value === "BSB" || version.value === requestedVersion);
+  return { css, options, page, ink, pageFont, autoOpen, low };
 }
 export type Preview = ReturnType<typeof settings>;
 
+function widthHint() {
+  const available = frame.clientWidth - 16;
+  document.getElementById("limit")!.textContent = Number(field("width").value) > available ? `Limited to ${available}px in this preview. Wider screens use your selected width.` : "";
+}
+
 function update() {
+  syncPage();
+  copyStatus.textContent = "";
+  document.getElementById("local-font")!.hidden = field("pageFont").value !== "custom";
+  const edited = Object.entries(presets[preset]).some(([key, value]) => key !== "page" && field(key).value !== String(value));
+  document.getElementById("style-label")!.textContent = edited ? `${preset} · Customized` : "Starting style";
   const detail = settings();
   for (const range of editor.querySelectorAll<HTMLInputElement>("input[type=range]")) {
     range.nextElementSibling!.textContent = `${range.value}px`;
     range.setAttribute("aria-valuetext", `${range.value} pixels`);
   }
-  document.getElementById("warning")!.textContent = detail.low.length ? `Low contrast in preview: ${detail.low.join(", ")}. Aim for at least 4.5:1.` : "";
+  widthHint();
+  const warning = detail.low.length ? `Low contrast: ${detail.low.join(", ")}. Aim for at least 4.5:1.` : "";
+  document.getElementById("warning")!.textContent = warning;
+  document.querySelector("dialog .warning")!.textContent = warning;
+  for (const box of document.querySelectorAll<HTMLElement>(".warning")) box.hidden = !warning;
   document.getElementById("hint")!.textContent = `${detail.options.trigger === "hover" ? "Hover or tap" : "Click"} John 3:16`;
   frame.contentWindow?.dispatchEvent(new CustomEvent("preview", { detail }));
 }
 
-function reset() {
-  editor.reset();
-  choices.querySelector("button")!.click();
+document.getElementById("improve")!.onclick = () => {
+  const { options: { theme }, page } = settings();
+  const background = field("background");
+  if (contrast(background.value, red[theme]) < 4.5) background.value = theme === "dark" ? presets.Night.background : "#ffffff";
+  for (const key of ["link", "ink", "text", "muted"] as const) {
+    const surface = key === "link" || key === "ink" ? page : background.value;
+    if (contrast(field(key).value, surface) >= 4.5) continue;
+    const light = contrast("#000000", surface) > contrast("#ffffff", surface);
+    const style = light ? presets.Journal : presets.Night;
+    const color = key === "ink" ? style.text : style[key];
+    field(key).value = contrast(color, surface) >= 4.5 ? color : light ? "#000000" : "#ffffff";
+  }
+  update();
+  save();
+  undo.focus();
+};
+document.getElementById("reset-all")!.onclick = () => { restore(""); save(); };
+undo.onclick = () => { restore(previous); save(); undo.disabled = true; };
+editor.onsubmit = event => event.preventDefault();
+function edit(event: Event) {
+  if (event.target === field("page") || event.target === field("ink")) field("pageTheme").value = "custom";
+  if (event.target === version) requestedVersion = version.value;
+  update();
 }
-document.getElementById("reset-all")!.onclick = reset;
-editor.oninput = update;
+editor.oninput = event => {
+  if (event.target instanceof HTMLInputElement) edit(event);
+};
+editor.onchange = event => {
+  if (event.target instanceof HTMLSelectElement) edit(event);
+  save();
+};
+new ResizeObserver(widthHint).observe(frame);
 frame.onload = update;
-reset();
-document.getElementById("install")!.onclick = () => {
+restore(location.hash);
+window.addEventListener("hashchange", () => { restore(location.hash); undo.disabled = true; });
+document.getElementById("copy-link")!.onclick = async () => {
+  save();
+  try {
+    await navigator.clipboard.writeText(location.href);
+    copyStatus.textContent = "Design link copied.";
+  } catch {
+    copyStatus.textContent = "Copy the design link from your address bar.";
+  }
+};
+for (const button of document.querySelectorAll<HTMLButtonElement>(".install")) button.onclick = () => {
   const { css, options } = settings();
   // The release workflow moves the shared CDN pin only after jsDelivr serves the build.
   const local = cdn.includes("@0.16.");

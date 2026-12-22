@@ -5,7 +5,7 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { JSDOM } from "jsdom";
 import { highlight } from "sugar-high";
 import { lang } from "sugar-high/lang";
-import type { Plugin } from "vite";
+import { build, type Plugin } from "vite";
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
 import { examples, hope, inputCode, john316, passageCode, psalmCode, sources, versionCode } from "../docs/examples.ts";
 import { renderAttribution } from "../src/attribution.ts";
@@ -198,9 +198,26 @@ export async function docsPages(html: string, requested?: string) {
   return result;
 }
 
+// Use the same standalone build (including notices) without requiring a prior npm build.
+async function downloadScript() {
+  const result = await build({ mode: "production", build: { write: false }, logLevel: "error" });
+  const output = Array.isArray(result) ? result[0] : result;
+  if ("output" in output) {
+    const script = output.output.find(file => file.fileName === "bible-sdk.js");
+    if (script?.type === "chunk") return script.code;
+  }
+  throw new Error("Missing browser script");
+}
+
 export const site: Plugin = {
   name: "bible-sdk-static-examples",
   configureServer(server) {
+    server.middlewares.use("/customize/bible-sdk.js", (_req, res, next) => {
+      downloadScript().then(code => {
+        res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+        res.end(code);
+      }, next);
+    });
     server.middlewares.use((req, _res, next) => {
       if (req.url?.match(/^\/docs\/[a-z0-9-]+\/?(?:\?|$)/)) req.url = "/docs/index.html";
       next();
@@ -209,6 +226,7 @@ export const site: Plugin = {
   generateBundle: {
     order: "post",
     async handler(_options, bundle) {
+      this.emitFile({ type: "asset", fileName: "customize/bible-sdk.js", source: await downloadScript() });
       // Split after Vite resolves the entry's hashed script, CSS and font URLs.
       const entry = bundle["docs/index.html"];
       if (entry?.type !== "asset" || typeof entry.source !== "string") throw new Error("Missing docs entry");

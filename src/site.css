@@ -65,6 +65,16 @@ sensible-code:not([data-toolbar]) {
 
 body { font: 15px/1.5 "Geist Variable", system-ui; color: var(--foreground); background: var(--background); }
 header a { display: inline-flex; align-items: center; min-height: 44px; }
+.masthead, .masthead nav, .masthead :where(.brand) { display: flex; align-items: center; gap: 9px; }
+.masthead { width: min(92%, 1100px); margin-inline: auto; justify-content: space-between; flex-wrap: wrap; padding-block: 24px; border-bottom: 1px solid var(--border); }
+.masthead nav { gap: 26px; font-size: 14px; font-weight: 500; }
+.masthead a { color: inherit; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
+  .masthead a:hover { text-decoration: underline; text-underline-offset: 4px; }
+}
+.masthead :where(.brand) { font-size: 21px; font-weight: 660; letter-spacing: -0.05em; }
+.masthead svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.masthead #theme { height: 44px; border-radius: 50%; }
 :is(a, button, select, summary, label:has([role=switch])) { touch-action: manipulation; }
 :is(button, summary, label:has([role=switch])) { user-select: none; -webkit-user-select: none; }
 #theme { padding: 0; width: 44px; }
