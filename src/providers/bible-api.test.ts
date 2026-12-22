@@ -33,6 +33,34 @@ function setup() {
   return { transport, provider, client: createScriptureClient({ provider }), native: createEffectClient({ provider }) };
 }
 
+it("withholds WEB guidance when the catalog identifies a different language", async () => {
+  const { transport, client } = setup();
+  transport.mockResolvedValueOnce(Response.json({ translations: [{ ...web, language_code: "spa", language: "Spanish" }] }));
+  expect(await client.getUsage()).toMatchObject({ commercial: { status: "unknown" }, reporting: { kind: "unknown" } });
+});
+
+it("rejects ambiguous WEB rights and keeps mirror links without hosted warnings", async () => {
+  const { transport, client, native } = setup();
+  transport.mockResolvedValueOnce(Response.json({ translations: [web, { ...web, license: "Restricted" }] }));
+  await expect(client.getUsage()).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(Effect.runPromise(native.getUsage())).rejects.toMatchObject({ code: "invalid_response" });
+  const mirror = createScriptureClient({ provider: createBibleApiProvider({ baseUrl: "https://mirror.example" }) });
+  const usage = await mirror.getUsage({ versionId: "leningrad" });
+  expect(usage.attribution).not.toContain("joined words");
+  expect(usage.sources[0].url).toBe(hebrew.license.slice(4));
+});
+
+it("checks only catalog metadata and does not turn the 24-hour cache into permission", async () => {
+  const { transport, client, native } = setup();
+  const usage = await client.getUsage();
+  expect(usage.cache.status).toBe("unknown");
+  expect(usage.privacy).toContain("30 days");
+  expect(usage.offline.reason).toContain("Never download a whole Bible");
+  expect((await client.getUsage({ versionId: "pddpt" })).reporting.kind).toBe("unknown");
+  expect((await Effect.runPromise(native.getUsage({ versionId: "leningrad" }))).attribution).toContain("joined words");
+  expect(transport.mock.calls.map(([url]) => String(url))).toEqual(["https://bible-api.com/data"]);
+});
+
 it("requests only the routes in openapi/bible-api and decodes their documented examples", async () => {
   const { transport, client } = setup();
   const routes = Object.entries(spec.paths).map(([path, { get }]) => ({
@@ -75,12 +103,98 @@ it("preserves asymmetric range text, internal breaks, source numbering gaps and 
   expect(display.html).toContain("&lt;script&gt;literal&lt;/script&gt; &amp; words.");
   expect(display.html).not.toContain("<script>");
   expect(display.html).toContain('class="scripture-verse-number">4</sup>');
+  expect(display.html.match(/data-scripture-passage-id="[^"]+"/g)).toEqual(['data-scripture-passage-id="JHN.3.2"', 'data-scripture-passage-id="JHN.3.4"']);
   expect(display.stylesheets).toBeUndefined();
   expect(display.attribution).toBe(data.attribution.text);
   expect(display.attributionHtml).toContain('href="https://creativecommons.org/licenses/by-sa/4.0/"');
   expect(display.attributionHtml).toContain('href="https://github.com/seven1m/open-bibles#translation-details"');
   expect(data.instructions).toContainEqual(expect.objectContaining({ code: "bible-api-source", text: expect.stringContaining("Psalm superscriptions") }));
   expect(data.display.nativeHtml).toBeUndefined();
+});
+
+it("bounds range expansion before transport and permits a 150-chapter book on a private host", async () => {
+  const { transport } = setup();
+  const provider = createBibleApiProvider({ baseUrl: "https://example.com/mount/" });
+  const client = createScriptureClient({ provider });
+  expect(client.capabilities.crossChapter).toBe(true);
+  for (const passageId of ["PSA.1.1-151.1", "PSA.1.1-9007199254740991.1"]) {
+    await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unsupported" });
+    await expect(provider.getPassage("web", passageId)).rejects.toMatchObject({ code: "unsupported" });
+  }
+  expect(transport).not.toHaveBeenCalled();
+  const data = await client.getPassage({ passageId: "PSA.1.4-150.1" });
+  expect(data.source.urls).toHaveLength(150);
+  expect(data.source.urls?.at(-1)).toBe("https://example.com/mount/data/web/PSA/150");
+  expect(transport).toHaveBeenCalledTimes(150);
+});
+
+it("shares the hosted limit across discovery and ordinary single-chapter calls", async () => {
+  const { client, provider, transport } = setup();
+  await client.listVersions();
+  for (let chapter = 1; chapter <= 14; chapter++) await client.getPassage({ passageId: `JHN.${chapter}` });
+  await expect(provider.getPassage("web", "JHN.15")).rejects.toMatchObject({ code: "rate_limit" });
+  expect((await provider.getPassage("web", "JHN.14.4")).html).toContain("Last.");
+  expect(transport).toHaveBeenCalledTimes(15);
+});
+
+it.effect("counts hosted requests, not chapters, in a rolling 30-second window", () => Effect.gen(function*() {
+  const { native, transport, provider } = setup();
+  const first = yield* native.getPassage({ passageId: "JHN.2.4" });
+  yield* TestClock.adjust("1 second");
+  const shorter = yield* native.getPassage({ passageId: "JHN.2.4-16.1" });
+  expect(shorter.source.urls).toHaveLength(15);
+  const passageId = "JHN.2.4-17.1";
+  yield* TestClock.adjust("28999 millis");
+  expect(yield* Effect.flip(native.getPassage({ passageId }))).toMatchObject({ code: "rate_limit" });
+  expect(transport).toHaveBeenCalledTimes(15);
+  yield* TestClock.adjust("1 millis");
+  const display = yield* provider.effects.getPassageDisplay("web", passageId);
+  const data = yield* native.getPassage({ passageId });
+  expect(data.source.urls).toHaveLength(16);
+  expect(display.attribution).toBe(first.attribution.text);
+  expect(display.cache).toEqual(first.cache);
+  expect(data.cache).toEqual(first.cache);
+  expect(transport).toHaveBeenCalledTimes(16);
+  yield* native.clearCache();
+  expect(yield* Effect.flip(native.getPassage({ passageId }))).toMatchObject({ code: "rate_limit" });
+  expect(transport).toHaveBeenCalledTimes(16);
+}));
+
+it.effect("includes intermediate chapters and keeps the earliest original deadline", () => Effect.gen(function*() {
+  const { native, provider, transport } = setup();
+  const middle = yield* native.getPassage({ passageId: "JHN.3" });
+  yield* TestClock.adjust("1 hour");
+  const passageId = "JHN.2.4-4.1";
+  const data = yield* native.getPassage({ passageId });
+  expect(data.text).toBe(`Last.\n\n${middle.text}\n\nFirst.\nSecond line.`);
+  expect(data.cache).toEqual(middle.cache);
+  const display = yield* provider.effects.getPassageDisplay("web", passageId);
+  expect(display.cache).toEqual(middle.cache);
+  expect(display.attribution).toBe(data.attribution.text);
+  expect(Array.from(display.html.matchAll(/data-scripture-passage-id="([^"]+)"/g), (match) => match[1]))
+    .toEqual(["JHN.2.4", "JHN.3.1", "JHN.3.2", "JHN.3.4", "JHN.4.1"]);
+  expect(display.html.match(/<sup/g)).toHaveLength(5);
+  expect(display.html).not.toContain("<script>");
+  expect(transport).toHaveBeenCalledTimes(3);
+}));
+
+it("fails the whole passage on a missing middle chapter or conflicting rights", async () => {
+  const { transport, client, provider } = setup();
+  transport.mockResolvedValueOnce(Response.json(chapter(web, "JHN", 2))).mockResolvedValueOnce(new Response(null, { status: 404 }));
+  await expect(client.getPassage({ passageId: "JHN.2.4-4.1" })).rejects.toMatchObject({ code: "unavailable" });
+  expect(transport).toHaveBeenCalledTimes(2);
+  transport.mockResolvedValueOnce(Response.json(chapter({ ...web, license: "Different rights" })));
+  await expect(provider.getPassage("web", "JHN.2.4-4.1")).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it("keeps a blank verse label without offering a text target", async () => {
+  const { transport, provider } = setup();
+  const payload = chapter();
+  payload.verses[0].text = " \n";
+  transport.mockResolvedValueOnce(Response.json(payload));
+  const display = await provider.getPassage("web", "JHN.3.1");
+  expect(display.html).toContain('class="scripture-verse-number">1</sup>  \n');
+  expect(display.html).not.toContain("data-scripture-passage-id");
 });
 
 it("keeps received Unicode, punctuation and whitespace verbatim within verse-per-line text", async () => {

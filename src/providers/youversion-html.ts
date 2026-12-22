@@ -3,6 +3,7 @@
  * Bible SDK renders note buttons directly and uses DOMParser or optional server-side jsdom.
  */
 import { ScriptureError } from '../data-types.js';
+import { matchesVerseOrder } from '../data-helpers.js';
 
 const NON_BREAKING_SPACE = '\u00A0';
 
@@ -89,7 +90,14 @@ function sanitizeBibleHtmlTree(root: ParentNode, mode: SanitizeMode): void {
     }
 
     if (!ALLOWED_TAGS.has(el.localName)) {
-      el.replaceWith(...Array.from(el.childNodes));
+      // Unwrapping a note would turn its references into Scripture.
+      if (el.matches('.yv-n.f')) {
+        const note = el.ownerDocument.createElement('span');
+        note.className = 'yv-n f';
+        note.append(...Array.from(el.childNodes));
+        el.replaceWith(note);
+      } else if (el.matches('.yv-n')) el.remove();
+      else el.replaceWith(...Array.from(el.childNodes));
       continue;
     }
 
@@ -255,8 +263,10 @@ function wrapVerseContent(doc: Document): void {
   verseMarkers.forEach(processVerseMarker);
 }
 
+const footnoteSelector = '.yv-n.f, span[data-verse-footnote][data-verse-footnote-content]';
+
 function renderFootnotes(doc: Document, renderNote: RenderNote): void {
-  for (const note of doc.body.querySelectorAll('.yv-n.f, span[data-verse-footnote][data-verse-footnote-content]')) {
+  for (const note of doc.body.querySelectorAll(footnoteSelector)) {
     const embedded = note.getAttribute(FOOTNOTE_CONTENT_ATTR);
     const verse = note.getAttribute(FOOTNOTE_ANCHOR_ATTR) ?? note.closest('.yv-v[v]')?.getAttribute('v') ?? '';
     let content: Element | DocumentFragment = note;
@@ -312,8 +322,18 @@ function fixIrregularTables(doc: Document): void {
   });
 }
 
-function transformDocument(doc: Document, renderNote: RenderNote): string {
+function transformDocument(doc: Document, renderNote: RenderNote, expected?: readonly number[]): string {
   sanitizeBibleHtmlTree(doc.body, 'passage');
+  // A reference inside a note must neither prove coverage nor start a verse wrapper.
+  for (const marker of doc.body.querySelectorAll('.yv-v[v]')) {
+    if (marker.closest(footnoteSelector) || marker.closest('.yv-n')) marker.removeAttribute('v');
+  }
+  if (expected) {
+    const markers = Array.from(doc.body.querySelectorAll('.yv-v[v]'), (el) => Number(el.getAttribute('v')));
+    if (!matchesVerseOrder(markers, expected)) {
+      throw new ScriptureError({ code: 'unavailable', message: 'YouVersion HTML did not cover the requested verses.' });
+    }
+  }
   const roots = Array.from(doc.body.children);
   if (!roots.length || !roots.every((el) => el.hasAttribute(TRANSFORMED_ATTR))) {
     wrapVerseContent(doc);
@@ -331,9 +351,9 @@ const JSDOM_MODULE = "jsdom";
  * Transforms YouVersion passage HTML with the browser's DOMParser, or with jsdom where no
  * DOMParser exists, as YouVersion's SDK does. jsdom stays an optional install for servers.
  */
-export async function transformYouVersionHtml(html: string, renderNote: RenderNote): Promise<string> {
+export async function transformYouVersionHtml(html: string, renderNote: RenderNote, expected?: readonly number[]): Promise<string> {
   if (globalThis.DOMParser) {
-    return transformDocument(new DOMParser().parseFromString(html, "text/html"), renderNote);
+    return transformDocument(new DOMParser().parseFromString(html, "text/html"), renderNote, expected);
   }
   let jsdom: { JSDOM: new (html: string) => { window: { document: Document; close(): void } } };
   try {
@@ -343,7 +363,7 @@ export async function transformYouVersionHtml(html: string, renderNote: RenderNo
   }
   const { window } = new jsdom.JSDOM(`<!DOCTYPE html><html><body>${html}</body></html>`);
   try {
-    return transformDocument(window.document, renderNote);
+    return transformDocument(window.document, renderNote, expected);
   } finally {
     window.close();
   }

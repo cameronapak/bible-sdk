@@ -9,6 +9,7 @@ import { createScriptureClient } from "../data.js";
 import { createScriptureClient as createEffectClient, RequestPolicy } from "../data-effect.js";
 import { createApiBibleProvider, type ApiBibleClient } from "./api-bible.js";
 import { fetchDisplayEffect } from "../providers.js";
+import { apiBibleUsage } from "../usage.js";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -42,6 +43,118 @@ function setup(options: { copyrightUrl?: string } = {}) {
   const provider = createApiBibleProvider({ client, defaultVersionId: "edition", ...options });
   return { upstream: client, provider, client: createScriptureClient({ provider }), native: createEffectClient({ provider }) };
 }
+
+it("keeps one native response and its FUMS token per cross-chapter data or display request", async () => {
+  const { upstream, client, provider } = setup({ copyrightUrl: "/copyright" });
+  const passageId = "ISA.52.13-53.12";
+  const id = "ISA.52.13-ISA.53.12";
+  const response = content(id, [para("q1", text("Start", "ISA.52.13-ISA.52.15")), para("q2", text("End", "ISA.53.1-ISA.53.12"))], 15);
+  upstream.passages.get.mockResolvedValueOnce(response).mockResolvedValueOnce({
+    data: { ...response.data, content: '<p class="q1"><span data-verse-id="ISA.52.13-ISA.52.15">Start</span></p><p class="q2"><span data-verse-id="ISA.53.1-ISA.53.12">End</span></p>' },
+    meta: { fumsToken: "display-token" },
+  });
+  expect(await client.getPassage({ passageId })).toMatchObject({ passageId, text: "Start\nEnd", reporting: { token: "invented-reporting-token" } });
+  expect(await Effect.runPromise(provider.getPassageDisplay("edition", passageId))).toMatchObject({ html: expect.stringContaining('class="q2"'), reporting: { token: "display-token" } });
+  expect(upstream.passages.get.mock.calls.map((args) => args[1])).toEqual([id, id]);
+  expect(upstream.chapters.get).not.toHaveBeenCalled();
+  upstream.passages.get.mockResolvedValueOnce(content(id, [para("p", text("Start", "ISA.52.13"), text("End", "ISA.53.12"))], 15));
+  await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
+  upstream.passages.get.mockResolvedValueOnce(content("ISA.52.13-ISA.54.1", [para("p", text("Start", "ISA.52.13"), text("End", "ISA.54.1"))]));
+  await expect(client.getPassage({ passageId: "ISA.52.13-54.1" })).rejects.toMatchObject({ code: "unavailable" });
+  upstream.passages.get.mockResolvedValueOnce(content(id, [para("p", text("Start", "ISA.52.13"), text("Short", "ISA.53.11"))]));
+  await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it.each(["json", "html"])("accepts adjacent fragments but rejects returning to a previous chapter in %s", async (format) => {
+  const { upstream, provider, client } = setup({ copyrightUrl: "/copyright" });
+  const passageId = "ISA.52.15-53.1";
+  const load = (ids: string[]) => {
+    const response = content("ISA.52.15-ISA.53.1", [para("p", ...ids.map(id => text("Part", id)))], 2);
+    upstream.passages.get.mockResolvedValueOnce(format === "json" ? response : {
+      ...response, data: { ...response.data, content: ids.map(id => `<span data-verse-id="${id}">Part</span>`).join("") },
+    });
+    return format === "json" ? client.getPassage({ passageId }) : Effect.runPromise(provider.getPassageDisplay("edition", passageId));
+  };
+  await expect(load(["ISA.52.15", "ISA.53.1", "ISA.52.15"])).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(load(["ISA.52.15", "ISA.52.15", "ISA.53.1"])).resolves.toBeDefined();
+});
+
+it("rejects conflicting nested Scripture spans but allows nested formatting for the same verse", async () => {
+  const { upstream, provider } = setup({ copyrightUrl: "/copyright" });
+  const load = (nested: string, end: string) => {
+    const response = content("ISA.52.15-ISA.53.1", [], 2);
+    const html = `<span data-verse-id="ISA.52.15">A<em><span data-verse-id="${nested}">B</span></em>C</span>${end}`;
+    upstream.passages.get.mockResolvedValueOnce({ ...response, data: { ...response.data, content: html } });
+    return Effect.runPromise(provider.getPassageDisplay("edition", "ISA.52.15-53.1"));
+  };
+  await expect(load("ISA.53.1", "")).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(load("ISA.52.15", '<span data-verse-id="ISA.53.1">D</span>')).resolves.toBeDefined();
+});
+
+it.each(["json", "html"])("rejects endpoint-only cross-chapter %s without a verse count", async (format) => {
+  const { upstream, provider, client } = setup({ copyrightUrl: "/copyright" });
+  const passageId = "ISA.52.13-53.12";
+  const response = content("ISA.52.13-ISA.53.12", [para("p", text("Start", "ISA.52.13"), text("End", "ISA.53.12"))]);
+  upstream.passages.get.mockResolvedValueOnce(format === "json" ? response : {
+    ...response, data: { ...response.data, content: '<p><span data-verse-id="ISA.52.13">Start</span><span data-verse-id="ISA.53.12">End</span></p>' },
+  });
+  const result = format === "json" ? client.getPassage({ passageId }) : Effect.runPromise(provider.getPassageDisplay("edition", passageId));
+  await expect(result).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("keeps API.Bible publisher restrictions and safe links from both metadata fields", async () => {
+  const { upstream, client, native } = setup();
+  upstream.bibles.get.mockResolvedValueOnce({ data: { ...bible,
+    copyright: '<a href="https://example.org/license">Publisher</a>',
+    info: 'No commercial use. <a href="https://example.org/info">Details</a><script>bad()</script><a href="https://owner@other.example">test</a>',
+  } });
+  const usage = await client.getUsage();
+  expect(usage.commercial.status).toBe("unknown");
+  expect(usage.commercial.reason).toContain("Publisher No commercial use. Details");
+  expect(usage.commercial.reason).not.toMatch(/bad\(\)|<a|other.example/);
+  expect(usage.attribution).toContain("Publisher No commercial use. Details");
+  expect(usage.attribution).not.toMatch(/bad\(\)|<a/);
+  expect(usage.sources.map(s => s.url).filter(url => url.includes("example"))).toEqual(["https://example.org/license", "https://example.org/info"]);
+  expect(usage.offline.reason).toMatch(/immediately.*permanently delete/);
+  expect(await Effect.runPromise(native.getUsage())).toEqual(usage);
+  expect(upstream.bibles.get).toHaveBeenCalledOnce();
+  expect(upstream.chapters.get).not.toHaveBeenCalled();
+  expect(upstream.passages.get).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["Publisher", "No commercial use.", "Publisher No commercial use."],
+  ["No commercial use.", "", "No commercial use."],
+  ["Publisher", "Commercial use allowed with written approval.", "Publisher Commercial use allowed with written approval."],
+  ["<script>bad()</script>", "", "No readable notice available."],
+])("requires review of unverified edition terms: %s %s", async (copyright, info, evidence) => {
+  const { upstream, client, native } = setup();
+  upstream.bibles.get.mockResolvedValueOnce({ data: { ...bible, copyright, info } });
+  const usage = await Effect.runPromise(native.getUsage());
+  expect(usage.commercial.status).toBe("unknown");
+  expect(usage.commercial.reason).toContain("Starter is noncommercial");
+  expect(usage.commercial.reason).toContain(`Edition notice: ${evidence}`);
+  expect(await client.getUsage()).toEqual(usage);
+  expect(upstream.bibles.get).toHaveBeenCalledOnce();
+  expect(upstream.chapters.get).not.toHaveBeenCalled();
+  expect(upstream.passages.get).not.toHaveBeenCalled();
+});
+
+it("keeps the credential-free API.Bible preview scoped to plan conditions", () => {
+  expect(apiBibleUsage().commercial).toMatchObject({ status: "conditional", reason: expect.stringContaining("Starter is noncommercial") });
+});
+
+it("separates contractual refresh and reporting from display deadlines without fetching text", async () => {
+  const { client, native, upstream } = setup();
+  const usage = await client.getUsage();
+  expect(usage).toMatchObject({ cache: { refreshWithinDays: 30 }, reporting: { kind: "api-bible-fums" },
+    ai: { training: { status: "conflicting" } }, attribution: expect.stringContaining("Test copyright") });
+  expect(usage.cache).not.toHaveProperty("expiresAt");
+  expect(await Effect.runPromise(native.getUsage())).toEqual(usage);
+  expect(upstream.bibles.get).toHaveBeenCalledOnce();
+  expect(upstream.chapters.get).not.toHaveBeenCalled();
+  expect(upstream.passages.get).not.toHaveBeenCalled();
+});
 
 it("discovers provider-specific editions and numbered chapters through both data clients", async () => {
   const { client, native } = setup();
@@ -112,6 +225,19 @@ it("accepts grouped verse coverage and exactly 200 verses without assuming trunc
   ], 200));
   const passage = await client.getPassage({ passageId: "TST.1.1-200" });
   expect(passage.text).toBe(Array.from({ length: 200 }, (_, n) => `Verse ${n + 1}.`).join(" "));
+});
+
+it("accepts 16 chapters or exactly 200 verses but fails a shortened HTTP 200 without splitting FUMS", async () => {
+  const { client, upstream } = setup();
+  const range = (start: number, counts: number[]) => content(`PSA.${start}.1-PSA.${start + counts.length - 1}.${counts.at(-1)}`,
+    counts.map((count, i) => para("q1", text(`Chapter ${start + i}`, `PSA.${start + i}.1-${count}`))), counts.reduce((sum, n) => sum + n, 0));
+  const full = range(119, [176, 7, 8, 9]);
+  upstream.passages.get.mockResolvedValueOnce(range(120, [7, 8, 9, 4, 8, 5, 6, 5, 6, 8, 8, 3, 18, 3, 3, 21])).mockResolvedValue(full);
+  expect((await client.getPassage({ passageId: "PSA.120.1-135.21" })).text).toContain("Chapter 135");
+  expect((await client.getPassage({ passageId: "PSA.119.1-122.9" })).reporting?.token).toBe("invented-reporting-token");
+  await expect(client.getPassage({ passageId: "PSA.119.1-123.1" })).rejects.toMatchObject({ code: "invalid_response" });
+  expect(upstream.passages.get).toHaveBeenCalledTimes(3);
+  expect(upstream.chapters.get).not.toHaveBeenCalled();
 });
 
 it("rejects missing reporting data, string content and missing copyright instead of discarding obligations", async () => {

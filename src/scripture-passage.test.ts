@@ -143,7 +143,7 @@ it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s lo
   stubAOLab(() => ({
     translation: { id: "BSB", shortName: "BSB", name: "Berean Standard Bible", language: "eng", textDirection: "ltr", licenseUrl: "https://berean.bible/" },
     book: { name: "John" },
-    numberOfVerses: 36,
+    numberOfVerses: 1,
     chapter: { number: 3, content: [{ type: "verse", number: 16, content: ["For God so loved the world"] }] },
   }));
   const passage = document.createElement(tag);
@@ -166,7 +166,7 @@ it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s lo
 it("reorders safe credits and relabels notes across shadow hosts without another load", async () => {
   const paths = stubAOLab(() => ({
     translation: { id: "BSB", name: "Edition", language: "eng", textDirection: "ltr", licenseUrl: "https://example.org/", website: "https://example.org/" },
-    book: { name: "Juan <img>" }, numberOfVerses: 36,
+    book: { name: "Juan <img>" }, numberOfVerses: 1,
     chapter: { number: 3, content: [{ type: "verse", number: 16, content: ["Text", { noteId: 1 }] }], footnotes: [{ noteId: 1, text: "Original" }] },
   }));
   const host = document.createElement("div");

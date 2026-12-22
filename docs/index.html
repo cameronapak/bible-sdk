@@ -51,15 +51,17 @@
               <details open><summary>Start building</summary>
               <ul>
                 <li><a href="#data-sdk">Get your first passage</a></li>
+                <li><a href="#capabilities">Provider capabilities</a></li>
                 <li><a href="#search">Search Scripture</a></li>
                 <li><a href="#getting-started">Add Scripture to HTML</a></li>
+                <li><a href="#reader">Build a Bible reader</a></li>
                 <li><a href="#switch-providers">Switch providers</a></li>
               </ul>
               </details>
               <details><summary>Plan your integration</summary>
               <ul>
                 <li><a href="#providers">Choose a provider</a></li>
-                <li><a href="#permissions">Before you publish</a></li>
+                <li><a href="#permissions">Translation usage</a></li>
                 <li><a href="#reader-privacy">Reader privacy</a></li>
                 <li><a href="#offline">Caching and offline use</a></li>
                 <li><a href="#verse-of-the-day">Verse of the day</a></li>
@@ -119,7 +121,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 console.log(passage.text);
 console.log(passage.attribution.text);</textarea>
         </sensible-code>
-        <p>Keep the attribution with the text. Before publishing, review <code>passage.instructions</code> and <a href="#permissions">the translation’s terms</a>.</p>
+        <p><a href="#attribution">Keep the credit with the text</a>. Before publishing, review <code>passage.instructions</code> and <a href="#permissions">the translation’s terms</a>.</p>
         <details><summary>List versions, books and chapters</summary>
         <div class="stack">
         <p>Choose a version first. Its catalog determines which books and chapters you can read.</p>
@@ -130,6 +132,58 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
         </sensible-code>
         </div></details>
         <p>Working in HTML? <a href="#getting-started">Add a passage without a build step</a>.</p>
+
+        <h2 id="attribution">Credit the translation</h2>
+        <p>Ready-made passages and Scripture cards already show the credit. If you design your own verse layout, <code>renderAttribution</code> adds the credit line, like a photographer’s name below a photo.</p>
+        <div class="demo stack" id="custom-passage" data-scripture-inline-ignore>
+          <strong id="reference" role="status" aria-busy="true">Loading John 3:16…</strong>
+          <p id="verse" style="white-space: pre-wrap"></p>
+          <div id="credits"></div>
+        </div>
+        <details><summary>Copy the verse and credit example</summary>
+          <div class="stack">
+            <p>Add this markup, then run the JavaScript in your browser app. One request supplies the verse and the credit.</p>
+            <div id="custom-markup"></div>
+            <div id="custom-code"></div>
+            <p>Pass <code>null</code> instead of <code>passage.attribution</code> to clear the credit. Your app still handles expiry, reporting and any required copyright page.</p>
+          </div>
+        </details>
+      </section>
+
+      <section class="stack" id="capabilities">
+        <h2>Provider capabilities</h2>
+        <p><strong>Technical support does not grant permission to use Scripture.</strong> Check the <a href="#permissions">provider’s terms and edition license</a> before requesting text.</p>
+        <p>Read <code>client.capabilities</code> without a network request on either <code>/data</code> or <code>/data/effect</code>. This example checks the default AO Lab client.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const { notes, verseOfTheDay, search } = client.capabilities;
+console.log(notes); // true
+console.log(verseOfTheDay); // true
+console.log(client.capabilities.crossChapter); // true
+console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
+        </sensible-code>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Provider</th><th scope="col">Notes</th><th scope="col">Native calendar</th><th scope="col">Search</th><th scope="col">Cross-chapter ranges</th><th scope="col">Display source</th></tr></thead>
+            <tbody>
+              <tr><td>AO Lab</td><td>Yes</td><td>Yes</td><td>None</td><td>SDK-assembled</td><td>Structured data</td></tr>
+              <tr><td>fetch.bible</td><td>Yes</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Native HTML</td></tr>
+              <tr><td>bible-api.com</td><td>No</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Plain text</td></tr>
+              <tr><td>YouVersion</td><td>Yes</td><td>Current year</td><td>All kinds</td><td>SDK-assembled</td><td>Native HTML</td></tr>
+              <tr><td>API.Bible</td><td>Yes</td><td>No</td><td>Passages if configured</td><td>Native (200 verses max)</td><td>Native HTML on your server</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="stack">
+          <li><code>notes</code> means the adapter can extract publisher footnotes. With <code>includeNotes: true</code>, <code>notes: []</code> can mean either no footnotes in this passage or no adapter support.</li>
+          <li><code>verseOfTheDay</code> checks the provider’s own calendar. Opt into <a href="#verse-of-the-day"><code>calendarSource: "ao-lab"</code></a> to use AO Lab’s reference while keeping your chosen text provider and version.</li>
+          <li><code>search</code> is <code>false</code> or a <a href="#search">map of supported kinds</a> with scope and paging limits. API.Bible supports passage search directly or through an injected client that implements search.</li>
+          <li><code>crossChapter</code> is true when one <code>getPassage</code> call can read a range within one book, such as <a href="#data-reference"><code>ISA.52.13-53.12</code></a>. The SDK either combines chapters or requests one native passage.</li>
+        </ul>
+        <p>Display source describes how the SDK renders a passage, separate from the four capability fields. <a href="#api-bible-components">API.Bible display</a> requires <code>copyrightUrl</code>. YouVersion needs a public app key and, for server-side HTML display, <code>jsdom</code>.</p>
+        <p>All five adapters read verses, whole chapters and ranges within or across chapters of one book. <code>listVersions()</code>, <code>listBooks({ versionId })</code> and <code>listChapters({ versionId, bookId })</code> can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.</p>
       </section>
 
       <section class="stack" id="search">
@@ -240,6 +294,31 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
             <p>Attributes (including <code>data-scripture-inline-ignore</code>), <code>scriptureInline()</code> and other JavaScript exports, <code>scripture-*</code> events, and CSS classes and custom properties remain compatible. Existing pinned old-package CDN URLs continue to use their original release; they do not automatically upgrade or register the new tags.</p>
           </div>
         </details>
+      </section>
+
+      <section class="stack" id="reader">
+        <h2>Build a Bible reader</h2>
+        <p>Choose a translation or type <strong>Romans 8:28</strong> in Passage and press Enter. Clear the field and press Enter to hide the text. Reset brings back John 3:16 in the Berean Standard Bible.</p>
+        <div class="demo">
+          <form data-reader aria-label="Bible reader">
+            <div>
+              <label for="edition">Translation</label>
+              <bible-sdk-version-input id="edition" name="edition" passage-input-id="reading" value="BSB"></bible-sdk-version-input>
+            </div>
+            <div>
+              <label for="reading">Passage</label>
+              <bible-sdk-passage-input id="reading" name="reading" value="JHN.3.16"></bible-sdk-passage-input>
+            </div>
+            <div><button type="reset" data-variant="outline">Reset</button></div>
+            <output for="edition reading" data-scripture-inline-ignore style="position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden"></output>
+          </form>
+        </div>
+        <h3>Copy the whole reader</h3>
+        <p>Paste this into the <code>&lt;body&gt;</code> of an HTML page. It uses AO Lab and needs no API key or build step. If you already load <code>bible-sdk.js</code>, include it only once, before the setup code.</p>
+        <div id="reader-code"></div>
+        <p>The form listens for changes to either field. When both have a selection, it shows the <a href="#passage">passage</a> and announces the reference and translation to screen readers. If a translation lacks that passage, the reader keeps your reference and shows an error so you can try another translation.</p>
+        <p>In this demo, <code>passage-input-id</code> lets the <a href="#version-input">translation picker</a> supply book names to the <a href="#passage-input">passage input</a>. Scripts without that feature (including 0.15.0) still switch translations, but the input uses English book names.</p>
+        <p><strong>Want two readers?</strong> Duplicate just the form above the scripts. Give the second form a distinct accessible name and unique input IDs. Update its <code>for</code> and <code>passage-input-id</code> attributes to match. Keep both <code>name</code> values unchanged. Each form reads and resets its own fields.</p>
       </section>
 
       <section class="stack" id="switch-providers">
@@ -492,6 +571,15 @@ scriptureInline({ provider });</textarea>
             <p>The fetch.bible adapter sanitizes native HTML, turns publisher footnotes into buttons, loads its required stylesheet, and displays attribution separately.</p>
           </div>
         </details>
+        <details id="verse-fragments">
+          <summary>Address verses in rendered Scripture</summary>
+          <div class="stack">
+            <p>AO Lab and bible-api.com add an optional <code>data-scripture-passage-id</code> to verse wrappers with Scripture text in <code>PassageDisplay.html</code>. In your own rendered passage, collect every matching fragment in document order. Several fragments can share one ID.</p>
+            <p>For John 3:16, use <code>root.querySelectorAll('[data-scripture-passage-id="JHN.3.16"]')</code>.</p>
+            <p>The ID follows the selected edition's numbering. Your app owns annotations and should keep the provider and version ID with them. The marker locates a container, not a text offset. Skip <code>.scripture-verse-number</code>, <code>.scripture-heading</code>, <code>.scripture-subtitle</code> and <code>.scripture-note</code> when matching text. Preserve formatting, attribution and provider requirements.</p>
+            <p>Other providers may omit markers. Only mark boundaries the source establishes. Treat a verse bridge as a whole if its individual verses have no separate boundaries. Leave missing or ambiguous targets unmarked rather than guessing from labels or neighboring verses.</p>
+          </div>
+        </details>
         <details>
           <summary>Build a custom display provider</summary>
           <div class="stack">
@@ -503,8 +591,35 @@ scriptureInline({ provider });</textarea>
       </section>
 
       <section class="stack" id="permissions">
-        <h2>Before you publish</h2>
-        <p>An API key gives you access. The provider and publisher decide how you may use each translation.</p>
+        <h2>Translation usage</h2>
+        <p>Check a translation before fetching Scripture. The same text can have different rules on different services.</p>
+        <div class="stack" id="usage-check" data-scripture-inline-ignore>
+          <div id="usage-fields">
+            <div><label for="usage-provider">Provider</label>
+              <select id="usage-provider">
+                <option>AO Lab</option><option>fetch.bible</option><option>bible-api.com</option>
+                <option>YouVersion</option><option>API.Bible</option>
+              </select>
+            </div>
+            <div id="usage-edition"></div>
+          </div>
+          <p role="status" id="usage-status"></p>
+          <div id="usage-result" class="stack"></div>
+        </div>
+        <h3>Check in code</h3>
+        <p>Use the selected provider’s version ID. This example uses AO Lab. <code>getUsage</code> reads catalog or edition metadata only. It never checks your private agreements.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const usage = await client.getUsage({ versionId: "BSB" });
+console.log(usage.commercial, usage.offline, usage.cache);
+console.log(usage.attribution, usage.reporting, usage.privacy);
+console.log(usage.ai.prompt, usage.ai.training, usage.sources);</textarea>
+        </sensible-code>
+        <p>Each decision has a <code>status</code> and <code>reason</code>. Read the scope of <code>allowed</code>, meet all <code>conditional</code> requirements and stop for <code>prohibited</code>. Both <code>unknown</code> and <code>conflicting</code> require review. Missing information never grants permission.</p>
+        <p>The <a href="#advanced-effect">Effect client</a> returns the same <code>VersionUsage</code> lazily. Custom providers without guidance return <code>unsupported</code>. A capability means the SDK can perform an operation. A passage’s <code>cache.expiresAt</code> tells you when to refresh it. Neither grants rights.</p>
+        <h3>Before you publish</h3>
         <ol class="stack">
           <li>Before fetching text, check the <a href="#providers">provider’s terms</a> and edition license for your audience, countries, commercial use and redistribution. Service limits can apply even to public-domain text.</li>
           <li>Check AI rights separately. Permission to display Scripture may exclude prompts, training or model improvement. Keep restricted text out of models and logs.</li>
@@ -581,8 +696,12 @@ console.log(daily.passage.attribution.text);</textarea>
 
       <section class="stack" id="data-reference">
         <h2>Data reference</h2>
+        <p>Before requesting a passage, call <a href="#permissions"><code>client.getUsage({ versionId })</code></a> for edition guidance. Omit the ID to check the provider’s default. <code>usage.cache.refreshWithinDays</code> describes a contractual refresh interval when known. If <code>followResponseHeaders</code> is true, check each response. Missing limits do not mean unlimited storage.</p>
         <p>Use an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>).</p>
-        <p>Valid empty verses stay empty. A missing chapter or range endpoint fails the request.</p>
+        <p>All five built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
+        <p>AO Lab and bible-api.com load each uncached chapter (<code>source.urls</code> lists them in order; <code>source.url</code> points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching <code>verseCount</code> for cross-chapter requests.</p>
+        <p>Valid empty verses stay empty. Missing chapters, missing endpoints, conflicting credits or detected truncation fail the entire request. The SDK rejects spans over 150 chapters with <code>unsupported</code> before loading data. The passage input still accepts only single-chapter references.</p>
+        <p>The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns <code>rate_limit</code> before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.</p>
         <details id="passage-data">
           <summary>Passage data reference</summary>
           <div class="table-scroll">
@@ -694,6 +813,7 @@ const passage = await Effect.runPromise(program);</textarea>
             <thead><tr><th scope="col">Call</th><th scope="col">Result</th></tr></thead>
             <tbody>
               <tr><td><code>/data</code> client's <code>getPassage({ versionId, passageId })</code></td><td>Promise returning ScripturePassage data.</td></tr>
+              <tr><td><code>client.getUsage({ versionId })</code></td><td>Promise or lazy Effect returning <a href="#permissions">VersionUsage guidance</a> without retrieving Scripture.</td></tr>
               <tr><td><code>/data/effect</code> client's <code>getPassage({ versionId, passageId })</code></td><td>Lazy Effect returning the same ScripturePassage data.</td></tr>
               <tr><td><code>provider.effects.getPassageData(versionId, passageId)</code></td><td>Built-in provider's native Effect data operation.</td></tr>
               <tr><td><code>provider.getPassage(versionId, passageId)</code></td><td>Compatibility Promise returning HTML PassageDisplay for components.</td></tr>
@@ -729,7 +849,7 @@ const passage = await Effect.runPromise(program);</textarea>
           </div>
         </div>
         <div id="references-code"></div>
-        <p>To skip a section, add <code>data-scripture-inline-ignore</code>. The reference finder already skips links, form fields, <code>code</code> and <code>pre</code>.</p>
+        <p>To skip a section, add <code>data-scripture-inline-ignore</code>. The reference finder already skips links, form fields, <code>code</code>, <code>pre</code> and notes inside <a href="#interleaf"><code>interleaf-passage</code></a>.</p>
         <details>
           <summary>Options reference</summary>
           <div class="stack">
@@ -1099,8 +1219,18 @@ console.log(passage.text, passage.attribution.text);</textarea>
     <script type="module">
       import "@faith-tools/sensible-ui/code";
       import { showCode } from "./code.ts";
+      import readerCode from "./reader.js?raw";
       import "./search.ts";
       import { definePassageInput, defineVersionInput, defineScripturePassage, scriptureInline } from "/src/index.ts";
+      import { showPassage } from "./attribution.js";
+      import example from "./attribution.js?raw";
+
+      const markup = document.getElementById("custom-passage").innerHTML;
+      showCode("custom-markup", "html", markup.trim().split("\n").map(line => line.trim()));
+      showCode("custom-code", "js", [example.trim()
+        .replace("../src/data", "@faith-tools/bible-sdk/data")
+        .replace("../src/index", "@faith-tools/bible-sdk"), "", "showPassage();"]);
+      let passageStarted = false;
 
       // Narrow tables stack each record. Label values from the same headers used on desktop.
       for (const table of document.querySelectorAll(".table-scroll table")) {
@@ -1164,9 +1294,17 @@ console.log(passage.text, passage.attribution.text);</textarea>
           parent.open = true;
           parent = parent.parentElement.closest("details");
         }
-        if (page.querySelector("bible-sdk-passage")) defineScripturePassage();
+        if (page.id === "data-sdk" && !passageStarted) {
+          passageStarted = true;
+          showPassage();
+        }
+        // Card setup registers passages and would fetch the hidden layout demo too.
+        if (page.id === "references" && referencesOn.checked) references ??= start();
+        if (page.id === "reader" || page.querySelector("bible-sdk-passage")) defineScripturePassage();
         if (page.querySelector("bible-sdk-passage-input")) definePassageInput();
         if (page.querySelector("bible-sdk-version-input")) defineVersionInput();
+        if (page.id === "reader") import("./reader.js");
+        if (page.id === "permissions") import("./usage.ts").then(({ initUsage }) => initUsage());
         if (location.hash === "#content") return;
         if (target === page) requestAnimationFrame(() => window.scrollTo(0, 0));
         else target.scrollIntoView({ behavior: "instant", block: "start" });
@@ -1179,11 +1317,21 @@ console.log(passage.text, passage.attribution.text);</textarea>
       window.addEventListener("hashchange", followHash);
       for (const block of document.querySelectorAll("sensible-code")) block.dataset.toolbar = "copy";
 
+      // Capture the form before custom elements upgrade and add runtime attributes.
+      const reader = document.querySelector("form[data-reader]");
+      showCode("reader-code", "html", [
+        reader.outerHTML.replace(/^ {10}/gm, ""),
+        "",
+        '<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js"></' + "script>",
+        "<script>", readerCode.trim(), "</" + "script>",
+      ]);
+
       const demo = document.getElementById("layout-demo");
       // The SDK follows the OS. Only the docs preview has a manual theme override.
       const syncTheme = () => {
         const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
         demo.setAttribute("theme", theme);
+        reader.querySelector("bible-sdk-passage")?.setAttribute("theme", theme);
         const card = document.querySelector("scripture-card")?.shadowRoot.querySelector('.card:not([data-state="closing"])');
         if (!card) return;
         card.style.setProperty("--bg", "var(--sheet)");
@@ -1193,6 +1341,7 @@ console.log(passage.text, passage.attribution.text);</textarea>
         card.querySelector("si-passage").setAttribute("theme", theme);
       };
       document.getElementById("theme").onclick = () => document.documentElement.classList.toggle("dark");
+      new MutationObserver(syncTheme).observe(reader, { childList: true });
       new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ["class"] });
       // The host is added on first open and its shadow content is replaced for each reference.
       const cardObserver = new MutationObserver(syncTheme);
@@ -1223,10 +1372,13 @@ console.log(passage.text, passage.attribution.text);</textarea>
           "></" + "script>",
         ]);
       // The switch stops the script, which turns the links back into plain text, and starts it again.
-      let references = start();
+      let references;
       referencesOn.addEventListener("change", () => {
         if (referencesOn.checked) references = start();
-        else references.stop();
+        else {
+          references.stop();
+          references = undefined;
+        }
         for (const button of modes.querySelectorAll("button")) button.disabled = !referencesOn.checked;
       });
       modes.addEventListener("click", (event) => {

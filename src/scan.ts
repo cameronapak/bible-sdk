@@ -29,6 +29,8 @@ const SKIP_SELECTOR = [
   "bible-sk-passage-input",
   "bible-sdk-passage",
   "bible-sdk-passage-input",
+  // Interleaf reads its light DOM as .leaf source, even without a pre element.
+  "interleaf-passage",
   "[data-scripture-inline-ignore]",
 ].join(",");
 

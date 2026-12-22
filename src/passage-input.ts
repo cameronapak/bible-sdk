@@ -374,7 +374,7 @@ export class ScripturePassageInput extends LocalizedElement {
   private commit(text: string, notify = true): void {
     const trimmed = this.parserText(text.trim());
     const parsed = trimmed ? tryParsePassage(trimmed) : null;
-    // Passage providers serve one chapter at most, so a passage cannot cross chapters.
+    // The input accepts one chapter at a time, even when the provider supports longer ranges.
     const spans = parsed?.ok && (parsed.value.start.book !== parsed.value.end.book || parsed.value.start.chapter !== parsed.value.end.chapter);
     if ((parsed && !parsed.ok) || spans) {
       // Keep what the reader typed so they can fix it.

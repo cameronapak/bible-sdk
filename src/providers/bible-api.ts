@@ -1,7 +1,8 @@
 import { Clock, Effect, Schema } from "effect";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
-import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, passageChapters, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises } from "../runtime.js";
+import { bibleApiUsage, localUsage } from "../usage.js";
 
 export type BibleApiOptions = {
   /** HTTP(S) origin and optional path of a self-hosted Bible API deployment. */
@@ -40,17 +41,26 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
   const hosted = `${endpoint}/` === termsUrl;
   const provider = attributionLink(hosted ? "bible-api.com" : "Bible API", endpoint, "provider");
   const cache = requestCache(ttl);
+  const requestStarts: number[] = [];
   // IDs are path segments, not references or URLs. Reject dot segments before URL parsing.
   const versionId = (id: string) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)
     ? Effect.void : Effect.fail(new ScriptureError({ code: "unavailable", message: "Use a Bible API translation identifier." }));
   const url = (...parts: (string | number)[]) => `${endpoint}/data${parts.map((part) => `/${encodeURIComponent(part)}`).join("")}`;
   const load = <A>(sourceUrl: string, decode: (value: unknown) => Effect.Effect<A, ScriptureError>) => cache.get(sourceUrl, () => Effect.gen(function*() {
-    // No retries: independent clients can share one IP quota.
+    // Count only actual loads, including discovery. Other clients on this IP may exhaust the quota sooner.
+    if (hosted) {
+      const now = yield* Clock.currentTimeMillis;
+      while (requestStarts.length && requestStarts[0] <= now - 30_000) requestStarts.shift();
+      if (requestStarts.length >= 15) return yield* new ScriptureError({ code: "rate_limit", message: "bible-api.com allows 15 requests per 30 seconds per IP. Try again later." });
+      requestStarts.push(now);
+    }
     const value = yield* httpGetJson("bibleApi.fetch", sourceUrl, { retry: false, check: denied });
     const data = yield* decode(value);
     return { data, expiresAt: (yield* Clock.currentTimeMillis) + ttlMillis };
   }));
   const checkTranslation = (actual: string, expected: string) => actual === expected ? Effect.void : Effect.fail(invalidResponse());
+  const isWeb = (item: typeof translation.Type) => hosted && item.identifier === "web" && item.name === "World English Bible"
+    && new Intl.Locale(item.language_code).language === "en" && item.language === "English" && item.license === "Public Domain";
   const chapter = (id: string, book: string, number: number) => Effect.gen(function*() {
     yield* versionId(id);
     return yield* load(url(id, book, number), (value) => chapterResponse(value).pipe(Effect.flatMap((data) => {
@@ -60,26 +70,22 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
         ? Effect.fail(invalidResponse()) : Effect.succeed(data);
     })));
   });
-  const selection = (id: string, passageId: string) => Effect.gen(function*() {
-    const range = yield* passageRange(passageId);
-    const payload = yield* chapter(id, range.book, range.chapter);
-    yield* validateVerses(payload.data.verses.map((verse) => verse.verse), range.first, range.last);
-    const verses = payload.data.verses.filter((verse) => range.first === undefined || (verse.verse >= range.first && verse.verse <= range.last!));
-    return { ...payload, range, verses };
-  });
   const passage = Effect.fnUntraced(function*(id: string, passageId: string) {
-    const { data, expiresAt, range, verses } = yield* selection(id, passageId);
-    const item = data.translation;
+    const { parts, source, reference } = yield* passageChapters(passageId, id, (book, number) => Effect.gen(function*() {
+      const { data, expiresAt } = yield* chapter(id, book, number);
+      return { ...data, expiresAt, name: data.verses[0].book, numbers: data.verses.map((v) => v.verse), url: url(id, book, number) };
+    }));
+    const chapters = parts.map(({ payload, includes }) => payload.verses.filter((v) => includes(v.verse)));
+    const expiresAt = Math.min(...parts.map(({ payload }) => payload.expiresAt));
+    const item = parts[0].payload.translation;
     const licenseLinks = [...item.license.matchAll(/https?:\/\/[^\s)]+/g)].map(([link]) => link);
     const hebrew = item.identifier === "leningrad";
     // WEB's publisher confirms public domain status. Don't infer that from other imports.
-    const compact = hosted && id === "web" && item.name === "World English Bible" && item.license === "Public Domain";
+    const compact = isWeb(item);
     const attribution = `${item.name}. ${item.license} · Source: Bible API${hebrew ? ` · ${hebrewWarning}` : ""}`;
     const result: ScripturePassage = {
-      provider: "bible-api", source: { url: url(id, range.book, range.chapter), versionId: id },
-      requestedPassageId: passageId, passageId,
-      reference: `${verses[0].book} ${range.chapter}${range.first === undefined ? "" : `:${range.first}${range.last === range.first ? "" : `-${range.last}`}`}`,
-      text: verses.map((verse) => verse.text).join("\n"),
+      provider: "bible-api", source, requestedPassageId: passageId, passageId, reference,
+      text: chapters.map((verses) => verses.map((verse) => verse.text).join("\n")).join("\n\n"),
       version: { ...version(item), sourceLanguage: item.language_code },
       attribution: { text: attribution, urls: [...new Set([endpoint, rightsUrl, ...licenseLinks])] },
       licenses: [{ name: item.license, url: licenseLinks[0] || rightsUrl }],
@@ -95,10 +101,21 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
         ...(hebrew ? [{ code: "bible-api-hebrew-source", level: "notice" as const, appliesTo: "all" as const, text: hebrewWarning, urls: ["https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"] }] : []),
       ],
     };
-    return { data: result, verses, compact };
+    return { data: result, chapters, compact };
   });
   const effects: BibleDisplayProvider & { readonly id: "bible-api" } = {
-    id: "bible-api", defaultVersionId: "web", cacheTimeToLive: ttl, clearCache: cache.clear,
+    id: "bible-api", defaultVersionId: "web", crossChapter: true, cacheTimeToLive: ttl, clearCache: cache.clear,
+    getUsage: Effect.fn("bibleApi.getUsage")(function*(id) {
+      const matches = (yield* load(url(), catalogResponse)).data.translations.filter(t => t.identifier === id);
+      if (matches.length > 1) return yield* invalidResponse();
+      const [item] = matches;
+      if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown Bible API edition." });
+      const notice = `Preserve the edition notice and source links: ${item.license}${hosted && id === "leningrad" ? ` ${hebrewWarning}` : ""}`;
+      const links = [...item.license.matchAll(/https?:\/\/[^\s)]+/g)].map(([url]) => ({ label: "Edition license", url }));
+      if (!hosted) return localUsage("bible-api", version(item), notice, links);
+      const usage = bibleApiUsage(version(item), isWeb(item), notice, rightsUrl);
+      return { ...usage, sources: [...usage.sources, ...links] };
+    }),
     listVersions: Effect.fn("bibleApi.listVersions")(function*() {
       return (yield* load(url(), catalogResponse)).data.translations.map(version);
     }),
@@ -119,14 +136,17 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
       return (yield* passage(id, passageId)).data;
     }),
     getPassageDisplay: Effect.fn("bibleApi.getPassageDisplay")(function*(id, passageId) {
-      const { data, verses, compact } = yield* passage(id, passageId);
+      const { data, chapters, compact } = yield* passage(id, passageId);
       const license = data.licenses[0];
       const attribution = displayCredit(
         `${escapeHtml(data.version.title)}. ${attributionLink(license.name!, license.url)}${license.url !== rightsUrl ? ` · <span data-credit="rights">${attributionLink("Imported source/rights", rightsUrl)}</span>` : ""}`,
         provider, id === "leningrad" ? hebrewWarning : undefined,
       );
       return {
-        html: verses.map((verse) => `<span class="scripture-verse" style="white-space:pre-wrap;overflow-wrap:anywhere"><sup class="scripture-verse-number">${verse.verse}</sup> ${escapeHtml(verse.text)}</span>`).join("<br>"),
+        html: chapters.map((verses) => verses.map((verse) => {
+          const address = verse.text.trim() ? ` data-scripture-passage-id="${verse.book_id}.${verse.chapter}.${verse.verse}"` : "";
+          return `<span class="scripture-verse"${address} style="white-space:pre-wrap;overflow-wrap:anywhere"><sup class="scripture-verse-number">${verse.verse}</sup> ${escapeHtml(verse.text)}</span>`;
+        }).join("<br>")).join("<br><br>"),
         reference: data.reference, version: data.version, attribution: data.attribution.text,
         attributionHtml: attribution.attributionHtml,
         credit: compact ? { editionHtml: attributionLink(data.version.title, rightsUrl, "translation"), providerHtml: provider, inline: true } : attribution.credit,

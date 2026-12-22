@@ -1,12 +1,13 @@
 import { Clock, Effect, Layer, Schema } from "effect";
 import { createAOLabProvider, aoLabProvider, listBooksEffect, type BibleProvider } from "./providers.js";
-import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
+import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, VersionUsage, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
 import { bookId, passageRange, providerCache } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
+import { usableSource } from "./usage.js";
 import { search, type SearchInput, type SearchOptions, type SearchResponse } from "./search.js";
 export type { ImageHit, PassageHit, ProviderSearch, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
 
-export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay } from "./data-types.js";
+export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay, VersionUsage } from "./data-types.js";
 export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
 export { RequestPolicy } from "./runtime.js";
 
@@ -29,6 +30,15 @@ export const scripture = {
     const source = yield* BibleSource;
     return yield* source.listVersions().pipe(Effect.flatMap(response(Schema.Array(BibleVersion))));
   }),
+  getUsage: Effect.fn("scripture.getUsage")(function*({ versionId }: { versionId?: string } = {}) {
+    const source = yield* BibleSource;
+    if (!source.getUsage) return yield* new ScriptureError({ code: "unsupported", message: "This provider has no usage guidance." });
+    const id = yield* version(source, versionId);
+    const usage = yield* source.getUsage(id).pipe(Effect.flatMap(response(VersionUsage)));
+    if (usage.provider !== source.id || usage.version.id !== id) return yield* new ScriptureError({ code: "invalid_response", message: "Usage guidance belongs to a different provider or edition." });
+    // Publisher links are untrusted metadata. Keep the guidance even when a link is unusable.
+    return { ...usage, sources: usage.sources.filter(({ url }) => usableSource(url)) };
+  }),
   listBooks: Effect.fn("scripture.listBooks")(function*({ versionId }: { versionId?: string } = {}) {
     const source = yield* BibleSource;
     const id = yield* version(source, versionId);
@@ -41,8 +51,8 @@ export const scripture = {
     return yield* source.listChapters(id, book).pipe(Effect.flatMap(response(Schema.Array(BibleChapter))));
   }),
   getPassage: Effect.fn("scripture.getPassage")(function*({ versionId, passageId, includeNotes = false }: GetPassageOptions) {
-    yield* passageRange(passageId);
     const source = yield* BibleSource;
+    yield* passageRange(passageId, source.crossChapter);
     const id = yield* version(source, versionId);
     const passage = yield* source.getPassageData(id, passageId, { includeNotes }).pipe(Effect.flatMap(response(ScripturePassage)));
     return includeNotes ? { ...passage, notes: passage.notes ?? [] } : withoutNotes(passage);
@@ -86,7 +96,9 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
     defaultVersionId: source.defaultVersionId,
     cacheTimeToLive: source.cacheTimeToLive,
     notes: source.notes,
+    crossChapter: source.crossChapter,
     search: source.search,
+    getUsage: source.getUsage ? (id) => source.getUsage!(id) : undefined,
     listVersions: () => cache.get("versions", () => source.listVersions().pipe(Effect.tap(response(Schema.Array(BibleVersion))))),
     listBooks: (id) => listBooksEffect(source, id),
     listChapters: (id, book) => cache.get(JSON.stringify(["chapters", id, book]), () => source.listChapters(id, book).pipe(Effect.tap(response(Schema.Array(BibleChapter))))),
@@ -98,11 +110,13 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
     provider: source.id, layer,
     capabilities: {
       verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true,
+      crossChapter: source.crossChapter === true,
       search: source.search?.capabilities ?? false as const,
     },
     search: <Q extends SearchOptions<Id>>(options: SearchInput<Q>): Effect.Effect<SearchResponse<Q, Id>, ScriptureError> =>
       scripture.search<Q>(options).pipe(Effect.provide(layer)) as Effect.Effect<SearchResponse<Q, Id>, ScriptureError>,
     listVersions: () => scripture.listVersions().pipe(Effect.provide(layer)),
+    getUsage: (options: { versionId?: string } = {}) => scripture.getUsage(options).pipe(Effect.provide(layer)),
     listBooks: (options: { versionId?: string } = {}) => scripture.listBooks(options).pipe(Effect.provide(layer)),
     listChapters: (options: { versionId?: string; bookId: string }) => scripture.listChapters(options).pipe(Effect.provide(layer)),
     getPassage: (options: GetPassageOptions) => scripture.getPassage(options).pipe(Effect.provide(layer)),

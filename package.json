@@ -85,6 +85,7 @@
   },
   "dependencies": {
     "effect": "^4.2.1",
+    "entities": "^8.1.0",
     "grab-bcv": "^0.1.11",
     "sanitize-html": "^2.19.0"
   },

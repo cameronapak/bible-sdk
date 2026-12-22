@@ -6,6 +6,7 @@ import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, reque
 import { request, requestEffect } from "../runtime.js";
 import { passageHit, unsupportedSearch } from "../search.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
+import { apiBibleUsage } from "../usage.js";
 
 const rendering = {
   contentType: "json", includeTitles: true,
@@ -62,19 +63,25 @@ const Node: Schema.Codec<Node> = Schema.suspend(() => Schema.Union([
 const Content = Schema.Struct({
   data: Schema.Struct({
     id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.NonEmptyString,
-    copyright: Schema.NonEmptyString, content: Schema.Array(Node),
+    copyright: Schema.NonEmptyString, content: Schema.Array(Node), verseCount: Schema.optional(Schema.Int),
   }),
   meta: Schema.Struct({ fumsToken: Schema.NonEmptyString }),
 });
 const HtmlContent = Schema.Struct({
   data: Schema.Struct({
     id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.NonEmptyString,
-    copyright: Schema.NonEmptyString, content: Schema.NonEmptyString,
+    copyright: Schema.NonEmptyString, content: Schema.NonEmptyString, verseCount: Schema.optional(Schema.Int),
   }),
   meta: Schema.Struct({ fumsToken: Schema.NonEmptyString }),
 });
 const scriptureStyles = "https://cdn.jsdelivr.net/gh/americanbible/scripture-styles@c82a1c7aa888963259bb925c4a61a082a54b6c9e/dist/css/scripture-styles.css";
-const plainNotice = (html: string) => sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} })
+const plainNotice = (html: string, links?: Set<string>) => sanitizeHtml(html, {
+  allowedTags: [], allowedAttributes: {},
+  transformTags: { a(tagName, attribs) {
+    if (attribs.href) links?.add(attribs.href);
+    return { tagName, attribs };
+  } },
+})
   .replace(/&(?:amp|lt|gt);/g, (entity) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">" })[entity]!);
 const version = (bible: typeof Bible.Type) => ({
   id: bible.id, title: bible.nameLocal || bible.name,
@@ -205,20 +212,38 @@ const direction = (bible: typeof Bible.Type) => {
   return value === "rtl" || value === "ltr" ? value : undefined;
 };
 
-/** Compact only a repeated same-chapter prefix, never organizational verse IDs. */
-const compactId = (id: string) => id.replace(/^([A-Z0-9]{3}\.[1-9]\d*\.)([1-9]\d*)-\1([1-9]\d*)$/, "$1$2-$3");
+/** Compact only repeated chapter or book prefixes, never organizational verse IDs. */
+const compactId = (id: string) => id.replace(/^([A-Z0-9]{3}\.[1-9]\d*\.)([1-9]\d*)-\1([1-9]\d*)$/, "$1$2-$3")
+  .replace(/^([A-Z0-9]{3}\.)(\d+\.\d+)-\1(\d+\.\d+)$/, "$1$2-$3");
 
-const validateCoverage = Effect.fnUntraced(function*(verseIds: Set<string>, passageId: string) {
-  const { book, chapter, first, last } = yield* passageRange(passageId);
-  const coverage: { first: number; last: number }[] = [];
-  for (const verseId of verseIds) {
+const nativePassage = Effect.fnUntraced(function*(passageId: string) {
+  const { book, chapter, first, endChapter, last } = yield* passageRange(passageId, true);
+  const start = `${book}.${chapter}${first === undefined ? "" : `.${first}`}`;
+  const nativeId = endChapter || last !== first ? `${start}-${book}.${endChapter ?? chapter}.${last}` : start;
+  return { book, first, nativeId };
+});
+
+const validateCoverage = Effect.fnUntraced(function*(verseIds: readonly string[], passageId: string, verseCount?: number) {
+  const { book, chapter, first, endChapter = chapter, last } = yield* passageRange(passageId, true);
+  const chapters = new Set<number>();
+  let previousChapter = chapter, previousVerse = 0, covered = 0;
+  let starts = first === undefined, ends = last === undefined;
+  for (const [index, verseId] of verseIds.entries()) {
+    if (verseId === verseIds[index - 1]) continue;
     const range = yield* passageRange(compactId(verseId)).pipe(Effect.mapError(invalid));
-    if (range.book !== book || range.chapter !== chapter || range.first === undefined
-      || (first !== undefined && (range.first < first || range.last! > last!))) return yield* invalid();
-    coverage.push({ first: range.first, last: range.last! });
+    if (range.book !== book || range.chapter < chapter || range.chapter > endChapter || range.first === undefined
+      || (range.chapter === chapter && first !== undefined && range.first < first)
+      || (range.chapter === endChapter && last !== undefined && range.last! > last)) return yield* invalid();
+    if (range.chapter < previousChapter || (range.chapter === previousChapter && range.first <= previousVerse)) return yield* invalid();
+    previousChapter = range.chapter;
+    previousVerse = range.last!;
+    covered += range.last! - range.first + 1;
+    chapters.add(range.chapter);
+    if (range.chapter === chapter && range.first === first) starts = true;
+    if (range.chapter === endChapter && range.last === last) ends = true;
   }
-  const covers = (n: number) => coverage.some((range) => range.first <= n && range.last >= n);
-  if (!coverage.length || (first !== undefined && (!covers(first) || !covers(last!)))) {
+  if (chapters.size !== endChapter - chapter + 1 || !starts || !ends
+    || (endChapter !== chapter && (covered > 200 || covered !== verseCount))) {
     return yield* new ScriptureError({ code: "unavailable", message: "API.Bible did not return the requested coverage; passages may be limited to 200 verses." });
   }
 });
@@ -229,7 +254,7 @@ function noteText(node: Node): string {
 }
 
 function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
-  const verseIds = new Set<string>();
+  const verseIds: string[] = [];
   const notes: PublisherNote[] = [];
   let verse: string | undefined;
   let raw = "";
@@ -237,7 +262,7 @@ function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
   const visit = (node: Node) => {
     if (node.type === "text") {
       verse = node.attrs?.verseId;
-      if (verse) verseIds.add(verse);
+      if (verse) verseIds.push(verse);
       raw += node.text;
       return;
     }
@@ -305,7 +330,14 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
     return { data, expiresAt: fetchedAt + ttlMillis };
   }));
   return {
-    id: "api-bible", defaultVersionId, notes: true, cacheTimeToLive: ttl, clearCache: cache.clear,
+    id: "api-bible", defaultVersionId, notes: true, crossChapter: true, cacheTimeToLive: ttl, clearCache: cache.clear,
+    getUsage: Effect.fn("apiBible.getUsage")(function*(id: string) {
+      const { data } = yield* details(id);
+      const links = new Set<string>();
+      const notice = [data.copyright, data.info].map(html => plainNotice(html ?? "", links).trim()).filter(Boolean).join(" ");
+      const usage = apiBibleUsage(notice);
+      return { version: version(data), ...usage, sources: [...usage.sources, ...Array.from(links, url => ({ label: "Publisher", url }))] };
+    }),
     search: client && !client.search ? undefined : {
       capabilities: { passages: { scope: "version", maxPageSize: 200 } },
       run: Effect.fn("apiBible.search")(function*(options, token) {
@@ -356,14 +388,14 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       return chapters;
     }),
     getPassageData: Effect.fn("apiBible.getPassageData")(function*(id, passageId, options) {
-      const { book, chapter, first, last } = yield* passageRange(passageId);
+      const { first, nativeId } = yield* nativePassage(passageId);
       const { data: bible, expiresAt } = yield* details(id);
-      const nativeId = `${book}.${chapter}${first === undefined ? "" : `.${first}${last !== first ? `-${book}.${chapter}.${last}` : ""}`}`;
       const params = { ...rendering, includeNotes: options?.includeNotes ?? false };
       const { data, meta } = yield* send(passageCall("apiBible.passage", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(Content)));
       if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
       const { text, verseIds, notes } = scriptureText(data.content, params.includeNotes);
-      yield* validateCoverage(verseIds, passageId);
+      yield* validateCoverage(verseIds, passageId, data.verseCount);
+      const usage = apiBibleUsage();
       return {
         provider: "api-bible", source: { url: sourceUrl, versionId: id }, ...(params.includeNotes && { notes }),
         requestedPassageId: passageId, passageId: compactId(data.id), reference: data.reference, text,
@@ -380,27 +412,27 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
         instructions: [
           ...textInstructions(),
           { code: "api-bible-html", level: "notice", appliesTo: "all", text: "For rich web display, use this provider's server-side getPassageDisplay and send its safe display to the passage component through your own endpoint. It preserves native USX HTML and loads the optional official Scripture Styles stylesheet. Plain text cannot reproduce that formatting. Publisher-specific formatting and citation agreements take precedence.", urls: ["https://docs.api.bible/resources/scripture-styling/"] },
-          { code: "api-bible-fums", level: "required", appliesTo: "all", text: "For web displays, report reporting.token for each actual view, including cache hits. Fetching or prefetching is not a view. The host owns anonymous device/session identifiers and reporting; native-only exemptions do not cover web views.", urls: ["https://care.api.bible/article/417-understanding-fums"] },
+          { code: "api-bible-fums", level: "required", appliesTo: "all", text: `${usage.reporting.text} Send reporting.token with anonymous device and session identifiers.`, urls: ["https://care.api.bible/article/417-understanding-fums"] },
           { code: "api-bible-publisher", level: "required", appliesTo: "all", text: "Every quotation page must identify the translation and link to its full copyright information. Preserve the exact current publisher notice, full translation name/abbreviation, additional information, and a clickable rights-holder link there; check the applicable dashboard/Appendix A citation. publisher.copyrightHtml and infoHtml are untrusted HTML: sanitize before rendering, never insert directly. Applicable direct publisher formatting/citation agreements take precedence; resolve conflicts with API.Bible's remaining minimum requirements before use. Keep the visible API.Bible source link.", urls: [termsUrl] },
           { code: "api-bible-cache", level: "required", appliesTo: "all", text: "cache.expiresAt is an epoch-millisecond refresh deadline, not permission for offline storage. Refresh downstream caches by that deadline. Never retain metadata or content over 30 days without refresh. Honor removal/revocation requests immediately or within their specified shorter deadline.", urls: ["https://care.api.bible/article/401-caching-content", termsUrl] },
           { code: "api-bible-usage", level: "required", appliesTo: "all", text: "Each application needs its own private server key and applicable plan and translation licenses. The host must satisfy DRM, print/device/territory limits, content integrity, account agreements, and removal duties. A working key or this adapter does not establish compliance. Starter is noncommercial even for public-domain text.", urls: [termsUrl] },
-          { code: "api-bible-ai", level: "required", appliesTo: "all", text: "Do not send copyrighted or Creative Commons Scripture to an LLM as prompt context or training data without the required permissions. Public-domain runtime prompts are permitted; confirm training and audio/export permissions separately.", urls: ["https://care.api.bible/article/405-express-licensing-faqs", termsUrl] },
+          { code: "api-bible-ai", level: "required", appliesTo: "all", text: `${usage.ai.prompt.reason} ${usage.ai.training.reason} Confirm audio and export permissions separately.`, urls: ["https://care.api.bible/article/405-express-licensing-faqs", termsUrl] },
         ],
       };
     }),
     getPassageDisplay: Effect.fn("apiBible.getPassageDisplay")(function*(id: string, passageId: string) {
       if (!copyrightUrl) return yield* new ScriptureError({ code: "unsupported", message: "Set copyrightUrl to your app's full publisher copyright page before displaying API.Bible Scripture." });
-      const { book, chapter, first, last } = yield* passageRange(passageId);
+      const { book, first, nativeId } = yield* nativePassage(passageId);
       const { data: bible, expiresAt } = yield* details(id);
-      const nativeId = `${book}.${chapter}${first === undefined ? "" : `.${first}${last !== first ? `-${book}.${chapter}.${last}` : ""}`}`;
       const params: Rendering = { ...rendering, contentType: "html", includeNotes: true, includeVerseNumbers: true, includeVerseSpans: true };
       const { data, meta } = yield* send(passageCall("apiBible.passageDisplay", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(HtmlContent)));
       if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
-      const { html, verseIds } = sanitizePassage(data.content, {
+      const { html, verseIds, conflictingVerses } = sanitizePassage(data.content, {
         allowedTags: ["p", "span", "sup", "br", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "i", "b", "table", "thead", "tbody", "tfoot", "tr", "th", "td"],
         allowedAttributes: { "*": ["class", "dir", "lang", "data-verse-id", "data-verse-org-ids", "data-number", "data-sid", "data-vid"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
       }, "api-bible", book, data.reference);
-      yield* validateCoverage(verseIds, passageId);
+      if (conflictingVerses) return yield* invalid();
+      yield* validateCoverage(verseIds, passageId, data.verseCount);
       const notice = plainNotice(data.copyright);
       const label = version(bible).abbreviation || version(bible).title;
       return {

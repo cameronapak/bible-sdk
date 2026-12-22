@@ -2,7 +2,7 @@
 
 Read Bible passages in JavaScript or add them to a web page with HTML. Both examples use the Berean Standard Bible from [AO Lab](https://bible.helloao.org/docs/). **No API key required.**
 
-[Documentation](https://bible-sdk.com/docs/) · [Compare providers](#choose-a-bible-provider) · [Try search](https://bible-sdk.com/docs/#search)
+[Documentation](https://bible-sdk.com/docs/) · [Compare providers](#choose-a-bible-provider) · [Check capabilities](#provider-capabilities) · [Try search](https://bible-sdk.com/docs/#search)
 
 ## Read a passage in JavaScript
 
@@ -23,7 +23,44 @@ console.log(passage.attribution.text);
 
 `JHN.3.16-18` means John 3:16–18. Use `JHN.3.16` for one verse or `JHN.3` for the whole chapter. To discover what's available, start with `client.listVersions()`, then `listBooks({ versionId })` and `listChapters({ versionId, bookId })`.
 
+All five built-in providers accept `ISA.52.13-53.12` for Isaiah 52:13 through 53:12. Use `getPassage` or the passage component with the usual provider setup. Check `client.capabilities.crossChapter` for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.
+
+AO Lab and bible-api.com load each uncached chapter (`source.urls` lists them in order; `source.url` points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching `verseCount` for cross-chapter requests.
+
+Missing chapters, missing endpoints, conflicting credits or detected truncation fail the whole request. The SDK rejects spans over 150 chapters with `unsupported` before loading data. The passage input still accepts only single-chapter references.
+
+The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns `rate_limit` before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.
+
 When displaying `passage.text`, use `textContent`, preserve line breaks and direction, and show the attribution and links below it. Check `passage.instructions` for edition-specific requirements. For publisher formatting, use the passage component.
+
+### Credit the translation
+
+Ready-made passages and Scripture cards already show the credit. If you design your own verse layout, [`renderAttribution`](https://bible-sdk.com/docs/#attribution) adds the credit line, like a photographer’s name below a photo.
+
+```html
+<p id="verse" style="white-space: pre-wrap">Loading John 3:16…</p>
+<div id="credits"></div>
+```
+
+Run this in your browser app after the markup is on the page:
+
+```js
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { renderAttribution } from "@faith-tools/bible-sdk";
+
+const client = createScriptureClient();
+const verse = document.querySelector("#verse");
+try {
+  const passage = await client.getPassage({ passageId: "JHN.3.16" });
+  verse.dir = passage.display.direction ?? "auto";
+  verse.textContent = passage.text;
+  renderAttribution(document.querySelector("#credits"), passage.attribution);
+} catch {
+  verse.textContent = "Could not load John 3:16. Reload the page to try again.";
+}
+```
+
+`renderAttribution` replaces the container’s contents with the full notice and distinct HTTP(S) links without credentials. It accepts `PassageAttribution` from the data API or `null` to clear the credit. It makes no requests. Check for missing links and follow `passage.instructions`, including copyright pages, reporting and expiry.
 
 ## Show a passage in HTML
 
@@ -37,6 +74,8 @@ Paste this into your page. The script also turns references like “John 3:16”
 <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/banner.png" alt="A passage picker, a Scripture card opened from John 3:16, and an embedded passage">
 
 Mark sections to skip with `data-scripture-inline-ignore`. To register only the components you need, use the [JavaScript setup](https://bible-sdk.com/docs/#javascript).
+
+Want readers to choose their own translation and passage? [Try the Bible reader and copy the complete HTML example](https://bible-sdk.com/docs/#reader). Each reader uses a separate form, so changing or resetting one leaves the others alone.
 
 ## Choose a Bible provider
 
@@ -53,6 +92,17 @@ Start with AO Lab unless you need a particular edition or feature. Each client u
 Version IDs belong to the provider. **Never put an API.Bible key in a browser.** Use [your own backend](https://bible-sdk.com/docs/#api-bible-components) for its components.
 
 [Switch providers](https://bible-sdk.com/docs/#switch-providers) · [Check usage rights](https://bible-sdk.com/docs/#permissions) · [Protect reader privacy](https://bible-sdk.com/docs/#reader-privacy) · [Storage and offline use](https://bible-sdk.com/docs/#offline)
+
+Check a translation **before fetching Scripture**. Both `/data` and `/data/effect` return the same `VersionUsage` guidance from catalog or edition metadata. The default client uses AO Lab:
+
+```js
+const usage = await client.getUsage({ versionId: "BSB" });
+console.log(usage.commercial, usage.offline, usage.cache);
+console.log(usage.ai.prompt, usage.ai.training);
+console.log(usage.attribution, usage.reporting, usage.privacy, usage.sources);
+```
+
+Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
 
 <details>
 <summary>Before launch: translation rights, reporting and source limitations</summary>
@@ -89,6 +139,40 @@ Use a trusted HTTP(S) URL without credentials, query or fragment. Serve the [ori
 For offline fetch.bible displays, bundle the SDK and serve `@gracious.tech/fetch-client@2.6.0/dist/client.css` locally. Set `stylesheetUrl` to its absolute HTTP(S) URL. Omitting it keeps jsDelivr even with a local `baseUrl`. Browsers follow stylesheet redirects, so serve CSS directly without redirects or external dependencies.
 
 Data clients load no CSS. AO Lab displays need no external stylesheet and use the configured collection for daily verses. With fetch.bible, opting into `calendarSource: "ao-lab"` contacts hosted AO Lab.
+
+## Provider capabilities
+
+**Technical support does not grant permission to use Scripture.** Check the [provider’s terms and edition license](https://bible-sdk.com/docs/#permissions) before requesting text.
+
+Read `client.capabilities` without a network request on either `/data` or `/data/effect`. This example checks the default AO Lab client.
+
+```js
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const { notes, verseOfTheDay, search } = client.capabilities;
+console.log(notes); // true
+console.log(verseOfTheDay); // true
+console.log(client.capabilities.crossChapter); // true
+console.log(Boolean(search && search.passages)); // false
+```
+
+| Provider | Notes | Native calendar | Search | Cross-chapter ranges | Display source |
+| --- | --- | --- | --- | --- | --- |
+| AO Lab | Yes | Yes | None | SDK-assembled | Structured data |
+| fetch.bible | Yes | No | None | SDK-assembled | Native HTML |
+| bible-api.com | No | No | None | SDK-assembled | Plain text |
+| YouVersion | Yes | Current year | All kinds | SDK-assembled | Native HTML |
+| API.Bible | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
+
+- `notes` means the adapter can extract publisher footnotes. With `includeNotes: true`, `notes: []` can mean either no footnotes in this passage or no adapter support.
+- `verseOfTheDay` checks the provider’s own calendar. Opt into `calendarSource: "ao-lab"` to use AO Lab’s reference while keeping your chosen text provider and version.
+- `search` is `false` or a [map of supported kinds](#search-the-selected-provider) with scope and paging limits. API.Bible supports passage search directly or through an injected client that implements search.
+- `crossChapter` is true when one `getPassage` call can read a range within one book, such as `ISA.52.13-53.12`. The SDK either combines chapters or requests one native passage.
+
+Display source describes how the SDK renders a passage, separate from the four capability fields. API.Bible display requires `copyrightUrl`. YouVersion needs a public app key and, for server-side HTML display, `jsdom`.
+
+All five adapters read verses, whole chapters and ranges within or across chapters of one book. `listVersions()`, `listBooks({ versionId })` and `listChapters({ versionId, bookId })` can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.
 
 ## Verse of the day
 
@@ -132,7 +216,7 @@ For a provider chosen at runtime, check `client.capabilities.search`. It's `fals
 | YouVersion `all` | Grouped `passages`, `images`, `videos` (IDs only) and `topics` instead of `items`. Match `language` to the version. Accepts `youversion.intent`. | No paging |
 | API.Bible `passages` | Keyword matches with `total`, or passages for a recognized reference. Example filter: `apiBible: { range: "ROM", sort: "canonical", fuzziness: "0" }`. | 200 for keywords only |
 
-YouVersion accepts up to 100 characters. Media results don't include downloads or playback. Keep `sourceId` when the SDK can't represent a hit as a `passageId`, such as a cross-chapter range.
+YouVersion accepts up to 100 characters. Media results don't include downloads or playback. Keep `sourceId` when search omits `passageId`, including for results spanning chapters.
 
 Paged searches default to 25. Call `client.search({ cursor: page.nextCursor })` with **only** the cursor until `nextCursor` is `null`, even after a short page. Hits can repeat. Cursors contain query data, not authorization. Recheck access on each request and inspect `page.kind` after passing cursors over HTTP.
 
@@ -277,6 +361,10 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 Use the field to choose a book, chapter, verse, or range. Focus the empty field to browse every book. Type "Roman 8" to find Romans 8. The field stores a USFM ID such as `ROM.8` or `ROM.8.1`.
 
 Passages and cards use the reference returned by the selected Bible source. Custom display providers can return `PassageDisplay.reference` as plain text. Providers that omit it keep the original reference formatting.
+
+**Addressing verses.** In `PassageDisplay.html`, AO Lab and bible-api.com add an optional `data-scripture-passage-id` to each verse wrapper with Scripture text. In your own rendered passage, use `root.querySelectorAll('[data-scripture-passage-id="JHN.3.16"]')` and collect every matching fragment in document order. The ID follows the selected edition's numbering. Keep the provider and version ID with your app's annotations.
+
+The marker locates a container, not a text offset. Skip `.scripture-verse-number`, `.scripture-heading`, `.scripture-subtitle` and `.scripture-note` when matching text. Other providers may omit markers. If a source joins verses without separate boundaries, only the whole bridge can be addressed, never its individual verses. Leave missing or ambiguous targets unmarked rather than guessing from labels or neighboring verses. Preserve the display's formatting, attribution and provider requirements.
 
 Link the translation picker to a passage input by ID. The picker loads the selected edition’s book names on startup, selection changes and form reset. The passage ID stays the same.
 

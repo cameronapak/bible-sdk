@@ -1,9 +1,11 @@
 import { Clock, Duration, Effect, Schema } from "effect";
+import { decodeHTML as decodeEntities } from "entities/decode";
 import { BibleBook, BibleVersion, CalendarDate, ScriptureError, type BibleDataProvider, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
-import { attributionLink, bookId, escapeHtml, passageRange, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
+import { attributionLink, bookId, chapterSlices, escapeHtml, matchesVerseOrder, passageChapters, passageRange, passageReference, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { youversionSearch } from "./providers/youversion-search.js";
+import { aoUsage, localUsage, youVersionAssets, youVersionUsage } from "./usage.js";
 
 export type { BibleVersion } from "./data-types.js";
 
@@ -62,7 +64,19 @@ const helloaoBooks = decodeResponse(Schema.Struct({ books: Schema.Array(Schema.S
   firstChapterNumber: Schema.Int.check(Schema.isGreaterThan(0)),
   lastChapterNumber: Schema.Int.check(Schema.isGreaterThan(0)),
 }).check(Schema.makeFilter((book) => book.lastChapterNumber >= book.firstChapterNumber))) }));
+const editionRights = {
+  licenseNotice: Schema.optional(Schema.NullOr(Schema.String)), licenseNotes: Schema.optional(Schema.NullOr(Schema.String)),
+  license: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.Union([Schema.Boolean, Schema.String])))),
+};
+const catalogRights = decodeResponse(Schema.Struct({
+  ...editionRights, licenseUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  languageName: Schema.optional(Schema.String), languageEnglishName: Schema.optional(Schema.String),
+  website: Schema.optional(Schema.NullOr(Schema.String)),
+}));
 const catalogTranslation = Schema.Struct({
+  // Validate publisher metadata only for the selected edition, independently of discovery.
+  license: Schema.optional(Schema.Unknown), licenseUrl: Schema.optional(Schema.Unknown), website: Schema.optional(Schema.Unknown),
+  licenseNotice: Schema.optional(Schema.Unknown), licenseNotes: Schema.optional(Schema.Unknown),
   id: Schema.NonEmptyString, name: Schema.String, language: SourceLanguage,
   shortName: Schema.optional(Schema.String), languageName: Schema.optional(Schema.String), languageEnglishName: Schema.optional(Schema.String),
 });
@@ -76,15 +90,15 @@ const chapterContent = Schema.Array(Schema.Union([
   Schema.Struct({ type: Schema.Literal("line_break") }),
 ]));
 const helloaoChapter = decodeResponse(Schema.Struct({
+  numberOfVerses: Schema.optional(Schema.Int),
   translation: Schema.Struct({
     id: Schema.NonEmptyString, name: Schema.String, licenseUrl: Schema.String, website: Schema.optional(Schema.String),
     language: SourceLanguage, shortName: Schema.optional(Schema.String),
     textDirection: Schema.optional(Schema.Literals(["ltr", "rtl"])),
-    licenseNotice: Schema.optional(Schema.NullOr(Schema.String)), licenseNotes: Schema.optional(Schema.NullOr(Schema.String)),
-    license: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.Union([Schema.Boolean, Schema.String])))),
+    ...editionRights,
   }),
-  book: Schema.Struct({ name: Schema.String }),
-  chapter: Schema.Struct({ content: chapterContent, footnotes: Schema.optional(Schema.Array(Schema.Struct({ noteId: Schema.Number, text: Schema.String }))) }),
+  book: Schema.Struct({ id: Schema.optional(Schema.String), name: Schema.String }),
+  chapter: Schema.Struct({ number: Schema.optional(Schema.Int), content: chapterContent, footnotes: Schema.optional(Schema.Array(Schema.Struct({ noteId: Schema.Number, text: Schema.String }))) }),
 }));
 // The fields AO Lab's daily verse selection reads. The selected verse is checked more strictly below.
 const helloaoCalendar = decodeResponse(Schema.Struct({
@@ -231,25 +245,10 @@ export const publisherNote = (reference: string, text: string) => noteHtml(`Note
 // Only replace a recognized numeric suffix. A publisher may use a completely different reference format.
 export function noteReference(reference: string, chapter: number, verse: string) {
   if (!/^\d+$/.test(verse)) return reference;
-  const suffix = new RegExp(` ${chapter}(:\\d+([-–]\\d+)?)?$`);
+  const suffix = new RegExp(` (?:\\d+:\\d+[-–]\\d+:\\d+|${chapter}(:\\d+([-–]\\d+)?)?)$`);
   return suffix.test(reference) ? reference.replace(suffix, ` ${chapter}:${verse}`) : `${reference} (${chapter}:${verse})`;
 }
 
-function chapterReference(name: string, { chapter, first, last }: { chapter: number; first?: number; last?: number }) {
-  return `${name} ${chapter}${first === undefined ? "" : `:${first}${last !== first ? `-${last}` : ""}`}`;
-}
-
-// Named entities that appear in Bible HTML. An unknown entity stays as written, so the
-// Scripture comparison below fails and the note is left out rather than misplaced.
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", rsquo: "\u2019", lsquo: "\u2018", rdquo: "\u201d", ldquo: "\u201c",
-  mdash: "\u2014", ndash: "\u2013", hellip: "\u2026", thinsp: "\u2009", ensp: "\u2002", emsp: "\u2003", zwj: "\u200d", zwnj: "\u200c", lrm: "\u200e", rlm: "\u200f",
-};
-const decodeEntities = (text: string) => text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, code: string) => {
-  if (code[0] !== "#") return NAMED_ENTITIES[code.toLowerCase()] ?? entity;
-  const point = code[1]!.toLowerCase() === "x" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-  return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity;
-});
 const isVoidTag = (tag: string) => /^<(br|hr|img|wbr)\b/i.test(tag) || tag.endsWith("/>");
 const attribute = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"))?.slice(1).find((value) => value !== undefined);
 const classesOf = (tag: string) => attribute(tag, "class")?.split(/\s+/) ?? [];
@@ -273,8 +272,9 @@ function noteText(html: string): string {
  * text by counting the Scripture characters before it, ignoring whitespace. Verse labels and
  * cross references are not Scripture. If the HTML and text disagree, no note is placed.
  */
-function youversionNotes(html: string, text: string, book: string, chapter: number) {
+function youversionNotes(html: string, text: string, book: string, chapter: number, expected?: readonly number[]) {
   const found: { verse: number; before: number; html: string }[] = [];
+  const markers: number[] = [];
   const open: string[][] = [];
   let verse = 0, depth = 0;
   // The Scripture the HTML contains, without whitespace. A note's position is its length so far.
@@ -295,15 +295,21 @@ function youversionNotes(html: string, text: string, book: string, chapter: numb
       if (isVoidTag(token)) continue;
       const classes = classesOf(token);
       const number = attribute(token, "v");
-      if (classes.includes("yv-v") && number && /^\d+$/.test(number)) verse = Number(number);
-      if (classes.includes("yv-n")) {
+      if (classes.includes("yv-n") || (attribute(token, "data-verse-footnote") !== undefined && attribute(token, "data-verse-footnote-content") !== undefined)) {
         note = { verse, before: scripture.length, html: "", keep: classes.includes("f") };
         depth = 1;
-      } else open.push(classes);
-    } else if (!open.some((classes) => classes.includes("yv-vlbl"))) scripture += withoutSpace(decodeEntities(token));
+        continue;
+      }
+      if (classes.includes("yv-v") && number && /^\d+$/.test(number)) {
+        verse = Number(number);
+        markers.push(verse);
+      }
+      open.push(classes);
+    } else if (!open.some((classes) => classes.includes("yv-vlbl") || classes.includes("va"))) scripture += withoutSpace(decodeEntities(token));
   }
   // Place notes only when the HTML holds exactly the plain text's Scripture, character for character.
-  if (scripture !== withoutSpace(text)) return [];
+  if (expected && !matchesVerseOrder(markers, expected)) return undefined;
+  if (scripture !== withoutSpace(text)) return expected ? undefined : [];
   return found.flatMap((note) => {
     const content = noteText(note.html);
     if (!content || !note.verse) return [];
@@ -371,11 +377,34 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
   const calendarUrl = `${endpoint}/d/verse-of-the-day/verses.json`;
   const books = (versionId: string) => cache.get(JSON.stringify(["books", versionId]), () =>
     helloaoGet("helloao.books", `${endpoint}/${encodeURIComponent(versionId)}/books.json`).pipe(Effect.flatMap(helloaoBooks)));
-  const effectsChapter = (versionId: string, book: string, number: number) => cache.get(JSON.stringify(["chapter", versionId, book, number]), () =>
-    helloaoGet("helloao.chapter", chapterUrl(versionId, book, number)).pipe(Effect.flatMap(helloaoChapter)));
+  const selection = (versionId: string, passageId: string) => passageChapters(passageId, versionId, (book, number) =>
+    cache.get(JSON.stringify(["chapter", versionId, book, number]), () => Effect.gen(function*() {
+      const url = chapterUrl(versionId, book, number);
+      const result = yield* helloaoGet("helloao.chapter", url).pipe(Effect.flatMap(helloaoChapter));
+      if (result.translation.id !== versionId || (result.book.id !== undefined && result.book.id !== book)
+        || (result.chapter.number !== undefined && result.chapter.number !== number)) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab returned a different edition, book or chapter." });
+      }
+      const numbers = result.chapter.content.filter((item) => item.type === "verse").map((item) => item.number);
+      // Numbering can skip verses or repeat a verse across several fragments.
+      if (numbers.some((number, index) => index > 0 && number < numbers[index - 1])) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab returned verses out of order." });
+      }
+      if (result.numberOfVerses !== undefined && result.numberOfVerses !== new Set(numbers).size) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab's chapter does not match its declared verse count." });
+      }
+      return { ...result, name: result.book.name || book, numbers, url };
+    })));
+  const catalog = () => cache.get("translations", () => helloaoGet("helloao.translations", `${endpoint}/available_translations.json`).pipe(Effect.flatMap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
+  const version = (translation: typeof catalogTranslation.Type) => ({
+    id: translation.id, abbreviation: translation.shortName || translation.id, title: translation.name,
+    language: new Intl.Locale(translation.language).language,
+    languageName: translation.languageEnglishName || translation.languageName || translation.language,
+  });
   const effects: BibleDisplayProvider & { readonly id: "helloao" } = {
     id: "helloao",
     defaultVersionId: "BSB",
+    crossChapter: true,
     notes: true,
     clearCache: cache.clear,
     getVerseOfTheDay: Effect.fn("helloao.getVerseOfTheDay")(function*(date) {
@@ -406,54 +435,50 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
       });
     }),
     getPassageData: Effect.fn("helloao.getPassageData")(function*(versionId, passageId) {
-      const { book, chapter, first, last } = yield* passageRange(passageId);
-      const result = yield* effectsChapter(versionId, book, chapter);
-      const verses = result.chapter.content.filter((item) => item.type === "verse");
-      yield* validateVerses(
-        verses.map((verse) => verse.number),
-        first,
-        last,
-      );
-      // A Psalm title or paragraph break belongs to the verse after it, so it shows only with that verse.
-      let text = "";
-      let titles: string[] = [];
-      let paragraph = false;
-      let endsInPoetry = false;
-      for (const item of result.chapter.content) {
-        if (item.type === "hebrew_subtitle") titles.push(joinParts(item.content));
-        else if (item.type === "line_break") paragraph = true;
-        else if (item.type === "verse") {
-          const lines = verseLines(item.content);
-          if ((first === undefined || (item.number >= first && item.number <= last!)) && lines.length) {
-            const verse = markVerse(lines.map((line) => joinParts(line.parts)).join("\n"), item.number);
-            if (text) text += paragraph ? "\n\n" : endsInPoetry || lines[0]!.poem !== undefined ? "\n" : separator(unmarked(text), unmarked(verse));
-            text += markVerse(titles.map((title) => `${title}\n\n`).join(""), item.number) + verse;
-            endsInPoetry = lines.at(-1)!.poem !== undefined;
-          }
-          titles = [];
-          paragraph = false;
-        }
-      }
-      // Take the note marks out of the text, keeping where each note belongs.
-      const footnotes = footnoteText(result.chapter.footnotes);
-      const marked = text.trim();
+      const { book, parts, source, reference } = yield* selection(versionId, passageId);
       const notes: { passageId: string; offset: number; text: string }[] = [];
       let plain = "";
-      let index = 0;
-      for (const match of marked.matchAll(NOTE_MARK)) {
-        plain += marked.slice(index, match.index);
-        index = match.index + match[0].length;
-        const note = footnotes.get(Number(match[1]));
-        if (note) notes.push({ passageId: `${book}.${chapter}.${match[2]}`, offset: plain.length, text: note });
+      for (const { payload: result, number: chapter, includes } of parts) {
+        if (chapter !== parts[0].number) plain += "\n\n";
+        // A Psalm title or paragraph break belongs to the verse after it, so it shows only with that verse.
+        let text = "";
+        let titles: string[] = [];
+        let paragraph = false;
+        let endsInPoetry = false;
+        for (const item of result.chapter.content) {
+          if (item.type === "hebrew_subtitle") titles.push(joinParts(item.content));
+          else if (item.type === "line_break") paragraph = true;
+          else if (item.type === "verse") {
+            const lines = verseLines(item.content);
+            if (includes(item.number) && lines.length) {
+              const verse = markVerse(lines.map((line) => joinParts(line.parts)).join("\n"), item.number);
+              if (text) text += paragraph ? "\n\n" : endsInPoetry || lines[0]!.poem !== undefined ? "\n" : separator(unmarked(text), unmarked(verse));
+              text += markVerse(titles.map((title) => `${title}\n\n`).join(""), item.number) + verse;
+              endsInPoetry = lines.at(-1)!.poem !== undefined;
+            }
+            titles = [];
+            paragraph = false;
+          }
+        }
+        // Take the note marks out of the text, keeping where each note belongs.
+        const footnotes = footnoteText(result.chapter.footnotes);
+        const marked = text.trim();
+        let index = 0;
+        for (const match of marked.matchAll(NOTE_MARK)) {
+          plain += marked.slice(index, match.index);
+          index = match.index + match[0].length;
+          const note = footnotes.get(Number(match[1]));
+          if (note) notes.push({ passageId: `${book}.${chapter}.${match[2]}`, offset: plain.length, text: note });
+        }
+        plain += marked.slice(index);
       }
-      plain += marked.slice(index);
-      const translation = result.translation;
+      const translation = parts[0].payload.translation;
       return {
         provider: "helloao",
-        source: { url: chapterUrl(versionId, book, chapter), versionId },
+        source,
         requestedPassageId: passageId,
         passageId,
-        reference: chapterReference(result.book.name || book, { chapter, first, last }),
+        reference,
         text: plain,
         notes,
         version: {
@@ -473,50 +498,48 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
         ],
       };
     }),
+    getUsage: Effect.fn("helloao.getUsage")(function*(id) {
+      const matches = (yield* catalog()).translations.filter(t => t.id === id);
+      if (matches.length > 1) return yield* new ScriptureError({ code: "invalid_response", message: "Ambiguous AO Lab edition." });
+      const [item] = matches;
+      if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown AO Lab edition." });
+      return aoUsage(version(item), yield* catalogRights(item), endpoint === "https://bible.helloao.org/api");
+    }),
     listVersions: Effect.fn("helloao.listVersions")(function*() {
-      const { translations } = yield* cache.get("translations", () => helloaoGet("helloao.translations", `${endpoint}/available_translations.json`).pipe(Effect.flatMap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
-      return translations.map((translation) => ({
-        id: translation.id,
-        abbreviation: translation.shortName || translation.id,
-        title: translation.name,
-        language: new Intl.Locale(translation.language).language,
-        languageName: translation.languageEnglishName || translation.languageName || translation.language,
-      }));
+      return (yield* catalog()).translations.map(version);
     }),
     getPassageDisplay: Effect.fn("helloao.getPassageDisplay")(function*(versionId, passageId) {
-      const range = yield* passageRange(passageId);
-      const result = yield* effectsChapter(versionId, range.book, range.chapter);
-      const chapterVerses = result.chapter.content.filter((item) => item.type === "verse");
-      yield* validateVerses(chapterVerses.map((verse) => verse.number), range.first, range.last);
-      const finalVerse = Math.max(...chapterVerses.map((verse) => verse.number));
-      const first = range.first ?? 1;
-      const last = range.last ?? finalVerse;
-
-      // Headings, Psalm titles, and paragraph breaks belong to the verse after them, in chapter
-      // order, as in AO Lab's reader. Each shows only when that verse is selected, so a range
-      // never includes the next section's heading. A paragraph break never leads the passage.
-      let before = "";
-      let html = "";
-      const footnotes = footnoteText(result.chapter.footnotes);
-      for (const item of result.chapter.content) {
-        if (item.type === "heading") before += `<h3 class="scripture-heading">${joinParts(item.content, partHtml)}</h3>`;
-        else if (item.type === "hebrew_subtitle") before += `<p class="scripture-subtitle">${joinParts(item.content, partHtml)}</p>`;
-        else if (item.type === "line_break") before += html ? `<div class="scripture-break"></div>` : "";
-        else if (item.type === "verse") {
-          if (item.number >= first && item.number <= last) {
-            html += `${before}<span class="scripture-verse">${verseHtml(item.content, item.number)}</span> `.replace(NOTE_MARK, (_, id) => {
-              const note = footnotes.get(Number(id));
-              return note ? publisherNote(`${result.book.name || range.book} ${range.chapter}:${item.number}`, note) : "";
-            });
+      const { book, parts, reference } = yield* selection(versionId, passageId);
+      const html = parts.map(({ payload: result, number, includes }) => {
+        // Headings, Psalm titles, and paragraph breaks belong to the verse after them, in chapter
+        // order, as in AO Lab's reader. Each shows only when that verse is selected, so a range
+        // never includes the next section's heading. A paragraph break never leads the passage.
+        let before = "";
+        let html = "";
+        const footnotes = footnoteText(result.chapter.footnotes);
+        for (const item of result.chapter.content) {
+          if (item.type === "heading") before += `<h3 class="scripture-heading">${joinParts(item.content, partHtml)}</h3>`;
+          else if (item.type === "hebrew_subtitle") before += `<p class="scripture-subtitle">${joinParts(item.content, partHtml)}</p>`;
+          else if (item.type === "line_break") before += html ? `<div class="scripture-break"></div>` : "";
+          else if (item.type === "verse") {
+            if (includes(item.number)) {
+              const address = item.number > 0 && Number.isSafeInteger(item.number) && item.content.some((part) => partText(part)?.trim())
+                ? ` data-scripture-passage-id="${book}.${number}.${item.number}"` : "";
+              html += `${before}<span class="scripture-verse"${address}>${verseHtml(item.content, item.number)}</span> `.replace(NOTE_MARK, (_, id) => {
+                const note = footnotes.get(Number(id));
+                return note ? publisherNote(`${result.name} ${number}:${item.number}`, note) : "";
+              });
+            }
+            before = "";
           }
-          before = "";
         }
-      }
-      const translation = result.translation;
+        return html;
+      }).join('<div class="scripture-break"></div>');
+      const translation = parts[0].payload.translation;
       const attribution = helloaoAttribution(translation);
       return {
         html,
-        reference: chapterReference(result.book.name || range.book, range),
+        reference,
         version: { id: translation.id, abbreviation: translation.shortName || translation.id, title: translation.name },
         attribution: attribution.text,
         attributionHtml: attribution.attributionHtml,
@@ -572,13 +595,49 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     get(`youversion.${format}`, `/bibles/${versionId}/passages/${encodeURIComponent(passageId)}`, { format, include_headings: String(headings), include_notes: String(notes) })
       .pipe(Effect.flatMap(decodeResponse(YouVersionPassage)));
   const missingAttribution = () => new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
+  const selection = Effect.fnUntraced(function*(versionId: string, passageId: string, display: boolean) {
+    const range = yield* passageRange(passageId, true);
+    const appKey = yield* connection(versionId);
+    const { book, endChapter } = range;
+    const parts = yield* Effect.forEach(chapterSlices(range), ({ chapter, first, last }) => Effect.gen(function*() {
+      if (!endChapter && display) return { chapter, id: passageId, expected: undefined };
+      const verses = yield* get("youversion.verses", `/bibles/${versionId}/books/${book}/chapters/${chapter}/verses`).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String }))));
+      const numbers = verses.data.map((verse) => Number(verse.id));
+      yield* validateVerses(numbers, first, last);
+      if (!endChapter) return { chapter, id: passageId, expected: undefined };
+      if (verses.next_page_token || numbers.some((n, i) => !Number.isSafeInteger(n) || n < 1 || (i > 0 && n <= numbers[i - 1]))) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "YouVersion returned incomplete or inconsistent chapter numbering." });
+      }
+      const expected = numbers.filter((n) => (first === undefined || n >= first) && (last === undefined || n <= last));
+      const id = `${book}.${chapter}.${expected[0]}${expected.length > 1 ? `-${expected.at(-1)}` : ""}`;
+      return { chapter, id, expected };
+    }));
+    const reference = (label: string) => {
+      if (!endChapter) return label;
+      const name = label.match(/^(.+) \d+:\d+(?:[-–]\d+)?$/)?.[1];
+      return passageReference(name ?? book, range);
+    };
+    return { appKey, book, parts, reference };
+  });
+  const wrongPassage = () => new ScriptureError({ code: "invalid_response", message: "YouVersion returned a different passage than requested." });
   const effects: BibleDisplayProvider & { readonly id: "youversion" } = {
     id: "youversion",
     defaultVersionId: "3034",
+    crossChapter: true,
     search: youversionSearch(connection, get),
     cacheTimeToLive: Duration.zero,
     notes: true,
     clearCache: Effect.void,
+    getUsage: Effect.fn("youversion.getUsage")(function*(id) {
+      yield* connection(id);
+      const item = yield* bible(id);
+      const version = { id, title: item.localized_title, abbreviation: item.localized_abbreviation, language: item.language_tag };
+      const notice = youversionAttribution(item) || "Check the publisher notice before display.";
+      return yvpApiHost && yvpApiHost !== "api.youversion.com"
+        ? localUsage("youversion", version, notice, item.publisher_url ? [{ label: "Publisher", url: item.publisher_url }] : [],
+          ` Requests include the public app key, SDK version and browser installation ID when available.${youVersionAssets}`)
+        : { version, ...youVersionUsage(notice, item.publisher_url) };
+    }),
     getVerseOfTheDay: Effect.fn("youversion.getVerseOfTheDay")(function*(date) {
       yield* Schema.decodeUnknownEffect(CalendarDate)(date).pipe(Effect.mapError((cause) => new ScriptureError({ code: "invalid_reference", message: "Use a valid YYYY-MM-DD calendar date.", cause })));
       const now = new Date(yield* Clock.currentTimeMillis);
@@ -603,22 +662,36 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       return chapters.data.map((chapter) => ({ number: Number(chapter.id), passageId: chapter.passage_id }));
     }),
     getPassageData: Effect.fn("youversion.getPassageData")(function*(versionId, passageId, options) {
-      const { book, chapter, first, last } = yield* passageRange(passageId);
-      const appKey = yield* connection(versionId);
-      const verses = yield* get("youversion.verses", `/bibles/${versionId}/books/${book}/chapters/${chapter}/verses`).pipe(Effect.flatMap(youversionList(Schema.Struct({ id: Schema.String }))));
-      yield* validateVerses(verses.data.map((verse) => Number(verse.id)), first, last);
-      const [text, version, noted] = yield* Effect.all([
-        passage(versionId, passageId, "text", false, false),
+      const { appKey, book, parts, reference } = yield* selection(versionId, passageId, false);
+      const [chapters, version] = yield* Effect.all([
+        Effect.forEach(parts, ({ chapter, id, expected }) => Effect.gen(function*() {
+          const [text, noted] = yield* Effect.all([
+            passage(versionId, id, "text", false, false),
+            // Plain text carries no verse boundaries. Verify each chapter against marked HTML.
+            expected || options?.includeNotes ? passage(versionId, id, "html", false, true) : Effect.succeed(undefined),
+          ], { concurrency: 2 });
+          if (expected && (text.id !== id || (noted && noted.id !== id))) return yield* wrongPassage();
+          const notes = noted ? youversionNotes(noted.content, text.content, book, chapter, expected) : [];
+          if (!notes) return yield* new ScriptureError({ code: "invalid_response", message: "YouVersion text and verse markers do not confirm the requested range." });
+          return { text, notes: options?.includeNotes ? notes : [] };
+        })),
         bible(versionId),
-        // Notes need YouVersion's untransformed HTML, which marks where each one sits. Only requested when asked.
-        options?.includeNotes ? passage(versionId, passageId, "html", false, true) : Effect.succeed(undefined),
-      ], { concurrency: 3 });
+      ], { concurrency: 2 });
       const attribution = youversionAttribution(version);
       if (!attribution) return yield* missingAttribution();
+      let text = "";
+      const notes = chapters.flatMap((part, index) => {
+        if (index) text += "\n\n";
+        const adjusted = part.notes.map((note) => ({ ...note, offset: note.offset + text.length }));
+        text += part.text.content;
+        return adjusted;
+      });
+      const usage = youVersionUsage();
       return {
         provider: "youversion", source: { url: api, versionId },
-        requestedPassageId: passageId, passageId: text.id, reference: text.reference, text: text.content,
-        ...(noted ? { notes: youversionNotes(noted.content, text.content, book, chapter) } : {}),
+        requestedPassageId: passageId, passageId: parts.length === 1 ? chapters[0].text.id : passageId,
+        reference: reference(chapters[0].text.reference), text,
+        ...(options?.includeNotes ? { notes } : {}),
         version: { id: String(version.id), title: version.localized_title, abbreviation: version.localized_abbreviation, language: version.language_tag, sourceLanguage: version.language_tag },
         attribution: { text: attribution, urls: version.publisher_url ? [version.publisher_url] : [] },
         licenses: [], numbering: "unknown",
@@ -628,8 +701,8 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
         },
         instructions: [
           ...textInstructions(),
-          { code: "youversion-commercial-use", level: "required", appliesTo: "all", text: "YouVersion's official FAQ says Platform use is noncommercial, while its general terms impose a disclosure condition on paid applications. That condition is not commercial permission. Resolve the applicable Tool/account terms and publisher licenses with YouVersion before commercial use. If paid use is authorized, conspicuously state that the YouVersion Bible App is free. fetch.bible usage flags do not apply.", urls: ["https://www.youversion.com/platform", "https://platform.youversion.com/terms"] },
-          { code: "youversion-ai-use", level: "required", appliesTo: "all", text: "YouVersion prohibits using its Tools with AI for open-ended user chat, except to retrieve and display Scripture verbatim, word-for-word and unaltered. Do not use the Tools to train, develop, refine, or improve AI. Cases beyond the expressly permitted uses require prior written YouVersion approval. The terms separately permit AI-assisted engineering and content generation subject to their stated conditions; review the full terms.", urls: ["https://platform.youversion.com/terms"] },
+          { code: "youversion-commercial-use", level: "required", appliesTo: "all", text: `${usage.commercial.reason} fetch.bible usage flags do not apply.`, urls: ["https://www.youversion.com/platform", "https://platform.youversion.com/terms"] },
+          { code: "youversion-ai-use", level: "required", appliesTo: "all", text: `${usage.ai.prompt.reason} ${usage.ai.training.reason} The terms separately permit AI-assisted engineering and content generation subject to their stated conditions; review the full terms.`, urls: ["https://platform.youversion.com/terms"] },
           { code: "youversion-terms", level: "required", appliesTo: "all", text: "Follow your YouVersion account and content agreements. No persistent caching or offline rights are established. Attribution is refreshed on every data/display request. Official browser examples expose an app key, while general terms require confidential credentials: confirm the policy for your browser-intended public app key and never expose private credentials. Preserve built-in reporting; confirm reporting requirements for your application.", urls: ["https://platform.youversion.com/terms", "https://developers.youversion.com/guides/display-bible-html"] },
           { code: "youversion-native-html", level: "required", appliesTo: "html", text: "If you request native HTML through the display provider, apply its returned containerAttributes and stylesheets. Load Untitled Serif from the YouVersion Fonts API; do not download or self-host its font files. These HTML resources are not required to interpret the plain-text result.", urls: ["https://developers.youversion.com/guides/display-bible-html"] },
         ],
@@ -658,21 +731,26 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       return versions;
     }),
     getPassageDisplay: Effect.fn("youversion.getPassageDisplay")(function*(versionId, passageId) {
-      const { book, chapter } = yield* passageRange(passageId);
-      const appKey = yield* connection(versionId);
-      const [raw, version] = yield* Effect.all([passage(versionId, passageId, "html", true, true), bible(versionId)], { concurrency: 2 });
+      const { appKey, book, parts, reference } = yield* selection(versionId, passageId, true);
+      const [chapters, version] = yield* Effect.all([
+        Effect.forEach(parts, ({ id, expected }) => passage(versionId, id, "html", true, true).pipe(
+          Effect.tap((raw) => expected && raw.id !== id ? Effect.fail(wrongPassage()) : Effect.void),
+        )),
+        bible(versionId),
+      ], { concurrency: 2 });
       const attribution = youversionAttribution(version);
       if (!attribution) return yield* missingAttribution();
       const { transformYouVersionHtml } = yield* request("youversion.loadDisplay", () => import("./providers/youversion-html.js"));
-      const html = yield* Effect.tryPromise({
+      const html = yield* Effect.forEach(chapters, (raw, index) => Effect.tryPromise({
         try: () => transformYouVersionHtml(raw.content, (key, text) => {
+          const { chapter } = parts[index];
           return publisherNote(noteReference(raw.reference || `${book} ${chapter}`, chapter, key), text);
-        }),
+        }, parts[index].expected),
         catch: (cause) => cause instanceof ScriptureError ? cause : new ScriptureError({ code: "invalid_response", message: "YouVersion HTML could not be displayed.", cause }),
-      });
+      }));
       return {
-        html,
-        reference: raw.reference || passageId,
+        html: html.join('<div class="scripture-break"></div>'),
+        reference: reference(chapters[0].reference || passageId),
         version: { id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title, language: version.language_tag },
         attribution,
         attributionHtml: escapeHtml(attribution),

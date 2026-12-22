@@ -50,7 +50,7 @@ export default defineConfig(({ mode, command }) => ({
               },
               formats: ["es"], fileName: (_format, name) => `${name}.js`,
             },
-            rolldownOptions: { external: [/^effect(?:\/|$)/, "grab-bcv", "sanitize-html"], output: { comments: { legal: true } } },
+            rolldownOptions: { external: [/^effect(?:\/|$)/, "entities/decode", "grab-bcv", "sanitize-html"], output: { comments: { legal: true } } },
           }
         : {
             lib: { entry: "src/embed.ts", name: "BibleSDK", formats: ["iife"], fileName: () => "bible-sdk.js" },
