@@ -434,6 +434,23 @@ it.effect("keeps poetry on one line across footnotes, and spaces words only in s
   expect((yield* createScriptureClient().getPassage({ passageId: "PSA.119.2" })).text).toBe("耶稣回答说：“我告诉你：人若不重生，就不能见神的国。”");
 }));
 
+it.effect("sets a descriptive Psalm superscription apart once in plain text", () => Effect.gen(function*() {
+  stubAOLab(() => ({
+    translation: { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/" },
+    book: { name: "Psalms" },
+    chapter: { number: 3, content: [
+      { type: "heading", content: ["Deliver Me, O LORD!"] },
+      { type: "verse", number: 1, content: [{ text: "A Psalm of David,", descriptive: true }, { noteId: 1 }, { text: "when he fled.", descriptive: true }, { lineBreak: true }, { text: "O LORD, how my foes have increased!", poem: 1 }] },
+      { type: "verse", number: 2, content: ["Many say of me"] },
+    ], footnotes: [{ noteId: 1, text: "Title note" }] },
+  }));
+  const client = createScriptureClient();
+  const passage = yield* client.getPassage({ passageId: "PSA.3.1-2", includeNotes: true });
+  expect(passage.text).toBe("A Psalm of David, when he fled.\n\nO LORD, how my foes have increased!\nMany say of me");
+  expect(passage.notes).toEqual([{ passageId: "PSA.3.1", offset: "A Psalm of David,".length, text: "Title note" }]);
+  expect((yield* client.getPassage({ passageId: "PSA.3.2" })).text).toBe("Many say of me");
+}));
+
 it.effect("discovers AO Lab and YouVersion books and chapters through the same public API", () => Effect.gen(function*() {
   stubAOLab(() => ({ books: [
     { id: "JHN", name: "John", firstChapterNumber: 2, lastChapterNumber: 3 },

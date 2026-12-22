@@ -142,7 +142,7 @@ const STYLES = `
   .scripture-note-text, .scripture-note-text:not(:popover-open) { transform: none; }
   @starting-style { .scripture-note-text:popover-open { transform: none; } }
 }
-.scripture-bible .scripture-subtitle { margin: 0 0 0.5em; font-style: italic; color: var(--scripture-muted); }
+.scripture-bible .scripture-subtitle { display: block; margin: 0 0 0.5em; font-style: italic; color: var(--scripture-muted); }
 :host([verse-numbers="hide"]) .scripture-verse-number { display: none; }
 :host([red-letter="off"]) .scripture-jesus { color: inherit; }
 :host([headings="hide"]) .scripture-heading { display: none; }

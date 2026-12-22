@@ -85,6 +85,35 @@ it("supports single verses and whole chapters without including the next section
   expect(whole.html).toContain("Outside after");
 });
 
+// BSB's live shape: the superscription sits inside verse 1, marked descriptive and split by notes.
+it("keeps a descriptive Psalm superscription once, apart from the heading and the verse text", async () => {
+  stubAOLab(() => ({
+    translation: { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/" },
+    book: { name: "Psalms" },
+    chapter: { number: 60, content: [
+      { type: "heading", content: ["Victory with God"] },
+      { type: "verse", number: 1, content: [
+        { text: "For the choirmaster. A Miktam", descriptive: true }, { noteId: 1 }, { text: "of David.", descriptive: true },
+        { lineBreak: true }, { text: "You have rejected us,", poem: 1 }, { text: "O God;", poem: 2 },
+      ] },
+      { type: "verse", number: 2, content: [{ text: "You have shaken the land", poem: 1 }, { text: "With stringed instruments.", descriptive: true }] },
+    ], footnotes: [{ noteId: 1, text: "Perhaps a literary term" }] },
+  }));
+  const section = document.createElement("section");
+  section.innerHTML = (await aoLabProvider.getPassage("BSB", "PSA.60.1-2")).html;
+  const note = section.querySelector(".scripture-note");
+  expect(note?.closest(".scripture-subtitle")).not.toBeNull();
+  note!.remove();
+  // One title per descriptive run, wherever it sits in the verse, and never a heading.
+  expect([...section.querySelectorAll(".scripture-subtitle")].map((title) => [title.textContent, title.closest("[data-scripture-passage-id]")?.getAttribute("data-scripture-passage-id")]))
+    .toEqual([["For the choirmaster. A Miktam of David.", "PSA.60.1"], ["With stringed instruments.", "PSA.60.2"]]);
+  expect(section.querySelector(".scripture-heading")?.textContent).toBe("Victory with God");
+  // The verse number starts the first Scripture line, after the title.
+  expect([...section.querySelectorAll(".scripture-poetry")].map((line) => line.textContent))
+    .toEqual(["1 You have rejected us,", "O God;", "2 You have shaken the land"]);
+  expect((await aoLabProvider.getPassage("BSB", "PSA.60.2")).html).not.toContain("Miktam");
+});
+
 it("addresses repeated Scripture fragments but leaves empty and editorial slots unmarked", async () => {
   stubAOLab(() => ({
     translation: { id: "test", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license" },
