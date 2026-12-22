@@ -44,7 +44,9 @@ const linkStyles = `
   padding: 0 !important;
   border: 0 !important;
   color: var(--scripture-link-color, inherit);
-  text-decoration: underline var(--scripture-link-decoration-style, dotted);
+  text-decoration-line: underline;
+  text-decoration-style: var(--scripture-link-decoration-style, dotted);
+  text-decoration-color: currentColor;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.2em;
   cursor: pointer;

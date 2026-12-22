@@ -161,6 +161,7 @@ const STYLES = `
   line-height: var(--scripture-line-height, 1.5);
 }
 .scripture-bible.api-bible :is(.v, .vp, sup[class^="v"]) { color: var(--si-card-muted, var(--ss-color-text-intense)); }
+.scripture-bible.api-bible .ca { color: var(--si-card-muted, var(--ss-color-text-muted)); }
 :host([verse-numbers="hide"]) .api-bible :is(.v, .vp, .va) { display: none; }
 :host([red-letter="on"]) .api-bible .wj { color: var(--scripture-red); }
 :host([red-letter="off"]) .api-bible .wj { color: inherit; }
@@ -177,7 +178,8 @@ const STYLES = `
   /* bible.css caps each paragraph at this width. */
   --yv-container-lg: var(--scripture-max-width, 32rem);
 }
-[data-slot="yv-bible-renderer"] .yv-vlbl { color: var(--si-card-muted, var(--yv-muted-foreground)); }
+[data-slot="yv-bible-renderer"] :is(.yv-vlbl, .verse > .label) { color: var(--si-card-muted, var(--yv-muted-foreground)); }
+[data-slot="yv-bible-renderer"] .vp { color: var(--si-card-muted, var(--yv-gray-20)); }
 /* Content switches. CSS alone applies them, so toggling one never refetches or re-renders. */
 :host([verse-numbers="hide"]) .yv-vlbl { display: none; }
 :host([red-letter="off"]) .wj { color: inherit; }

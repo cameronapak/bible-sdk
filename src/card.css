@@ -10,6 +10,7 @@
 }
 
 .card {
+  color-scheme: light;
   --bg: #ffffff;
   --fg: #1c1917;
   --muted: #78716c;

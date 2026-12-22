@@ -1229,7 +1229,7 @@ scriptureInline({
             <tr><th scope="col">Export</th><th scope="col">Purpose</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>scriptureInline(options)</code></td><td>Finds and links references. Takes the <a href="#references">Bible references</a> options and returns <code>{ links, stop }</code>; <code>stop()</code> restores the plain text.</td></tr>
+            <tr><td><code>scriptureInline(options)</code></td><td>Finds and links references. Takes the <a href="#references">Bible references</a> options and returns <code>{ links, setTheme, stop }</code>. <code>setTheme()</code> changes the card palette and <code>stop()</code> restores the plain text.</td></tr>
             <tr><td><code>defineScripturePassage(options)</code></td><td>Registers <code>&lt;bible-sdk-passage&gt;</code>, deprecated <code>&lt;bible-sk-passage&gt;</code>, and compatible <code>&lt;si-passage&gt;</code>. Provider options set page-wide defaults; attributes override them.</td></tr>
             <tr><td><code>aoLabProvider</code></td><td>The default provider, calling AO Lab's API directly through the shared Effect <code>httpGetJson</code> helper on <code>fetch</code>. <code>helloaoProvider</code> remains a deprecated alias.</td></tr>
             <tr><td><code>createYouVersionProvider({ yvpPublicAppKey, yvpApiHost })</code></td><td>Creates the optional YouVersion provider.</td></tr>
