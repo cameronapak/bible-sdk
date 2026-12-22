@@ -33,6 +33,12 @@ function setup() {
   return { transport, provider, client: createScriptureClient({ provider }), native: createEffectClient({ provider }) };
 }
 
+it("withholds WEB guidance when the catalog identifies a different language", async () => {
+  const { transport, client } = setup();
+  transport.mockResolvedValueOnce(Response.json({ translations: [{ ...web, language_code: "spa", language: "Spanish" }] }));
+  expect(await client.getUsage()).toMatchObject({ commercial: { status: "unknown" }, reporting: { kind: "unknown" } });
+});
+
 it("rejects ambiguous WEB rights and keeps mirror links without hosted warnings", async () => {
   const { transport, client, native } = setup();
   transport.mockResolvedValueOnce(Response.json({ translations: [web, { ...web, license: "Restricted" }] }));

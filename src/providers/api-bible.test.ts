@@ -65,6 +65,20 @@ it("keeps one native response and its FUMS token per cross-chapter data or displ
   await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
 });
 
+it.each(["json", "html"])("accepts adjacent fragments but rejects returning to a previous chapter in %s", async (format) => {
+  const { upstream, provider, client } = setup({ copyrightUrl: "/copyright" });
+  const passageId = "ISA.52.15-53.1";
+  const load = (ids: string[]) => {
+    const response = content("ISA.52.15-ISA.53.1", [para("p", ...ids.map(id => text("Part", id)))], 2);
+    upstream.passages.get.mockResolvedValueOnce(format === "json" ? response : {
+      ...response, data: { ...response.data, content: ids.map(id => `<span data-verse-id="${id}">Part</span>`).join("") },
+    });
+    return format === "json" ? client.getPassage({ passageId }) : Effect.runPromise(provider.getPassageDisplay("edition", passageId));
+  };
+  await expect(load(["ISA.52.15", "ISA.53.1", "ISA.52.15"])).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(load(["ISA.52.15", "ISA.52.15", "ISA.53.1"])).resolves.toBeDefined();
+});
+
 it.each(["json", "html"])("rejects endpoint-only cross-chapter %s without a verse count", async (format) => {
   const { upstream, provider, client } = setup({ copyrightUrl: "/copyright" });
   const passageId = "ISA.52.13-53.12";

@@ -70,6 +70,7 @@ const editionRights = {
 };
 const catalogRights = decodeResponse(Schema.Struct({
   ...editionRights, licenseUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  languageName: Schema.optional(Schema.String), languageEnglishName: Schema.optional(Schema.String),
   website: Schema.optional(Schema.NullOr(Schema.String)),
 }));
 const catalogTranslation = Schema.Struct({
@@ -294,14 +295,16 @@ function youversionNotes(html: string, text: string, book: string, chapter: numb
       if (isVoidTag(token)) continue;
       const classes = classesOf(token);
       const number = attribute(token, "v");
+      if (classes.includes("yv-n") || (attribute(token, "data-verse-footnote") !== undefined && attribute(token, "data-verse-footnote-content") !== undefined)) {
+        note = { verse, before: scripture.length, html: "", keep: classes.includes("f") };
+        depth = 1;
+        continue;
+      }
       if (classes.includes("yv-v") && number && /^\d+$/.test(number)) {
         verse = Number(number);
         markers.push(verse);
       }
-      if (classes.includes("yv-n")) {
-        note = { verse, before: scripture.length, html: "", keep: classes.includes("f") };
-        depth = 1;
-      } else open.push(classes);
+      open.push(classes);
     } else if (!open.some((classes) => classes.includes("yv-vlbl") || classes.includes("va"))) scripture += withoutSpace(decodeEntities(token));
   }
   // Place notes only when the HTML holds exactly the plain text's Scripture, character for character.
@@ -384,6 +387,9 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
       }
       const numbers = result.chapter.content.filter((item) => item.type === "verse").map((item) => item.number);
       // Numbering can skip verses or repeat a verse across several fragments.
+      if (numbers.some((number, index) => index > 0 && number < numbers[index - 1])) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab returned verses out of order." });
+      }
       if (result.numberOfVerses !== undefined && result.numberOfVerses !== new Set(numbers).size) {
         return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab's chapter does not match its declared verse count." });
       }

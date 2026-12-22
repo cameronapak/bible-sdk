@@ -256,8 +256,10 @@ function wrapVerseContent(doc: Document): void {
   verseMarkers.forEach(processVerseMarker);
 }
 
+const footnoteSelector = '.yv-n.f, span[data-verse-footnote][data-verse-footnote-content]';
+
 function renderFootnotes(doc: Document, renderNote: RenderNote): void {
-  for (const note of doc.body.querySelectorAll('.yv-n.f, span[data-verse-footnote][data-verse-footnote-content]')) {
+  for (const note of doc.body.querySelectorAll(footnoteSelector)) {
     const embedded = note.getAttribute(FOOTNOTE_CONTENT_ATTR);
     const verse = note.getAttribute(FOOTNOTE_ANCHOR_ATTR) ?? note.closest('.yv-v[v]')?.getAttribute('v') ?? '';
     let content: Element | DocumentFragment = note;
@@ -315,6 +317,10 @@ function fixIrregularTables(doc: Document): void {
 
 function transformDocument(doc: Document, renderNote: RenderNote, expected?: readonly number[]): string {
   sanitizeBibleHtmlTree(doc.body, 'passage');
+  // A reference inside a note must neither prove coverage nor start a verse wrapper.
+  for (const marker of doc.body.querySelectorAll('.yv-v[v]')) {
+    if (marker.closest(footnoteSelector) || marker.closest('.yv-n')) marker.removeAttribute('v');
+  }
   if (expected) {
     const markers = Array.from(doc.body.querySelectorAll('.yv-v[v]'), (el) => Number(el.getAttribute('v')));
     if (!matchesVerseOrder(markers, expected)) {

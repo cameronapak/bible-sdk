@@ -23,6 +23,7 @@ export function localUsage(provider: string, version: BibleVersion, attribution:
 }
 
 export function aoUsage(version: BibleVersion, item: {
+  languageName?: string; languageEnglishName?: string;
   licenseUrl?: string | null; licenseNotice?: string | null; licenseNotes?: string | null; website?: string | null;
   license?: Readonly<Record<string, string | boolean>> | null;
 }, hosted: boolean): VersionUsage {
@@ -33,14 +34,16 @@ export function aoUsage(version: BibleVersion, item: {
   const attribution = ["Keep the edition notice and license links below the text.", licenseNotice, licenseNotes].filter(Boolean).join(" ");
   if (!hosted) return localUsage("helloao", version, attribution, links, "", restriction);
   // Only the reviewed publisher edition with matching live evidence gets the BSB answers.
-  const bsb = version.id === "BSB" && version.title === "Berean Standard Bible" && licenseUrl === "https://berean.bible/"
+  const languageMismatch = version.id === "BSB" && (version.language !== "en"
+    || [item.languageName, item.languageEnglishName].some(name => name && name !== "English"));
+  const bsb = version.id === "BSB" && !languageMismatch && version.title === "Berean Standard Bible" && licenseUrl === "https://berean.bible/"
     && license?.publicDomain === true && license.commercialUse === "allowed" && license.attribution === "not-required"
     && license.derivatives === "allowed" && license.copyleft === false && !licenseNotice && !licenseNotes;
   const review = decision("unknown", "AO Lab permits this, but check the edition’s license first.");
   return {
     provider: "helloao", version, reviewedAt,
     commercial: restriction ?? (bsb ? decision("allowed", "The publisher dedicated BSB to the public domain.")
-      : license?.commercialUse === "allowed" && licenseUrl && usableSource(licenseUrl) && !licenseNotes && !licenseNotice
+      : !languageMismatch && license?.commercialUse === "allowed" && licenseUrl && usableSource(licenseUrl) && !licenseNotes && !licenseNotice
         ? decision("conditional", "The catalog permits commercial use. Check all edition conditions.") : review),
     offline: bsb ? decision("allowed", "Download or self-host the translation.") : review,
     cache: bsb ? decision("allowed", "No provider expiry. The SDK keeps a bounded memory cache.")

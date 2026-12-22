@@ -5,8 +5,8 @@ import { noteReference, publisherNote } from "../providers.js";
 export type PublisherNote = { passageId: string; offset: number; text: string };
 
 // Keep provider HTML on its original allowlist. Only the SDK may insert buttons.
-export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, source: "fetch-bible" | "api-bible", book: string, passageReference: string) {
-  const verseIds = new Set<string>();
+export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, source: "fetch-bible" | "api-bible", book: string, passageReference: string, noteAddresses: readonly string[] = []) {
+  const verseIds: string[] = [];
   const inserts: { at: number; html: string }[] = [];
   const fetchBible = source === "fetch-bible";
   const marker = fetchBible ? "fb-note" : "f";
@@ -14,18 +14,22 @@ export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, so
   const crossReference = fetchBible ? "fb-x" : "x";
   let verse: string | undefined;
   let noteDepth = 0;
+  let noteCount = 0;
   const clean = sanitizeHtml(html, {
     ...options,
     nonTextTags: ["script", "style", "textarea", "option", "xmp", "iframe"],
     onOpenTag(tag, attrs) {
       const classes = attrs.class?.split(/\s+/) ?? [];
       if (noteDepth || classes.includes(marker) || classes.includes(reference) || classes.includes(crossReference)) {
+        // fetch.bible slots own their notes even when the publisher omits the visible verse label.
+        if (fetchBible && !noteDepth && classes.includes(marker)) {
+          const address = noteAddresses[noteCount++];
+          verse = address && `${book}.${address.replace(":", ".")}`;
+        }
         noteDepth++;
-      } else if (fetchBible && tag === "sup") {
-        verse = attrs["data-v"] && `${book}.${attrs["data-v"].replace(":", ".")}`;
       } else if (!fetchBible && tag === "span" && attrs["data-verse-id"]) {
         verse = attrs["data-verse-id"];
-        verseIds.add(verse);
+        verseIds.push(verse);
       }
     },
     onCloseTag() { if (noteDepth) noteDepth--; },
@@ -49,5 +53,5 @@ export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, so
     result += clean.slice(start, insert.at) + insert.html;
     start = insert.at;
   }
-  return { html: result + clean.slice(start), verseIds };
+  return { html: result + clean.slice(start), verseIds, noteCount };
 }

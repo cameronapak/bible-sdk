@@ -223,22 +223,21 @@ const nativePassage = Effect.fnUntraced(function*(passageId: string) {
   return { book, first, nativeId };
 });
 
-const validateCoverage = Effect.fnUntraced(function*(verseIds: Set<string>, passageId: string, verseCount?: number) {
+const validateCoverage = Effect.fnUntraced(function*(verseIds: readonly string[], passageId: string, verseCount?: number) {
   const { book, chapter, first, endChapter = chapter, last } = yield* passageRange(passageId, true);
   const chapters = new Set<number>();
   let previousChapter = chapter, previousVerse = 0, covered = 0;
   let starts = first === undefined, ends = last === undefined;
-  for (const verseId of verseIds) {
+  for (const [index, verseId] of verseIds.entries()) {
+    if (verseId === verseIds[index - 1]) continue;
     const range = yield* passageRange(compactId(verseId)).pipe(Effect.mapError(invalid));
     if (range.book !== book || range.chapter < chapter || range.chapter > endChapter || range.first === undefined
       || (range.chapter === chapter && first !== undefined && range.first < first)
       || (range.chapter === endChapter && last !== undefined && range.last! > last)) return yield* invalid();
-    if (endChapter !== chapter) {
-      if (range.chapter < previousChapter || (range.chapter === previousChapter && range.first <= previousVerse)) return yield* invalid();
-      previousChapter = range.chapter;
-      previousVerse = range.last!;
-      covered += range.last! - range.first + 1;
-    }
+    if (range.chapter < previousChapter || (range.chapter === previousChapter && range.first <= previousVerse)) return yield* invalid();
+    previousChapter = range.chapter;
+    previousVerse = range.last!;
+    covered += range.last! - range.first + 1;
     chapters.add(range.chapter);
     if (range.chapter === chapter && range.first === first) starts = true;
     if (range.chapter === endChapter && range.last === last) ends = true;
@@ -255,7 +254,7 @@ function noteText(node: Node): string {
 }
 
 function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
-  const verseIds = new Set<string>();
+  const verseIds: string[] = [];
   const notes: PublisherNote[] = [];
   let verse: string | undefined;
   let raw = "";
@@ -263,7 +262,7 @@ function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
   const visit = (node: Node) => {
     if (node.type === "text") {
       verse = node.attrs?.verseId;
-      if (verse) verseIds.add(verse);
+      if (verse) verseIds.push(verse);
       raw += node.text;
       return;
     }

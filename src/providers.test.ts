@@ -126,6 +126,16 @@ it.each([52, 53])("rejects a truncated AO Lab chapter %i before caching it", asy
   expect(paths.filter(path => path.endsWith(`/${truncated}.json`))).toHaveLength(3);
 });
 
+it("rejects an out-of-order AO Lab chapter even when the verse count matches", async () => {
+  stubAOLab(() => ({
+    translation: { id: "BSB", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license" }, book: { name: "Isaiah" },
+    numberOfVerses: 3,
+    chapter: { number: 52, content: [13, 15, 14].map(number => ({ type: "verse", number, content: [String(number)] })) },
+  }));
+  const provider = createAOLabProvider();
+  await expect(provider.getPassage("BSB", "ISA.52")).rejects.toMatchObject({ code: "invalid_response" });
+});
+
 it("includes final verses when chapter numbering has gaps", async () => {
   stubAOLab(() => ({
     translation: { id: "test", name: "Test Bible", language: "eng", licenseUrl: "https://example.com/license" },

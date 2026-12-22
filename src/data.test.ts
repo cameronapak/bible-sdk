@@ -46,6 +46,15 @@ const reviewed = { id: "BSB", name: "Berean Standard Bible", language: "eng", li
   license: { publicDomain: true, commercialUse: "allowed", attribution: "not-required", derivatives: "allowed", copyleft: false } };
 const restricted = { ...reviewed, license: { commercialUse: "not-allowed" }, licenseNotice: "Publisher", licenseNotes: "Noncommercial only" };
 
+it.each([{ language: "spa" }, { languageName: "Español", languageEnglishName: "English" }])("withholds BSB permissions for contradictory language metadata: %j", async (fields) => {
+  stubAOLab(() => ({ translations: [{ ...reviewed, ...fields }] }));
+  const client = createAsyncClient({ provider: createAOLabProvider() });
+  expect(await client.getUsage()).toMatchObject({
+    commercial: { status: "unknown" }, offline: { status: "unknown" }, cache: { status: "unknown" },
+    ai: { prompt: { status: "unknown" }, training: { status: "unknown" } }, reporting: { kind: "unknown" },
+  });
+});
+
 it.each([[reviewed, restricted], [restricted, reviewed]])("rejects ambiguous AO rights regardless of order", async (first, second) => {
   const paths = stubAOLab(() => ({ translations: [first, second] }));
   const provider = createAOLabProvider();
@@ -825,6 +834,15 @@ it("selects fetch.bible chapter slots, offsets notes and rejects incomplete nati
   await expect(client.getPassage({ passageId: "JHN.1.2-3.1" })).rejects.toMatchObject({ code: "unavailable" });
 });
 
+it("anchors a fetch.bible note to its verse slot even without a verse label", async () => {
+  const { html, txt } = fetchResources();
+  txt.contents[1][4].push({ type: "note", contents: "1:4 Detail" });
+  html.contents[1][4][1] = '<p>After.<span class="fb-note">Detail</span></p>';
+  const provider = createFetchBibleProvider({ usage: { commercial: true } });
+  const display = await provider.getPassage("eng_bsb", "3JN.1.2-4");
+  expect(display.html.match(/Note for [^"]+/g)).toEqual(["Note for Third John 1:2", "Note for Third John 1:4"]);
+});
+
 it.each(["fb-note", "fb-x", "fb-fr"])("ignores verse addresses inside %s when checking fetch.bible Scripture", async (label) => {
   const { html } = fetchResources();
   html.contents[1][2][1] += `<span class="${label}"><sup data-v="3:16">16</sup>Ref</span>`;
@@ -877,6 +895,18 @@ it.each(["José", "Jos&#233;", "Jos&eacute;", '<span class="va">(2)</span>José'
     expect(result.text).toBe("José\n\nJosé");
     expect(result.notes?.map(n => [n.offset, n.text])).toEqual(includeNotes ? [[4, "José"], [10, "José"]] : undefined);
   }
+});
+
+it("does not count a YouVersion verse marker inside a footnote toward chapter coverage", async () => {
+  stubYouVersion((path) => {
+    const start = path.includes("/52/") || path.includes("ISA.52.");
+    if (path.endsWith("/verses")) return { data: (start ? [13, 15] : [1]).map(id => ({ id: String(id) })) };
+    if (!path.includes("/passages/")) return bsb;
+    const id = start ? "ISA.52.13-15" : "ISA.53.1";
+    return { id, reference: id, content: start ? '<span class="yv-v" v="13"></span>A<span class="yv-n f">Note<span class="yv-v" v="15"></span></span>' : '<span class="yv-v" v="1"></span>B' };
+  });
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  await expect(provider.getPassage("3034", "ISA.52.13-53.1")).rejects.toMatchObject({ code: "unavailable" });
 });
 
 it.each([true, false])("checks YouVersion text against marked HTML even with includeNotes=%s", async (includeNotes) => {

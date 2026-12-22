@@ -1,6 +1,6 @@
 import { Effect, Predicate, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
-import { ScriptureError, type BibleDisplayProvider } from "../data-types.js";
+import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
 import { attributionLink, bookId, chapterSlices, displayCredit, escapeHtml, passageRange, passageReference, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises, type HttpGetOptions } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
@@ -122,13 +122,14 @@ const verseSlots = <A>(contents: readonly (readonly A[])[], chapter: number, fir
 const mismatchedSlots = () => new ScriptureError({ code: "invalid_response", message: "fetch.bible HTML does not match the text chapter slots." });
 
 // Compare Scripture, not the chapter number, verse labels, headings or publisher notes.
-function scriptureInHtml(html: string, address?: string) {
+function scriptureInHtml(html: string, address?: string, noteAddresses?: string[]) {
   let wrongVerse = false;
   let noteDepth = 0;
   const scripture = sanitizeHtml(html, {
     allowedAttributes: { "*": ["class"] },
     nonTextTags: ["script", "style", "textarea", "option", "xmp", "iframe"],
     onOpenTag(tag, attrs) {
+      if (!noteDepth && address && /(?:^|\s)fb-note(?:\s|$)/.test(attrs.class ?? "")) noteAddresses?.push(address);
       if (noteDepth || /(?:^|\s)fb-(?:note|fr|x)(?:\s|$)/.test(attrs.class ?? "")) noteDepth++;
       else if (tag === "sup" && address && attrs["data-v"] !== undefined && attrs["data-v"] !== address) wrongVerse = true;
     },
@@ -150,14 +151,15 @@ function htmlPassage(
   }
   // Matching chapter totals can hide Scripture shifted into a neighboring verse.
   let expected = "";
+  const noteAddresses: string[] = [];
   for (const { verse, content } of slots) {
     const words = text[verse].filter(part => typeof part === "string").join("").replace(/\s/g, "");
-    if (scriptureInHtml(content.join(""), `${chapter}:${verse}`) !== words) return Effect.fail(mismatchedSlots());
+    if (scriptureInHtml(content.join(""), `${chapter}:${verse}`, noteAddresses) !== words) return Effect.fail(mismatchedSlots());
     expected += words;
   }
   // A wrapper spanning multiple verses can hide otherwise valid individual slots.
   const html = `<div class="fb-chapter" data-c="${chapter}">${slots[0]!.content[0]}${slots.map(({ content }) => content[1]).join("")}${slots.at(-1)!.content[2]}</div>`;
-  return scriptureInHtml(html) === expected ? Effect.succeed(html) : Effect.fail(mismatchedSlots());
+  return scriptureInHtml(html) === expected ? Effect.succeed({ html, noteAddresses }) : Effect.fail(mismatchedSlots());
 }
 const htmlAttribution = (bible: Bible, license: License) => `
             <div class="fb-attribution">
@@ -233,6 +235,94 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
       return { id, name: title || stringOr(englishNames.get(id)).trim() || id.toUpperCase() };
     });
   }));
+  const passage = Effect.fnUntraced(function*(versionId: string, passageId: string, options: { includeNotes?: boolean; display?: boolean } = {}) {
+    const range = yield* passageRange(passageId, true);
+    const { book, chapter, first, last, endChapter = chapter } = range;
+    const nativeBook = book.toLowerCase();
+    const { bible, contents } = yield* textBook(versionId, nativeBook);
+    const notes: PublisherNote[] = [];
+    let combined = "";
+    const slices = chapterSlices(range);
+    for (const { chapter, first, last } of slices) {
+      yield* validateVerses(verseSlots(contents, chapter).map(({ verse }) => verse), first, last);
+    }
+    const marked = range.endChapter || options.display ? yield* htmlBook(versionId, nativeBook) : undefined;
+    const chapters = [];
+    for (const { chapter, first, last } of slices) {
+      if (chapter !== range.chapter) combined += "\n\n";
+      let text = "";
+      if (marked) {
+        const verified = yield* htmlPassage(marked, contents[chapter], chapter, first, last);
+        if (options.display) chapters.push(verified);
+      }
+      // TXT conflates editorial headings with canonical Psalm superscriptions.
+      // Native HTML identifies the latter as USFM descriptive titles (.fb-d).
+      if (book === "PSA" && (first === undefined || first === 1)) {
+        const firstVerse = marked ? marked[chapter][1].join("")
+          : (yield* htmlPassage(yield* htmlBook(versionId, nativeBook), contents[chapter], chapter, 1, 1)).html;
+        const titles: string[] = [];
+        sanitizeHtml(firstVerse, {
+          allowedTags: sanitizeHtml.defaults.allowedTags,
+          allowedAttributes: { "*": ["class"] },
+          exclusiveFilter: (frame) => {
+            const classes = frame.attribs.class?.split(/\s+/) ?? [];
+            if (classes.includes("fb-d")) { titles.push(frame.text.trim()); return true; }
+            return frame.tag === "sup" || classes.includes("fb-note");
+          },
+        });
+        if (titles.length) text = `${titles.join("\n")}\n\n`;
+      }
+      // Notes sit inside verse content. Keep them out of the Scripture text.
+      const noteStart = notes.length;
+      for (const { verse, content } of verseSlots(contents, chapter, first, last)) {
+        for (const part of content) {
+          if (typeof part === "string") text += part;
+          else if (options.includeNotes && part.type === "note") {
+            const body = part.contents.trim().replace(new RegExp(`^${chapter}:${verse}\\s+`), "");
+            if (body) notes.push({ passageId: `${book}.${chapter}.${verse}`, offset: text.trimStart().length, text: body });
+          }
+        }
+      }
+      text = text.trim();
+      for (const note of notes.slice(noteStart)) note.offset = combined.length + Math.min(note.offset, text.length);
+      combined += text;
+    }
+    // The first license that passes the usage filter, in the client's text format.
+    const attribution = `[${bible.licenses[0]!.name} - ${bible.attribution}]`;
+    const name = (yield* bookList(versionId)).find((entry) => entry.id === nativeBook)!.name;
+    const sourceLimitations = [
+      { versions: ["eng_bstj", "eng_bstjb", "grc_lxx"], book: "EXO", firstChapter: 35, firstVerse: 1, lastChapter: 40, lastVerse: 38 },
+      { versions: ["eng_bst", "eng_bstb", "eng_bstj", "eng_bstjb", "grc_bre", "grc_lxx"], book: "JER", firstChapter: 25, firstVerse: 14, lastChapter: 52, lastVerse: 34 },
+    ].filter((limit) => limit.versions.includes(versionId)).map((limit) => ({
+      kind: "source-trimming" as const,
+      startPassageId: `${limit.book}.${limit.firstChapter}.${limit.firstVerse}`,
+      endPassageId: `${limit.book}.${limit.lastChapter}.${limit.lastVerse}`,
+      appliesToRequest: book === limit.book && endChapter >= limit.firstChapter && chapter <= limit.lastChapter
+        && (endChapter !== limit.firstChapter || last === undefined || last >= limit.firstVerse)
+        && (chapter !== limit.lastChapter || first === undefined || first <= limit.lastVerse),
+    }));
+    const nativeHtml = {
+      containerAttributes: { class: "fetch-bible fb-plain scripture-bible no-notes no-chapters" },
+      stylesheets: [{ kind: "bible" as const, href: css.href }],
+    };
+    const data: ScripturePassage = {
+      provider: "fetch-bible", source: { url: `${endpoint}${bookPath(versionId, nativeBook, "txt")}`, versionId: bible.id },
+      requestedPassageId: passageId, passageId,
+      reference: passageReference(name, range),
+      text: combined, ...(options.includeNotes && { notes }), version: { ...version(bible), sourceLanguage: bible.language },
+      attribution: { text: `${attribution} · Source: fetch.bible`, urls: [bible.attributionUrl, ...bible.licenses.map((license) => license.url), "https://fetch.bible/"].filter(Boolean) },
+      licenses: bible.licenses.map((license) => ({ name: license.name, url: license.url, restrictions: { ...license.restrictions } })),
+      numbering: "kjv", sourceLimitations,
+      display: { format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage", direction: bible.direction, language: version(bible).language, nativeHtml },
+      instructions: [
+        ...textInstructions(),
+        { code: "fetch-bible-normalization", level: "notice", appliesTo: "all", text: "The official collection uses KJV-normalized numbering, retains empty verse slots, and contains only the Protestant 66-book canon. sourceLimitations identifies documented trimmed ranges for this edition and whether the request overlaps them, not why an individual verse is empty. This is not an exhaustive lossless-source guarantee.", urls: ["https://fetch.bible/content/", "https://fetch.bible/access/"] },
+        { code: "fetch-bible-license", level: "required", appliesTo: "all", text: "Usage filtering does not verify legal permission. Check the returned licenses and restrictions for the selected translation, including commercial, derivative, attribution, and share-alike conditions.", urls: ["https://fetch.bible/legal/terms/"] },
+        { code: "fetch-bible-native-html", level: "required", appliesTo: "html", text: "If you request native HTML through the display provider, apply its returned .fetch-bible container class and client stylesheet. The stylesheet separates notes from Scripture. Do not append inline attribution when displaying the separate attribution field.", urls: ["https://fetch.bible/access/client/"] },
+      ],
+    };
+    return { data, bible, book, chapters, nativeHtml };
+  });
   const effects: BibleDisplayProvider & { readonly id: "fetch-bible" } = {
     id: "fetch-bible", defaultVersionId: "eng_bsb", notes: true, crossChapter: true,
     clearCache: cache.clear,
@@ -254,105 +344,22 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
       return contents.flatMap((verses, number) => number > 0 && verses.length > 1 ? [{ number, passageId: `${book}.${number}` }] : []);
     }),
     getPassageData: Effect.fn("fetchBible.getPassageData")(function*(versionId, passageId, options) {
-      const range = yield* passageRange(passageId, true);
-      const { book, chapter, first, last, endChapter = chapter } = range;
-      const nativeBook = book.toLowerCase();
-      const { bible, contents } = yield* textBook(versionId, nativeBook);
-      const notes: PublisherNote[] = [];
-      let combined = "";
-      const slices = chapterSlices(range);
-      for (const { chapter, first, last } of slices) {
-        yield* validateVerses(verseSlots(contents, chapter).map(({ verse }) => verse), first, last);
-      }
-      const marked = range.endChapter ? yield* htmlBook(versionId, nativeBook) : undefined;
-      for (const { chapter, first, last } of slices) {
-        if (chapter !== range.chapter) combined += "\n\n";
-        let text = "";
-        // TXT conflates editorial headings with canonical Psalm superscriptions.
-        // Native HTML identifies the latter as USFM descriptive titles (.fb-d).
-        if (book === "PSA" && (first === undefined || first === 1)) {
-          const html = marked ?? (yield* htmlBook(versionId, nativeBook));
-          const titles: string[] = [];
-          sanitizeHtml(yield* htmlPassage(html, contents[chapter], chapter, 1, 1), {
-            allowedTags: sanitizeHtml.defaults.allowedTags,
-            allowedAttributes: { "*": ["class"] },
-            exclusiveFilter: (frame) => {
-              const classes = frame.attribs.class?.split(/\s+/) ?? [];
-              if (classes.includes("fb-d")) { titles.push(frame.text.trim()); return true; }
-              return frame.tag === "sup" || classes.includes("fb-note");
-            },
-          });
-          if (titles.length) text = `${titles.join("\n")}\n\n`;
-        }
-        // Notes sit inside verse content. Keep them out of the Scripture text.
-        const noteStart = notes.length;
-        for (const { verse, content } of verseSlots(contents, chapter, first, last)) {
-          for (const part of content) {
-            if (typeof part === "string") text += part;
-            else if (options?.includeNotes && part.type === "note") {
-              const body = part.contents.trim().replace(new RegExp(`^${chapter}:${verse}\\s+`), "");
-              if (body) notes.push({ passageId: `${book}.${chapter}.${verse}`, offset: text.trimStart().length, text: body });
-            }
-          }
-        }
-        if (marked) yield* htmlPassage(marked, contents[chapter], chapter, first, last);
-        text = text.trim();
-        for (const note of notes.slice(noteStart)) note.offset = combined.length + Math.min(note.offset, text.length);
-        combined += text;
-      }
-      // The first license that passes the usage filter, in the client's text format.
-      const attribution = `[${bible.licenses[0]!.name} - ${bible.attribution}]`;
-      const name = (yield* bookList(versionId)).find((entry) => entry.id === nativeBook)!.name;
-      const sourceLimitations = [
-        { versions: ["eng_bstj", "eng_bstjb", "grc_lxx"], book: "EXO", firstChapter: 35, firstVerse: 1, lastChapter: 40, lastVerse: 38 },
-        { versions: ["eng_bst", "eng_bstb", "eng_bstj", "eng_bstjb", "grc_bre", "grc_lxx"], book: "JER", firstChapter: 25, firstVerse: 14, lastChapter: 52, lastVerse: 34 },
-      ].filter((limit) => limit.versions.includes(versionId)).map((limit) => ({
-        kind: "source-trimming" as const,
-        startPassageId: `${limit.book}.${limit.firstChapter}.${limit.firstVerse}`,
-        endPassageId: `${limit.book}.${limit.lastChapter}.${limit.lastVerse}`,
-        appliesToRequest: book === limit.book && endChapter >= limit.firstChapter && chapter <= limit.lastChapter
-          && (endChapter !== limit.firstChapter || last === undefined || last >= limit.firstVerse)
-          && (chapter !== limit.lastChapter || first === undefined || first <= limit.lastVerse),
-      }));
-      const nativeHtml = {
-        containerAttributes: { class: "fetch-bible fb-plain scripture-bible no-notes no-chapters" },
-        stylesheets: [{ kind: "bible" as const, href: css.href }],
-      };
-      return {
-        provider: "fetch-bible", source: { url: `${endpoint}${bookPath(versionId, nativeBook, "txt")}`, versionId: bible.id },
-        requestedPassageId: passageId, passageId,
-        reference: passageReference(name, range),
-        text: combined, ...(options?.includeNotes && { notes }), version: { ...version(bible), sourceLanguage: bible.language },
-        attribution: { text: `${attribution} · Source: fetch.bible`, urls: [bible.attributionUrl, ...bible.licenses.map((license) => license.url), "https://fetch.bible/"].filter(Boolean) },
-        licenses: bible.licenses.map((license) => ({ name: license.name, url: license.url, restrictions: { ...license.restrictions } })),
-        numbering: "kjv", sourceLimitations,
-        display: { format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage", direction: bible.direction, language: version(bible).language, nativeHtml },
-        instructions: [
-          ...textInstructions(),
-          { code: "fetch-bible-normalization", level: "notice", appliesTo: "all", text: "The official collection uses KJV-normalized numbering, retains empty verse slots, and contains only the Protestant 66-book canon. sourceLimitations identifies documented trimmed ranges for this edition and whether the request overlaps them, not why an individual verse is empty. This is not an exhaustive lossless-source guarantee.", urls: ["https://fetch.bible/content/", "https://fetch.bible/access/"] },
-          { code: "fetch-bible-license", level: "required", appliesTo: "all", text: "Usage filtering does not verify legal permission. Check the returned licenses and restrictions for the selected translation, including commercial, derivative, attribution, and share-alike conditions.", urls: ["https://fetch.bible/legal/terms/"] },
-          { code: "fetch-bible-native-html", level: "required", appliesTo: "html", text: "If you request native HTML through the display provider, apply its returned .fetch-bible container class and client stylesheet. The stylesheet separates notes from Scripture. Do not append inline attribution when displaying the separate attribution field.", urls: ["https://fetch.bible/access/client/"] },
-        ],
-      };
+      return (yield* passage(versionId, passageId, options)).data;
     }),
     getPassageDisplay: Effect.fn("fetchBible.getPassageDisplay")(function*(versionId: string, passageId: string) {
-      const data = yield* effects.getPassageData(versionId, passageId);
-      const nativeHtml = data.display.nativeHtml!;
-      const range = yield* passageRange(passageId, true);
-      const { book } = range;
-      const contents = yield* htmlBook(versionId, book.toLowerCase());
-      const { bible, contents: txt } = yield* textBook(versionId, book.toLowerCase());
-      const chapters: string[] = [];
-      for (const { chapter, first, last } of chapterSlices(range)) {
-        const html = yield* htmlPassage(contents, txt[chapter], chapter, first, last);
-        chapters.push(sanitizePassage(html, {
+      const { data, bible, book, chapters, nativeHtml } = yield* passage(versionId, passageId, { display: true });
+      const rendered = [];
+      for (const { html, noteAddresses } of chapters) {
+        const clean = sanitizePassage(html, {
           allowedTags: sanitizeHtml.defaults.allowedTags,
           allowedAttributes: { "*": ["class", "data-c", "data-v", "dir", "lang"], a: ["href"] },
           allowedSchemes: ["http", "https"],
-        }, "fetch-bible", book, data.reference).html);
+        }, "fetch-bible", book, data.reference, noteAddresses);
+        if (clean.noteCount !== noteAddresses.length) return yield* mismatchedSlots();
+        rendered.push(clean.html);
       }
       return {
-        html: chapters.join(""),
+        html: rendered.join(""),
         reference: data.reference, version: data.version, attribution: data.attribution.text,
         ...displayCredit(
           sanitizeHtml(htmlAttribution(bible, bible.licenses[0]!), { allowedTags: ["a"], allowedAttributes: { a: ["href"] }, allowedSchemes: ["http", "https"] }).trim(),

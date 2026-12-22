@@ -59,7 +59,8 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
     return { data, expiresAt: (yield* Clock.currentTimeMillis) + ttlMillis };
   }));
   const checkTranslation = (actual: string, expected: string) => actual === expected ? Effect.void : Effect.fail(invalidResponse());
-  const isWeb = (item: typeof translation.Type) => hosted && item.identifier === "web" && item.name === "World English Bible" && item.license === "Public Domain";
+  const isWeb = (item: typeof translation.Type) => hosted && item.identifier === "web" && item.name === "World English Bible"
+    && new Intl.Locale(item.language_code).language === "en" && item.language === "English" && item.license === "Public Domain";
   const chapter = (id: string, book: string, number: number) => Effect.gen(function*() {
     yield* versionId(id);
     return yield* load(url(id, book, number), (value) => chapterResponse(value).pipe(Effect.flatMap((data) => {
