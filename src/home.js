@@ -1,5 +1,5 @@
 import "@faith-tools/sensible-ui/code";
-import { psalmCode, sources } from "../docs/examples";
+import { examples, psalmCode, sources } from "../docs/examples";
 
 // The old single-page manual was linked directly from bookmarks and README examples.
 function followHash() {
@@ -38,6 +38,12 @@ function exampleCode(value, versionId) {
   return code;
 }
 
+function showExample(value) {
+  for (const control of document.querySelectorAll(".panel .choices button"))
+    control.ariaPressed = String(control.value === value);
+  for (const sample of document.querySelectorAll(".panel [data-sample]")) sample.inert = sample.dataset.sample !== value;
+}
+
 function showEdition() {
   const source = sources[provider];
   live.replaceChildren();
@@ -54,9 +60,9 @@ function showEdition() {
   terms.textContent = "Translation terms";
   document.querySelector("#privacy").replaceChildren(`${source.name} sees your IP address when you load a verse. `, terms);
   document.querySelector("#example-code").replaceChildren(
-    ...Object.entries(sources).map(([id, { editions }]) => exampleCode(id, id === provider ? select.value : editions[0][0])),
+    ...Object.keys(examples).map((id) => exampleCode(id, id === provider ? select.value : undefined)),
   );
-  for (const sample of document.querySelectorAll(".panel [data-sample]")) sample.inert = sample.dataset.sample !== provider;
+  showExample(provider);
   status.textContent = "";
 }
 select.onchange = showEdition;
@@ -67,7 +73,7 @@ function chooseProvider(value) {
   request++;
   load.disabled = select.disabled = false;
   load.ariaBusy = "false";
-  for (const control of document.querySelectorAll(".choices button"))
+  for (const control of document.querySelectorAll(".verse .choices button"))
     control.ariaPressed = String(control.value === value);
   select.replaceChildren(...sources[value].editions.map(([id, title]) => new Option(title, id)));
   showEdition();
@@ -75,7 +81,7 @@ function chooseProvider(value) {
 
 for (const button of document.querySelectorAll(".choices button")) {
   button.disabled = false;
-  button.onclick = () => chooseProvider(button.value);
+  button.onclick = () => button.closest(".panel") ? showExample(button.value) : chooseProvider(button.value);
 }
 chooseProvider("ao-lab");
 

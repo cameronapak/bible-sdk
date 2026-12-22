@@ -145,8 +145,9 @@ small { display: block; color: var(--sub); font-size: 14px; }
   overflow: hidden;
   min-width: 0;
 }
-.panel .choices { padding: 9px 10px; min-height: 62px; }
-/* Stack both variants so wrapping in the longer example sets the row size. */
+.panel .choices { padding: 9px 10px; min-height: 62px; flex-wrap: wrap; }
+.panel .choices button { padding-inline: 10px; }
+/* Stack examples so the longest snippet sets the row size. */
 #example-code { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 386px; }
 #example-code > * { grid-area: 1 / 1; }
 #example-code > pre { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }

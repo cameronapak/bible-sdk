@@ -1,12 +1,12 @@
 import { Effect, Schema } from "effect";
 import { Html, HtmlServer } from "effect/ui/html";
 import type { Plugin } from "vite";
-import { psalmCode, sources } from "../docs/examples.ts";
+import { examples, psalmCode, sources } from "../docs/examples.ts";
 
 const Group = Html.customElement({ tag: "sensible-button-group" });
-const providers = (label: string) => (h: Html.H<never>) =>
+const providers = (label: string, choices: Record<string, { name: string }>) => (h: Html.H<never>) =>
   Group(h).class("choices").attr("role", "group").attr("aria-label", label).children(
-    ...Object.entries(sources).map(([id, source]) => h.button.attr("value", id).attr("data-variant", "ghost")
+    ...Object.entries(choices).map(([id, source]) => h.button.attr("value", id).attr("data-variant", "ghost")
       .attr("aria-pressed", id === "ao-lab" ? "true" : "false").disabled(true).children(source.name)),
   );
 
@@ -27,11 +27,11 @@ const views = {
     )),
     h.path.attr("fill", "var(--background)").attr("d", "M292 123C160 164 424 140 215 225H305C440 135 200 159 292 123Z"),
   ),
-  PassageProviders: providers("Passage provider"),
-  ExampleProviders: providers("Example provider"),
+  PassageProviders: providers("Passage provider", sources),
+  ExampleProviders: providers("Example provider", examples),
   Editions: (h: Html.H<never>) => h.select.attr("aria-label", "Translation for Psalm 119:105").attr("aria-describedby", "privacy")
     .disabled(true).children(...sources["ao-lab"].editions.map(([id, name]) => h.option.attr("value", id).children(name))),
-  PsalmCode: (h: Html.H<never>) => h.pre(h.code(psalmCode("ao-lab", sources["ao-lab"].editions[0][0]))),
+  PsalmCode: (h: Html.H<never>) => h.pre(h.code(psalmCode("ao-lab"))),
 };
 
 export const site: Plugin = {
