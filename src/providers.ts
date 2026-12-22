@@ -83,7 +83,8 @@ const catalogTranslation = Schema.Struct({
 const chapterContent = Schema.Array(Schema.Union([
   Schema.Struct({ type: Schema.Literal("verse"), number: Schema.Int, content: Schema.Array(Schema.Union([
     Schema.String,
-    Schema.Struct({ text: Schema.String, poem: Schema.optional(Schema.Number), wordsOfJesus: Schema.optional(Schema.Boolean) }),
+    // `descriptive` marks a Psalm superscription (or Habakkuk 3:19's closing note) inside a verse.
+    Schema.Struct({ text: Schema.String, poem: Schema.optional(Schema.Number), wordsOfJesus: Schema.optional(Schema.Boolean), descriptive: Schema.optional(Schema.Boolean) }),
     Schema.Struct({ noteId: Schema.Number }), Schema.Struct({ heading: Schema.String }), Schema.Struct({ lineBreak: Schema.Literal(true) }),
   ])) }),
   Schema.Struct({ type: Schema.Literals(["heading", "hebrew_subtitle"]), content: Schema.Array(Schema.Union([Schema.String, Schema.Struct({ text: Schema.String }), Schema.Struct({ noteId: Schema.Number })])) }),
@@ -180,12 +181,13 @@ function helloaoAttribution(translation: { name: string; licenseNotice?: string 
 }
 
 type VersePart = Extract<(typeof chapterContent.Type)[number], { type: "verse" }>["content"][number];
-/** One line of a verse: prose that flows inline, or a poetry line at an indent level. */
-type VerseLine = { poem?: number; parts: VersePart[] };
+/** One line of a verse: prose that flows inline, a poetry line at an indent level, or a descriptive title. */
+type VerseLine = { poem?: number; descriptive?: true; parts: VersePart[] };
 
 /**
  * Splits a verse into lines the way AO Lab's reader does. Each poetry line is its own block,
  * a line break or an indent change starts a new line, and a footnote never splits a line.
+ * A run of descriptive text, such as a Psalm superscription split by footnotes, is one line.
  */
 function verseLines(content: readonly VersePart[]): VerseLine[] {
   const lines: VerseLine[] = [];
@@ -202,10 +204,12 @@ function verseLines(content: readonly VersePart[]): VerseLine[] {
       line = undefined;
       continue;
     }
-    const poem = typeof part !== "string" && "text" in part && part.poem ? part.poem : undefined;
+    const descriptive = typeof part !== "string" && "text" in part && part.descriptive === true;
+    const poem = !descriptive && typeof part !== "string" && "text" in part && part.poem ? part.poem : undefined;
     // Poetry at the same indent continues a line only across a footnote; otherwise it is a new line.
-    const continues = line && (poem === undefined ? line.poem === undefined : line.poem === poem && afterNote);
-    if (!continues) lines.push(line = { poem, parts: [] });
+    const continues = line && (descriptive ? line.descriptive
+      : !line.descriptive && (poem === undefined ? line.poem === undefined : line.poem === poem && afterNote));
+    if (!continues) lines.push(line = descriptive ? { descriptive, parts: [] } : { poem, parts: [] });
     line!.parts.push(part);
     afterNote = false;
   }
@@ -346,14 +350,22 @@ function partHtml(part: VersePart, text: string): string {
   return typeof part !== "string" && "wordsOfJesus" in part && part.wordsOfJesus ? `<span class="scripture-jesus">${html}</span>` : html;
 }
 
-/** A verse's lines as HTML. Poetry lines are blocks, so prose lines need a break only between each other. */
+/**
+ * A verse's lines as HTML. Poetry lines and descriptive titles are blocks, so prose lines need a
+ * break only between each other. The verse number starts the first Scripture line, after a title.
+ */
 function verseHtml(content: readonly VersePart[], verseNumber: number): string {
   const label = `<sup class="scripture-verse-number">${verseNumber}</sup> `;
-  return verseLines(content).map((line, index, lines) => {
-    const html = (index === 0 ? label : "") + joinParts(line.parts, partHtml);
+  const lines = verseLines(content);
+  const numbered = Math.max(0, lines.findIndex((line) => !line.descriptive));
+  return lines.map((line, index) => {
+    const html = (index === numbered ? label : "") + joinParts(line.parts, partHtml);
+    // A title inside the verse looks like a hebrew_subtitle item; it is Scripture, not a heading.
+    if (line.descriptive) return `<span class="scripture-subtitle">${html}</span>`;
     // A poetry line carries its own verse number, so the number hangs in the line's indent.
     if (line.poem !== undefined) return `<span class="scripture-poetry" style="--indent:${line.poem}">${html}</span>`;
-    return index > 0 && lines[index - 1]!.poem === undefined ? `<br>${html}` : html;
+    const previous = lines[index - 1];
+    return previous && previous.poem === undefined && !previous.descriptive ? `<br>${html}` : html;
   }).join("");
 }
 
@@ -451,17 +463,20 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
         let text = "";
         let titles: string[] = [];
         let paragraph = false;
-        let endsInPoetry = false;
+        let last: VerseLine | undefined;
+        // A descriptive title is set apart by a blank line, like a hebrew_subtitle title.
+        const lineBreak = (before: VerseLine, after: VerseLine) =>
+          before.descriptive || after.descriptive ? "\n\n" : before.poem !== undefined || after.poem !== undefined ? "\n" : undefined;
         for (const item of result.chapter.content) {
           if (item.type === "hebrew_subtitle") titles.push(joinParts(item.content));
           else if (item.type === "line_break") paragraph = true;
           else if (item.type === "verse") {
             const lines = verseLines(item.content);
             if (includes(item.number) && lines.length) {
-              const verse = markVerse(lines.map((line) => joinParts(line.parts)).join("\n"), item.number);
-              if (text) text += paragraph ? "\n\n" : endsInPoetry || lines[0]!.poem !== undefined ? "\n" : separator(unmarked(text), unmarked(verse));
+              const verse = markVerse(lines.map((line, index) => (index ? lineBreak(lines[index - 1]!, line) ?? "\n" : "") + joinParts(line.parts)).join(""), item.number);
+              if (text) text += paragraph ? "\n\n" : (last && lineBreak(last, lines[0]!)) ?? separator(unmarked(text), unmarked(verse));
               text += markVerse(titles.map((title) => `${title}\n\n`).join(""), item.number) + verse;
-              endsInPoetry = lines.at(-1)!.poem !== undefined;
+              last = lines.at(-1);
             }
             titles = [];
             paragraph = false;
