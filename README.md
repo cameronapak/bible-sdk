@@ -67,7 +67,7 @@ try {
 Paste this into your page. The script also turns references like “John 3:16” in page text into links that open Scripture cards.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></script>
 <bible-sdk-passage passage-id="JHN.3.16-18"></bible-sdk-passage>
 ```
 

@@ -7,7 +7,7 @@ const preview = document.getElementById("preview")!;
 const start = document.getElementById("start-preview")!;
 const select = (id: string) => builder.querySelector<HTMLSelectElement>(`#${id}`)!;
 const checked = (id: string) => builder.querySelector<HTMLInputElement>(`#${id}`)!.checked;
-const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js";
+const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js";
 let stop: (() => void) | undefined;
 
 export function configureComponents(active: boolean, passageId: string, versionId: string) {

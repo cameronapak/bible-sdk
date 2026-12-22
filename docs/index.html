@@ -280,7 +280,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <h2>Add Scripture to HTML</h2>
         <p>Paste these two lines into <code>&lt;body&gt;</code> to show John 3:16 with attribution. No build step or API key required.</p>
         <sensible-code language="html" data-wrap="true">
-          <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js">&lt;/script>
+          <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js">&lt;/script>
 <bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
         </sensible-code>
         <p>Change <code>passage-id</code> to show another verse, range or chapter. <a href="#passage">Try different layouts</a>.</p>
@@ -560,7 +560,7 @@ scriptureInline({ provider });</textarea>
             <p>Script tags support AO Lab by default and YouVersion through explicit settings:</p>
             <sensible-code language="html" data-wrap="true">
               <textarea readonly><script
-  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js"
+  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"
   data-provider="youversion"
   data-yvp-public-app-key="YOUR_PUBLIC_APP_KEY"
   data-bible-version-id="3034"
@@ -1322,7 +1322,7 @@ console.log(passage.text, passage.attribution.text);</textarea>
       showCode("reader-code", "html", [
         reader.outerHTML.replace(/^ {10}/gm, ""),
         "",
-        '<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js"></' + "script>",
+        '<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></' + "script>",
         "<script>", readerCode.trim(), "</" + "script>",
       ]);
 
@@ -1366,7 +1366,7 @@ console.log(passage.text, passage.attribution.text);</textarea>
       const showReferencesCode = () =>
         showCode("references-code", "html", [
           "<script",
-          '  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.15.0/dist/bible-sdk.js"',
+          '  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"',
           `  data-mode="${mode}"`,
           ...(mode === "card" && trigger === "hover" ? ['  data-trigger="hover"'] : []),
           "></" + "script>",
