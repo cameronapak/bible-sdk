@@ -867,6 +867,9 @@ const passage = await Effect.runPromise(program);</textarea>
             <sensible-code language="css" data-wrap="true"><textarea readonly>:root {
   --scripture-link-color: #276452;
   --scripture-link-decoration-style: solid;
+  --scripture-link-decoration-color: #398571;
+  --scripture-link-decoration-thickness: 2px;
+  --scripture-link-underline-offset: 0.25em;
   --scripture-card-background: #faf7f0;
   --scripture-card-color: #342b24;
   --scripture-card-muted-color: #655b50;
@@ -879,7 +882,7 @@ scripture-card {
   --scripture-font-size: 18px;
   --scripture-line-height: 1.7;
 }</textarea></sensible-code>
-            <p>Links inherit text color and switch from dotted to solid on hover. A custom underline style applies in both states, even in link mode. Scope link styles to an article if desired. Cards mount under <code>body</code>, so style them on <code>:root</code> or <code>scripture-card</code>.</p>
+            <p>Links inherit text color and switch from dotted to solid on hover. The underline follows the reference text, matches its color and defaults to 1.5px thick with a 0.2em offset. A custom underline style applies in both states, even in link mode. Scope link styles to an article if desired. Cards mount under <code>body</code>, so style them on <code>:root</code> or <code>scripture-card</code>.</p>
             <p>Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set <a href="#passage">passage typography</a> on <code>scripture-card</code> (17px text, 1.6 line height by default). <code>--scripture-max-width</code> limits the reading column inside the card.</p>
             <p>For a live switch, call <code>finder.setTheme("dark")</code> on the result of <code>scriptureInline()</code> or <code>createScriptureCard()</code>. This updates open and future cards. Use <code>setTheme("auto")</code> to follow the system again. CSS overrides stay active, so switch fixed colors with the palette.</p>
           </div>

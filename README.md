@@ -301,6 +301,9 @@ Use `data-theme="light"` with this fixed light background so red letters and not
 :root {
   --scripture-link-color: #276452;
   --scripture-link-decoration-style: solid;
+  --scripture-link-decoration-color: #398571;
+  --scripture-link-decoration-thickness: 2px;
+  --scripture-link-underline-offset: 0.25em;
   --scripture-card-background: #faf7f0;
   --scripture-card-color: #342b24;
   --scripture-card-muted-color: #655b50;
@@ -315,7 +318,7 @@ scripture-card {
 }
 ```
 
-Reference links inherit text color and use a dotted underline that turns solid on hover. An explicit decoration style applies in both states, including in link mode. Scope link properties to an article if desired. Cards mount under `body`, so use `:root` or `scripture-card` for their styles. Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set the four passage typography properties on `scripture-card` (defaults: 17px and 1.6 for size and line height). `--scripture-max-width` limits the reading column inside the card.
+Reference links inherit text color and use a dotted underline that turns solid on hover. The underline follows the reference text, matches its color and defaults to 1.5px thick with a 0.2em offset. An explicit decoration style applies in both states, including in link mode. Scope link properties to an article if desired. Cards mount under `body`, so use `:root` or `scripture-card` for their styles. Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set the four passage typography properties on `scripture-card` (defaults: 17px and 1.6 for size and line height). `--scripture-max-width` limits the reading column inside the card.
 
 <details>
 <summary>Passage: attributes, styling and events</summary>

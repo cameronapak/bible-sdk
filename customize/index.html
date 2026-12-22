@@ -43,17 +43,17 @@
             <button type="button" value="Paper"><span aria-hidden="true">Aa</span>Paper</button>
             <button type="button" value="Journal"><span aria-hidden="true">Aa</span>Journal</button>
             <button type="button" value="Night"><span aria-hidden="true">Aa</span>Night</button>
+            <button type="button" value="Shadcn"><span aria-hidden="true">Aa</span>shadcn</button>
           </div>
           <fieldset id="website">
             <legend>Your website</legend>
             <p>Preview only. These settings won’t change your site.</p>
             <label>Page theme<select name="pageTheme"><option value="match">Match preset</option><option value="light">Light</option><option value="dark">Dark</option><option value="custom">Custom</option></select></label>
-            <div class="page-colors">
-              <label><input type="color" name="page" />Background</label>
-              <label><input type="color" name="ink" />Page text</label>
-            </div>
-            <label>Page font<select name="pageFont"><option value="Georgia, serif">Georgia</option><option value="Arial, sans-serif">Arial</option><option value="system-ui, sans-serif">System</option><option value="custom">Local font…</option></select></label>
-            <label hidden id="local-font">Installed font<input name="family" type="text" maxlength="60" placeholder="e.g. Avenir" /></label>
+            <label>Background<input type="color" name="page" /></label>
+            <p>Page text adjusts automatically for contrast.</p>
+            <label>Page font<select name="pageFont" aria-describedby="font-help"><option value="match">Match preset</option><option value="Georgia, serif">Georgia</option><option value="Arial, sans-serif">Arial</option><option value="system-ui, sans-serif">System</option><option value="custom">Any font by name…</option></select></label>
+            <label hidden id="local-font">Font name<input name="family" type="text" maxlength="60" placeholder="e.g. Avenir" /></label>
+            <p id="font-help">Choose “Any font by name” to preview any font installed on this device. Missing fonts fall back to serif.</p>
           </fieldset>
           <div class="warning" hidden><p id="warning" role="status"></p><button type="button" data-variant="ghost" id="improve">Use readable colors</button></div>
           <fieldset>
@@ -64,7 +64,15 @@
             <p id="limit"></p>
             <label>Corners<input name="radius" type="range" min="0" max="32" /><output></output></label>
             <label>Shadow<select name="shadow"><option value="none">None</option><option value="0 10px 30px #70583f20">Soft</option><option value="0 12px 40px #0004">Deep</option></select></label>
-            <label>Underline<select name="line"><option value="dotted">Dotted</option><option value="solid">Solid</option><option value="dashed">Dashed</option></select></label>
+          </fieldset>
+          <fieldset>
+            <legend>Reference underline</legend>
+            <label>Style<select name="line"><option value="dotted">Dotted</option><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="double">Double</option><option value="wavy">Wavy</option></select></label>
+            <label>Match link color<input type="checkbox" role="switch" name="matchLink" checked /></label>
+            <label id="line-color" hidden>Underline color<input type="color" name="decoration" /></label>
+            <label>Thickness<input name="thickness" type="range" min="0.5" max="5" step="0.5" value="1.5" /><output></output></label>
+            <label>Offset<input name="offset" type="range" min="0" max="0.5" step="0.05" value="0.2" /><output></output></label>
+            <p>The underline spans the reference, even when it wraps.</p>
           </fieldset>
           <fieldset>
             <legend>Colors</legend>
@@ -80,7 +88,9 @@
             <legend>Reading</legend>
             <label>Open on<select name="trigger"><option value="click">Click</option><option value="hover">Hover or tap</option></select></label>
             <label>Reference<select name="reference"><option value="heading">Heading</option><option value="citation">Citation</option><option value="quote">Quote</option><option value="none">None</option></select></label>
-            <label>Translation<select name="version" aria-describedby="privacy"></select></label>
+            <label class="edition">Demo Bible<select name="version" aria-describedby="catalog privacy"></select></label>
+            <p id="catalog">This demo shows three AO Lab translations. Bible SDK also supports YouVersion, fetch.bible, bible-api.com and API.Bible.</p>
+            <p><a href="/docs/version-input/" target="_blank" rel="noopener">Browse translations ↗</a> · <a href="/docs/providers/" target="_blank" rel="noopener">Compare providers ↗</a></p>
             <p id="privacy">BSB is a local example. Previewing other translations sends the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
             <label>Publisher notes<input type="checkbox" role="switch" name="notes" checked /></label>
             <label>Share button<input type="checkbox" role="switch" name="share" checked /></label>
@@ -97,7 +107,7 @@
       <p class="warning" hidden></p>
       <div id="markup"></div>
       <p>Check the link on your page. Your site’s link styles can override the color or underline.</p>
-      <p>Opening a card contacts AO Lab. <a href="/docs/permissions/">Check translation permissions</a> before publishing.</p>
+      <p>Opening a card contacts AO Lab. For another translation, set <code>data-bible-version-id</code> to its <a href="/docs/version-input/">AO Lab ID</a>. <a href="/docs/providers/">Other providers</a> have their own setup and IDs. <a href="/docs/permissions/">Check translation permissions</a> before publishing.</p>
     </dialog>
   </body>
 </html>

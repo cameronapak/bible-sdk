@@ -20,6 +20,38 @@ beforeAll(async () => {
 });
 beforeEach(() => visit(""));
 
+it("chooses readable page text even for shared designs with an old ink color", () => {
+  visit("#pageTheme=custom&page=%23777777&ink=%23777777");
+  expect(preview.ink).toBe("#000000");
+  visit("#pageTheme=custom&page=%23757575&ink=%23757575");
+  expect(preview.ink).toBe("#ffffff");
+});
+
+it("shares custom underlines and resets them when choosing a preset", () => {
+  click('[value="Shadcn"]');
+  expect(preview.pageFont).toBe("system-ui, sans-serif");
+  expect(preview.low).toEqual([]);
+  click('[name="matchLink"]');
+  for (const [name, value] of Object.entries({ decoration: "#fafafa", thickness: "2.5", offset: "0.35" })) {
+    const input = document.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  const hash = location.hash;
+  click("#reset-all");
+  visit(hash);
+  expect(preview.css).toContain("--scripture-link-decoration-color: #fafafa");
+  expect(preview.css).toContain("--scripture-link-decoration-thickness: 2.5px");
+  expect(preview.css).toContain("--scripture-link-underline-offset: 0.35em");
+  expect(preview.low).toEqual(["Underline 1.00:1"]);
+  click("#improve");
+  expect(preview.css).toContain("--scripture-link-decoration-color: currentColor");
+  click('[value="Night"]');
+  expect(location.hash).toBe("#preset=Night");
+  expect(preview.css).toContain("--scripture-link-decoration-thickness: 1.5px");
+  expect(preview.css).toContain("--scripture-link-underline-offset: 0.2em");
+});
+
 it("checks the actual page contrast without exporting the preview page", () => {
   click('[value="Night"]');
   const css = preview.css;

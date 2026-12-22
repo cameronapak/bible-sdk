@@ -46,9 +46,9 @@ const linkStyles = `
   color: var(--scripture-link-color, inherit);
   text-decoration-line: underline;
   text-decoration-style: var(--scripture-link-decoration-style, dotted);
-  text-decoration-color: currentColor;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.2em;
+  text-decoration-color: var(--scripture-link-decoration-color, currentColor);
+  text-decoration-thickness: var(--scripture-link-decoration-thickness, 1.5px);
+  text-underline-offset: var(--scripture-link-underline-offset, 0.2em);
   cursor: pointer;
 }
 .${REF_CLASS}:hover { text-decoration-style: var(--scripture-link-decoration-style, solid); }`;

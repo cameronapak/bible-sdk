@@ -16,6 +16,10 @@ const presets = {
     page: "#101824", background: "#1c2a40", text: "#f5f8ff", muted: "#b3c7e2", border: "#3b506e", link: "#8fe7d3",
     radius: 22, shadow: "0 12px 40px #0004", width: 400, size: 20, font: "Georgia, serif", line: "solid",
   },
+  Shadcn: {
+    page: "#fafafa", background: "#ffffff", text: "#09090b", muted: "#71717a", border: "#e4e4e7", link: "#18181b",
+    radius: 12, shadow: "0 1px 3px #0000001a, 0 1px 2px -1px #0000001a", width: 360, size: 16, font: "system-ui, sans-serif", line: "solid",
+  },
 };
 
 const editor = document.querySelector("form")!;
@@ -26,6 +30,12 @@ document.getElementById("theme")!.onclick = () => {
 const frame = document.querySelector("iframe")!;
 const field = (name: string) => editor.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
 const version = field("version") as HTMLSelectElement;
+const matchLink = field("matchLink") as HTMLInputElement;
+const underlineDefaults = {
+  thickness: (field("thickness") as HTMLInputElement).defaultValue,
+  offset: (field("offset") as HTMLInputElement).defaultValue,
+};
+(field("shadow") as HTMLSelectElement).add(new Option("Subtle", presets.Shadcn.shadow));
 for (const [id, name] of sources["ao-lab"].editions) version.add(new Option(name, id));
 
 type Preset = keyof typeof presets;
@@ -39,7 +49,8 @@ let requestedVersion = "BSB";
 
 function applyPreset(name: Preset) {
   preset = name;
-  for (const [key, value] of Object.entries(presets[name])) {
+  matchLink.checked = true;
+  for (const [key, value] of Object.entries({ ...presets[name], ...underlineDefaults })) {
     if (key !== "page") field(key).value = String(value);
   }
   for (const item of choices) item.setAttribute("aria-pressed", String(item.value === name));
@@ -62,7 +73,6 @@ function syncPage() {
   if (mode === "custom") return;
   const style = presets[preset];
   field("page").value = mode === "light" ? "#ffffff" : mode === "dark" ? presets.Night.page : style.page;
-  field("ink").value = mode === "light" ? presets.Journal.text : mode === "dark" ? presets.Night.text : style.text;
 }
 
 // Keep the design in the fragment, away from server logs. Only accept values the control can produce.
@@ -78,7 +88,7 @@ function restore(hash: string) {
       if (Array.from(control.options).some(option => option.value === value)) control.value = value;
     } else if (control.type === "checkbox") control.checked = value !== "off";
     else if (control.type === "color" && /^#[a-f0-9]{6}$/i.test(value)) control.value = value;
-    else if (control.type === "range" && /^\d{1,3}$/.test(value)) control.value = value;
+    else if (control.type === "range" && /^\d{1,3}(\.\d{1,2})?$/.test(value)) control.value = value;
     else if (control.type === "text" && value.length <= control.maxLength) control.value = value;
   }
   update();
@@ -89,7 +99,8 @@ function save() {
   if (preset !== "Paper") params.set("preset", preset);
   for (const control of controls) {
     const key = control.name;
-    if ((key === "ink" || key === "page") && field("pageTheme").value !== "custom") continue;
+    if (key === "page" && field("pageTheme").value !== "custom") continue;
+    if (key === "decoration" && matchLink.checked) continue;
     if (key === "family" && field("pageFont").value !== "custom") continue;
     if (control instanceof HTMLInputElement && control.type === "checkbox") {
       if (!control.checked) params.set(key, "off");
@@ -129,6 +140,9 @@ function settings() {
   const css = `:root {
   --scripture-link-color: ${value("link")};
   --scripture-link-decoration-style: ${value("line")};
+  --scripture-link-decoration-color: ${matchLink.checked ? "currentColor" : value("decoration")};
+  --scripture-link-decoration-thickness: ${value("thickness")}px;
+  --scripture-link-underline-offset: ${value("offset")}em;
   --scripture-card-background: ${background};
   --scripture-card-color: ${value("text")};
   --scripture-card-muted-color: ${value("muted")};
@@ -145,13 +159,17 @@ scripture-card {
     theme, bibleVersionId: version.value, trigger: value("trigger") as Trigger,
     reference: value("reference") as ReferenceLayout, notes: values.has("notes"), share: values.has("share"),
   } as const;
-  const page = value("page"), ink = value("ink");
-  const pageFont = value("pageFont") === "custom" ? `"${CSS.escape(value("family"))}", serif` : value("pageFont");
-  const ratios = [
-    ["Link", contrast(value("link"), page)], ["Page text", contrast(ink, page)],
+  const page = value("page");
+  const ink = contrast("#000000", page) > contrast("#ffffff", page) ? "#000000" : "#ffffff";
+  let pageFont = value("pageFont");
+  if (pageFont === "match") pageFont = presets[preset].font;
+  if (pageFont === "custom") pageFont = `"${CSS.escape(value("family"))}", serif`;
+  const ratios: [string, number][] = [
+    ["Link", contrast(value("link"), page)],
     ["Card text", contrast(value("text"), background)], ["Muted text", contrast(value("muted"), background)],
     ["Red letters", contrast(red[theme], background)],
-  ] as const;
+  ];
+  if (!matchLink.checked) ratios.push(["Underline", contrast(value("decoration"), page)]);
   const low = ratios.filter(([, ratio]) => ratio < 4.5).map(([name, ratio]) => `${name} ${ratio.toFixed(2)}:1`);
   // A shared URL alone must never send the recipient's IP to a provider.
   const autoOpen = options.trigger === "click" && (version.value === "BSB" || version.value === requestedVersion);
@@ -168,12 +186,15 @@ function update() {
   syncPage();
   copyStatus.textContent = "";
   document.getElementById("local-font")!.hidden = field("pageFont").value !== "custom";
-  const edited = Object.entries(presets[preset]).some(([key, value]) => key !== "page" && field(key).value !== String(value));
+  document.getElementById("line-color")!.hidden = matchLink.checked;
+  if (matchLink.checked) field("decoration").value = field("link").value;
+  const edited = !matchLink.checked || Object.entries({ ...presets[preset], ...underlineDefaults }).some(([key, value]) => key !== "page" && field(key).value !== String(value));
   document.getElementById("style-label")!.textContent = edited ? `${preset} · Customized` : "Starting style";
   const detail = settings();
   for (const range of editor.querySelectorAll<HTMLInputElement>("input[type=range]")) {
-    range.nextElementSibling!.textContent = `${range.value}px`;
-    range.setAttribute("aria-valuetext", `${range.value} pixels`);
+    const unit = range.name === "offset" ? "em" : "px";
+    range.nextElementSibling!.textContent = `${range.value}${unit}`;
+    range.setAttribute("aria-valuetext", `${range.value} ${unit}`);
   }
   widthHint();
   const warning = detail.low.length ? `Low contrast: ${detail.low.join(", ")}. Aim for at least 4.5:1.` : "";
@@ -188,12 +209,13 @@ document.getElementById("improve")!.onclick = () => {
   const { options: { theme }, page } = settings();
   const background = field("background");
   if (contrast(background.value, red[theme]) < 4.5) background.value = theme === "dark" ? presets.Night.background : "#ffffff";
-  for (const key of ["link", "ink", "text", "muted"] as const) {
-    const surface = key === "link" || key === "ink" ? page : background.value;
+  if (contrast(field("decoration").value, page) < 4.5) matchLink.checked = true;
+  for (const key of ["link", "text", "muted"] as const) {
+    const surface = key === "link" ? page : background.value;
     if (contrast(field(key).value, surface) >= 4.5) continue;
     const light = contrast("#000000", surface) > contrast("#ffffff", surface);
     const style = light ? presets.Journal : presets.Night;
-    const color = key === "ink" ? style.text : style[key];
+    const color = style[key];
     field(key).value = contrast(color, surface) >= 4.5 ? color : light ? "#000000" : "#ffffff";
   }
   update();
@@ -204,7 +226,7 @@ document.getElementById("reset-all")!.onclick = () => { restore(""); save(); };
 undo.onclick = () => { restore(previous); save(); undo.disabled = true; };
 editor.onsubmit = event => event.preventDefault();
 function edit(event: Event) {
-  if (event.target === field("page") || event.target === field("ink")) field("pageTheme").value = "custom";
+  if (event.target === field("page")) field("pageTheme").value = "custom";
   if (event.target === version) requestedVersion = version.value;
   update();
 }
