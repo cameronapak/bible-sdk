@@ -427,10 +427,11 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       const params: Rendering = { ...rendering, contentType: "html", includeNotes: true, includeVerseNumbers: true, includeVerseSpans: true };
       const { data, meta } = yield* send(passageCall("apiBible.passageDisplay", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(HtmlContent)));
       if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
-      const { html, verseIds } = sanitizePassage(data.content, {
+      const { html, verseIds, conflictingVerses } = sanitizePassage(data.content, {
         allowedTags: ["p", "span", "sup", "br", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "i", "b", "table", "thead", "tbody", "tfoot", "tr", "th", "td"],
         allowedAttributes: { "*": ["class", "dir", "lang", "data-verse-id", "data-verse-org-ids", "data-number", "data-sid", "data-vid"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
       }, "api-bible", book, data.reference);
+      if (conflictingVerses) return yield* invalid();
       yield* validateCoverage(verseIds, passageId, data.verseCount);
       const notice = plainNotice(data.copyright);
       const label = version(bible).abbreviation || version(bible).title;

@@ -79,6 +79,18 @@ it.each(["json", "html"])("accepts adjacent fragments but rejects returning to a
   await expect(load(["ISA.52.15", "ISA.52.15", "ISA.53.1"])).resolves.toBeDefined();
 });
 
+it("rejects conflicting nested Scripture spans but allows nested formatting for the same verse", async () => {
+  const { upstream, provider } = setup({ copyrightUrl: "/copyright" });
+  const load = (nested: string, end: string) => {
+    const response = content("ISA.52.15-ISA.53.1", [], 2);
+    const html = `<span data-verse-id="ISA.52.15">A<em><span data-verse-id="${nested}">B</span></em>C</span>${end}`;
+    upstream.passages.get.mockResolvedValueOnce({ ...response, data: { ...response.data, content: html } });
+    return Effect.runPromise(provider.getPassageDisplay("edition", "ISA.52.15-53.1"));
+  };
+  await expect(load("ISA.53.1", "")).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(load("ISA.52.15", '<span data-verse-id="ISA.53.1">D</span>')).resolves.toBeDefined();
+});
+
 it.each(["json", "html"])("rejects endpoint-only cross-chapter %s without a verse count", async (format) => {
   const { upstream, provider, client } = setup({ copyrightUrl: "/copyright" });
   const passageId = "ISA.52.13-53.12";

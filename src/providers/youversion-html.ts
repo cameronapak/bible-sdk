@@ -90,7 +90,14 @@ function sanitizeBibleHtmlTree(root: ParentNode, mode: SanitizeMode): void {
     }
 
     if (!ALLOWED_TAGS.has(el.localName)) {
-      el.replaceWith(...Array.from(el.childNodes));
+      // Unwrapping a note would turn its references into Scripture.
+      if (el.matches('.yv-n.f')) {
+        const note = el.ownerDocument.createElement('span');
+        note.className = 'yv-n f';
+        note.append(...Array.from(el.childNodes));
+        el.replaceWith(note);
+      } else if (el.matches('.yv-n')) el.remove();
+      else el.replaceWith(...Array.from(el.childNodes));
       continue;
     }
 

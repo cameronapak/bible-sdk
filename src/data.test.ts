@@ -897,13 +897,13 @@ it.each(["José", "Jos&#233;", "Jos&eacute;", '<span class="va">(2)</span>José'
   }
 });
 
-it("does not count a YouVersion verse marker inside a footnote toward chapter coverage", async () => {
+it.each(["span", "a"])("excludes verse markers inside YouVersion %s notes from chapter coverage", async (tag) => {
   stubYouVersion((path) => {
     const start = path.includes("/52/") || path.includes("ISA.52.");
     if (path.endsWith("/verses")) return { data: (start ? [13, 15] : [1]).map(id => ({ id: String(id) })) };
     if (!path.includes("/passages/")) return bsb;
     const id = start ? "ISA.52.13-15" : "ISA.53.1";
-    return { id, reference: id, content: start ? '<span class="yv-v" v="13"></span>A<span class="yv-n f">Note<span class="yv-v" v="15"></span></span>' : '<span class="yv-v" v="1"></span>B' };
+    return { id, reference: id, content: start ? `<span class="yv-v" v="13"></span>A<${tag} class="yv-n f">Note<span class="yv-v" v="15"></span></${tag}>` : '<span class="yv-v" v="1"></span>B' };
   });
   const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
   await expect(provider.getPassage("3034", "ISA.52.13-53.1")).rejects.toMatchObject({ code: "unavailable" });

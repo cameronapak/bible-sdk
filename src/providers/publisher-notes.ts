@@ -13,6 +13,8 @@ export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, so
   const reference = fetchBible ? "fb-fr" : "fr";
   const crossReference = fetchBible ? "fb-x" : "x";
   let verse: string | undefined;
+  let verseDepth = 0;
+  let conflictingVerses = false;
   let noteDepth = 0;
   let noteCount = 0;
   const clean = sanitizeHtml(html, {
@@ -28,11 +30,16 @@ export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, so
         }
         noteDepth++;
       } else if (!fetchBible && tag === "span" && attrs["data-verse-id"]) {
+        if (verseDepth && verse !== attrs["data-verse-id"]) conflictingVerses = true;
         verse = attrs["data-verse-id"];
         verseIds.push(verse);
-      }
+        verseDepth++;
+      } else if (verseDepth) verseDepth++;
     },
-    onCloseTag() { if (noteDepth) noteDepth--; },
+    onCloseTag() {
+      if (noteDepth) noteDepth--;
+      else if (verseDepth) verseDepth--;
+    },
     exclusiveFilter(frame) {
       const classes = frame.attribs.class?.split(/\s+/) ?? [];
       if (classes.includes(reference) || classes.includes(crossReference)) return true;
@@ -53,5 +60,5 @@ export function sanitizePassage(html: string, options: sanitizeHtml.IOptions, so
     result += clean.slice(start, insert.at) + insert.html;
     start = insert.at;
   }
-  return { html: result + clean.slice(start), verseIds, noteCount };
+  return { html: result + clean.slice(start), verseIds, conflictingVerses, noteCount };
 }
