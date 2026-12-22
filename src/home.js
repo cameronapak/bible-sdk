@@ -96,12 +96,27 @@ form.onsubmit = async (event) => {
   }
   try {
     const { defineScripturePassage } = await import("./scripture-passage.ts");
-    const adapter =
-      provider === "bible-api" ? (await import("./providers/bible-api.ts")).createBibleApiProvider() : undefined;
     if (current !== request) return;
     defineScripturePassage();
     const verse = document.createElement("bible-sdk-passage");
-    verse.bibleProvider = adapter;
+    if (provider === "bible-api") {
+      const { createBibleApiProvider } = await import("./providers/bible-api.ts");
+      const { interrupt } = await import("effect/Effect");
+      if (current !== request) return;
+      const adapter = createBibleApiProvider();
+      // A mounted passage normally refreshes on expiry. Only a new click may contact the host again.
+      verse.bibleProvider = adapter;
+      verse.addEventListener("scripture-load", () => {
+        adapter.effects.getPassageDisplay = () => {
+          if (verse.isConnected) {
+            const prompt = document.createElement("small");
+            prompt.textContent = "This reading expired. Select Load verse to read it again.";
+            verse.replaceWith(prompt);
+          }
+          return interrupt;
+        };
+      }, { once: true });
+    }
     verse.setAttribute("bible-version-id", versionId);
     verse.setAttribute("passage-id", "PSA.119.105");
     verse.setAttribute("reference", "citation");

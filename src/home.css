@@ -149,6 +149,7 @@ small { display: block; color: var(--sub); font-size: 14px; }
 /* Stack both variants so wrapping in the longer example sets the row size. */
 #example-code { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 386px; }
 #example-code > * { grid-area: 1 / 1; }
+#example-code > pre { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .panel > [data-sample] { grid-area: 3 / 1; }
 .panel [inert] { visibility: hidden; }
 .panel small { padding: 14px 18px; min-height: 70px; }
