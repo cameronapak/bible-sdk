@@ -1,9 +1,16 @@
 # Bible SDK
 
+[![Star Bible SDK on GitHub](https://bible-sdk.com/github-stars.svg)](https://github.com/cameronapak/bible-sdk)
+
 Bible SDK is an open source Bible tagger and JavaScript library. Turn references like **John 3:16** into interactive previews, embed Scripture on a page, or fetch Bible text for your app.
 
 <p align="center">
-  <a href="https://bible-sdk.com/docs/references/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/reference-card.png" width="560" alt="Try the Bible tagger: selecting John 3:16 in a sentence opens a Scripture card with the verse and translation credit."></a>
+  <a href="https://bible-sdk.com/docs/references/">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/reference-card-light.png">
+      <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/reference-card.png" width="560" alt="Try the Bible tagger: selecting John 3:16 in a sentence opens a Scripture card with the verse and translation credit.">
+    </picture>
+  </a>
 </p>
 
 - [Tag Bible references](#tag-bible-references) in articles or sermon notes.
@@ -42,7 +49,12 @@ Put `<bible-sdk-passage>` where you want readers to see the text. This example s
 Here’s how [bible-sdk.com](https://bible-sdk.com/) pairs the passage with an illustration:
 
 <p align="center">
-  <a href="https://bible-sdk.com/docs/passage/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png" width="560" alt="Explore embedded passages: Psalm 119:105 beneath a sunrise, with the Berean Standard Bible and AO Lab credits below the verse."></a>
+  <a href="https://bible-sdk.com/docs/passage/">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png">
+      <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage-dark.png" width="560" alt="Explore embedded passages: Psalm 119:105 beneath a sunrise, with the Berean Standard Bible and AO Lab credits below the verse.">
+    </picture>
+  </a>
 </p>
 
 To embed a passage **without tagging other references**, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).

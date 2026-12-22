@@ -9,6 +9,7 @@ import type { Plugin } from "vite";
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
 import { examples, hope, inputCode, john316, passageCode, psalmCode, sources, versionCode } from "../docs/examples.ts";
 import { renderAttribution } from "../src/attribution.ts";
+import { starsBadge } from "./docs-worker.ts";
 
 const Group = Html.customElement({ tag: "sensible-button-group" });
 const Code = Html.customElement({ tag: "sensible-code" });
@@ -201,6 +202,11 @@ export async function docsPages(html: string, requested?: string) {
 export const site: Plugin = {
   name: "bible-sdk-static-examples",
   configureServer(server) {
+    server.middlewares.use("/github-stars.svg", async (_req, res) => {
+      const badge = await starsBadge();
+      res.writeHead(badge.status, Object.fromEntries(badge.headers));
+      res.end(await badge.text());
+    });
     server.middlewares.use((req, _res, next) => {
       if (req.url?.match(/^\/docs\/[a-z0-9-]+\/?(?:\?|$)/)) req.url = "/docs/index.html";
       next();
