@@ -362,7 +362,7 @@ export type AOLabOptions = {
   baseUrl?: string;
 };
 
-export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
+function aoLab({ baseUrl }: AOLabOptions = {}) {
   const cache = requestCache();
   const endpoint = baseUrl === undefined ? "https://bible.helloao.org/api" : providerBaseUrl(baseUrl);
   const helloaoGet = (operation: string, url: string) => {
@@ -400,6 +400,13 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
     id: translation.id, abbreviation: translation.shortName || translation.id, title: translation.name,
     language: new Intl.Locale(translation.language).language,
     languageName: translation.languageEnglishName || translation.languageName || translation.language,
+  });
+  const edition = Effect.fn("helloao.edition")(function*(id: string) {
+    const matches = (yield* catalog()).translations.filter(t => t.id === id);
+    if (matches.length > 1) return yield* new ScriptureError({ code: "invalid_response", message: "Ambiguous AO Lab edition." });
+    const [item] = matches;
+    if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown AO Lab edition." });
+    return { version: version(item), rights: yield* catalogRights(item) };
   });
   const effects: BibleDisplayProvider & { readonly id: "helloao" } = {
     id: "helloao",
@@ -499,11 +506,8 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
       };
     }),
     getUsage: Effect.fn("helloao.getUsage")(function*(id) {
-      const matches = (yield* catalog()).translations.filter(t => t.id === id);
-      if (matches.length > 1) return yield* new ScriptureError({ code: "invalid_response", message: "Ambiguous AO Lab edition." });
-      const [item] = matches;
-      if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown AO Lab edition." });
-      return aoUsage(version(item), yield* catalogRights(item), endpoint === "https://bible.helloao.org/api");
+      const { version, rights } = yield* edition(id);
+      return aoUsage(version, rights, endpoint === "https://bible.helloao.org/api");
     }),
     listVersions: Effect.fn("helloao.listVersions")(function*() {
       return (yield* catalog()).translations.map(version);
@@ -549,10 +553,14 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
       };
     }),
   };
-  return withPromises(effects);
+  return { provider: withPromises(effects), edition };
 }
 
-export const aoLabProvider = createAOLabProvider();
+export function createAOLabProvider(options: AOLabOptions = {}) {
+  return aoLab(options).provider;
+}
+
+export const { provider: aoLabProvider, edition: aoLabEdition } = aoLab();
 
 /** @deprecated Use createAOLabProvider instead. */
 export const createHelloAOProvider = createAOLabProvider;

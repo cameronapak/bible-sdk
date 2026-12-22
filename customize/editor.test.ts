@@ -77,7 +77,7 @@ it("checks the actual page contrast without exporting the preview page", () => {
   expect(preview.page).toBe("#ffffff");
 });
 
-it("keeps catalog selections in embeds and shared designs without previewing unreviewed text", () => {
+it("keeps catalog selections in embeds and shared designs before checking preview rights", () => {
   const picker = document.querySelector("bible-sdk-version-input")!;
   const install = document.querySelector<HTMLDialogElement>("#install")!;
   install.showModal = vi.fn();
@@ -97,6 +97,32 @@ it("keeps catalog selections in embeds and shared designs without previewing unr
   visit("#version=BSB%22%20onload%3D%22bad");
   click(".install");
   expect(install.textContent).toContain('data-bible-version-id="BSB"');
+});
+
+it("only previews reviewed editions whose catalog rights still match", async () => {
+  const license = { publicDomain: true, commercialUse: "allowed", derivatives: "allowed", attribution: "not-required", copyleft: false };
+  const translations = [
+    { id: "spa_r09", name: "Santa Biblia — Reina Valera 1909", language: "spa", license, licenseUrl: "https://ebible.org/Scriptures/details.php?id=spaRV1909" },
+    { id: "fra_lsg", name: "Louis Segond 1910", language: "fra", license, licenseUrl: "https://ebible.org/Scriptures/details.php?id=fraLSG", licenseNotice: "New terms" },
+    { id: "deu_l12", name: "Lutherbibel 1912", language: "deu", license: { ...license, publicDomain: false }, licenseUrl: "https://ebible.org/Scriptures/details.php?id=deu1912" },
+  ];
+  const fetch = vi.fn(async () => Response.json({ translations }));
+  vi.stubGlobal("fetch", fetch);
+  const picker = document.querySelector("bible-sdk-version-input")!;
+  document.querySelector<HTMLDialogElement>("#catalog")!.close = vi.fn();
+  visit("#version=spa_r09");
+  expect(preview.options.bibleVersionId).toBe("BSB");
+  picker.dispatchEvent(new Event("scripture-versions-load"));
+  await vi.waitFor(() => expect(preview.options.bibleVersionId).toBe("spa_r09"));
+  expect(preview.autoOpen).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(document.querySelectorAll("#quick-picks button")).toHaveLength(4);
+  click("#quick-picks button:last-child");
+  expect(preview.autoOpen).toBe(true);
+  for (const id of ["fra_lsg", "deu_l12"]) {
+    visit(`#version=${id}`);
+    expect(preview.options.bibleVersionId).toBe("BSB");
+  }
 });
 
 it("only restores known settings and waits for interaction before loading a shared translation", () => {

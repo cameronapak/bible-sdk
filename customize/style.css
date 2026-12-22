@@ -52,14 +52,15 @@ fieldset p { font-size: 13px; margin: 10px 0; }
 #version { display: flex; gap: 10px; justify-content: start; width: 100%; background: var(--sheet); border-radius: 12px; font-size: 14px; font-weight: 450; }
 #version svg { flex: none; color: var(--sub); }
 #version-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#quick-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 14px; font-size: 13px; color: var(--sub); }
+#quick-picks { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto 44px 44px; gap: 6px; margin: 6px 0 14px; font-size: 13px; }
+#quick-picks strong { grid-column: 1 / -1; }
 #quick-picks button { padding-inline: 10px; font-size: 13px; }
 #sample { color: inherit; background: var(--tint); padding: 10px; border-radius: 10px; overflow-wrap: anywhere; }
 #catalog { width: min(94%, 480px); margin-top: max(5dvh, 50dvh - 290px); }
 #catalog h2 { font-size: 21px; }
 bible-sdk-version-input { --popover: var(--sheet); --popover-foreground: var(--foreground); --accent-foreground: var(--foreground); }
 bible-sdk-version-input::part(input), bible-sdk-version-input::part(language) { height: 44px; border-radius: 12px; background: var(--sheet); }
-bible-sdk-version-input::part(listbox) { position: relative; inset: auto; margin-top: 6px; max-height: min(34dvh, 280px); box-shadow: none; }
+bible-sdk-version-input::part(listbox) { position: relative; inset: auto; margin-top: 6px; max-height: clamp(100px, 90dvh - 366px, 280px); box-shadow: none; }
 .warning { padding: 12px; background: #fff3d7; color: #713b04; border-left: 4px solid #bc6508; border-radius: 8px; font-size: 14px; }
 .dark .warning { color: #ffdea0; background: #402c17; border-color: #ffbb63; }
 #warning { margin: 0; color: inherit; }

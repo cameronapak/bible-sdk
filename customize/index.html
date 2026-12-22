@@ -94,7 +94,7 @@
               <span id="version-title"></span>
             </button>
             <p id="sample" role="status" hidden></p>
-            <p id="privacy">Select the translation to search AO Lab’s catalog. BSB is local. Previewing ASV or World English Bible Classic sends the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
+            <p id="privacy">Select the translation to search AO Lab’s catalog. BSB is local. Other live previews send the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
             <p>Bible SDK also supports YouVersion, fetch.bible, bible-api.com and API.Bible. <a href="/docs/providers/" target="_blank" rel="noopener">Compare providers ↗</a></p>
             <label>Publisher notes<input type="checkbox" role="switch" name="notes" checked /></label>
             <label>Share button<input type="checkbox" role="switch" name="share" checked /></label>
@@ -115,7 +115,7 @@
     </dialog>
     <dialog id="catalog" aria-labelledby="catalog-title">
       <form method="dialog" class="bar"><h2 id="catalog-title">Search translations</h2><button data-variant="ghost">Close</button></form>
-      <div id="quick-picks" role="group" aria-label="Translations with live previews">Live preview</div>
+      <div id="quick-picks" role="group" aria-label="Translations with live previews"><strong>Live previews</strong></div>
       <bible-sdk-version-input language="all" value="" placeholder="Name, abbreviation or language"></bible-sdk-version-input>
     </dialog>
   </body>

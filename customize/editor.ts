@@ -1,7 +1,9 @@
 import "@faith-tools/sensible-ui/code";
+import { Effect } from "effect";
 import { showCode } from "../docs/code";
 import { cdn, sources } from "../docs/examples";
 import type { ReferenceLayout, Trigger } from "../src/index";
+import { aoLabEdition } from "../src/providers";
 import { defineVersionInput, type VersionInputDetail } from "../src/version-input";
 
 const presets = {
@@ -37,18 +39,27 @@ const underlineDefaults = {
   offset: (field("offset") as HTMLInputElement).defaultValue,
 };
 (field("shadow") as HTMLSelectElement).add(new Option("Subtle", presets.Shadcn.shadow));
-const demos = sources["ao-lab"].editions;
-const abbreviations = { BSB: "BSB", eng_asv: "ASV", eng_web: "WEBC" };
+const demos = new Set<string>();
 const titles = new Map<string, string>();
-for (const [id, name] of demos) {
+function addDemo(id: string, name: string, label: string) {
+  demos.add(id);
   titles.set(id, name);
   const button = document.createElement("button");
   button.dataset.variant = "outline";
-  button.textContent = abbreviations[id];
+  button.textContent = label;
   button.title = name;
   button.onclick = () => chooseVersion(id);
   document.getElementById("quick-picks")!.append(button);
 }
+const abbreviations = { BSB: "BSB", eng_asv: "ASV", eng_web: "WEBC" };
+for (const [id, name] of sources["ao-lab"].editions) addDemo(id, name, abbreviations[id]);
+
+// Reviewed against the linked eBible editions. Catalog flags alone never add a preview.
+const reviewed = [
+  ["spa_r09", "Santa Biblia — Reina Valera 1909", "es", "Español", "spaRV1909"],
+  ["fra_lsg", "Louis Segond 1910", "fr", "Français", "fraLSG"],
+  ["deu_l12", "Lutherbibel 1912", "de", "Deutsch", "deu1912"],
+] as const;
 
 const catalog = document.querySelector<HTMLDialogElement>("#catalog")!;
 const picker = document.querySelector("bible-sdk-version-input")!;
@@ -59,9 +70,23 @@ version.onclick = () => {
   catalog.showModal();
   picker.focus();
 };
-picker.addEventListener("scripture-versions-load", () => {
+picker.addEventListener("scripture-versions-load", async () => {
+  // The picker has already loaded the provider's catalog. No Scripture is fetched here.
+  for (const [id, name, language, label, source] of reviewed) {
+    const item = await Effect.runPromise(Effect.option(aoLabEdition(id)));
+    if (item._tag === "None") continue;
+    const { version, rights } = item.value;
+    const { license, licenseUrl, licenseNotice, licenseNotes } = rights;
+    if (version.title === name && version.language === language && !licenseNotice && !licenseNotes
+      && licenseUrl === `https://ebible.org/Scriptures/details.php?id=${source}`
+      && license?.publicDomain === true && license.commercialUse === "allowed"
+      && license.attribution === "not-required" && license.derivatives === "allowed" && license.copyleft === false) {
+      addDemo(id, name, label);
+    }
+  }
+  update();
   if (catalog.open) picker.focus();
-});
+}, { once: true });
 
 // Shared links and catalog IDs both reach the copyable script attribute.
 const validId = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/;
@@ -122,6 +147,7 @@ function restore(hash: string) {
   const params = new URLSearchParams(hash.slice(1));
   editor.reset();
   const id = params.get("version");
+  if (id !== version.value) requestedVersion = "BSB";
   version.value = id && validId.test(id) ? id : "BSB";
   const name = params.get("preset");
   applyPreset(name && Object.hasOwn(presets, name) ? name as Preset : "Paper");
@@ -200,7 +226,7 @@ scripture-card {
   --scripture-font-family: ${value("font")};
   --scripture-font-size: ${value("size")}px;
 }`;
-  const bibleVersionId = demos.find(([id]) => id === version.value)?.[0] ?? "BSB";
+  const bibleVersionId = demos.has(version.value) ? version.value : "BSB";
   const options = {
     theme, bibleVersionId, trigger: value("trigger") as Trigger,
     reference: value("reference") as ReferenceLayout, notes: values.has("notes"), share: values.has("share"),
@@ -240,7 +266,7 @@ function update() {
   document.getElementById("version-title")!.textContent = titles.get(version.value) ?? version.value;
   const sample = document.getElementById("sample")!;
   sample.hidden = detail.options.bibleVersionId === version.value;
-  sample.textContent = sample.hidden ? "" : `Your embed uses ${version.value}. The preview shows BSB because only three translations are cleared for this demo.`;
+  sample.textContent = sample.hidden ? "" : `Your embed uses ${version.value}. The preview shows BSB. Open the translation picker to see available live previews.`;
   for (const range of editor.querySelectorAll<HTMLInputElement>("input[type=range]")) {
     const unit = range.name === "offset" ? "em" : "px";
     range.nextElementSibling!.textContent = `${range.value}${unit}`;
