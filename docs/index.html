@@ -95,9 +95,11 @@
           const opening = document.createElement("style");
           if (currentLink) {
             for (const group of document.querySelectorAll("#contents nav details")) group.open = group.contains(currentLink);
-            // A long document can paint before the browser resolves :target.
-            const id = CSS.escape(currentLink.hash.slice(1));
-            opening.textContent = `#content > section:not(#${id}) { display: none; } #content > section#${id} { display: flex; }`;
+          }
+          // Before :target resolves, match either the section or an anchor inside it.
+          if (location.hash && location.hash !== "#content") {
+            const id = CSS.escape(location.hash.slice(1));
+            opening.textContent = `#content > section { display: none; } #content > section:is(#${id}, :has(#${id})) { display: flex; }`;
             document.head.append(opening);
           }
         </script>
