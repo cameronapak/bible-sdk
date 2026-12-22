@@ -1,16 +1,51 @@
 # Bible SDK
 
-Read Bible passages in JavaScript or add them to a web page with HTML. Both examples use the Berean Standard Bible from [AO Lab](https://bible.helloao.org/docs/). **No API key required.**
+Bible SDK is an open source Bible tagger and JavaScript library. Turn references like **John 3:16** into interactive previews, embed Scripture on a page, or fetch Bible text for your app.
 
-[Documentation](https://bible-sdk.com/docs/) · [Compare providers](#choose-a-bible-provider) · [Check capabilities](#provider-capabilities) · [Try search](https://bible-sdk.com/docs/search/)
+- [Tag Bible references](#tag-bible-references) in articles or sermon notes.
+- [Show a passage in HTML](#show-a-passage-in-html) or [build a Bible reader](https://bible-sdk.com/docs/reader/) with passage and translation pickers.
+- [Read a passage in JavaScript](#read-a-passage-in-javascript) or [get the verse of the day](#verse-of-the-day).
+- [Compare providers](#choose-a-bible-provider) for other translations or [search Scripture](https://bible-sdk.com/docs/search/) with YouVersion or API.Bible.
+
+**No API key required** to get started. The [examples](https://bible-sdk.com/docs/) use the Berean Standard Bible (BSB) from [AO Lab](https://bible.helloao.org/docs/) by default. Check [usage rights](https://bible-sdk.com/docs/permissions/) before using a translation.
+
+## Tag Bible references
+
+[Try the live demo](https://bible-sdk.com/docs/references/). Click or tap **John 3:16** to read the verse in a Scripture card without leaving the page.
+
+Add the script once, just before `</body>`. It finds references in existing text and in content you add later. You don’t need to mark up each verse.
+
+```html
+<p>Read John 3:16 and Rom 8:28-30 together.</p>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></script>
+```
+
+Add `data-trigger="hover"` to the script to open cards on mouse hover too. To skip a section, put `data-scripture-inline-ignore` on its container.
+
+<img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/banner.png" alt="A passage picker, a Scripture card opened from John 3:16, and an embedded passage">
+
+## Show a passage in HTML
+
+To show the full text right away, put `<bible-sdk-passage>` where you want it to appear. If you already added the tagger script, copy only the first line.
+
+```html
+<bible-sdk-passage passage-id="JHN.3.16-18"></bible-sdk-passage>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></script>
+```
+
+Readers see John 3:16–18 with the translation credit underneath. To embed a passage **without tagging other references**, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).
+
+Want readers to choose a passage and translation? [Try the Bible reader and copy the complete HTML](https://bible-sdk.com/docs/reader/).
 
 ## Read a passage in JavaScript
 
-Use this in a browser, Node, or Bun. You don't need a DOM or a framework.
+Install the package in a Node, Bun or browser project. The data API needs no DOM or framework.
 
 ```sh
 npm install @faith-tools/bible-sdk
 ```
+
+Save this as `passage.mjs` and run `node passage.mjs` to print John 3:16–18 and its credit:
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -21,7 +56,12 @@ console.log(passage.reference, passage.text);
 console.log(passage.attribution.text);
 ```
 
-`JHN.3.16-18` means John 3:16–18. Use `JHN.3.16` for one verse or `JHN.3` for the whole chapter. To discover what's available, start with `client.listVersions()`, then `listBooks({ versionId })` and `listChapters({ versionId, bookId })`.
+Both HTML and JavaScript use the same passage IDs. Try `JHN.3.16` for one verse or `JHN.3` for the whole chapter. To discover what's available, call `client.listVersions()`, then `client.listBooks({ versionId })` and `client.listChapters({ versionId, bookId })`.
+
+When displaying `passage.text`, use `textContent`, preserve line breaks and direction, and show the attribution and links below it. Check `passage.instructions` for edition-specific requirements. For publisher formatting, use the [passage component](https://bible-sdk.com/docs/passage/).
+
+<details>
+<summary>Ranges across chapters and provider request limits</summary>
 
 All five built-in providers accept `ISA.52.13-53.12` for Isaiah 52:13 through 53:12. Use `getPassage` or the passage component with the usual provider setup. Check `client.capabilities.crossChapter` for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.
 
@@ -31,11 +71,11 @@ Missing chapters, missing endpoints, conflicting credits or detected truncation 
 
 The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns `rate_limit` before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.
 
-When displaying `passage.text`, use `textContent`, preserve line breaks and direction, and show the attribution and links below it. Check `passage.instructions` for edition-specific requirements. For publisher formatting, use the passage component.
+</details>
 
 ### Credit the translation
 
-Ready-made passages and Scripture cards already show the credit. If you design your own verse layout, [`renderAttribution`](https://bible-sdk.com/docs/#attribution) adds the credit line, like a photographer’s name below a photo.
+Embedded passages and Scripture cards already show the credit. For your own layout, use [`renderAttribution`](https://bible-sdk.com/docs/#attribution) to add the notice and links below the text.
 
 ```html
 <p id="verse" style="white-space: pre-wrap">Loading John 3:16…</p>
@@ -62,24 +102,9 @@ try {
 
 `renderAttribution` replaces the container’s contents with the full notice and distinct HTTP(S) links without credentials. It accepts `PassageAttribution` from the data API or `null` to clear the credit. It makes no requests. Check for missing links and follow `passage.instructions`, including copyright pages, reporting and expiry.
 
-## Show a passage in HTML
-
-Paste this into your page. The script also turns references like “John 3:16” in page text into links that open Scripture cards.
-
-```html
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></script>
-<bible-sdk-passage passage-id="JHN.3.16-18"></bible-sdk-passage>
-```
-
-<img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/banner.png" alt="A passage picker, a Scripture card opened from John 3:16, and an embedded passage">
-
-Mark sections to skip with `data-scripture-inline-ignore`. To register only the components you need, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).
-
-Want readers to choose their own translation and passage? [Try the Bible reader and copy the complete HTML example](https://bible-sdk.com/docs/reader/). Each reader uses a separate form, so changing or resetting one leaves the others alone.
-
 ## Choose a Bible provider
 
-Start with AO Lab unless you need a particular edition or feature. Each client uses one provider. It never switches sources to fill a gap.
+Start with AO Lab unless you need a particular edition or [capability](#provider-capabilities). Each client uses one provider. It never switches sources to fill a gap.
 
 | Provider | Choose it for | Setup | Default ID |
 | --- | --- | --- | --- |
@@ -93,9 +118,14 @@ Version IDs belong to the provider. **Never put an API.Bible key in a browser.**
 
 [Switch providers](https://bible-sdk.com/docs/switch-providers/) · [Check usage rights](https://bible-sdk.com/docs/permissions/) · [Protect reader privacy](https://bible-sdk.com/docs/reader-privacy/) · [Storage and offline use](https://bible-sdk.com/docs/offline/)
 
-Check a translation **before fetching Scripture**. Both `/data` and `/data/effect` return the same `VersionUsage` guidance from catalog or edition metadata. The default client uses AO Lab:
+### Check usage rights
+
+Check a translation **before fetching Scripture**. Both `/data` and `/data/effect` return the same `VersionUsage` guidance from catalog or edition metadata. To check AO Lab’s BSB:
 
 ```js
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
 const usage = await client.getUsage({ versionId: "BSB" });
 console.log(usage.commercial, usage.offline, usage.cache);
 console.log(usage.ai.prompt, usage.ai.training);
@@ -586,4 +616,4 @@ Bible SDK is an independent community project in preview. It isn't affiliated wi
 
 ## License
 
-[MIT](LICENSE.md)
+[MIT](https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md) for the SDK. Bible translations have [separate usage terms](#check-usage-rights).
