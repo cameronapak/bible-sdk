@@ -31,7 +31,7 @@
 | `listVersions` | `GET /v1/bibles?language_ranges[]=*&page_size=99&fields[]=…` (`listBibles`), repeated until `next_page_token` is empty |
 | `listBooks` | `GET /v1/bibles/{bible_id}/books` (`listBooks`) |
 | `listChapters` | `GET /v1/bibles/{bible_id}/books/{book_id}/chapters` (`listChapters`) |
-| `getPassageData` | `listVerses`, `getPassage` with `format=text&include_headings=false&include_notes=false`, `getBible`, and `getPassage` with `format=html&include_headings=false&include_notes=true` only with `includeNotes` |
+| `getPassageData` | `listVerses`, `getPassage` with `format=text&include_headings=false&include_notes=false`, `getBible`, and `getPassage` with `format=html&include_headings=false&include_notes=true` for notes, cross-chapter verification or a single-verse text 404 |
 | `getPassageDisplay` | `getPassage` with `format=html&include_headings=true&include_notes=true` and `getBible`, then the ported HTML transform |
 | `getVerseOfTheDay` | `GET /v1/verse-of-the-days/{day}` (`getVerseOfTheDay`) |
 | Native HTML display | The adapter only builds `GET /v1/fonts/1/stylesheet?app_key=…` (`getFontStylesheet`); the browser fetches it from a `<link>` |
@@ -40,6 +40,8 @@
 Cross-chapter ranges (2026-12-21): BSB returned 404 for both `ISA.52.13-53.12` and `ISA.52.13-ISA.53.12`. For data and displays, use `listVerses` per chapter and send single-chapter IDs (`ISA.52.13-15`, `ISA.53.1-12`). Keep reporting headers on every request, fetch attribution once per SDK call and transform HTML separately per chapter so verse and note numbers stay local.
 
 For cross-chapter data, request marked HTML without headings alongside each plain-text slice even when notes are off. Reject disagreement with the edition’s verse list or the non-whitespace Scripture characters in the HTML. An ID alone cannot confirm the text is complete.
+
+BLT (3254) lists Matthew 17:21 but returns 404 for that verse in text format. Its HTML returns 200 with a verse marker and a footnote. After a single listed verse returns a text 404, the adapter accepts empty text only if the same edition’s HTML confirms the exact passage ID, verse marker, a nonempty footnote and no Scripture. It returns the note only with `includeNotes`. It never extracts replacement Scripture from HTML.
 
 Search revision (2026-12-20): checked the Apache-2.0 platform-core 3.5.0 search methods and authenticated response shapes. Keep direct GETs and reporting headers. Verses, images and videos page by token. Topics and unified results do not page. Videos use Accept-Language rather than a Bible ID. Live video hits can have null passage_ids. Return identifiers and descriptive metadata only, without playback, media display or storage rights. Search queries go to YouVersion.
 

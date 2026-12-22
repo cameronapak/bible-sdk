@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
-import { attributionLink, bookId, displayCredit, escapeHtml, passageChapters, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, passageChapters, tftpBridges, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises } from "../runtime.js";
 import { bibleApiUsage, localUsage } from "../usage.js";
 
@@ -71,11 +71,20 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
     })));
   });
   const passage = Effect.fnUntraced(function*(id: string, passageId: string) {
-    const { parts, source, reference } = yield* passageChapters(passageId, id, (book, number) => Effect.gen(function*() {
+    const load = (book: string, number: number) => Effect.gen(function*() {
       const { data, expiresAt } = yield* chapter(id, book, number);
-      return { ...data, expiresAt, name: data.verses[0].book, numbers: data.verses.map((v) => v.verse), url: url(id, book, number) };
+      const numbers = data.verses.map((v) => v.verse);
+      const bridges = hosted && id === "tftp" ? tftpBridges(book, number, numbers) : [];
+      return { ...data, expiresAt, name: data.verses[0].book, numbers, bridges, url: url(id, book, number) };
+    });
+    const { parts, source, reference, resolvedId } = yield* passageChapters(passageId, id, load);
+    // Other gaps (omitted verses, or ranges the table doesn't confirm) leave the verse's extent unknown.
+    const chapters = parts.map(({ payload, includes }) => payload.verses.flatMap((v, index) => {
+      const end = payload.bridges.find(([start]) => start === v.verse)?.[1] ?? v.verse;
+      const next = payload.verses[index + 1]?.verse;
+      return includes(v.verse) ? [{ ...v, label: end > v.verse ? `${v.verse}-${end}` : `${v.verse}`, skipped: next !== undefined && next > end + 1 ? `${end + 1}${next > end + 2 ? `-${next - 1}` : ""}` : undefined }] : [];
     }));
-    const chapters = parts.map(({ payload, includes }) => payload.verses.filter((v) => includes(v.verse)));
+    const gaps = chapters.flat().flatMap((v) => v.skipped ? [`${v.book_id}.${v.chapter}.${v.skipped}`] : []);
     const expiresAt = Math.min(...parts.map(({ payload }) => payload.expiresAt));
     const item = parts[0].payload.translation;
     const licenseLinks = [...item.license.matchAll(/https?:\/\/[^\s)]+/g)].map(([link]) => link);
@@ -84,8 +93,9 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
     const compact = isWeb(item);
     const attribution = `${item.name}. ${item.license} · Source: Bible API${hebrew ? ` · ${hebrewWarning}` : ""}`;
     const result: ScripturePassage = {
-      provider: "bible-api", source, requestedPassageId: passageId, passageId, reference,
-      text: chapters.map((verses) => verses.map((verse) => verse.text).join("\n")).join("\n\n"),
+      provider: "bible-api", source, requestedPassageId: passageId, passageId: resolvedId, reference,
+      // An empty verse (blt's empty source markers) adds no line, so the SDK never makes a blank line inside a chapter.
+      text: chapters.map((verses) => verses.flatMap((verse) => verse.text.trim() ? [verse.text] : []).join("\n")).filter(Boolean).join("\n\n"),
       version: { ...version(item), sourceLanguage: item.language_code },
       attribution: { text: attribution, urls: [...new Set([endpoint, rightsUrl, ...licenseLinks])] },
       licenses: [{ name: item.license, url: licenseLinks[0] || rightsUrl }],
@@ -93,11 +103,12 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
       display: { format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage", language: version(item).language, direction: new Intl.Locale(item.language_code).language === "he" ? "rtl" : "ltr" },
       instructions: [
         ...textInstructions(),
-        { code: "bible-api-source", level: "notice", appliesTo: "all", text: `${formatNotice} Received verse strings, including Unicode, punctuation and internal line breaks, are preserved; the SDK adds a line break between verses. Missing content and red-letter markers cannot be reconstructed from this JSON. Source numbering is not mapped to another edition. This is SDK guidance, not an edition attribution notice.`, urls: [termsUrl, rightsUrl] },
+        { code: "bible-api-source", level: "notice", appliesTo: "all", text: `${formatNotice} Received verse strings, including Unicode, punctuation and internal line breaks, are preserved; the SDK adds a line break between verses that have text. Missing content and red-letter markers cannot be reconstructed from this JSON. Source numbering is not mapped to another edition. This is SDK guidance, not an edition attribution notice.`, urls: [termsUrl, rightsUrl] },
         { code: "bible-api-hosted-limits", level: "required", appliesTo: "all", text: "The public bible-api.com service allows 15 requests per 30 seconds per IP, prohibits whole-Bible downloads, and guarantees neither availability nor correctness. This adapter does not retry automatically. Independent clients can share an IP quota; self-hosted deployments have their own policies.", urls: [termsUrl] },
         { code: "bible-api-license", level: "required", appliesTo: "all", text: compact
           ? "World English Bible is public domain. Use its name only for faithful copies of the translation."
           : `Preserve this edition's notice: ${item.license}. Follow its source terms. Creative Commons editions require attribution and license links and may require change notices and share-alike licensing of adaptations. A Public Domain label is the provider's assertion, not a worldwide rights guarantee.`, urls: [rightsUrl, ...licenseLinks] },
+        ...(gaps.length ? [{ code: "bible-api-verse-gap", level: "notice" as const, appliesTo: "all" as const, text: `This source has no ${gaps.join(", ")}. bible-api.com does not say whether the verse before each gap also contains the missing verses (a combined range stored under its first number) or the edition omits them. Labels and references follow the received numbers, and displays give those preceding verses no text target.`, urls: [rightsUrl] }] : []),
         ...(hebrew ? [{ code: "bible-api-hebrew-source", level: "notice" as const, appliesTo: "all" as const, text: hebrewWarning, urls: ["https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"] }] : []),
       ],
     };
@@ -144,8 +155,8 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
       );
       return {
         html: chapters.map((verses) => verses.map((verse) => {
-          const address = verse.text.trim() ? ` data-scripture-passage-id="${verse.book_id}.${verse.chapter}.${verse.verse}"` : "";
-          return `<span class="scripture-verse"${address} style="white-space:pre-wrap;overflow-wrap:anywhere"><sup class="scripture-verse-number">${verse.verse}</sup> ${escapeHtml(verse.text)}</span>`;
+          const address = verse.text.trim() && !verse.skipped ? ` data-scripture-passage-id="${verse.book_id}.${verse.chapter}.${verse.label}"` : "";
+          return `<span class="scripture-verse"${address} style="white-space:pre-wrap;overflow-wrap:anywhere"><sup class="scripture-verse-number">${verse.label}</sup> ${escapeHtml(verse.text)}</span>`;
         }).join("<br>")).join("<br><br>"),
         reference: data.reference, version: data.version, attribution: data.attribution.text,
         attributionHtml: attribution.attributionHtml,

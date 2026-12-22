@@ -1,7 +1,7 @@
 import { Clock, Duration, Effect, Schema } from "effect";
 import { decodeHTML as decodeEntities } from "entities/decode";
 import { BibleBook, BibleVersion, CalendarDate, ScriptureError, type BibleDataProvider, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
-import { attributionLink, bookId, chapterSlices, escapeHtml, matchesVerseOrder, passageChapters, passageRange, passageReference, providerCache, requestCache, SourceLanguage, textInstructions, validateVerses } from "./data-helpers.js";
+import { attributionLink, bookId, chapterSlices, escapeHtml, matchesVerseOrder, passageChapters, passageRange, passageReference, providerCache, requestCache, SourceLanguage, textInstructions, tftpBridges, validateVerses } from "./data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { youversionSearch } from "./providers/youversion-search.js";
@@ -191,12 +191,13 @@ type VerseLine = { poem?: number; descriptive?: true; parts: VersePart[] };
  */
 function verseLines(content: readonly VersePart[]): VerseLine[] {
   const lines: VerseLine[] = [];
+  const leadingNotes: VersePart[] = [];
   let line: VerseLine | undefined;
   let afterNote = false;
   for (const part of content) {
     if (typeof part !== "string" && "noteId" in part) {
       // A note after a line break belongs to the line before it.
-      lines.at(-1)?.parts.push(part);
+      (lines.at(-1)?.parts ?? leadingNotes).push(part);
       afterNote = true;
       continue;
     }
@@ -209,10 +210,11 @@ function verseLines(content: readonly VersePart[]): VerseLine[] {
     // Poetry at the same indent continues a line only across a footnote; otherwise it is a new line.
     const continues = line && (descriptive ? line.descriptive
       : !line.descriptive && (poem === undefined ? line.poem === undefined : line.poem === poem && afterNote));
-    if (!continues) lines.push(line = descriptive ? { descriptive, parts: [] } : { poem, parts: [] });
+    if (!continues) lines.push(line = { ...(descriptive ? { descriptive } : { poem }), parts: lines.length ? [] : leadingNotes });
     line!.parts.push(part);
     afterNote = false;
   }
+  if (!lines.length && leadingNotes.length) lines.push({ parts: leadingNotes });
   return lines;
 }
 
@@ -354,7 +356,7 @@ function partHtml(part: VersePart, text: string): string {
  * A verse's lines as HTML. Poetry lines and descriptive titles are blocks, so prose lines need a
  * break only between each other. The verse number starts the first Scripture line, after a title.
  */
-function verseHtml(content: readonly VersePart[], verseNumber: number): string {
+function verseHtml(content: readonly VersePart[], verseNumber: string): string {
   const label = `<sup class="scripture-verse-number">${verseNumber}</sup> `;
   const lines = verseLines(content);
   const numbered = Math.max(0, lines.findIndex((line) => !line.descriptive));
@@ -405,7 +407,8 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
       if (result.numberOfVerses !== undefined && result.numberOfVerses !== new Set(numbers).size) {
         return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab's chapter does not match its declared verse count." });
       }
-      return { ...result, name: result.book.name || book, numbers, url };
+      const bridges = endpoint === "https://bible.helloao.org/api" && versionId === "por_tft" ? tftpBridges(book, number, numbers) : [];
+      return { ...result, name: result.book.name || book, numbers, bridges, url };
     })));
   const catalog = () => cache.get("translations", () => helloaoGet("helloao.translations", `${endpoint}/available_translations.json`).pipe(Effect.flatMap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
   const version = (translation: typeof catalogTranslation.Type) => ({
@@ -454,7 +457,7 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
       });
     }),
     getPassageData: Effect.fn("helloao.getPassageData")(function*(versionId, passageId) {
-      const { book, parts, source, reference } = yield* selection(versionId, passageId);
+      const { book, parts, source, reference, resolvedId } = yield* selection(versionId, passageId);
       const notes: { passageId: string; offset: number; text: string }[] = [];
       let plain = "";
       for (const { payload: result, number: chapter, includes } of parts) {
@@ -474,7 +477,14 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
             const lines = verseLines(item.content);
             if (includes(item.number) && lines.length) {
               const verse = markVerse(lines.map((line, index) => (index ? lineBreak(lines[index - 1]!, line) ?? "\n" : "") + joinParts(line.parts)).join(""), item.number);
-              if (text) text += paragraph ? "\n\n" : (last && lineBreak(last, lines[0]!)) ?? separator(unmarked(text), unmarked(verse));
+              const words = unmarked(verse);
+              if (!words && !titles.length) {
+                // A note-only marker must not introduce or consume a paragraph break.
+                text += verse;
+                continue;
+              }
+              const previous = unmarked(text);
+              if (previous) text += paragraph ? "\n\n" : (last && lineBreak(last, lines[0]!)) ?? separator(previous, words);
               text += markVerse(titles.map((title) => `${title}\n\n`).join(""), item.number) + verse;
               last = lines.at(-1);
             }
@@ -499,7 +509,7 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
         provider: "helloao",
         source,
         requestedPassageId: passageId,
-        passageId,
+        passageId: resolvedId,
         reference,
         text: plain,
         notes,
@@ -542,11 +552,13 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
           else if (item.type === "line_break") before += html ? `<div class="scripture-break"></div>` : "";
           else if (item.type === "verse") {
             if (includes(item.number)) {
+              const bridge = result.bridges.find(([first]) => first === item.number);
+              const label = bridge ? bridge.join("-") : String(item.number);
               const address = item.number > 0 && Number.isSafeInteger(item.number) && item.content.some((part) => partText(part)?.trim())
-                ? ` data-scripture-passage-id="${book}.${number}.${item.number}"` : "";
-              html += `${before}<span class="scripture-verse"${address}>${verseHtml(item.content, item.number)}</span> `.replace(NOTE_MARK, (_, id) => {
+                ? ` data-scripture-passage-id="${book}.${number}.${label}"` : "";
+              html += `${before}<span class="scripture-verse"${address}>${verseHtml(item.content, label)}</span> `.replace(NOTE_MARK, (_, id) => {
                 const note = footnotes.get(Number(id));
-                return note ? publisherNote(`${result.name} ${number}:${item.number}`, note) : "";
+                return note ? publisherNote(`${result.name} ${number}:${label}`, note) : "";
               });
             }
             before = "";
@@ -688,11 +700,21 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       const { appKey, book, parts, reference } = yield* selection(versionId, passageId, false);
       const [chapters, version] = yield* Effect.all([
         Effect.forEach(parts, ({ chapter, id, expected }) => Effect.gen(function*() {
-          const [text, noted] = yield* Effect.all([
-            passage(versionId, id, "text", false, false),
+          const [plain, noted] = yield* Effect.all([
+            Effect.result(passage(versionId, id, "text", false, false)),
             // Plain text carries no verse boundaries. Verify each chapter against marked HTML.
             expected || options?.includeNotes ? passage(versionId, id, "html", false, true) : Effect.succeed(undefined),
           ], { concurrency: 2 });
+          if (plain._tag === "Failure") {
+            // A listed single verse can have a footnote in HTML but no text resource (BLT Matthew 17:21).
+            const error = plain.failure;
+            if (!/^[^.]+\.\d+\.\d+$/.test(id) || !Schema.is(Schema.Struct({ status: Schema.Literal(404) }))(error.cause)) return yield* error;
+            const html = noted ?? (yield* passage(versionId, id, "html", false, true));
+            const notes = html.id === id && youversionNotes(html.content, "", book, chapter, [Number(id.split(".")[2])]);
+            if (!notes || !notes.length) return yield* error;
+            return { text: { ...html, content: "" }, notes: options?.includeNotes ? notes : [] };
+          }
+          const text = plain.success;
           if (expected && (text.id !== id || (noted && noted.id !== id))) return yield* wrongPassage();
           const notes = noted ? youversionNotes(noted.content, text.content, book, chapter, expected) : [];
           if (!notes) return yield* new ScriptureError({ code: "invalid_response", message: "YouVersion text and verse markers do not confirm the requested range." });

@@ -69,7 +69,7 @@ None. The public service has no keys, tokens, or accounts, so `openapi.json` dec
 
 - Errors: 404 bodies are JSON `{ "error": "..." }` with CORS headers. 429 (throttle) and 403 (abuse block) are plain text from middleware, **without CORS headers**, so browsers surface them as network errors. The source configures no `Retry-After` header.
 - Abuse block: in the source, more than 10 404s from one IP within 30 seconds block that IP for one hour. Clients should not probe unknown IDs in a loop.
-- Upstream issues: service bugs go to [seven1m/bible_api issues](https://github.com/seven1m/bible_api/issues). Text or rights errors go to [seven1m/open-bibles](https://github.com/seven1m/open-bibles). This work sent no reports.
+- Upstream issues: service bugs go to [seven1m/bible_api issues](https://github.com/seven1m/bible_api/issues). Text or rights errors go to [seven1m/open-bibles](https://github.com/seven1m/open-bibles).
 - The service offers no status page, usage reporting, or deprecation notices.
 
 ## Attribution
@@ -96,9 +96,30 @@ Verse `text` is plain text from the importer. Psalm superscriptions, headings, n
 
 - **The catalog changed after the ADR 0001 audit.** The November audit used `bible_api` `a8531e0` and `open-bibles` `8b33065`. The December review used `86d091e` and `3c3298f`. Routes and response shapes are unchanged (`app.rb` untouched since `8e669ab`). On 2026-11-27, `bible_api` [imported seven Portuguese editions](https://github.com/seven1m/bible_api/commit/540b0a6): `arc1911`, `bdl`, `blivre`, `blt`, `bpm`, `onbv`, `tftp`.
 - **Book discovery hides some books.** `/data/{translationId}` lists only Protestant-canon books. Open-bibles notes say `bpm` includes extra books, which this route cannot list.
-- **Verse numbering varies by edition.** `tftp` combined ranges, `arc1911` source numbering, and `blt` empty verses were not exercised live. The adapter may report missing verses for some requests in these editions. This is unverified.
+- **Verse numbering varies by edition.** See [Portuguese edition fidelity](#portuguese-edition-fidelity) for what `tftp`, `blt` and `arc1911` return and what the adapter does with it.
 - **Limits can change without notice.** The docs say the 15-per-30-second limit "may change", and the hosting proxy may enforce more. Error bodies (`Retry later`, `Forbidden`) come from source defaults, not documentation, so the spec types them only as `text/plain` strings.
 - **Upstream tests check shapes loosely.** `spec/requests/data_api_spec.rb` pins the translation list, the 404 bodies, and CORS headers, and checks key presence and types on the first item of each route. It would not catch added fields or problems in other translations.
+
+## Portuguese edition fidelity
+
+Checked on 2026-12-22 against `bible_api` `86d091e`, `open-bibles` `3c3298f`, `bible_parser` 1.1.4 (the version `Gemfile.lock` pins), and five bounded live requests: `/data`, `/data/tftp/JHN/4`, `/data/tftp/COL/1`, `/data/blt/MAT/17` and `/data/arc1911/2CO/13`. A replica of the parser and importer run over the three pinned XML files matched every live verse number and empty string. Tests use synthetic fixtures; this folder contains no text from these editions.
+
+### Upstream limitations
+
+We reported the `tftp` range and label problems in [bible_api #131](https://github.com/seven1m/bible_api/issues/131) and added the line-break example to [#32](https://github.com/seven1m/bible_api/issues/32#issuecomment-7937164983). The hosted reference lookup returned 404 for `JHN 4:7` and 200 for `JHN 4:6` with the combined text.
+
+- **`tftp` loses its 52 combined verse ranges.** The USFX parser reads `<v id="6-8"/>` with `to_i`, so the importer stores the range's text as verse 6 and verses 7 and 8 never exist. John 4 returns verses 1, 3–6, 9–43 and 45–54. The JSON alone cannot tell these gaps from verses the edition omits, such as Mark 9:44 and 46, which leave the same kind of gap.
+- **`tftp` published verse labels join the text.** The parser ignores `<vp>`, so 18 labels such as `36` or `13a` become words inside the verse string (Romans 6:1, 1 Corinthians 7:38, Colossians 1:20 and 2 Thessalonians 2:3). The adapter keeps received text unchanged.
+- **`tftp` strings carry XML line breaks.** Many `<add>` elements start on a new line. The importer drops the markup but keeps the newlines. In John 4, 40 of 50 verse strings contain line breaks, including a mid-sentence break in verse 3. The SDK preserves them because the JSON cannot distinguish XML formatting from poetry ([ADR 0001](../../docs/decisions/0001-bible-api-plain-text.md)).
+- **`blt` empty markers arrive as empty strings.** The source keeps 17 empty verse markers, such as Matthew 17:21, Acts 8:37 and Revelation 12:18. They arrive as `""` with no reason given. Its 1,219 footnotes are dropped.
+- **`arc1911` numbering follows the transcription, not the 1911 print.** Its [quality notes](https://github.com/mazza/biblia-arc1911/blob/eda2823f85894a2b09f5c191186325467410739f/QUALITY.md) move five boundaries to Protestant chapter limits (Judges 5, 1 Samuel 20, 1 Kings 22, 2 Corinthians 13, Revelation 12) and keep 3 John 15. The API returns 31,104 verses with no gaps. Superscriptions and section titles sit outside verses in the XML, so they never reach the API, and italics are flattened.
+
+### Adapter behavior
+
+- An empty verse keeps its number in displays, with no text target, and adds no line to `text`. A requested empty verse such as `MAT.17.21` in `blt` returns `text: ""`.
+- `tftp` combined verses come from a table of the 52 ranges in `open-bibles` `3c3298f`. The adapter uses a range only while the received chapter still matches that import: the first verse is present and every later number in the range is absent. A matched range shows its label (`6-8`) and gets the target `JHN.4.6-8`. A request that starts or ends inside it, such as `JHN.4.7`, resolves to the whole range, so `passageId` and `reference` read `JHN.4.6-8` and 4:6-8 while `requestedPassageId` keeps the request. If a reimport splits a range, the adapter falls back to the received numbers without another request. Update the table when bible-api.com re-pins `open-bibles`.
+- When the next received number in a chapter skips otherwise, as at Mark 9:44 in `tftp`, the verse before the gap gets no `data-scripture-passage-id`, because its extent is unknown. A `bible-api-verse-gap` notice lists the missing numbers. References keep the received numbers. The adapter never fills a gap from another verse, edition or provider.
+- `numbering` stays `unknown`, so `arc1911` numbers are not mapped to another edition.
 
 ## Generated client
 
@@ -130,4 +151,4 @@ Ran on 2026-12-17 in a scratch directory outside the package. The only network u
 | `createBibleApiProvider` with `fetch` stubbed to the captures (before the move to `HttpClient`; `FetchHttpClient` still calls `globalThis.fetch`) | Decodes 44 versions, 66 books, 21 chapters, and John 3:16 with `Public Domain` |
 | `src/providers/bible-api.test.ts` (runs in `pnpm check`) | Serves each operation's 200 example and answers 418 for any undocumented path. All four adapter operations hit documented routes and decode the examples |
 
-Not checked: live 403 or 429 responses, editions other than `web`, and the open-bibles rights notes beyond the README sections cited.
+Not checked: live 403 or 429 responses, editions other than `web` and the three in [Portuguese edition fidelity](#portuguese-edition-fidelity), and the open-bibles rights notes beyond the README sections cited.

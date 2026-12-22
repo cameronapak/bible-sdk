@@ -1,7 +1,7 @@
 import { Effect, Predicate, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
-import { attributionLink, bookId, chapterSlices, displayCredit, escapeHtml, passageRange, passageReference, requestCache, SourceLanguage, textInstructions, validateVerses } from "../data-helpers.js";
+import { attributionLink, bookId, chapterSlices, displayCredit, escapeHtml, passageRange, passageReference, requestCache, resolvedPassage, resolveSlice, SourceLanguage, textInstructions, tftpBridges, validateVerses } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises, type HttpGetOptions } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 import { fetchUsage } from "../usage.js";
@@ -242,18 +242,27 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     const { bible, contents } = yield* textBook(versionId, nativeBook);
     const notes: PublisherNote[] = [];
     let combined = "";
-    const slices = chapterSlices(range);
+    const slices = chapterSlices(range).map(slice => {
+      const { chapter } = slice;
+      const slots = contents[chapter];
+      const bridges = versionId === "por_tft" && endpoint === "https://v1.fetch.bible/" && slots
+        ? tftpBridges(book, chapter, slots.flatMap((slot, verse) => slot.length ? [verse] : []))
+          .filter(([start, end]) => end < slots.length && slots[start].some(part => typeof part === "string" && part.trim()))
+        : [];
+      return resolveSlice(slice, bridges);
+    });
+    const resolved = resolvedPassage(passageId, range, slices);
     for (const { chapter, first, last } of slices) {
       yield* validateVerses(verseSlots(contents, chapter).map(({ verse }) => verse), first, last);
     }
     const marked = range.endChapter || options.display ? yield* htmlBook(versionId, nativeBook) : undefined;
     const chapters = [];
-    for (const { chapter, first, last } of slices) {
+    for (const { chapter, first, last, bridges } of slices) {
       if (chapter !== range.chapter) combined += "\n\n";
       let text = "";
       if (marked) {
         const verified = yield* htmlPassage(marked, contents[chapter], chapter, first, last);
-        if (options.display) chapters.push(verified);
+        if (options.display) chapters.push({ ...verified, chapter, bridges });
       }
       // TXT conflates editorial headings with canonical Psalm superscriptions.
       // Native HTML identifies the latter as USFM descriptive titles (.fb-d).
@@ -307,8 +316,8 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     };
     const data: ScripturePassage = {
       provider: "fetch-bible", source: { url: `${endpoint}${bookPath(versionId, nativeBook, "txt")}`, versionId: bible.id },
-      requestedPassageId: passageId, passageId,
-      reference: passageReference(name, range),
+      requestedPassageId: passageId, passageId: resolved.id,
+      reference: passageReference(name, resolved.range),
       text: combined, ...(options.includeNotes && { notes }), version: { ...version(bible), sourceLanguage: bible.language },
       attribution: { text: `${attribution} · Source: fetch.bible`, urls: [bible.attributionUrl, ...bible.licenses.map((license) => license.url), "https://fetch.bible/"].filter(Boolean) },
       licenses: bible.licenses.map((license) => ({ name: license.name, url: license.url, restrictions: { ...license.restrictions } })),
@@ -349,14 +358,19 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     getPassageDisplay: Effect.fn("fetchBible.getPassageDisplay")(function*(versionId: string, passageId: string) {
       const { data, bible, book, chapters, nativeHtml } = yield* passage(versionId, passageId, { display: true });
       const rendered = [];
-      for (const { html, noteAddresses } of chapters) {
+      for (const { html, noteAddresses, chapter, bridges } of chapters) {
         const clean = sanitizePassage(html, {
           allowedTags: sanitizeHtml.defaults.allowedTags,
           allowedAttributes: { "*": ["class", "data-c", "data-v", "dir", "lang"], a: ["href"] },
           allowedSchemes: ["http", "https"],
         }, "fetch-bible", book, data.reference, noteAddresses);
         if (clean.noteCount !== noteAddresses.length) return yield* mismatchedSlots();
-        rendered.push(clean.html);
+        // Keep the provider's slot address. Change only the visible number after verifying and sanitizing it.
+        let labeled = clean.html;
+        for (const [first, last] of bridges) {
+          labeled = labeled.replace(`<sup data-v="${chapter}:${first}">${first}</sup>`, `<sup data-v="${chapter}:${first}">${first}-${last}</sup>`);
+        }
+        rendered.push(labeled);
       }
       return {
         html: rendered.join(""),

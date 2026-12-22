@@ -326,6 +326,33 @@ it("reads YouVersion's empty 204 collections and doesn't retry rate limits or br
   }
 });
 
+it("recovers a listed YouVersion verse only when matching HTML confirms a footnote and no Scripture", async () => {
+  const passageId = "MAT.17.21";
+  const marker = '<span class="yv-v" v="21"></span><span class="yv-vlbl">21</span>';
+  const note = '<span class="yv-n f"><span class="ft">Publisher note</span></span>';
+  let content = marker + note, id = passageId, status = 404;
+  const requests = stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "21" }, { id: "22" }] };
+    if (!path.includes("/passages/")) return bsb;
+    return url.searchParams.get("format") === "text" ? new Response(null, { status }) : { id, reference: "Matthew 17:21", content };
+  });
+  const client = createAsyncClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
+  expect(await client.getPassage({ passageId, includeNotes: true })).toMatchObject({
+    text: "", notes: [{ passageId, offset: 0, text: "Publisher note" }],
+  });
+  expect((await client.getPassage({ passageId })).text).toBe("");
+  expect(requests.filter(r => r.url.searchParams.get("format") === "html")).toHaveLength(2);
+  for (content of [marker, marker + "Words" + note, marker.replace('v="21"', 'v="22"') + note, marker + note.replace("yv-n f", "yv-n x")]) {
+    await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
+  }
+  content = marker + note;
+  id = "MAT.17.22";
+  await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
+  id = passageId;
+  status = 403;
+  await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "authentication" });
+});
+
 it.effect("places YouVersion footnotes in plain text, skipping verse labels, references, and cross references", () => Effect.gen(function*() {
   const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
   expect(client.capabilities.notes).toBe(true);
@@ -415,6 +442,48 @@ it.effect("returns clean default-provider text and actionable RTL guidance witho
   expect((yield* client.getPassage({ passageId: "JHN.3.1" })).text).toBe("Scriptural title\n\nOutside before");
   expect(yield* Effect.flip(client.getPassage({ passageId: "JHN.3.4-5" }))).toMatchObject({ code: "unavailable" });
 }));
+
+it("resolves only confirmed AO Lab TfTP ranges and respects a split endpoint", async () => {
+  const versionId = "por_tft";
+  stubAOLab(() => ({
+    translation: { ...reviewed, id: versionId, language: "por" }, book: { name: "João" },
+    chapter: { number: 4, content: [1, 2, 6, 9].map(number => ({ type: "verse", number, content: [`Word${number}`] })) },
+  }));
+  const provider = createAOLabProvider();
+  const client = createAsyncClient({ provider });
+  expect(await client.getPassage({ versionId, passageId: "JHN.4.2-7" })).toMatchObject({
+    requestedPassageId: "JHN.4.2-7", passageId: "JHN.4.2-8", text: "Word2 Word6", reference: "João 4:2-8",
+  });
+  const display = await provider.getPassage(versionId, "JHN.4.7");
+  expect(display.html).toContain('data-scripture-passage-id="JHN.4.6-8"');
+  expect(display.html).toContain('>6-8</sup> Word6');
+  await expect(client.getPassage({ versionId, passageId: "JHN.4.5" })).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("keeps AO Lab's note-only verse without adding Scripture or a text target", async () => {
+  stubAOLab(() => ({
+    translation: { id: "BSB", name: "Test", language: "eng", licenseUrl: "https://example.com" },
+    book: { name: "Matthew" },
+    chapter: { number: 17, content: [
+      { type: "verse", number: 20, content: ["Before."] },
+      { type: "verse", number: 21, content: [{ noteId: 103 }] },
+      { type: "verse", number: 22, content: ["After."] },
+    ], footnotes: [{ noteId: 103, text: "Publisher <note>" }] },
+  }));
+  const provider = createAOLabProvider();
+  const client = createAsyncClient({ provider });
+  const passageId = "MAT.17.21";
+  expect(await client.getPassage({ passageId, includeNotes: true })).toMatchObject({
+    text: "", notes: [{ passageId, offset: 0, text: "Publisher <note>" }],
+  });
+  expect(await client.getPassage({ passageId: "MAT.17.20-22", includeNotes: true })).toMatchObject({
+    text: "Before. After.", notes: [{ passageId, offset: 7, text: "Publisher <note>" }],
+  });
+  const { html } = await provider.getPassage("BSB", passageId);
+  expect(html).toContain('class="scripture-verse-number">21</sup>');
+  expect(html).toContain("Publisher &lt;note&gt;");
+  expect(html).not.toContain("data-scripture-passage-id");
+});
 
 it.effect("keeps poetry on one line across footnotes, and spaces words only in scripts that use spaces", () => Effect.gen(function*() {
   stubAOLab(() => ({
@@ -516,6 +585,26 @@ function fetchResources() {
   }));
   return { counts, txt, html, manifest, failNextBook: () => { failBook = true; } };
 }
+
+it("labels verified fetch.bible TfTP slots without consuming a populated neighbor or changing mirror numbering", async () => {
+  const { manifest, txt, html } = fetchResources();
+  const versionId = "por_tft", passageId = "JHN.4.7";
+  Object.assign(manifest.bibles, { por_tft: { ...manifest.bibles.eng_bsb, books_nt: ["jhn"] } });
+  Object.assign(manifest.languages, { por: manifest.languages.eng });
+  manifest.books_ordered.push("jhn");
+  txt.book = html.book = "jhn";
+  txt.contents = [[], [], [], [], [[], [], [], [], [], [], ["Together"], [], []]];
+  html.contents = [[], [], [], [], Array.from({ length: 9 }, (_, i) => ["", i === 6 ? '<sup data-v="4:6">6</sup>Together' : "", ""])];
+  const provider = createFetchBibleProvider({ usage: { commercial: false } });
+  expect(await createAsyncClient({ provider }).getPassage({ versionId, passageId })).toMatchObject({
+    requestedPassageId: passageId, passageId: "JHN.4.6-8", text: "Together",
+  });
+  expect((await provider.getPassage(versionId, passageId)).html).toContain('<sup data-v="4:6">6-8</sup>Together');
+  const read = (baseUrl?: string) => createAsyncClient({ provider: createFetchBibleProvider({ usage: { commercial: false }, baseUrl }) }).getPassage({ versionId, passageId });
+  expect(await read("https://mirror.example")).toMatchObject({ passageId, text: "" });
+  txt.contents[4][7] = ["Separate"];
+  expect(await read()).toMatchObject({ passageId, text: "Separate" });
+});
 
 it("retains fetch.bible mirror restrictions and license links without hosted grants", async () => {
   const { counts } = fetchResources();

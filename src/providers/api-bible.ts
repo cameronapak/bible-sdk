@@ -10,7 +10,7 @@ import { apiBibleCacheGuide, apiBibleUsage } from "../usage.js";
 
 const rendering = {
   contentType: "json", includeTitles: true,
-  includeChapterNumbers: false, includeVerseNumbers: false,
+  includeChapterNumbers: false, includeVerseNumbers: true,
 } as const;
 type Rendering = Omit<typeof rendering, "contentType" | "includeVerseNumbers"> & {
   contentType: "json" | "html";
@@ -53,7 +53,10 @@ const Bible = Schema.Struct({
   language: Schema.Struct({ id: SourceLanguage, name: Schema.String, scriptDirection: nullableText }),
   copyright: nullableText, info: nullableText,
 });
-const attrs = Schema.Struct({ style: Schema.optional(Schema.String), verseId: Schema.optional(Schema.String) });
+const attrs = Schema.Struct({
+  style: Schema.optional(Schema.String), verseId: Schema.optional(Schema.String),
+  sid: Schema.optional(Schema.String), number: Schema.optional(Schema.String),
+});
 type Node = { readonly type: "text"; readonly text: string; readonly attrs?: typeof attrs.Type }
   | { readonly type: "tag"; readonly name: string; readonly attrs?: typeof attrs.Type; readonly items: readonly Node[] };
 const Node: Schema.Codec<Node> = Schema.suspend(() => Schema.Union([
@@ -223,13 +226,18 @@ const nativePassage = Effect.fnUntraced(function*(passageId: string) {
   return { book, first, nativeId };
 });
 
-const validateCoverage = Effect.fnUntraced(function*(verseIds: readonly string[], passageId: string, verseCount?: number) {
-  const { book, chapter, first, endChapter = chapter, last } = yield* passageRange(passageId, true);
+const validateCoverage = Effect.fnUntraced(function*(verseIds: readonly string[], nativeId: string, resolvedId: string, verseCount?: number) {
+  const requested = yield* passageRange(compactId(nativeId), true);
+  const resolved = yield* passageRange(compactId(resolvedId), true).pipe(Effect.mapError(invalid));
+  const { book, chapter, first, endChapter = chapter, last } = resolved;
+  if (book !== requested.book || chapter !== requested.chapter || resolved.endChapter !== requested.endChapter
+    || (first === undefined) !== (requested.first === undefined)
+    || (first !== undefined && (first > requested.first! || last! < requested.last!))) return yield* invalid();
   const chapters = new Set<number>();
-  let previousChapter = chapter, previousVerse = 0, covered = 0;
+  let previousChapter = chapter, previousVerse = 0, covered = 0, records = 0;
   let starts = first === undefined, ends = last === undefined;
   for (const [index, verseId] of verseIds.entries()) {
-    if (verseId === verseIds[index - 1]) continue;
+    if (index && compactId(verseId) === compactId(verseIds[index - 1])) continue;
     const range = yield* passageRange(compactId(verseId)).pipe(Effect.mapError(invalid));
     if (range.book !== book || range.chapter < chapter || range.chapter > endChapter || range.first === undefined
       || (range.chapter === chapter && first !== undefined && range.first < first)
@@ -237,13 +245,22 @@ const validateCoverage = Effect.fnUntraced(function*(verseIds: readonly string[]
     if (range.chapter < previousChapter || (range.chapter === previousChapter && range.first <= previousVerse)) return yield* invalid();
     previousChapter = range.chapter;
     previousVerse = range.last!;
+    records++;
     covered += range.last! - range.first + 1;
     chapters.add(range.chapter);
-    if (range.chapter === chapter && range.first === first) starts = true;
-    if (range.chapter === endChapter && range.last === last) ends = true;
+    // Only a single grouped marker containing the requested endpoint can justify extra numbers.
+    if (range.chapter === chapter && range.first === first) {
+      if (range.last! < requested.first!) return yield* invalid();
+      starts = true;
+    }
+    if (range.chapter === endChapter && range.last === last) {
+      if (range.first > requested.last!) return yield* invalid();
+      ends = true;
+    }
   }
-  if (chapters.size !== endChapter - chapter + 1 || !starts || !ends
-    || (endChapter !== chapter && (covered > 200 || covered !== verseCount))) {
+  // A combined verse can count as one record even though it covers several numbers.
+  if (chapters.size !== endChapter - chapter + 1 || !starts || !ends || covered > 200
+    || (endChapter !== chapter && covered !== verseCount && records !== verseCount)) {
     return yield* new ScriptureError({ code: "unavailable", message: "API.Bible did not return the requested coverage; passages may be limited to 200 verses." });
   }
 });
@@ -274,7 +291,14 @@ function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
       }
       return;
     }
-    if (node.name === "verse" || node.name === "chapter"
+    if (node.name === "verse") {
+      // Note-only verses have no text node. Require an explicit, matching USX address.
+      const sid = node.attrs?.sid?.match(/^([A-Z0-9]{3}) (\d+):(\d+(?:-\d+)?)$/);
+      verse = sid && sid[3] === node.attrs?.number ? `${sid[1]}.${sid[2]}.${sid[3]}` : undefined;
+      if (verse) verseIds.push(verse);
+      return;
+    }
+    if (node.name === "chapter"
       || /^(?:s\d*|sp|qa|ms\d*|mr|r|sr|mt\d*|mte\d*|cl|cp|cd|v|c|f\w*|x\w*)$/.test(style)) return;
     node.items.forEach(visit);
     if (node.name === "para") {
@@ -392,9 +416,9 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       const { data: bible, expiresAt } = yield* details(id);
       const params = { ...rendering, includeNotes: options?.includeNotes ?? false };
       const { data, meta } = yield* send(passageCall("apiBible.passage", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(Content)));
-      if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
+      if (data.bibleId !== id) return yield* invalid();
       const { text, verseIds, notes } = scriptureText(data.content, params.includeNotes);
-      yield* validateCoverage(verseIds, passageId, data.verseCount);
+      yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
       const usage = apiBibleUsage();
       return {
         provider: "api-bible", source: { url: sourceUrl, versionId: id }, ...(params.includeNotes && { notes }),
@@ -424,15 +448,15 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       if (!copyrightUrl) return yield* new ScriptureError({ code: "unsupported", message: "Set copyrightUrl to your app's full publisher copyright page before displaying API.Bible Scripture." });
       const { book, first, nativeId } = yield* nativePassage(passageId);
       const { data: bible, expiresAt } = yield* details(id);
-      const params: Rendering = { ...rendering, contentType: "html", includeNotes: true, includeVerseNumbers: true, includeVerseSpans: true };
+      const params: Rendering = { ...rendering, contentType: "html", includeNotes: true, includeVerseSpans: true };
       const { data, meta } = yield* send(passageCall("apiBible.passageDisplay", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(HtmlContent)));
-      if (data.bibleId !== id || compactId(data.id) !== compactId(nativeId)) return yield* invalid();
+      if (data.bibleId !== id) return yield* invalid();
       const { html, verseIds, conflictingVerses } = sanitizePassage(data.content, {
         allowedTags: ["p", "span", "sup", "br", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "i", "b", "table", "thead", "tbody", "tfoot", "tr", "th", "td"],
         allowedAttributes: { "*": ["class", "dir", "lang", "data-verse-id", "data-verse-org-ids", "data-number", "data-sid", "data-vid"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
       }, "api-bible", book, data.reference);
       if (conflictingVerses) return yield* invalid();
-      yield* validateCoverage(verseIds, passageId, data.verseCount);
+      yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
       const notice = plainNotice(data.copyright);
       const label = version(bible).abbreviation || version(bible).title;
       return {

@@ -222,6 +222,48 @@ it("expands compact ranges and rejects incomplete coverage even when the resolve
   await expect(client.getPassage({ passageId: "JHN.3.18-16" })).rejects.toMatchObject({ code: "invalid_reference" });
 });
 
+it("accepts a resolved range only when the verse markers confirm the expansion", async () => {
+  const { client, upstream, provider } = setup({ copyrightUrl: "/copyright" });
+  const id = "JHN.4.6-JHN.4.8";
+  const response = content(id, [para("p", text("Combined", id))], 1);
+  upstream.passages.get.mockResolvedValueOnce(response).mockResolvedValueOnce({
+    ...response, data: { ...response.data, content: `<span data-verse-id="${id}">Combined</span>` },
+  });
+  expect(await client.getPassage({ passageId: "JHN.4.7" })).toMatchObject({
+    requestedPassageId: "JHN.4.7", passageId: "JHN.4.6-8", text: "Combined",
+  });
+  expect((await Effect.runPromise(provider.getPassageDisplay("edition", "JHN.4.7"))).html).toContain(id);
+  upstream.passages.get.mockResolvedValueOnce(content(id, [para("p", text("Extra", "JHN.4.6"), text("Requested", "JHN.4.7"), text("Extra", "JHN.4.8"))], 3));
+  await expect(client.getPassage({ passageId: "JHN.4.7" })).rejects.toMatchObject({ code: "invalid_response" });
+  upstream.passages.get.mockResolvedValueOnce(response);
+  await expect(client.getPassage({ passageId: "JHN.4.9" })).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it("checks cross-chapter counts against distinct records when the edition combines verses", async () => {
+  const { client, upstream } = setup();
+  const nodes = [para("p", text("A", "JHN.3.36")), para("p", text("B", "JHN.4.1-JHN.4.2"), text("C", "JHN.4.1-JHN.4.2"), text("D", "JHN.4.3"))];
+  const passageId = "JHN.3.36-4.3";
+  upstream.passages.get.mockResolvedValueOnce(content("JHN.3.36-JHN.4.3", nodes, 3))
+    .mockResolvedValueOnce(content("JHN.3.36-JHN.4.3", nodes, 2));
+  expect((await client.getPassage({ passageId })).text).toBe("A\n\nBCD");
+  await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("keeps a note-only verse at its own marker without treating the note as Scripture", async () => {
+  const { client, upstream } = setup();
+  const passageId = "MAT.17.21";
+  const marker = { type: "tag", name: "verse", attrs: { style: "v", sid: "MAT 17:21", number: "21" }, items: [text("21")] };
+  const note = { type: "tag", name: "note", attrs: { style: "f", verseId: passageId }, items: [text("Publisher note")] };
+  upstream.passages.get.mockImplementation(async (_, id, params) => content(id, [para("p",
+    ...(params.includeVerseNumbers ? [marker] : []), ...(params.includeNotes ? [note] : []))], 1));
+  expect((await client.getPassage({ passageId })).text).toBe("");
+  expect(await client.getPassage({ passageId, includeNotes: true })).toMatchObject({
+    text: "", notes: [{ passageId, offset: 0, text: "Publisher note" }],
+  });
+  upstream.passages.get.mockResolvedValueOnce(content(passageId, [para("p", note)], 1));
+  await expect(client.getPassage({ passageId, includeNotes: true })).rejects.toMatchObject({ code: "unavailable" });
+});
+
 it("accepts grouped verse coverage and exactly 200 verses without assuming truncation", async () => {
   const { client, upstream } = setup();
   upstream.passages.get.mockResolvedValue(content("JHN.3.16-JHN.3.18", [para("p", text("Grouped verses.", "JHN.3.16-JHN.3.18"))]));
