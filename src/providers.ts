@@ -191,12 +191,13 @@ type VerseLine = { poem?: number; descriptive?: true; parts: VersePart[] };
  */
 function verseLines(content: readonly VersePart[]): VerseLine[] {
   const lines: VerseLine[] = [];
+  const leadingNotes: VersePart[] = [];
   let line: VerseLine | undefined;
   let afterNote = false;
   for (const part of content) {
     if (typeof part !== "string" && "noteId" in part) {
       // A note after a line break belongs to the line before it.
-      lines.at(-1)?.parts.push(part);
+      (lines.at(-1)?.parts ?? leadingNotes).push(part);
       afterNote = true;
       continue;
     }
@@ -209,10 +210,11 @@ function verseLines(content: readonly VersePart[]): VerseLine[] {
     // Poetry at the same indent continues a line only across a footnote; otherwise it is a new line.
     const continues = line && (descriptive ? line.descriptive
       : !line.descriptive && (poem === undefined ? line.poem === undefined : line.poem === poem && afterNote));
-    if (!continues) lines.push(line = descriptive ? { descriptive, parts: [] } : { poem, parts: [] });
+    if (!continues) lines.push(line = { ...(descriptive ? { descriptive } : { poem }), parts: lines.length ? [] : leadingNotes });
     line!.parts.push(part);
     afterNote = false;
   }
+  if (!lines.length && leadingNotes.length) lines.push({ parts: leadingNotes });
   return lines;
 }
 
@@ -474,7 +476,14 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
             const lines = verseLines(item.content);
             if (includes(item.number) && lines.length) {
               const verse = markVerse(lines.map((line, index) => (index ? lineBreak(lines[index - 1]!, line) ?? "\n" : "") + joinParts(line.parts)).join(""), item.number);
-              if (text) text += paragraph ? "\n\n" : (last && lineBreak(last, lines[0]!)) ?? separator(unmarked(text), unmarked(verse));
+              const words = unmarked(verse);
+              if (!words && !titles.length) {
+                // A note-only marker must not introduce or consume a paragraph break.
+                text += verse;
+                continue;
+              }
+              const previous = unmarked(text);
+              if (previous) text += paragraph ? "\n\n" : (last && lineBreak(last, lines[0]!)) ?? separator(previous, words);
               text += markVerse(titles.map((title) => `${title}\n\n`).join(""), item.number) + verse;
               last = lines.at(-1);
             }

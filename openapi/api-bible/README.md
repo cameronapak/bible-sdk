@@ -31,13 +31,15 @@ The adapter's `ApiBibleClient` calls only these seven SDK methods, one HTTP oper
 | `bibles.get` (cached details for attribution, language, direction) | `GET /bibles/{bibleId}` | none |
 | `books.list` (`listBooks`) | `GET /bibles/{bibleId}/books` | none |
 | `chapters.list` (`listChapters`, skips `number: "intro"`) | `GET /bibles/{bibleId}/books/{bookId}/chapters` | none |
-| `chapters.get` (whole-chapter `getPassageData` / `getPassageDisplay`) | `GET /bibles/{bibleId}/chapters/{chapterId}` | data: `content-type=json`, `include-titles=true`, `include-chapter-numbers=false`, `include-verse-numbers=false`, `include-notes=<option>`; display: `content-type=html`, `include-notes=true`, `include-verse-numbers=true`, `include-verse-spans=true` |
+| `chapters.get` (whole-chapter `getPassageData` / `getPassageDisplay`) | `GET /bibles/{bibleId}/chapters/{chapterId}` | data: `content-type=json`, `include-titles=true`, `include-chapter-numbers=false`, `include-verse-numbers=true`, `include-notes=<option>`; display: `content-type=html`, `include-notes=true`, `include-verse-numbers=true`, `include-verse-spans=true` |
 | `passages.get` (verse and range passages) | `GET /bibles/{bibleId}/passages/{passageId}` | same as `chapters.get`; ranges use two full verse IDs, including `ISA.52.13-ISA.53.12` |
 | `search.search` | `GET /bibles/{bibleId}/search` | `query`, `limit`, `offset`, optional `range`, `sort`, `fuzziness` |
 
 Verified 2026-12-21 with BSB: a single native passage returned both chapters, all 15 verse IDs and one FUMS token in each format (JSON and HTML). Reject truncated responses rather than splitting a request into multiple reporting tokens.
 
-In the same edition, JSON returned all 16 chapters of `PSA.120.1-PSA.135.21` (122 verses) and all 200 verses of `PSA.119.1-PSA.122.9`. Extending the latter to `PSA.123.1` returned HTTP 200 with the previous, shorter ID and only 200 verses. The SDK rejects that response as `invalid_response`.
+Verified 2026-12-22 with Portuguese TfTP: `JHN.4.7` resolves to `JHN.4.6-8` in JSON and HTML. The SDK accepts a wider endpoint only when a grouped verse ID spans that endpoint. `JHN.3.36-4.9` returns seven records covering ten numbers. In Portuguese BLT, `MAT.17.21` contains a publisher note without Scripture text. The JSON request includes verse markers so the SDK can identify the verse by its USX `sid` and number, even when notes are off. Marker labels never enter the returned text.
+
+In BSB, JSON returned all 16 chapters of `PSA.120.1-PSA.135.21` (122 verses) and all 200 verses of `PSA.119.1-PSA.122.9`. Extending the latter to `PSA.123.1` returned HTTP 200 with the previous, shorter ID and only 200 verses. The SDK rejects that response as `invalid_response`.
 
 Search revision (2026-12-20): checked SDK 2.0.2 and live BSB keyword and reference shapes. Use the same two transports. Only keyword results page (limit up to 200). Discard text, HTML and tokens without displaying or caching them. Resolve references through the existing passage flow for attribution and reporting.
 
@@ -64,7 +66,7 @@ Every content response carries `meta.fumsToken`. Discovery responses carry no `m
 - `copyright`, `info`, and `html` content are untrusted HTML. The adapter sanitizes passage display HTML from `getPassageDisplay` and reduces the passage notice to plain text. It returns `publisher.copyrightHtml` and `publisher.infoHtml` raw, so hosts must sanitize them before rendering.
 - Only `getPassageDisplay` requires `copyrightUrl`. Passage data and discovery work without it.
 - Content integrity: do not modify text. Copyrighted text stays text (no TTS without the holder's consent). Direct publisher agreements take precedence over API.Bible's minimums.
-- Passages return at most 200 verses, and `data.id` reports the range actually returned. For cross-chapter JSON and HTML, the adapter requires `verseCount` to match the ordered verse IDs, counting grouped verses. Without it, the endpoints alone cannot establish coverage. Single-chapter calls still accept an omitted count.
+- Passages return at most 200 verses, and `data.id` reports the range actually returned. For cross-chapter JSON and HTML, `verseCount` must match either the distinct ordered records or the verse numbers they cover. Adjacent fragments of one record count once. Single-chapter calls still accept an omitted count.
 
 ## Privacy
 

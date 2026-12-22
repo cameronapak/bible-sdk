@@ -103,7 +103,7 @@ it("preserves asymmetric range text, internal breaks, source numbering gaps and 
   expect(display.html).toContain("&lt;script&gt;literal&lt;/script&gt; &amp; words.");
   expect(display.html).not.toContain("<script>");
   expect(display.html).toContain('class="scripture-verse-number">4</sup>');
-  expect(display.html.match(/data-scripture-passage-id="[^"]+"/g)).toEqual(['data-scripture-passage-id="JHN.3.2"', 'data-scripture-passage-id="JHN.3.4"']);
+  expect(display.html.match(/data-scripture-passage-id="[^"]+"/g)).toEqual(['data-scripture-passage-id="JHN.3.4"']);
   expect(display.stylesheets).toBeUndefined();
   expect(display.attribution).toBe(data.attribution.text);
   expect(display.attributionHtml).toContain('href="https://creativecommons.org/licenses/by-sa/4.0/"');
@@ -172,7 +172,7 @@ it.effect("includes intermediate chapters and keeps the earliest original deadli
   expect(display.cache).toEqual(middle.cache);
   expect(display.attribution).toBe(data.attribution.text);
   expect(Array.from(display.html.matchAll(/data-scripture-passage-id="([^"]+)"/g), (match) => match[1]))
-    .toEqual(["JHN.2.4", "JHN.3.1", "JHN.3.2", "JHN.3.4", "JHN.4.1"]);
+    .toEqual(["JHN.2.4", "JHN.3.1", "JHN.3.4", "JHN.4.1"]);
   expect(display.html.match(/<sup/g)).toHaveLength(5);
   expect(display.html).not.toContain("<script>");
   expect(transport).toHaveBeenCalledTimes(3);
@@ -195,6 +195,57 @@ it("keeps a blank verse label without offering a text target", async () => {
   const display = await provider.getPassage("web", "JHN.3.1");
   expect(display.html).toContain('class="scripture-verse-number">1</sup>  \n');
   expect(display.html).not.toContain("data-scripture-passage-id");
+});
+
+// Synthetic shape of open-bibles' blt empty verse markers, which the importer stores as "".
+it("adds no SDK line breaks around an empty source verse", async () => {
+  const { transport, client } = setup();
+  const blt = { identifier: "blt", name: "Synthetic NT", language: "Portuguese (Brazil)", language_code: "por", license: "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)" };
+  const verses = (number: number, texts: Record<number, string>) => ({ translation: blt, verses: Object.entries(texts).map(([verse, text]) =>
+    ({ book_id: "MAT", book: "Mateus", chapter: number, verse: Number(verse), text })) });
+  transport.mockImplementation(async (input) => Response.json(String(input).endsWith("/17")
+    ? verses(17, { 20: "Twenty.", 21: "", 22: "Twenty-two.", 27: "" }) : verses(18, { 1: "One." })));
+  expect((await client.getPassage({ versionId: "blt", passageId: "MAT.17.20-22" })).text).toBe("Twenty.\nTwenty-two.");
+  expect((await client.getPassage({ versionId: "blt", passageId: "MAT.17.21-22" })).text).toBe("Twenty-two.");
+  expect((await client.getPassage({ versionId: "blt", passageId: "MAT.17.22-18.1" })).text).toBe("Twenty-two.\n\nOne.");
+  expect((await client.getPassage({ versionId: "blt", passageId: "MAT.17.21" })).text).toBe("");
+});
+
+// Synthetic shape of open-bibles' tftp ranges: <v id="6-8"/> imports as verse 6, and 7-8 are absent.
+it("labels pinned tftp combined verses as ranges and resolves requests inside them to the whole range", async () => {
+  const { transport, client, provider } = setup();
+  const tftp = { identifier: "tftp", name: "Synthetic NT", language: "Portuguese (Brazil)", language_code: "por", license: "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)" };
+  const verses = (number: number, items: [number, string][]) => ({ translation: tftp, verses: items.map(([verse, text]) => ({ book_id: "JHN", book: "João", chapter: number, verse, text })) });
+  const chapters: Record<string, ReturnType<typeof verses>> = {
+    4: verses(4, [[5, "Five."], [6, "Six to eight."], [9, "Nine."], [10, "Ten."], [11, "Eleven."], [13, "Thirteen."]]),
+    5: verses(5, [[1, "One."], [3, "Three and four."], [5, "Five."]]),
+  };
+  transport.mockImplementation(async (input) => Response.json(chapters[String(input).split("/").pop()!]));
+  const gap = (data: { instructions?: readonly { code: string; text: string }[] }) => data.instructions?.find(({ code }) => code === "bible-api-verse-gap")?.text;
+  for (const requested of ["JHN.4.6", "JHN.4.7", "JHN.4.6-8"]) {
+    const data = await client.getPassage({ versionId: "tftp", passageId: requested });
+    expect(data).toMatchObject({ requestedPassageId: requested, passageId: "JHN.4.6-8", reference: "João 4:6-8", text: "Six to eight." });
+    expect(gap(data)).toBeUndefined();
+  }
+  expect(await client.getPassage({ versionId: "tftp", passageId: "JHN.4.5-7" })).toMatchObject({ passageId: "JHN.4.5-8", text: "Five.\nSix to eight." });
+  expect(await client.getPassage({ versionId: "tftp", passageId: "JHN.4.7-5.3" })).toMatchObject({ passageId: "JHN.4.6-5.4", reference: "João 4:6-5:4" });
+  const display = await provider.getPassage("tftp", "JHN.4.5-13");
+  expect(display.html).toContain('class="scripture-verse-number">6-8</sup>');
+  // 12 is not a pinned range, so 11's extent stays unknown.
+  expect(display.html.match(/data-scripture-passage-id="[^"]+"/g)).toEqual(['data-scripture-passage-id="JHN.4.5"', 'data-scripture-passage-id="JHN.4.6-8"', 'data-scripture-passage-id="JHN.4.9"', 'data-scripture-passage-id="JHN.4.10"', 'data-scripture-passage-id="JHN.4.13"']);
+  expect(gap(display)).toMatch(/This source has no JHN\.4\.12\./);
+  expect(gap(await client.getPassage({ versionId: "tftp", passageId: "JHN.4.13" }))).toBeUndefined();
+  await expect(client.getPassage({ versionId: "tftp", passageId: "JHN.4.12" })).rejects.toMatchObject({ code: "unavailable" });
+
+  // After a reimport that splits the range, or in another edition with the same gap, use the received numbers.
+  chapters[4] = verses(4, [[6, "Six."], [7, "Seven."], [8, "Eight."]]);
+  await client.clearCache();
+  expect(await client.getPassage({ versionId: "tftp", passageId: "JHN.4.7" })).toMatchObject({ passageId: "JHN.4.7", text: "Seven." });
+  transport.mockImplementation(async () => Response.json({ ...verses(4, [[6, "Six."], [9, "Nine."]]), translation: { ...tftp, identifier: "blt" } }));
+  const other = await client.getPassage({ versionId: "blt", passageId: "JHN.4.6" });
+  expect(other).toMatchObject({ passageId: "JHN.4.6", reference: "João 4:6" });
+  expect(gap(other)).toContain("JHN.4.7-8");
+  await expect(client.getPassage({ versionId: "blt", passageId: "JHN.4.7" })).rejects.toMatchObject({ code: "unavailable" });
 });
 
 it("keeps received Unicode, punctuation and whitespace verbatim within verse-per-line text", async () => {

@@ -127,6 +127,8 @@ The four files are only the transport. To return what the official client return
 
 ## Gaps and drift
 
+The converter stores combined verses in the first slot. In `por_tft`, John 4:6–8 appears under 6, with empty slots for 7 and 8. The files carry no range metadata to distinguish those slots from omissions ([fetch #20](https://github.com/gracious-tech/fetch/issues/20)).
+
 1. **Missing paths return `200 text/html`, not `404`.** The CDN serves its collection browser page for any unknown path. The spec cannot document a 404 the service never sends, so Redocly reports 4 `operation-4xx-response` warnings, which are expected. A generated client fails with `HttpClientError` (`DecodeError`). The adapter checks the manifest first, so it only meets this page when the manifest lists a file the CDN lacks. It treats a `200` response with a `text/html` content type as missing and reports `unavailable`, where the official client reported `invalid_response`. Malformed JSON served as JSON still reports `invalid_response`.
 2. **The response schemas are deliberately open.** Objects allow extra properties. Tags, direction, book codes in responses, heading levels, and text part types are plain strings or integers, because upstream adds values (the `byz` and `alex` tags arrived in October 2026). Only bibles, languages, licenses, and each item's name, year, books, and copyright are required. A renamed or retyped required field still fails. The `book` request parameter keeps the closed 66-book list.
 3. **`extra.json` has no docs page.** Watch `client/src/client.ts` and `client/src/collection/bibles.ts` upstream.

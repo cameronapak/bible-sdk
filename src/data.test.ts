@@ -416,6 +416,31 @@ it.effect("returns clean default-provider text and actionable RTL guidance witho
   expect(yield* Effect.flip(client.getPassage({ passageId: "JHN.3.4-5" }))).toMatchObject({ code: "unavailable" });
 }));
 
+it("keeps AO Lab's note-only verse without adding Scripture or a text target", async () => {
+  stubAOLab(() => ({
+    translation: { id: "BSB", name: "Test", language: "eng", licenseUrl: "https://example.com" },
+    book: { name: "Matthew" },
+    chapter: { number: 17, content: [
+      { type: "verse", number: 20, content: ["Before."] },
+      { type: "verse", number: 21, content: [{ noteId: 103 }] },
+      { type: "verse", number: 22, content: ["After."] },
+    ], footnotes: [{ noteId: 103, text: "Publisher <note>" }] },
+  }));
+  const provider = createAOLabProvider();
+  const client = createAsyncClient({ provider });
+  const passageId = "MAT.17.21";
+  expect(await client.getPassage({ passageId, includeNotes: true })).toMatchObject({
+    text: "", notes: [{ passageId, offset: 0, text: "Publisher <note>" }],
+  });
+  expect(await client.getPassage({ passageId: "MAT.17.20-22", includeNotes: true })).toMatchObject({
+    text: "Before. After.", notes: [{ passageId, offset: 7, text: "Publisher <note>" }],
+  });
+  const { html } = await provider.getPassage("BSB", passageId);
+  expect(html).toContain('class="scripture-verse-number">21</sup>');
+  expect(html).toContain("Publisher &lt;note&gt;");
+  expect(html).not.toContain("data-scripture-passage-id");
+});
+
 it.effect("keeps poetry on one line across footnotes, and spaces words only in scripts that use spaces", () => Effect.gen(function*() {
   stubAOLab(() => ({
     translation: { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/" },
