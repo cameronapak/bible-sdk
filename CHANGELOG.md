@@ -1,5 +1,20 @@
 # @faith-tools/bible-sdk
 
+## 0.17.0
+
+### Minor Changes
+
+- 08a2891: Choose a light, dark or automatic Scripture card palette with `data-theme` or `theme`. Use `setTheme()` to update open and future cards without reloading the passage. Style reference links, including underline color, style, thickness and offset, and card colors, borders, corners, shadows and width with `--scripture-*` CSS properties.
+- d583806: Open Scripture card headings on route.bible and share a reference by link, QR code or the system share sheet. Use `<bible-sdk-share>` with a passage ID or passage input without fetching Scripture. Embedded passages can opt into sharing and linked references, and both cards and passages can link individual verse numbers. Links and sharing apply to passages within one chapter. Valid single-chapter passages that fail to load offer an alternative link unless `reference-link="none"` is set.
+  
+  Give passage and translation pickers, card controls and sharing actions larger touch targets. Share labels and QR codes fit narrow screens with enlarged text, and keyboard and reduced-motion users see less movement.
+
+### Patch Changes
+
+- 6d7211a: Show AO Lab Psalm superscriptions as titles. The Berean Standard Bible marks them inside verse 1, and passages used to render and copy them as ordinary verse text after the verse number. Each title now appears once, in italics on its own line, apart from editorial headings and still shown when `headings="hide"`. The verse number starts the first line of the verse, and plain text from the data SDK sets the title apart with a blank line.
+- d583806: Use canonical HTML language tags for AO Lab Scripture and citations so screen readers can choose the correct pronunciation.
+- 53280c0: Explain how to refresh AO Lab and fetch.bible catalogs, including self-hosted mirrors, without interrupting readers. Distinguish API.Bible’s 30-day contractual refresh, 14-day recommendation and SDK guidance to cache fewer than 500 consecutive verses per translation from the 200-verse response cap. Cache behavior is unchanged.
+
 ## 0.16.0
 
 ### Minor Changes
