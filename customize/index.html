@@ -31,7 +31,7 @@
     </header>
     <main>
       <h1>Customize Scripture cards</h1>
-      <p>Choose a starting style, then make it your own. Only the links and cards change on your site.</p>
+      <p>Choose a starting style, then customize the reference links and Scripture cards for your site.</p>
       <div class="workspace">
         <section aria-label="Live preview">
           <div class="bar"><strong>Live preview</strong><span id="hint"></span></div>
@@ -106,12 +106,17 @@
     </main>
     <dialog id="install" aria-labelledby="title">
       <form method="dialog" class="bar"><h2 id="title">Add to your site</h2><button data-variant="ghost">Close</button></form>
-      <p id="local" hidden>Theming isn’t on the CDN yet. <a href="/customize/bible-sdk.js" download="bible-sdk.js">Download bible-sdk.js</a> and place it beside your HTML file. <a href="https://github.com/cameronapak/bible-sdk">View source ↗</a></p>
-      <p>Paste once before <code>&lt;/body&gt;</code>, replacing any previous Bible SDK script. Write John 3:16 in a paragraph to try it.</p>
-      <p class="warning" hidden></p>
-      <div id="markup"></div>
-      <p>Check the link on your page. Your site’s link styles can override the color or underline.</p>
-      <p>Opening a card contacts AO Lab. <a href="/docs/providers/">Other providers</a> have their own setup and IDs. <a href="/docs/permissions/">Check translation permissions</a> before publishing.</p>
+      <p id="edition-warning" role="status" hidden></p>
+      <button id="replace-version" hidden>Choose another translation</button>
+      <div id="install-code">
+        <p id="local" hidden>Theming isn’t on the CDN yet. <a href="/customize/bible-sdk.js" download="bible-sdk.js">Download bible-sdk.js</a> and place it beside your HTML file. <a href="https://github.com/cameronapak/bible-sdk">View source ↗</a></p>
+        <p><strong>New installation:</strong> Paste once before <code>&lt;/body&gt;</code>. The translation becomes the page default for passages and translation pickers too.</p>
+        <p><strong>Already using Bible SDK?</strong> Keep one script. Update its source to a compatible version, then copy the styles and card settings you want. Keep your provider, locale, public app key and translation settings unless you intend to change them.</p>
+        <p class="warning" hidden></p>
+        <div id="markup"></div>
+        <p>Check the link on your page. Your site’s link styles can override the color or underline.</p>
+        <p>Opening a card contacts AO Lab. <a href="/docs/providers/">Other providers</a> have their own setup and IDs. <a href="/docs/permissions/">Check translation permissions</a> before publishing.</p>
+      </div>
     </dialog>
     <dialog id="catalog" aria-labelledby="catalog-title">
       <form method="dialog" class="bar"><h2 id="catalog-title">Search translations</h2><button data-variant="ghost">Close</button></form>

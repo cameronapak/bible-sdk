@@ -102,8 +102,8 @@ it("keeps catalog selections in embeds and shared designs before checking previe
 it("only previews reviewed editions whose catalog rights still match", async () => {
   const license = { publicDomain: true, commercialUse: "allowed", derivatives: "allowed", attribution: "not-required", copyleft: false };
   const translations = [
-    { id: "spa_r09", name: "Santa Biblia — Reina Valera 1909", language: "spa", license, licenseUrl: "https://ebible.org/Scriptures/details.php?id=spaRV1909" },
-    { id: "fra_lsg", name: "Louis Segond 1910", language: "fra", license, licenseUrl: "https://ebible.org/Scriptures/details.php?id=fraLSG", licenseNotice: "New terms" },
+    { id: "spa_r09", name: "Santa Biblia — Reina Valera 1909", language: "spa", languageName: "español", languageEnglishName: "Spanish", license, licenseUrl: "https://ebible.org/Scriptures/details.php?id=spaRV1909" },
+    { id: "fra_lsg", name: "Louis Segond 1910", language: "fra", languageEnglishName: "Spanish", license, licenseUrl: "https://ebible.org/Scriptures/details.php?id=fraLSG" },
     { id: "deu_l12", name: "Lutherbibel 1912", language: "deu", license: { ...license, publicDomain: false }, licenseUrl: "https://ebible.org/Scriptures/details.php?id=deu1912" },
   ];
   const fetch = vi.fn(async () => Response.json({ translations }));
@@ -112,7 +112,12 @@ it("only previews reviewed editions whose catalog rights still match", async () 
   document.querySelector<HTMLDialogElement>("#catalog")!.close = vi.fn();
   visit("#version=spa_r09");
   expect(preview.options.bibleVersionId).toBe("BSB");
-  picker.dispatchEvent(new Event("scripture-versions-load"));
+  const versions = [
+    { id: "BSB", title: "Berean Standard Bible" },
+    { id: "eng_asv", title: "American Standard Version" },
+    ...translations.map(({ id, name }) => ({ id, title: name })),
+  ];
+  picker.dispatchEvent(new CustomEvent("scripture-versions-load", { detail: { versions } }));
   await vi.waitFor(() => expect(preview.options.bibleVersionId).toBe("spa_r09"));
   expect(preview.autoOpen).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -123,6 +128,16 @@ it("only previews reviewed editions whose catalog rights still match", async () 
     visit(`#version=${id}`);
     expect(preview.options.bibleVersionId).toBe("BSB");
   }
+  const install = document.querySelector<HTMLDialogElement>("#install")!;
+  install.showModal = vi.fn();
+  visit("#version=retired_edition");
+  click(".install");
+  expect(document.getElementById("install-code")!.hidden).toBe(true);
+  expect(document.getElementById("edition-warning")!.textContent).toContain("retired_edition");
+  visit("#version=fra_lsg");
+  click(".install");
+  expect(document.getElementById("install-code")!.hidden).toBe(false);
+  expect(install.textContent).toContain('data-bible-version-id="fra_lsg"');
 });
 
 it("only restores known settings and waits for interaction before loading a shared translation", () => {

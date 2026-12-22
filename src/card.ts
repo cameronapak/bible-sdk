@@ -228,6 +228,8 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     setTheme(value: CardTheme) {
       theme = value;
       applyTheme();
+      // Page typography can move the reference without resizing the card.
+      position();
     },
     toggle(target: HTMLElement) {
       if (anchor === target && openedByHover) {

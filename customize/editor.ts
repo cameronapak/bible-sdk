@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { showCode } from "../docs/code";
 import { cdn, sources } from "../docs/examples";
 import type { ReferenceLayout, Trigger } from "../src/index";
-import { aoLabEdition } from "../src/providers";
+import { aoLabEdition, type BibleVersion } from "../src/providers";
 import { defineVersionInput, type VersionInputDetail } from "../src/version-input";
 
 const presets = {
@@ -56,13 +56,14 @@ for (const [id, name] of sources["ao-lab"].editions) addDemo(id, name, abbreviat
 
 // Reviewed against the linked eBible editions. Catalog flags alone never add a preview.
 const reviewed = [
-  ["spa_r09", "Santa Biblia — Reina Valera 1909", "es", "Español", "spaRV1909"],
-  ["fra_lsg", "Louis Segond 1910", "fr", "Français", "fraLSG"],
-  ["deu_l12", "Lutherbibel 1912", "de", "Deutsch", "deu1912"],
+  ["spa_r09", "Santa Biblia — Reina Valera 1909", "es", "Español", "Spanish", "spaRV1909"],
+  ["fra_lsg", "Louis Segond 1910", "fr", "Français", "French", "fraLSG"],
+  ["deu_l12", "Lutherbibel 1912", "de", "Deutsch", "German", "deu1912"],
 ] as const;
 
 const catalog = document.querySelector<HTMLDialogElement>("#catalog")!;
 const picker = document.querySelector("bible-sdk-version-input")!;
+let catalogLoaded = false;
 version.onclick = () => {
   // Connecting the picker loads the catalog, so only upgrade it on request.
   defineVersionInput();
@@ -70,14 +71,20 @@ version.onclick = () => {
   catalog.showModal();
   picker.focus();
 };
-picker.addEventListener("scripture-versions-load", async () => {
+picker.addEventListener("scripture-versions-load", async event => {
+  const { versions } = (event as CustomEvent<{ versions: BibleVersion[] }>).detail;
+  catalogLoaded = true;
+  titles.clear();
+  for (const item of versions) titles.set(item.id, item.title);
   // The picker has already loaded the provider's catalog. No Scripture is fetched here.
-  for (const [id, name, language, label, source] of reviewed) {
+  for (const [id, name, language, label, english, source] of reviewed) {
     const item = await Effect.runPromise(Effect.option(aoLabEdition(id)));
     if (item._tag === "None") continue;
     const { version, rights } = item.value;
     const { license, licenseUrl, licenseNotice, licenseNotes } = rights;
     if (version.title === name && version.language === language && !licenseNotice && !licenseNotes
+      && (!rights.languageName || rights.languageName.toLowerCase() === label.toLowerCase())
+      && (!rights.languageEnglishName || rights.languageEnglishName === english)
       && licenseUrl === `https://ebible.org/Scriptures/details.php?id=${source}`
       && license?.publicDomain === true && license.commercialUse === "allowed"
       && license.attribution === "not-required" && license.derivatives === "allowed" && license.copyleft === false) {
@@ -85,7 +92,7 @@ picker.addEventListener("scripture-versions-load", async () => {
     }
   }
   update();
-  if (catalog.open) picker.focus();
+  if (catalog.open && document.activeElement === catalog.querySelector("form button")) picker.focus();
 }, { once: true });
 
 // Shared links and catalog IDs both reach the copyable script attribute.
@@ -226,7 +233,8 @@ scripture-card {
   --scripture-font-family: ${value("font")};
   --scripture-font-size: ${value("size")}px;
 }`;
-  const bibleVersionId = demos.has(version.value) ? version.value : "BSB";
+  const missing = catalogLoaded && !titles.has(version.value);
+  const bibleVersionId = !missing && demos.has(version.value) ? version.value : "BSB";
   const options = {
     theme, bibleVersionId, trigger: value("trigger") as Trigger,
     reference: value("reference") as ReferenceLayout, notes: values.has("notes"), share: values.has("share"),
@@ -245,7 +253,7 @@ scripture-card {
   const low = ratios.filter(([, ratio]) => ratio < 4.5).map(([name, ratio]) => `${name} ${ratio.toFixed(2)}:1`);
   // A shared URL alone must never send the recipient's IP to a provider.
   const autoOpen = options.trigger === "click" && (bibleVersionId === "BSB" || bibleVersionId === requestedVersion);
-  return { css, options, page, ink, pageFont, autoOpen, low };
+  return { css, options, page, ink, pageFont, autoOpen, low, missing };
 }
 export type Preview = ReturnType<typeof settings>;
 
@@ -265,8 +273,15 @@ function update() {
   const detail = settings();
   document.getElementById("version-title")!.textContent = titles.get(version.value) ?? version.value;
   const sample = document.getElementById("sample")!;
-  sample.hidden = detail.options.bibleVersionId === version.value;
-  sample.textContent = sample.hidden ? "" : `Your embed uses ${version.value}. The preview shows BSB. Open the translation picker to see available live previews.`;
+  sample.hidden = !detail.missing && detail.options.bibleVersionId === version.value;
+  sample.textContent = detail.missing ? `AO Lab doesn’t list ${version.value}. Choose another translation before installing.`
+    : sample.hidden ? "" : `Your embed uses ${version.value}. The preview shows BSB. Open the translation picker to see available live previews.`;
+  const notice = document.getElementById("edition-warning")!;
+  notice.textContent = detail.missing ? sample.textContent : !catalogLoaded && !demos.has(version.value)
+    ? `This shared translation (${version.value}) hasn’t been verified. Open the translation picker to check it before installing.` : "";
+  notice.hidden = !notice.textContent;
+  document.getElementById("install-code")!.hidden = detail.missing;
+  document.getElementById("replace-version")!.hidden = !detail.missing;
   for (const range of editor.querySelectorAll<HTMLInputElement>("input[type=range]")) {
     const unit = range.name === "offset" ? "em" : "px";
     range.nextElementSibling!.textContent = `${range.value}${unit}`;
@@ -325,8 +340,14 @@ document.getElementById("copy-link")!.onclick = async () => {
     copyStatus.textContent = "Copy the design link from your address bar.";
   }
 };
+const install = document.querySelector<HTMLDialogElement>("#install")!;
+document.getElementById("replace-version")!.onclick = () => {
+  install.close();
+  version.click();
+};
 for (const button of document.querySelectorAll<HTMLButtonElement>(".install")) button.onclick = () => {
-  const { css, options } = settings();
+  const { css, options, missing } = settings();
+  if (missing) return install.showModal();
   // The release workflow moves the shared CDN pin only after jsDelivr serves the build.
   const local = cdn.includes("@0.16.");
   document.getElementById("local")!.hidden = !local;
@@ -338,5 +359,5 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".install")) b
     ...(!options.share ? ['  data-share="false"'] : []),
     "></script>",
   ]);
-  document.querySelector<HTMLDialogElement>("#install")!.showModal();
+  install.showModal();
 };

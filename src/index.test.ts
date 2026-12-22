@@ -29,8 +29,10 @@ it("changes the open card and its passage in place and remembers the palette for
     await new Promise(resolve => passage.addEventListener("scripture-load", resolve, { once: true }));
     const share = content.querySelector("bible-sdk-share")!;
     expect(share.getAttribute("theme")).toBe("dark");
+    finder.links[0].getBoundingClientRect = () => new DOMRect(20, 48, 72, 20);
     finder.setTheme("light");
     await settle();
+    expect(shadow.querySelector<HTMLElement>('[role="dialog"]')!.style.top).toBe("76px");
     expect(shadow.querySelector('[role="dialog"]')?.getAttribute("data-theme")).toBe("light");
     expect(share.isConnected).toBe(true);
     expect(share.getAttribute("theme")).toBe("light");

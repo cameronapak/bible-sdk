@@ -43,6 +43,21 @@ window.addEventListener("preview", event => {
     finder?.stop();
     finder = scriptureInline({ ...options, root: document.querySelector("article")!, watch: false,
       provider: options.bibleVersionId === "BSB" ? sample : "ao-lab" });
+    if (options.trigger === "hover" && options.bibleVersionId !== "BSB") {
+      // A design change can put a new link under a stationary pointer. Let the
+      // finder's normal hover delay start only once the mouse moves over it.
+      for (const link of finder.links) {
+        link.onpointerover = event => {
+          if (!event.isTrusted || event.pointerType !== "mouse") return;
+          event.stopPropagation();
+          link.onpointermove = move => {
+            if (move.pointerType !== "mouse") return;
+            link.onpointermove = null;
+            link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+          };
+        };
+      }
+    }
     previous = key;
   }
   if (autoOpen) show();
