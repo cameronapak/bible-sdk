@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Customize Scripture cards | Bible SDK</title>
+    <meta name="description" content="Style Bible references in a live sermon preview. Copy the CSS and script to add Scripture cards to your website." />
+    <link rel="canonical" href="https://bible-sdk.com/customize/" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script>document.documentElement.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches)</script>
+    <script type="module" src="./editor.ts"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" /></svg>Bible SDK</a>
+      <a href="/docs/references/">Docs</a>
+      <button id="install">Get embed code <span aria-hidden="true">↗</span></button>
+    </header>
+    <main>
+      <h1>Customize Scripture cards</h1>
+      <p>Choose a starting style, then make it your own. Only the links and cards change on your site.</p>
+      <div class="workspace">
+        <section aria-label="Live preview">
+          <div class="bar"><strong>Live preview</strong><span id="hint"></span></div>
+          <iframe title="Sample sermon with an interactive Bible reference" src="./sermon.html"></iframe>
+        </section>
+        <form autocomplete="off">
+          <div class="bar"><strong>Starting style</strong><button type="button" id="reset-all">Reset all</button></div>
+          <div id="presets"></div>
+          <fieldset>
+            <legend>Appearance</legend>
+            <label>Typeface<select name="font"><option value="Georgia, serif">Georgia</option><option value="Arial, sans-serif">Arial</option><option value="system-ui, sans-serif">System</option></select></label>
+            <label>Text size<input name="size" type="range" min="14" max="26" /><output></output></label>
+            <label>Card width<input name="width" type="range" min="280" max="520" step="10" /><output></output></label>
+            <label>Corners<input name="radius" type="range" min="0" max="32" /><output></output></label>
+            <label>Shadow<select name="shadow"><option value="none">None</option><option value="0 10px 30px #70583f20">Soft</option><option value="0 12px 40px #0004">Deep</option></select></label>
+            <label>Underline<select name="line"><option value="dotted">Dotted</option><option value="solid">Solid</option><option value="dashed">Dashed</option></select></label>
+          </fieldset>
+          <fieldset>
+            <legend>Colors</legend>
+            <div class="colors">
+              <label><input type="color" name="link" />Link</label>
+              <label><input type="color" name="background" />Card</label>
+              <label><input type="color" name="text" />Text</label>
+              <label><input type="color" name="muted" />Muted</label>
+              <label><input type="color" name="border" />Border</label>
+            </div>
+            <p id="warning" role="status"></p>
+          </fieldset>
+          <fieldset>
+            <legend>Reading</legend>
+            <label>Open on<select name="trigger"><option value="click">Click</option><option value="hover">Hover or tap</option></select></label>
+            <label>Reference<select name="reference"><option value="heading">Heading</option><option value="citation">Citation</option><option value="quote">Quote</option><option value="none">None</option></select></label>
+            <label>Translation<select name="version" aria-describedby="privacy"></select></label>
+            <p id="privacy">John 3:16 in BSB is a local example. Other translations send the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
+            <label>Publisher notes<input type="checkbox" name="notes" checked /></label>
+            <label>Share button<input type="checkbox" name="share" checked /></label>
+          </fieldset>
+        </form>
+      </div>
+    </main>
+    <dialog aria-labelledby="title">
+      <form method="dialog" class="bar"><h2 id="title">Add to your site</h2><button>Close</button></form>
+      <p id="local" hidden>Theming isn’t on the CDN yet. Build this version with <code>pnpm build</code> and place <code>dist/bible-sdk.js</code> beside your HTML file.</p>
+      <p>Paste once before <code>&lt;/body&gt;</code>, replacing any previous Bible SDK script. Write John 3:16 in a paragraph to try it.</p>
+      <div id="markup"></div>
+      <p>Opening a card contacts AO Lab. <a href="/docs/permissions/">Check translation permissions</a> before publishing.</p>
+    </dialog>
+  </body>
+</html>

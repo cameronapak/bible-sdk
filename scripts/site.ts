@@ -217,7 +217,7 @@ export const site: Plugin = {
         if (path === "/docs/") entry.source = source;
         else this.emitFile({ type: "asset", fileName: `${path.slice(1)}index.html`, source });
       }
-      const urls = ["/", ...pages.keys(), "/playground/"].map(path => `<url><loc>${origin}${path}</loc></url>`);
+      const urls = ["/", ...pages.keys(), "/playground/", "/customize/"].map(path => `<url><loc>${origin}${path}</loc></url>`);
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n` });
     },
   },

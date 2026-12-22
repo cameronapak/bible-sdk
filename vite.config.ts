@@ -30,7 +30,7 @@ export default defineConfig(({ mode, command }) => ({
   }],
   build:
     mode === "site"
-      ? { outDir: "dist-site", rolldownOptions: { input: ["index.html", "docs/index.html", "playground/index.html"] } }
+      ? { outDir: "dist-site", rolldownOptions: { input: ["index.html", "docs/index.html", "playground/index.html", "customize/index.html", "customize/sermon.html"] } }
       : mode === "lib"
         ? {
             emptyOutDir: false,

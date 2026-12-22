@@ -1,0 +1,48 @@
+import { scriptureInline } from "../src/index";
+import { publisherNote, type BibleProvider } from "../src/providers";
+import { john316 } from "../docs/examples";
+import type { Preview } from "./editor";
+
+// Use the docs example until a reader explicitly requests another translation.
+const sample: BibleProvider = {
+  id: "example", defaultVersionId: "BSB",
+  async getPassage() {
+    const note = publisherNote("John 3:16", "Or only begotten or unique; also in verse 18");
+    return {
+      html: `<span class="scripture-verse" data-scripture-passage-id="JHN.3.16"><sup class="scripture-verse-number">16</sup> <span class="scripture-jesus">${john316[0]}</span>${john316[1]}${note}${john316[2]}</span>`,
+      containerAttributes: { class: "scripture-bible", lang: "en" },
+      version: { id: "BSB", abbreviation: "BSB", title: "Berean Standard Bible" },
+      attribution: "Berean Standard Bible · AO Lab",
+      credit: {
+        editionHtml: '<a data-credit="translation" href="https://berean.bible/">Berean Standard Bible</a>',
+        providerHtml: '<a data-credit="provider" href="https://bible.helloao.org/docs/">AO Lab</a>', inline: true,
+      },
+    };
+  },
+};
+
+let finder: ReturnType<typeof scriptureInline> | undefined;
+let previous = "";
+function show() {
+  // Only reader interaction inside the frame should move focus away from the editor.
+  const focused = parent.document.activeElement as HTMLElement | null;
+  if (!document.querySelector("scripture-card")?.shadowRoot?.querySelector('.card:not([data-state="closing"])')) finder?.links[0].click();
+  focused?.focus({ preventScroll: true });
+}
+
+window.addEventListener("preview", event => {
+  const { css, page, ink, options } = (event as CustomEvent<Preview>).detail;
+  document.getElementById("theme")!.textContent = css;
+  document.body.style.setProperty("--page", page);
+  document.body.style.setProperty("--ink", ink);
+  const { theme, ...reading } = options;
+  const key = JSON.stringify(reading);
+  if (finder && key === previous) finder.setTheme(theme);
+  else {
+    finder?.stop();
+    finder = scriptureInline({ ...options, root: document.querySelector("article")!, watch: false,
+      provider: options.bibleVersionId === "BSB" ? sample : "ao-lab" });
+    previous = key;
+  }
+  show();
+});

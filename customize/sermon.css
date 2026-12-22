@@ -1,0 +1,10 @@
+body { margin: 0; background: var(--page, #f3ecdc); color: var(--ink, #37281b); }
+article { margin: auto; padding: 9% 9% 0; max-width: 32em; font: 19px/1.65 Georgia, serif; }
+small { display: block; font: bold 11px/1.4 system-ui; text-transform: uppercase; letter-spacing: .15em; opacity: .75; }
+h1 { margin: 14px 0 24px; font: normal clamp(28px, 6vw, 48px)/1.1 Georgia, serif; letter-spacing: -.04em; }
+@media (max-width: 500px), (max-height: 490px) {
+  article { padding: 20px; font-size: 16px; }
+  small { font-size: 9px; }
+  h1 { margin: 8px 0; }
+  p { margin-block: 10px; }
+}

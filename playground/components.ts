@@ -1,13 +1,13 @@
 import type { ReferenceLayout, Trigger } from "../src/index";
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
 import { showCode } from "../docs/code";
+import { cdn } from "../docs/examples";
 
 const builder = document.getElementById("builder")!;
 const preview = document.getElementById("preview")!;
 const start = document.getElementById("start-preview")!;
 const select = (id: string) => builder.querySelector<HTMLSelectElement>(`#${id}`)!;
 const checked = (id: string) => builder.querySelector<HTMLInputElement>(`#${id}`)!.checked;
-const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js";
 let stop: (() => void) | undefined;
 
 export function configureComponents(active: boolean, passageId: string, versionId: string) {
@@ -23,6 +23,7 @@ export function configureComponents(active: boolean, passageId: string, versionI
     stop?.();
     stop = undefined;
     const card = select("component").value === "card";
+    document.getElementById("customize")!.hidden = !card;
     const picker = select("component").value === "picker";
     const passage = !picker && !card;
     select("layout").parentElement!.hidden = picker;
