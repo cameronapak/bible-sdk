@@ -2,6 +2,10 @@
 
 Bible SDK is an open source Bible tagger and JavaScript library. Turn references like **John 3:16** into interactive previews, embed Scripture on a page, or fetch Bible text for your app.
 
+<p align="center">
+  <a href="https://bible-sdk.com/docs/references/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/reference-card.png" width="560" alt="Try the Bible tagger: selecting John 3:16 in a sentence opens a Scripture card with the verse and translation credit."></a>
+</p>
+
 - [Tag Bible references](#tag-bible-references) in articles or sermon notes.
 - [Show a passage in HTML](#show-a-passage-in-html) or [build a Bible reader](https://bible-sdk.com/docs/reader/) with passage and translation pickers.
 - [Read a passage in JavaScript](#read-a-passage-in-javascript) or [get the verse of the day](#verse-of-the-day).
@@ -22,8 +26,6 @@ Add the script once, just before `</body>`. It finds references in existing text
 
 Add `data-trigger="hover"` to the script to open cards on mouse hover too. To skip a section, put `data-scripture-inline-ignore` on its container.
 
-<img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/banner.png" alt="A passage picker, a Scripture card opened from John 3:16, and an embedded passage">
-
 ## Show a passage in HTML
 
 To show the full text right away, put `<bible-sdk-passage>` where you want it to appear. If you already added the tagger script, copy only the first line.
@@ -33,7 +35,11 @@ To show the full text right away, put `<bible-sdk-passage>` where you want it to
 <script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></script>
 ```
 
-Readers see John 3:16–18 with the translation credit underneath. To embed a passage **without tagging other references**, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).
+<p align="center">
+  <a href="https://bible-sdk.com/docs/passage/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png" width="560" alt="Explore embedded passages: John 3:16–18 appears in full, with links to the Berean Standard Bible and AO Lab below the text."></a>
+</p>
+
+To embed a passage **without tagging other references**, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).
 
 Want readers to choose a passage and translation? [Try the Bible reader and copy the complete HTML](https://bible-sdk.com/docs/reader/).
 
