@@ -860,6 +860,30 @@ const passage = await Effect.runPromise(program);</textarea>
         </sensible-code></div>
         <p>To skip a section, add <code>data-scripture-inline-ignore</code>. The reference finder already skips links, form fields, <code>code</code>, <code>pre</code> and notes inside <a href="#interleaf"><code>interleaf-passage</code></a>.</p>
         <details>
+          <summary>Match reference links and cards to your site</summary>
+          <div class="stack">
+            <p>Use <code>data-theme="light"</code> with this light background to keep red letters and notes readable on dark devices. The 0.16.0 release does not support card theming.</p>
+            <sensible-code language="css" data-wrap="true"><textarea readonly>:root {
+  --scripture-link-color: #276452;
+  --scripture-link-decoration-style: solid;
+  --scripture-card-background: #faf7f0;
+  --scripture-card-color: #342b24;
+  --scripture-card-muted-color: #655b50;
+  --scripture-card-border-color: #ded5c6;
+  --scripture-card-radius: 12px;
+  --scripture-card-shadow: 0 8px 32px #342b2414;
+  --scripture-card-width: 420px;
+}
+scripture-card {
+  --scripture-font-size: 18px;
+  --scripture-line-height: 1.7;
+}</textarea></sensible-code>
+            <p>Links inherit text color and switch from dotted to solid on hover. A custom underline style applies in both states, even in link mode. Scope link styles to an article if desired. Cards mount under <code>body</code>, so style them on <code>:root</code> or <code>scripture-card</code>.</p>
+            <p>Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set <a href="#passage">passage typography</a> on <code>scripture-card</code> (17px text, 1.6 line height by default). <code>--scripture-max-width</code> limits the reading column inside the card.</p>
+            <p>For a live switch, call <code>finder.setTheme("dark")</code> on the result of <code>scriptureInline()</code> or <code>createScriptureCard()</code>. This updates open and future cards. Use <code>setTheme("auto")</code> to follow the system again. CSS overrides stay active, so switch fixed colors with the palette.</p>
+          </div>
+        </details>
+        <details>
           <summary>Options reference</summary>
           <div class="stack">
         <div class="table-scroll">
@@ -874,6 +898,7 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>data-yvp-api-host</code><br /><code>yvpApiHost</code></td><td>YouVersion's API</td><td>Another YouVersion API host, for testing.</td></tr>
             <tr><td><code>data-mode</code><br /><code>mode</code></td><td><code>card</code></td><td><code>card</code> opens a Scripture card; <code>link</code> links to route.bible.</td></tr>
             <tr><td><code>data-trigger</code><br /><code>trigger</code></td><td><code>click</code></td><td><code>hover</code> also opens cards on mouse hover.</td></tr>
+            <tr><td><code>data-theme</code><br /><code>theme</code></td><td><code>auto</code></td><td><code>light</code> or <code>dark</code> fixes the card palette. <code>auto</code> follows the system. Standalone passages keep their own theme.</td></tr>
             <tr><td><code>data-locale</code><br /><code>locale</code></td><td>Inherited</td><td>Interface language. The script sets the page default. JavaScript sets it for this instance’s cards.</td></tr>
             <tr><td><code>messages</code></td><td>Built-in catalog</td><td>JavaScript only. Override card and passage text, for example <code>messages: { "card.close": "Cerrar pasaje" }</code>.</td></tr>
             <tr><td><code>data-yvp-bible-version-id</code><br /><code>yvpBibleVersionId</code></td><td><code>3034</code></td><td>YouVersion-only alias. <code>bibleVersionId</code> takes precedence.</td></tr>

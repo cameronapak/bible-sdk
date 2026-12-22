@@ -79,8 +79,8 @@ const STYLES = `
   color: inherit;
   ${ROOT_TOKENS}
 }
-.scripture-root { --scripture-muted: #666; --scripture-red: #a52424; --scripture-note-bg: rgb(0 0 0 / 0.05); --scripture-popover-bg: #fff; --scripture-popover-fg: #1c1917; --scripture-popover-border: rgb(0 0 0 / 0.1); }
-.scripture-root[data-theme="dark"] { --scripture-muted: #aaa; --scripture-red: #ff9090; --scripture-note-bg: rgb(255 255 255 / 0.08); --scripture-popover-bg: #262423; --scripture-popover-fg: #f5f5f4; --scripture-popover-border: rgb(255 255 255 / 0.12); }
+.scripture-root { --scripture-muted: var(--si-card-muted, #666); --scripture-red: #a52424; --scripture-note-bg: rgb(0 0 0 / 0.05); --scripture-popover-bg: #fff; --scripture-popover-fg: #1c1917; --scripture-popover-border: rgb(0 0 0 / 0.1); }
+.scripture-root[data-theme="dark"] { --scripture-muted: var(--si-card-muted, #aaa); --scripture-red: #ff9090; --scripture-note-bg: rgb(255 255 255 / 0.08); --scripture-popover-bg: #262423; --scripture-popover-fg: #f5f5f4; --scripture-popover-border: rgb(255 255 255 / 0.12); }
 .scripture-bible {
   font: var(--scripture-font-size, 20px)/var(--scripture-line-height, 1.625) var(--scripture-font-family, Georgia, serif);
   max-width: var(--scripture-max-width, 32rem);
@@ -154,10 +154,13 @@ const STYLES = `
   --ss-rem: var(--scripture-font-size, 1.125rem);
   --ss-base-line-height: calc(var(--scripture-line-height, 1.5) * var(--ss-rem));
   --ss-font-serif: var(--scripture-font-family, "Noto Serif", serif);
+  background-color: var(--si-card-background, var(--ss-color-background));
+  color: var(--si-card-color, var(--ss-color-text));
   font-size: var(--ss-rem);
   font-family: var(--ss-font-serif);
   line-height: var(--scripture-line-height, 1.5);
 }
+.scripture-bible.api-bible :is(.v, .vp, sup[class^="v"]) { color: var(--si-card-muted, var(--ss-color-text-intense)); }
 :host([verse-numbers="hide"]) .api-bible :is(.v, .vp, .va) { display: none; }
 :host([red-letter="on"]) .api-bible .wj { color: var(--scripture-red); }
 :host([red-letter="off"]) .api-bible .wj { color: inherit; }
@@ -166,6 +169,7 @@ const STYLES = `
    are bible.css's own values, except the font: Untitled Serif is YouVersion's Bible typeface,
    but bible.css defaults to Source Serif 4. */
 [data-slot="yv-bible-renderer"] {
+  color: var(--si-card-color, var(--yv-foreground));
   --yv-reader-font-family: var(--scripture-font-family, "Untitled Serif", "Source Serif 4", serif);
   --yv-reader-font-size: var(--scripture-font-size, 20px);
   --yv-reader-line-height: var(--scripture-line-height, 1.625);
@@ -173,6 +177,7 @@ const STYLES = `
   /* bible.css caps each paragraph at this width. */
   --yv-container-lg: var(--scripture-max-width, 32rem);
 }
+[data-slot="yv-bible-renderer"] .yv-vlbl { color: var(--si-card-muted, var(--yv-muted-foreground)); }
 /* Content switches. CSS alone applies them, so toggling one never refetches or re-renders. */
 :host([verse-numbers="hide"]) .yv-vlbl { display: none; }
 :host([red-letter="off"]) .wj { color: inherit; }
@@ -197,10 +202,10 @@ const STYLES = `
   max-width: var(--scripture-max-width, 32rem);
   margin-block-start: 1rem;
   font: calc(var(--scripture-font-size, 20px) * 0.8)/1.5 var(--yv-font-sans, system-ui, sans-serif);
-  color: var(--yv-foreground);
+  color: var(--si-card-color, var(--yv-foreground));
 }
 .scripture-root > .scripture-citation:first-child { margin-block: 0 1rem; }
-.scripture-citation > .scripture-version { color: var(--yv-muted-foreground, var(--scripture-muted)); }
+.scripture-citation > .scripture-version { color: var(--si-card-muted, var(--yv-muted-foreground, var(--scripture-muted))); }
 .scripture-citation:has(> bible-sdk-share) { display: flex; align-items: center; gap: 0.35em; overflow-wrap: anywhere; }
 .scripture-citation > bible-sdk-share { flex: none; margin-block: -0.375rem; margin-inline-start: auto; }
 .scripture-root > bible-sdk-share { margin-block-start: 0.75rem; }
@@ -215,7 +220,7 @@ const STYLES = `
   margin-block-start: 1rem;
   overflow-wrap: anywhere;
   font: 0.8125rem/1.5 var(--yv-font-sans, system-ui, sans-serif);
-  color: var(--yv-muted-foreground, var(--scripture-muted));
+  color: var(--si-card-muted, var(--yv-muted-foreground, var(--scripture-muted)));
 }
 .scripture-root .scripture-attribution a { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 60%, transparent); text-underline-offset: 0.2em; }
 .scripture-root .scripture-attribution a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -364,6 +369,7 @@ export class ScripturePassage extends LocalizedElement {
 
   connectedCallback(): void {
     this.bindLocale();
+    this.applyTheme();
     this.cancelTheme = Effect.runCallback(Effect.all([
       listen(this.systemDark, "change", this.onSystemTheme),
       listen(this.ownerDocument, "visibilitychange", () => this.refreshExpired()),

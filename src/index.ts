@@ -1,4 +1,4 @@
-import { createScriptureCard, type CardOptions } from "./card";
+import { createScriptureCard, type CardOptions, type CardTheme } from "./card";
 import { Effect } from "effect";
 import { REF_CLASS, unwrapReferences, wrapReferences } from "./scan";
 import type { ReferenceLayout } from "./scripture-passage";
@@ -8,7 +8,7 @@ export type { Messages } from "./locales/en";
 
 export { findReferences, type FoundReference } from "./find";
 export { unwrapReferences, wrapReferences } from "./scan";
-export { createScriptureCard } from "./card";
+export { createScriptureCard, type CardTheme } from "./card";
 export { BIBLE_SDK_SHARE_TAG, ScriptureShare, defineShare } from "./share";
 export { renderAttribution, type PassageAttribution } from "./attribution";
 export { BIBLE_SDK_PASSAGE_INPUT_TAG, BIBLE_PASSAGE_INPUT_TAG, PASSAGE_INPUT_TAG, ScripturePassageInput, definePassageInput, type PassageInputDetail } from "./passage-input";
@@ -43,17 +43,19 @@ const linkStyles = `
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
-  color: inherit;
-  text-decoration: underline dotted;
+  color: var(--scripture-link-color, inherit);
+  text-decoration: underline var(--scripture-link-decoration-style, dotted);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
-.${REF_CLASS}:hover { text-decoration-style: solid; }`;
+.${REF_CLASS}:hover { text-decoration-style: var(--scripture-link-decoration-style, solid); }`;
 
 export type ScriptureInline = {
   /** The links that replaced each reference. */
   links: HTMLAnchorElement[];
+  /** Update open and future cards. Has no effect in link mode. */
+  setTheme(theme: CardTheme): void;
   /** Closes any card, removes the listeners, and turns the links back into plain text. */
   stop(): void;
 };
@@ -139,5 +141,5 @@ export function scriptureInline({
     yield* Effect.never;
   }).pipe(Effect.scoped, Effect.withSpan("scripture.references.watch")));
 
-  return { links, stop };
+  return { links, setTheme: theme => card?.setTheme(theme), stop };
 }

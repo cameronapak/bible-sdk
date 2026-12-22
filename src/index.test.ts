@@ -5,6 +5,46 @@ import { scriptureInline } from "./index";
 // MutationObserver callbacks run as a microtask after the change.
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
+it("changes the open card and its passage in place and remembers the palette for the next card", async () => {
+  Object.defineProperty(document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
+  document.body.innerHTML = "<p>John 3:16 and Psalm 23:1</p>";
+  let requests = 0;
+  const finder = scriptureInline({
+    theme: "dark",
+    provider: {
+      id: "fixture", defaultVersionId: "ED",
+      async getPassage() {
+        requests++;
+        return { html: "Words", attribution: "Publisher", version: { id: "ED", title: "Edition", abbreviation: "ED" } };
+      },
+    },
+  });
+  try {
+    finder.links[0].click();
+    const shadow = document.querySelector("scripture-card")!.shadowRoot!;
+    const passage = shadow.querySelector("si-passage")!;
+    const content = passage.shadowRoot!;
+    expect(shadow.querySelector('[role="dialog"]')?.getAttribute("data-theme")).toBe("dark");
+    expect(content.querySelector("[data-theme]")?.getAttribute("data-theme")).toBe("dark");
+    await new Promise(resolve => passage.addEventListener("scripture-load", resolve, { once: true }));
+    const share = content.querySelector("bible-sdk-share")!;
+    expect(share.getAttribute("theme")).toBe("dark");
+    finder.setTheme("light");
+    await settle();
+    expect(shadow.querySelector('[role="dialog"]')?.getAttribute("data-theme")).toBe("light");
+    expect(share.isConnected).toBe(true);
+    expect(share.getAttribute("theme")).toBe("light");
+    expect(requests).toBe(1);
+    finder.links[1].click();
+    expect(shadow.querySelector("si-passage")?.getAttribute("theme")).toBe("light");
+    finder.setTheme("auto");
+    const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    expect(shadow.querySelector("si-passage")?.getAttribute("theme")).toBe(system);
+  } finally {
+    finder.stop();
+  }
+});
+
 it("offers a translation-neutral link and sharing in cards unless disabled", async () => {
   Object.defineProperty(document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
   document.body.innerHTML = "<p>Rom 8:28-30</p>";

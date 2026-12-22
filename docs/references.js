@@ -1,30 +1,6 @@
 import { unwrapReferences, wrapReferences } from "../src/scan";
 import { showCode } from "./code";
 
-// The SDK follows the OS. Only the docs preview has a manual theme override.
-const syncTheme = () => {
-  const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
-  const card = document.querySelector("scripture-card")?.shadowRoot.querySelector('.card:not([data-state="closing"])');
-  if (!card) return;
-  card.style.setProperty("--bg", "var(--sheet)");
-  card.style.setProperty("--fg", "var(--foreground)");
-  card.style.setProperty("--muted", "var(--sub)");
-  card.style.setProperty("--hover", "var(--tint)");
-  card.querySelector("si-passage").setAttribute("theme", theme);
-};
-new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ["class"] });
-// The host is added on first open and its shadow content is replaced for each reference.
-const cardObserver = new MutationObserver(syncTheme);
-new MutationObserver(() => {
-  cardObserver.disconnect();
-  const root = document.querySelector("scripture-card")?.shadowRoot;
-  if (root) {
-    cardObserver.observe(root, { childList: true });
-    syncTheme();
-  }
-}).observe(document.body, { childList: true });
-syncTheme();
-
 // References: only the demo frame is scanned, so names in these docs stay plain text.
 // Each mode button stops the script and starts it again with the new options, without a reload.
 let mode = "card";
@@ -34,6 +10,8 @@ const modes = document.getElementById("mode-picker");
 const root = document.getElementById("references-demo");
 let links = referencesOn.checked ? wrapReferences(root) : [];
 let references;
+const pageTheme = () => document.documentElement.classList.contains("dark") ? "dark" : "light";
+new MutationObserver(() => references?.setTheme(pageTheme())).observe(document.documentElement, { attributeFilter: ["class"] });
 let activation = 0;
 // The links work on their own. Load the card runtime only for an ordinary click
 // or when the reader turns on hover. Keep the original anchors and keyboard focus.
@@ -45,7 +23,7 @@ async function activate(link) {
     document.getElementById("card-status").textContent = "Cards couldn’t load. Choose Link to open references on route.bible.";
     return;
   }
-  references = sdk.scriptureInline({ mode, trigger, root, watch: false });
+  references = sdk.scriptureInline({ mode, trigger, root, theme: pageTheme(), watch: false });
   if (link) link.click();
   else if (matchMedia("(hover: hover)").matches) {
     root.querySelector("a:hover")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
