@@ -1,5 +1,31 @@
 # @faith-tools/bible-sdk
 
+## 0.16.0
+
+### Minor Changes
+
+- ed8cd5f: AO Lab and bible-api.com now identify verse fragments in passage HTML with `data-scripture-passage-id`. Apps can locate Scripture without parsing visible verse numbers and keep their own annotations.
+- ed8cd5f: Check a translation before retrieving Scripture with `client.getUsage({ versionId })` on `/data` and `/data/effect`. All five built-in providers return source-linked guidance on commercial display, storage, caching, AI, attribution, reporting and reader privacy.
+- ed8cd5f: Request a same-book passage such as `ISA.52.13-53.12` through any built-in provider in one SDK call. Data and displays preserve provider formatting, one attribution and the earliest applicable cache deadline. The SDK rejects spans over 150 chapters. API.Bible retains its 200-verse limit and one FUMS token per response. Each hosted bible-api.com provider instance now returns `rate_limit` before sending a 16th request in 30 seconds, including discovery and single chapters.
+  
+  AO Lab checks declared chapter counts. Cross-chapter API.Bible responses need a matching `verseCount`. YouVersion and fetch.bible also load publisher HTML to verify cross-chapter text even when notes are off.
+  
+  YouVersion recognizes HTML character references and alternate verse labels when matching Scripture and notes. fetch.bible checks each displayed verse against its text slot and rejects whole chapters with inconsistent lengths.
+- ed8cd5f: Show a data passage's notice and HTTP(S) links without another request using `renderAttribution`.
+- 7d24223: Set `baseUrl` on `createAOLabProvider` or `createFetchBibleProvider` to read from your own collection. Set `stylesheetUrl` on fetch.bible to serve its browser styles locally too. Hosted defaults remain unchanged.
+- 63ac010: Localize Scripture cards, passages and both inputs in English, Spanish, Arabic and Japanese. Use `lang`, `data-locale` or application messages without changing the selected Bible version. Keep publisher notices visible and localize the provider credit.
+  
+  Show the Bible source’s reference in passages and cards. Set `passage-input-id` on a translation picker to keep a passage input’s book names in sync, or assign the edition’s `listBooks` result to `books` directly. When fetch.bible lacks a local title, use its manifest name or the book ID.
+
+### Patch Changes
+
+- c5a9d85: Preserve custom provider link descriptions when the interface language changes. Show the full license notice when a hosted bible-api.com `web` response has an unexpected translation name.
+- ed8cd5f: Keep the reference finder from turning Bible references inside `<interleaf-passage>` into links, including notes added after the page loads.
+- 0fbaf36: Use a middle dot for short credits and a separate provider line below publisher notices in passages and cards. Underline translation names and provider links on hover or keyboard focus, and keep them underlined on touchscreens. YouVersion data and displays now return the publisher notice without an added brand credit.
+- a93cd7d: Start the README with key-free JavaScript and HTML examples and put component options in expandable tables.
+  
+  Explain how to recover from passage loading errors without exposing provider diagnostics.
+
 ## 0.15.0
 
 ### Minor Changes
