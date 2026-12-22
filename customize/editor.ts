@@ -39,12 +39,12 @@ const underlineDefaults = {
   offset: (field("offset") as HTMLInputElement).defaultValue,
 };
 (field("shadow") as HTMLSelectElement).add(new Option("Subtle", presets.Shadcn.shadow));
-const demos = new Set<string>();
+const demos = new Map<string, HTMLButtonElement>();
 const titles = new Map<string, string>();
 function addDemo(id: string, name: string, label: string) {
-  demos.add(id);
   titles.set(id, name);
   const button = document.createElement("button");
+  demos.set(id, button);
   button.dataset.variant = "outline";
   button.textContent = label;
   button.title = name;
@@ -76,8 +76,14 @@ picker.addEventListener("scripture-versions-load", async event => {
   catalogLoaded = true;
   titles.clear();
   for (const item of versions) titles.set(item.id, item.title);
+  for (const [id, button] of demos) {
+    if (titles.has(id)) continue;
+    button.remove();
+    demos.delete(id);
+  }
   // The picker has already loaded the provider's catalog. No Scripture is fetched here.
   for (const [id, name, language, label, english, source] of reviewed) {
+    if (!titles.has(id)) continue;
     const item = await Effect.runPromise(Effect.option(aoLabEdition(id)));
     if (item._tag === "None") continue;
     const { version, rights } = item.value;
@@ -154,7 +160,7 @@ function restore(hash: string) {
   const params = new URLSearchParams(hash.slice(1));
   editor.reset();
   const id = params.get("version");
-  if (id !== version.value) requestedVersion = "BSB";
+  requestedVersion = "BSB";
   version.value = id && validId.test(id) ? id : "BSB";
   const name = params.get("preset");
   applyPreset(name && Object.hasOwn(presets, name) ? name as Preset : "Paper");
@@ -330,7 +336,12 @@ editor.onchange = event => {
 new ResizeObserver(widthHint).observe(frame);
 frame.onload = update;
 restore(location.hash);
-window.addEventListener("hashchange", () => { restore(location.hash); undo.disabled = true; });
+const install = document.querySelector<HTMLDialogElement>("#install")!;
+window.addEventListener("hashchange", () => {
+  if (install.open) install.close();
+  restore(location.hash);
+  undo.disabled = true;
+});
 document.getElementById("copy-link")!.onclick = async () => {
   save();
   try {
@@ -340,7 +351,6 @@ document.getElementById("copy-link")!.onclick = async () => {
     copyStatus.textContent = "Copy the design link from your address bar.";
   }
 };
-const install = document.querySelector<HTMLDialogElement>("#install")!;
 document.getElementById("replace-version")!.onclick = () => {
   install.close();
   version.click();

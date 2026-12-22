@@ -99,6 +99,21 @@ it("keeps catalog selections in embeds and shared designs before checking previe
   expect(install.textContent).toContain('data-bible-version-id="BSB"');
 });
 
+it("requires fresh interaction and closes old install instructions when following another design", () => {
+  const install = document.querySelector<HTMLDialogElement>("#install")!;
+  install.showModal = () => { install.open = true; };
+  install.close = () => { install.open = false; };
+  document.querySelector<HTMLDialogElement>("#catalog")!.close = vi.fn();
+  visit("#trigger=hover");
+  click('#quick-picks button[title="American Standard Version"]');
+  expect(preview.options.bibleVersionId).toBe("eng_asv");
+  click(".install");
+  expect(install.open).toBe(true);
+  visit("#version=eng_asv&trigger=click");
+  expect(preview.autoOpen).toBe(false);
+  expect(install.open).toBe(false);
+});
+
 it("only previews reviewed editions whose catalog rights still match", async () => {
   const license = { publicDomain: true, commercialUse: "allowed", derivatives: "allowed", attribution: "not-required", copyleft: false };
   const translations = [
@@ -121,7 +136,7 @@ it("only previews reviewed editions whose catalog rights still match", async () 
   await vi.waitFor(() => expect(preview.options.bibleVersionId).toBe("spa_r09"));
   expect(preview.autoOpen).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(document.querySelectorAll("#quick-picks button")).toHaveLength(4);
+  expect(Array.from(document.querySelectorAll("#quick-picks button"), button => button.textContent)).toEqual(["BSB", "ASV", "Español"]);
   click("#quick-picks button:last-child");
   expect(preview.autoOpen).toBe(true);
   for (const id of ["fra_lsg", "deu_l12"]) {
