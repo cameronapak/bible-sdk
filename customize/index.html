@@ -88,10 +88,14 @@
             <legend>Reading</legend>
             <label>Open on<select name="trigger"><option value="click">Click</option><option value="hover">Hover or tap</option></select></label>
             <label>Reference<select name="reference"><option value="heading">Heading</option><option value="citation">Citation</option><option value="quote">Quote</option><option value="none">None</option></select></label>
-            <label class="edition">Demo Bible<select name="version" aria-describedby="catalog privacy"></select></label>
-            <p id="catalog">This demo shows three AO Lab translations. Bible SDK also supports YouVersion, fetch.bible, bible-api.com and API.Bible.</p>
-            <p><a href="/docs/version-input/" target="_blank" rel="noopener">Browse translations ↗</a> · <a href="/docs/providers/" target="_blank" rel="noopener">Compare providers ↗</a></p>
-            <p id="privacy">BSB is a local example. Previewing other translations sends the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
+            <div class="bar translation">
+              <label for="version">Translation</label>
+              <button type="button" id="search" data-variant="ghost" aria-haspopup="dialog" aria-controls="catalog">Search all translations</button>
+            </div>
+            <select id="version" name="version" aria-describedby="privacy"></select>
+            <p id="sample" role="status" hidden></p>
+            <p id="privacy">Search loads AO Lab’s catalog. BSB is local. Previewing ASV or World English Bible Classic sends the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
+            <p>Bible SDK also supports YouVersion, fetch.bible, bible-api.com and API.Bible. <a href="/docs/providers/" target="_blank" rel="noopener">Compare providers ↗</a></p>
             <label>Publisher notes<input type="checkbox" role="switch" name="notes" checked /></label>
             <label>Share button<input type="checkbox" role="switch" name="share" checked /></label>
           </fieldset>
@@ -100,14 +104,19 @@
         </form>
       </div>
     </main>
-    <dialog aria-labelledby="title">
+    <dialog id="install" aria-labelledby="title">
       <form method="dialog" class="bar"><h2 id="title">Add to your site</h2><button data-variant="ghost">Close</button></form>
       <p id="local" hidden>Theming isn’t on the CDN yet. <a href="/customize/bible-sdk.js" download="bible-sdk.js">Download bible-sdk.js</a> and place it beside your HTML file. <a href="https://github.com/cameronapak/bible-sdk">View source ↗</a></p>
       <p>Paste once before <code>&lt;/body&gt;</code>, replacing any previous Bible SDK script. Write John 3:16 in a paragraph to try it.</p>
       <p class="warning" hidden></p>
       <div id="markup"></div>
       <p>Check the link on your page. Your site’s link styles can override the color or underline.</p>
-      <p>Opening a card contacts AO Lab. For another translation, set <code>data-bible-version-id</code> to its <a href="/docs/version-input/">AO Lab ID</a>. <a href="/docs/providers/">Other providers</a> have their own setup and IDs. <a href="/docs/permissions/">Check translation permissions</a> before publishing.</p>
+      <p>Opening a card contacts AO Lab. <a href="/docs/providers/">Other providers</a> have their own setup and IDs. <a href="/docs/permissions/">Check translation permissions</a> before publishing.</p>
+    </dialog>
+    <dialog id="catalog" aria-labelledby="catalog-title">
+      <form method="dialog" class="bar"><h2 id="catalog-title">Search translations</h2><button data-variant="ghost">Close</button></form>
+      <p>Choose an AO Lab translation for your embed. Live previews are available for BSB, ASV and World English Bible Classic.</p>
+      <bible-sdk-version-input language="all" value="" placeholder="Name, abbreviation or language"></bible-sdk-version-input>
     </dialog>
   </body>
 </html>

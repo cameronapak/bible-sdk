@@ -77,6 +77,26 @@ it("checks the actual page contrast without exporting the preview page", () => {
   expect(preview.page).toBe("#ffffff");
 });
 
+it("keeps catalog selections in embeds and shared designs without previewing unreviewed text", () => {
+  const picker = document.querySelector("bible-sdk-version-input")!;
+  const install = document.querySelector<HTMLDialogElement>("#install")!;
+  install.showModal = vi.fn();
+  document.querySelector<HTMLDialogElement>("#catalog")!.close = vi.fn();
+  const bibleVersion = { id: "spa_r09", title: "Reina Valera 1909" };
+  picker.dispatchEvent(new CustomEvent("change", { detail: { bibleVersion } }));
+  expect(location.hash).toBe("#version=spa_r09");
+  expect(preview.options.bibleVersionId).toBe("BSB");
+  expect(document.querySelector("#sample")!.textContent).toContain("spa_r09");
+  click("#undo");
+  expect(location.hash).toBe("");
+  visit("#version=spa_r09");
+  click(".install");
+  expect(install.textContent).toContain('data-bible-version-id="spa_r09"');
+  visit("#version=BSB%22%20onload%3D%22bad");
+  click(".install");
+  expect(install.textContent).toContain('data-bible-version-id="BSB"');
+});
+
 it("only restores known settings and waits for interaction before loading a shared translation", () => {
   visit("#preset=constructor&font=invalid&trigger=invalid&link=invalid&notes=off&version=eng_asv");
   expect(preview.options).toMatchObject({ bibleVersionId: "eng_asv", trigger: "click", notes: false });

@@ -2,6 +2,7 @@ import "@faith-tools/sensible-ui/code";
 import { showCode } from "../docs/code";
 import { cdn, sources } from "../docs/examples";
 import type { ReferenceLayout, Trigger } from "../src/index";
+import { defineVersionInput, type VersionInputDetail } from "../src/version-input";
 
 const presets = {
   Paper: {
@@ -36,7 +37,38 @@ const underlineDefaults = {
   offset: (field("offset") as HTMLInputElement).defaultValue,
 };
 (field("shadow") as HTMLSelectElement).add(new Option("Subtle", presets.Shadcn.shadow));
-for (const [id, name] of sources["ao-lab"].editions) version.add(new Option(name, id));
+const demos = sources["ao-lab"].editions;
+for (const [id, name] of demos) version.add(new Option(name, id));
+
+const catalog = document.querySelector<HTMLDialogElement>("#catalog")!;
+const picker = document.querySelector("bible-sdk-version-input")!;
+document.getElementById("search")!.onclick = () => {
+  // Connecting the picker loads the catalog, so only upgrade it on request.
+  defineVersionInput();
+  picker.value = "";
+  catalog.showModal();
+  picker.focus();
+};
+picker.addEventListener("scripture-versions-load", () => {
+  if (catalog.open) picker.focus();
+});
+
+function selectVersion(id: string, title?: string) {
+  // Shared links and catalog IDs both reach the copyable script attribute.
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(id)) return false;
+  const option = Array.from(version.options).find(item => item.value === id);
+  if (!option) version.add(new Option(title ?? id, id));
+  else if (title && option.text === id) option.text = title;
+  version.value = id;
+  return true;
+}
+
+picker.addEventListener("change", event => {
+  const { bibleVersion } = (event as CustomEvent<VersionInputDetail>).detail;
+  if (!bibleVersion || !selectVersion(bibleVersion.id, bibleVersion.title)) return;
+  catalog.close();
+  version.dispatchEvent(new Event("change", { bubbles: true }));
+});
 
 type Preset = keyof typeof presets;
 let preset: Preset = "Paper";
@@ -84,7 +116,8 @@ function restore(hash: string) {
   for (const control of controls) {
     const value = params.get(control.name);
     if (value === null) continue;
-    if (control instanceof HTMLSelectElement) {
+    if (control === version) selectVersion(value);
+    else if (control instanceof HTMLSelectElement) {
       if (Array.from(control.options).some(option => option.value === value)) control.value = value;
     } else if (control.type === "checkbox") control.checked = value !== "off";
     else if (control.type === "color" && /^#[a-f0-9]{6}$/i.test(value)) control.value = value;
@@ -155,8 +188,9 @@ scripture-card {
   --scripture-font-family: ${value("font")};
   --scripture-font-size: ${value("size")}px;
 }`;
+  const bibleVersionId = demos.find(([id]) => id === version.value)?.[0] ?? "BSB";
   const options = {
-    theme, bibleVersionId: version.value, trigger: value("trigger") as Trigger,
+    theme, bibleVersionId, trigger: value("trigger") as Trigger,
     reference: value("reference") as ReferenceLayout, notes: values.has("notes"), share: values.has("share"),
   } as const;
   const page = value("page");
@@ -172,7 +206,7 @@ scripture-card {
   if (!matchLink.checked) ratios.push(["Underline", contrast(value("decoration"), page)]);
   const low = ratios.filter(([, ratio]) => ratio < 4.5).map(([name, ratio]) => `${name} ${ratio.toFixed(2)}:1`);
   // A shared URL alone must never send the recipient's IP to a provider.
-  const autoOpen = options.trigger === "click" && (version.value === "BSB" || version.value === requestedVersion);
+  const autoOpen = options.trigger === "click" && (bibleVersionId === "BSB" || bibleVersionId === requestedVersion);
   return { css, options, page, ink, pageFont, autoOpen, low };
 }
 export type Preview = ReturnType<typeof settings>;
@@ -191,6 +225,9 @@ function update() {
   const edited = !matchLink.checked || Object.entries({ ...presets[preset], ...underlineDefaults }).some(([key, value]) => key !== "page" && field(key).value !== String(value));
   document.getElementById("style-label")!.textContent = edited ? `${preset} · Customized` : "Starting style";
   const detail = settings();
+  const sample = document.getElementById("sample")!;
+  sample.hidden = detail.options.bibleVersionId === version.value;
+  sample.textContent = sample.hidden ? "" : `Your embed uses ${version.value}. The preview shows BSB because only three translations are cleared for this demo.`;
   for (const range of editor.querySelectorAll<HTMLInputElement>("input[type=range]")) {
     const unit = range.name === "offset" ? "em" : "px";
     range.nextElementSibling!.textContent = `${range.value}${unit}`;
@@ -257,11 +294,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".install")) b
   document.getElementById("local")!.hidden = !local;
   showCode("markup", "html", ["<style>", css, "</style>", "<script",
     `  src="${local ? "./bible-sdk.js" : cdn}"`,
-    `  data-theme="${options.theme}"`, `  data-bible-version-id="${options.bibleVersionId}"`,
+    `  data-theme="${options.theme}"`, `  data-bible-version-id="${version.value}"`,
     `  data-trigger="${options.trigger}"`, `  data-reference="${options.reference}"`,
     ...(!options.notes ? ['  data-notes="hide"'] : []),
     ...(!options.share ? ['  data-share="false"'] : []),
     "></script>",
   ]);
-  document.querySelector("dialog")!.showModal();
+  document.querySelector<HTMLDialogElement>("#install")!.showModal();
 };
