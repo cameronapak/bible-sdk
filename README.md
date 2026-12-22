@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://bible-sdk.com/docs/references/"><strong>Try the tagger</strong></a> ·
+  <a href="https://bible-sdk.com/customize/"><strong>Customize Scripture cards</strong></a> ·
   <a href="#add-scripture-to-your-website">Embed Scripture</a> ·
   <a href="#build-with-bible-data">Use&nbsp;JavaScript</a> ·
   <a href="#choose-a-bible-provider">Compare&nbsp;providers</a>
@@ -28,6 +29,16 @@ Your sermon notes say “Read John 3:16 and Rom 8:28-30 together.” With one sc
 1. Open the [Bible tagger demo](https://bible-sdk.com/docs/references/) and select **John 3:16**. A Scripture card opens beside the reference.
 2. Close the card and select **Rom 8:28-30** to read all three verses.
 3. Using a mouse? Close the card, choose **Card on hover** and point to another reference.
+
+### Match your website
+
+Choose a starting style, then adjust the colors, typography, underline and translation in the [card customizer](https://bible-sdk.com/customize/). Select **Get embed code** for the script and CSS.
+
+| [Paper](https://bible-sdk.com/customize/#preset=Paper) | [Night](https://bible-sdk.com/customize/#preset=Night) | [shadcn](https://bible-sdk.com/customize/#preset=Shadcn) |
+| :---: | :---: | :---: |
+| [![Paper: cream card with a serif typeface](https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/card-paper.png)](https://bible-sdk.com/customize/#preset=Paper) | [![Night: navy card with light text](https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/card-night.png)](https://bible-sdk.com/customize/#preset=Night) | [![shadcn: white card with a system typeface](https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/card-shadcn.png)](https://bible-sdk.com/customize/#preset=Shadcn) |
+
+### Use the default style
 
 Try it on your site by pasting this just before `</body>`. **No API key required.** The examples use the Berean Standard Bible (BSB) from [AO Lab](https://bible.helloao.org/docs/).
 

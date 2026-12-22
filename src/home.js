@@ -1,4 +1,5 @@
 import { psalmCode, sources } from "../docs/examples";
+import { cardCss, presetButtons, presets } from "../customize/presets";
 
 // The old single-page manual was linked directly from bookmarks and README examples.
 function followHash() {
@@ -15,6 +16,25 @@ document.querySelector('a[href="#agents"]').onclick = () => (document.querySelec
 const scheme = matchMedia("(prefers-color-scheme: dark)");
 scheme.onchange = () => document.documentElement.classList.toggle("dark", scheme.matches);
 document.querySelector("#theme").onclick = () => document.documentElement.classList.toggle("dark");
+
+const sermon = document.querySelector("#card-styles iframe");
+const customize = document.querySelector("#card-styles a");
+const markPreset = presetButtons(preview);
+let selected = "Paper";
+function preview(name) {
+  const style = presets[name];
+  const dark = name === "Night";
+  selected = name;
+  markPreset(name);
+  customize.hash = `preset=${name}`;
+  sermon.contentWindow.dispatchEvent(new CustomEvent("preview", { detail: {
+    css: cardCss(key => style[key]), page: style.page, ink: dark ? "#ffffff" : "#000000", pageFont: style.font,
+    options: { theme: dark ? "dark" : "light", bibleVersionId: "BSB", trigger: "click", reference: "heading", notes: true, share: true },
+    autoOpen: true,
+  } }));
+}
+sermon.onload = () => preview(selected);
+preview(selected);
 
 const form = document.querySelector("#translations");
 const select = form.querySelector("select");

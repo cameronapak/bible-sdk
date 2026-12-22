@@ -244,6 +244,11 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 @media (width > 940px) { .hero .verse { min-height: 36rem; } }
 .intro p { max-width: 43ch; }
 .quick { display: inline-block; font-size: 14px; padding-block: 12px; margin-top: 8px; color: var(--sub); }
+.quick a { display: inline-block; color: var(--foreground); font-weight: 550; }
+#card-styles { border-bottom: 1px solid var(--border); padding-block: 48px; }
+#card-styles p { margin-block: 16px 24px; max-width: 44ch; }
+#card-styles iframe { width: 100%; height: 460px; border: 1px solid var(--border); border-radius: 18px; background: var(--tint); }
+#presets { margin-bottom: 24px; max-width: 390px; }
 .demo p { margin: 16px 0; font-size: 17px; max-width: 44ch; }
 .demo .install { margin-top: 28px; }
 .compare h2 { font-size: clamp(27px, 3vw, 36px); }
@@ -304,9 +309,12 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
   .actions a.button { flex: 1; }
 }
 
-@media (max-width: 530px) {
+@media (max-width: 740px) {
+  header { position: relative; }
   nav { width: 100%; justify-content: space-between; gap: 4px; }
+  nav a:has(img) { position: absolute; right: 0; top: 12px; }
   nav img { width: clamp(126px, 40vw, 174px); height: auto; }
+  #card-styles { padding-block: 32px; gap: 24px; }
 }
 
 @media (max-width: 370px) {

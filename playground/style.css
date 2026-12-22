@@ -135,3 +135,13 @@ main:has([data-mode=live]) #search-json:empty::after { content: "Run a live sear
   #inspector { border: none; padding: 16px; }
   body:has(#reader[inert]) { overflow: hidden; }
 }
+@media (width < 430px) {
+  #inspect svg { display: none; }
+  header { gap: 8px; font-size: 13px; }
+}
+@media (width < 380px) {
+  header .brand svg { display: none; }
+  header .brand { font-size: 15px; white-space: nowrap; }
+  #inspect { padding-inline: 5px; }
+  header { gap: 5px; }
+}

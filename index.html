@@ -17,7 +17,7 @@
     </script>
     <script type="module" src="/src/home.js"></script>
   </head>
-  <body>
+  <body tabindex="-1">
     <div class="wrap">
       <header>
         <div class="brand">
@@ -27,6 +27,8 @@
           Bible SDK
         </div>
         <nav>
+          <a href="/playground/">Explorer</a>
+          <a href="/customize/">Customize</a>
           <a href="/docs/">Docs</a>
           <a href="#agents">For agents</a>
           <a href="https://github.com/cameronapak/bible-sdk">
@@ -62,7 +64,7 @@
               <a class="button" href="/playground/">Try Explorer →</a>
               <a class="button" data-variant="outline" href="/docs/">Read the docs</a>
             </div>
-            <a class="quick" href="/docs/getting-started/">No build step? Copy the HTML script tag →</a>
+            <div class="quick">Adding Bible references to your website? <a href="/customize/">Customize Scripture cards →</a></div>
           </section>
           <div class="verse">
             <svg class="art" viewBox="0 0 500 228" aria-hidden="true">
@@ -127,6 +129,15 @@
             <a href="#compare">Compare providers ↓</a>
           </section>
         </div>
+        <section class="split" id="card-styles">
+          <div>
+            <h2>Make Scripture feel at home on your website.</h2>
+            <p>Turn Bible references into cards that open right where people are reading. Try a style, then select John 3:16 in the sermon to open or close the card.</p>
+            <div id="presets" role="group" aria-label="Scripture card style"></div>
+            <a class="button" href="/customize/">Customize this style →</a>
+          </div>
+          <iframe loading="lazy" title="Sample sermon with an interactive Scripture card" src="/customize/sermon.html"></iframe>
+        </section>
         <section class="demo" id="example">
           <div class="split">
             <div>
@@ -140,6 +151,7 @@
                 <button data-variant="outline" data-copy="command" aria-label="Copy install command">Copy</button>
               </div>
               <output for="command"></output>
+              <a class="quick" href="/docs/getting-started/">No build step? Copy the HTML script tag →</a>
               <small>
                 For a custom layout, use <a href="/docs/"><code>getPassage()</code></a>
                 and show the returned attribution and links below the text. Keep publisher notices intact.

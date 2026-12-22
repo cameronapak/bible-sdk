@@ -5,25 +5,7 @@ import { cdn, sources } from "../docs/examples";
 import type { ReferenceLayout, Trigger } from "../src/index";
 import { aoLabEdition, type BibleVersion } from "../src/providers";
 import { defineVersionInput, type VersionInputDetail } from "../src/version-input";
-
-const presets = {
-  Paper: {
-    page: "#f3ecdc", background: "#fffbf2", text: "#37281b", muted: "#70583f", border: "#d9c9ad", link: "#805124",
-    radius: 10, shadow: "0 10px 30px #70583f20", width: 380, size: 19, font: "Georgia, serif", line: "dotted",
-  },
-  Journal: {
-    page: "#f7f8fa", background: "#ffffff", text: "#152e3d", muted: "#516572", border: "#9fb4bf", link: "#00635d",
-    radius: 3, shadow: "none", width: 420, size: 17, font: "Arial, sans-serif", line: "solid",
-  },
-  Night: {
-    page: "#101824", background: "#1c2a40", text: "#f5f8ff", muted: "#b3c7e2", border: "#3b506e", link: "#8fe7d3",
-    radius: 22, shadow: "0 12px 40px #0004", width: 400, size: 20, font: "Georgia, serif", line: "solid",
-  },
-  Shadcn: {
-    page: "#fafafa", background: "#ffffff", text: "#09090b", muted: "#71717a", border: "#e4e4e7", link: "#18181b",
-    radius: 12, shadow: "0 1px 3px #0000001a, 0 1px 2px -1px #0000001a", width: 360, size: 16, font: "system-ui, sans-serif", line: "solid",
-  },
-};
+import { cardCss, presetButtons, presets, type Preset } from "./presets";
 
 const editor = document.querySelector("form")!;
 document.getElementById("theme")!.onclick = () => {
@@ -118,9 +100,12 @@ picker.addEventListener("change", event => {
   if (bibleVersion) chooseVersion(bibleVersion.id, bibleVersion.title);
 });
 
-type Preset = keyof typeof presets;
 let preset: Preset = "Paper";
-const choices = editor.querySelectorAll<HTMLButtonElement>("#presets button");
+const markPreset = presetButtons(name => {
+  applyPreset(name);
+  update();
+  save();
+});
 const controls = editor.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select");
 const undo = editor.querySelector<HTMLButtonElement>("#undo")!;
 const copyStatus = document.getElementById("copy-status")!;
@@ -133,19 +118,7 @@ function applyPreset(name: Preset) {
   for (const [key, value] of Object.entries({ ...presets[name], ...underlineDefaults })) {
     if (key !== "page") field(key).value = String(value);
   }
-  for (const item of choices) item.setAttribute("aria-pressed", String(item.value === name));
-}
-
-for (const button of choices) {
-  const name = button.value as Preset;
-  const style = presets[name];
-  const sample = button.querySelector("span")!;
-  Object.assign(sample.style, { background: style.page, color: style.link, fontFamily: style.font });
-  button.onclick = () => {
-    applyPreset(name);
-    update();
-    save();
-  };
+  markPreset(name);
 }
 
 function syncPage() {
@@ -221,24 +194,7 @@ function settings() {
   const value = (key: string) => String(values.get(key));
   const background = value("background");
   const theme = contrast(background, red.light) >= contrast(background, red.dark) ? "light" : "dark";
-  const css = `:root {
-  --scripture-link-color: ${value("link")};
-  --scripture-link-decoration-style: ${value("line")};
-  --scripture-link-decoration-color: ${matchLink.checked ? "currentColor" : value("decoration")};
-  --scripture-link-decoration-thickness: ${value("thickness")}px;
-  --scripture-link-underline-offset: ${value("offset")}em;
-  --scripture-card-background: ${background};
-  --scripture-card-color: ${value("text")};
-  --scripture-card-muted-color: ${value("muted")};
-  --scripture-card-border-color: ${value("border")};
-  --scripture-card-radius: ${value("radius")}px;
-  --scripture-card-shadow: ${value("shadow")};
-  --scripture-card-width: ${value("width")}px;
-}
-scripture-card {
-  --scripture-font-family: ${value("font")};
-  --scripture-font-size: ${value("size")}px;
-}`;
+  const css = cardCss(value, matchLink.checked ? "currentColor" : value("decoration"), value("thickness"), value("offset"));
   const missing = catalogLoaded && !titles.has(version.value);
   const bibleVersionId = !missing && demos.has(version.value) ? version.value : "BSB";
   const options = {

@@ -32,11 +32,6 @@ button { min-height: 44px; border-radius: 999px; padding-inline: 17px; font-fami
 #undo:disabled { opacity: .55; cursor: default; }
 .actions { border-top: 1px solid var(--border); padding: 12px 0; flex-wrap: wrap; }
 .actions button { margin: 0; padding-inline: 10px; }
-#presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-#presets button { display: block; height: auto; padding: 6px; color: inherit; background: var(--sheet); border: 1px solid var(--border); font-size: 13px; border-radius: 18px; }
-#presets span { display: block; font: 26px/2 serif; border-radius: 12px; margin-bottom: 4px; }
-#presets button:hover { background: var(--tint); }
-#presets [aria-pressed=true] { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
 .workspace form, fieldset { display: block; }
 fieldset { border: 0; border-top: 1px solid var(--border); border-radius: 0; margin: 22px 0; padding: 18px 0 0; min-width: 0; }
 legend { float: left; padding: 0; margin-bottom: 8px; color: inherit; }
