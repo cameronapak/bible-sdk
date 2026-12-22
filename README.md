@@ -1,17 +1,30 @@
 <h1 align="center"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/public/favicon.svg" width="36" height="36" align="top" alt=""> Bible SDK</h1>
 
 <p align="center">
-  <strong>Let readers open a verse without leaving your page.</strong><br>
-  An open source Bible tagger and JavaScript library for websites and apps.
+  <strong>Help people read Scripture in a language and translation they know.</strong>
 </p>
 
-<p align="center">
-  <a href="https://bible-sdk.com/docs/references/"><strong>Try the tagger</strong></a> ·
-  <a href="https://bible-sdk.com/customize/"><strong>Customize Scripture cards</strong></a> ·
-  <a href="#add-scripture-to-your-website">Embed Scripture</a> ·
-  <a href="#build-with-bible-data">Use&nbsp;JavaScript</a> ·
-  <a href="#choose-a-bible-provider">Compare&nbsp;providers</a>
-</p>
+“Can I read this in the translation my church uses?” For someone using your app, that’s a simple question. For you, it can mean changing Bible providers, rewriting your reader and working through a new publisher’s terms.
+
+We built **Bible SDK** so you can bring Scripture to your app or website without rebuilding it each time you [change providers](https://bible-sdk.com/docs/switch-providers/). One open source JavaScript API works with five providers. You choose the source and edition. [The SDK never silently substitutes another translation.](https://cameronpak.com/posts/new-project-bible-sdk)
+
+Each passage comes with attribution so you can keep the credit with the text. The SDK helps you [check the publisher’s terms](#check-usage-rights), but it can’t grant permission to use a translation.
+
+## What are you building?
+
+- [Build a reader](#let-readers-explore) with passage lookup and a translation picker.
+- [Work with Bible data](#build-with-bible-data) in your app or on your server.
+- [Embed a passage](#add-scripture-to-your-website) or [tag Bible references](#tag-bible-references) with [custom Scripture cards](https://bible-sdk.com/customize/).
+
+## Let readers explore
+
+In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with AO Lab**. Type `Romans 8:28` in **Passage** and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
+
+The [passage input](https://bible-sdk.com/docs/passage-input/) turns a reference into a passage ID. The [translation picker](https://bible-sdk.com/docs/version-input/) supplies the edition’s book names. [Copy the complete reader](https://bible-sdk.com/docs/reader/) to connect both fields to an embedded passage.
+
+## Tag Bible references
+
+Your sermon notes say “Read John 3:16 and Rom 8:28-30 together.” With one script, **both references become links**. Readers can open either passage, close it and pick up where they left off.
 
 <p align="center">
   <a href="https://bible-sdk.com/docs/references/">
@@ -22,9 +35,7 @@
   </a>
 </p>
 
-Your sermon notes say “Read John 3:16 and Rom 8:28-30 together.” With one script, **both references become links**. Readers can open either passage, close it and pick up where they left off.
-
-## Try it in a minute
+### Try it in a minute
 
 1. Open the [Bible tagger demo](https://bible-sdk.com/docs/references/) and select **John 3:16**. A Scripture card opens beside the reference.
 2. Close the card and select **Rom 8:28-30** to read all three verses.
@@ -112,12 +123,6 @@ Missing chapters, missing endpoints, conflicting credits or detected truncation 
 The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns `rate_limit` before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.
 
 </details>
-
-## Let readers explore
-
-In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with AO Lab**. Type `Romans 8:28` in **Passage** and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
-
-The [passage input](https://bible-sdk.com/docs/passage-input/) turns a reference into a passage ID. The [translation picker](https://bible-sdk.com/docs/version-input/) supplies the edition’s book names. [Copy the complete reader](https://bible-sdk.com/docs/reader/) to connect both fields to an embedded passage.
 
 ## Choose a Bible provider
 
