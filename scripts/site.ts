@@ -9,6 +9,7 @@ import { build, type Plugin } from "vite";
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
 import { examples, hope, inputCode, john316, passageCode, psalmCode, sources, versionCode } from "../docs/examples.ts";
 import { renderAttribution } from "../src/attribution.ts";
+import { starsBadge } from "./docs-worker.ts";
 
 const Group = Html.customElement({ tag: "sensible-button-group" });
 const Code = Html.customElement({ tag: "sensible-code" });
@@ -76,6 +77,36 @@ const views = {
 };
 
 const origin = "https://bible-sdk.com";
+
+function socialPreview(html: string) {
+  const head = JSDOM.fragment(html.slice(0, html.indexOf("</head>")));
+  const title = head.querySelector("title")!.textContent;
+  const description = head.querySelector<HTMLMetaElement>('meta[name="description"]')!.content;
+  const image = `${origin}/og.png`;
+  const alt = "Bible SDK: Bring Scripture to your app. The sun rises over a winding path through rolling hills.";
+  const tags = {
+    "og:type": "website",
+    "og:url": head.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href,
+    "og:title": title,
+    "og:description": description,
+    "og:image": image,
+    "og:image:width": "1200",
+    "og:image:height": "630",
+    "og:image:alt": alt,
+    "twitter:card": "summary_large_image",
+    "twitter:title": title,
+    "twitter:description": description,
+    "twitter:image": image,
+    "twitter:image:alt": alt,
+  };
+  const metadata = Object.entries(tags).map(([key, content]) => {
+    const meta = head.ownerDocument.createElement("meta");
+    meta.setAttribute(key.startsWith("og:") ? "property" : "name", key);
+    meta.content = content;
+    return meta.outerHTML;
+  });
+  return html.replace("</head>", () => `${metadata.join("\n    ")}\n  </head>`);
+}
 
 async function render(name: string, view: (h: Html.H<never>) => View.Content<never>) {
   const Example = Html.component({ name, model: Schema.Struct({}), message: Schema.Never }).make({
@@ -190,7 +221,7 @@ export async function docsPages(html: string, requested?: string) {
       followBookmark();
       addEventListener("hashchange", followBookmark);
     </script>` : "";
-    result.set(path, dom.serialize().replace("<!--legacy-bookmarks-->", () => redirect));
+    result.set(path, socialPreview(dom.serialize().replace("<!--legacy-bookmarks-->", () => redirect)));
     section.remove();
     link.removeAttribute("aria-current");
   }
@@ -217,6 +248,11 @@ export const site: Plugin = {
         res.setHeader("Content-Type", "text/javascript; charset=utf-8");
         res.end(code);
       }, next);
+    });
+    server.middlewares.use("/github-stars.svg", async (_req, res) => {
+      const badge = await starsBadge();
+      res.writeHead(badge.status, Object.fromEntries(badge.headers));
+      res.end(await badge.text());
     });
     server.middlewares.use((req, _res, next) => {
       if (req.url?.match(/^\/docs\/[a-z0-9-]+\/?(?:\?|$)/)) req.url = "/docs/index.html";
@@ -255,6 +291,7 @@ export const site: Plugin = {
         const route = url.pathname.replace(/index\.html$/, "").replace(/\/?$/, "/");
         return (await docsPages(html, route)).get(route) ?? "<h1>Page not found</h1>";
       }
+      if (["/index.html", "/playground/index.html", "/customize/index.html"].includes(path)) html = socialPreview(html);
       if (!bundle) return html;
       // These entry styles use root-relative asset URLs, so they work in the document too.
       let styles = "";
