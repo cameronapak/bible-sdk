@@ -62,9 +62,13 @@ for (const loc of urls) {
   if (subheading) assert.equal(subheading.tagName, "H2", `Skipped heading level on ${url.pathname}`);
 }
 for (const doc of pages.values()) {
-  for (const link of doc.querySelectorAll('a[href^="/docs/"]')) {
+  for (const link of doc.querySelectorAll('a[href^="/docs/"], a[href^="/permissions/"]')) {
     const target = pages.get(link.pathname);
     assert.ok(target && (!link.hash || target.getElementById(link.hash.slice(1))), `Broken docs link ${link.href}`);
+    const edition = new URL(link.href).searchParams.get("translation");
+    if (link.pathname === "/permissions/" && edition) {
+      assert.ok([...target.querySelectorAll("[data-edition]")].some(node => node.dataset.edition === edition), `Unknown translation in ${link.href}`);
+    }
   }
 }
 assert.match(pages.get("/docs/").querySelector('sensible-code[language="js"] pre code').textContent, /createScriptureClient/);

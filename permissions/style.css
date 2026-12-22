@@ -1,0 +1,65 @@
+@import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/button-group";
+@import "../src/site.css";
+
+:root, :root.dark {
+  --font-sans: "Geist Variable", system-ui;
+  --primary: var(--foreground);
+  --accent: var(--tint);
+}
+body { margin: 0; }
+:focus-visible { outline: 2px solid var(--foreground); outline-offset: 3px; }
+main { width: min(92%, 1100px); margin: auto; }
+.intro, .reading { display: grid; gap: 5%; }
+.intro { grid-template-columns: 1.3fr 1fr; align-items: center; padding-block: clamp(44px, 6vw, 82px); border-bottom: 1px solid var(--border); }
+.art { width: 100%; height: auto; display: block; }
+.reading span { font-weight: 600; }
+h1, h2, h3 { font-family: var(--font-sans); color: inherit; font-weight: 600; text-wrap: balance; }
+h1 { margin: 0 0 21px; font-size: clamp(42px, 4.65vw, 61px); line-height: 1.08; letter-spacing: -.054em; }
+h1 span { color: var(--sub); white-space: nowrap; }
+.intro p { font-size: 18px; color: var(--sub); max-width: 43ch; margin: 0; text-wrap: pretty; }
+.reading { grid-template-columns: 19% minmax(0, 650px); align-items: start; padding-block: 58px 100px; }
+.reading nav { position: sticky; top: 32px; display: grid; font-size: 15px; }
+.reading span { margin: 5px 0 14px; }
+.reading nav a { padding: 8px 0; color: var(--sub); text-decoration: none; }
+.reading nav a:hover { color: var(--foreground); text-decoration: underline; }
+article { font-size: clamp(18px, 1.6vw, 20px); line-height: 1.7; letter-spacing: -.012em; }
+article p { margin: 0 0 1em; text-wrap: pretty; }
+article a { color: inherit; text-decoration: underline 1px var(--sub); text-underline-offset: 4px; }
+h2 { scroll-margin-top: 32px; margin: 1.9em 0 .6em; font-size: clamp(30px, 3vw, 39px); line-height: 1.1; letter-spacing: -.05em; }
+h3 { margin: 1.4em 0 .45em; font-size: 1.18em; letter-spacing: -.03em; }
+strong { font-weight: 620; }
+#publishers { scroll-margin-top: 24px; margin-bottom: 44px; padding: clamp(18px, 3vw, 32px); border: 1px solid var(--border); border-radius: 20px; background: var(--sheet); box-shadow: var(--shade); font-size: 17px; line-height: 1.55; }
+#question { margin-top: 0; font-size: 30px; }
+#translations:not([hidden]) { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 0; padding: 0; border: none; min-width: 0; }
+#translations legend { padding: 0 0 10px; color: var(--sub); font-size: 15px; }
+#translations label { position: relative; display: grid; place-items: center; min-height: 44px; background: var(--tint); border-radius: 30px; font: 550 15px var(--font-sans); cursor: pointer; }
+#translations input { position: absolute; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#translations label:hover { box-shadow: inset 0 0 0 1px var(--sub); }
+#translations label:has(:checked) { color: var(--background); background: var(--foreground); }
+@media (forced-colors: active) {
+  #translations label:has(:checked) { border: 2px solid Highlight; }
+}
+#translations label:has(:focus-visible) { outline: 2px solid var(--foreground); outline-offset: 2px; }
+#guidance h3 { margin-top: 24px; font-size: 22px; }
+#publishers > p { border-top: 1px solid var(--border); padding-top: 16px; margin: 0; font-size: 15px; color: var(--sub); }
+@media (max-width: 560px) {
+  #translations:not([hidden]) { grid-template-columns: repeat(3, 1fr); }
+}
+blockquote { margin: 1.5em 0; padding: 1.5em; border: 1px solid var(--border); border-radius: 16px; background: var(--sheet); box-shadow: var(--shade); font: 1.12em/1.55 Georgia, serif; color: inherit; }
+blockquote p:last-child { margin: 0; }
+footer { border-top: 1px solid var(--border); padding-top: 24px; margin-top: 54px; font-size: 15px; color: var(--sub); }
+@media (max-width: 800px) {
+  .masthead { padding-block: 12px; }
+  .masthead nav { gap: 12px; }
+  main { width: 89%; max-width: 620px; }
+  .intro, .reading { display: block; }
+  .intro { padding-block: 40px 22px; }
+  .art { width: min(94%, 360px); margin: 26px auto 0; }
+  h1 { margin: 16px 0; font-size: clamp(39px, 10.5vw, 56px); }
+  .reading { padding-block: 22px 60px; }
+  .reading nav { position: static; grid-template-columns: 1fr 1fr; gap: 0 12px; font-size: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 32px; }
+  .reading span { grid-column: 1 / -1; margin-bottom: 6px; }
+  .reading nav a { padding-block: 11px; text-decoration: underline; text-underline-offset: 3px; }
+  blockquote { padding: 1em; }
+}

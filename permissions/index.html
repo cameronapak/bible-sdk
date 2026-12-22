@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Can I use this Bible translation in my app? | Bible SDK</title>
+    <meta name="description" content="Find permission to share Scripture, from one verse in a bulletin to an offline Bible. Includes NIV, ESV, NLT, KJV and YouVersion licensing." />
+    <link rel="canonical" href="https://bible-sdk.com/permissions/" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./style.css" />
+    <script>
+      let dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      try { dark = JSON.parse(sessionStorage.getItem("docs-dark")) ?? dark; } catch {}
+      document.documentElement.classList.toggle("dark", dark);
+    </script>
+  </head>
+  <body>
+    <header class="masthead">
+      <a href="/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" /></svg>Bible SDK</a>
+      <nav>
+        <a href="/docs/">Docs</a>
+        <a href="/playground/">Explorer ↗</a>
+        <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
+          <svg class="moon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg>
+          <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+      </nav>
+    </header>
+    <script type="module">
+      document.getElementById("theme").onclick = () => {
+        const dark = document.documentElement.classList.toggle("dark");
+        try { sessionStorage.setItem("docs-dark", String(dark)); } catch {}
+      };
+
+    </script>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>Can I use this Bible translation <span>in my app?</span></h1>
+          <p>Sometimes you already have permission. Here’s how to tell, and who to ask when you need it.</p>
+        </div>
+        <svg class="art" viewBox="0 0 500 250" fill="none" stroke="currentColor" aria-hidden="true">
+          <defs>
+            <g id="leaf">
+              <path fill="currentColor" stroke="none" d="M0 0Q-30-25 0-70Q22-30 0 0" />
+              <path stroke="var(--background)" stroke-width="1.4" d="M0 0Q-6-30 0-66M-2-14l-9-15m9 9 10-16m-11 4-7-13m8 6 7-12" />
+            </g>
+            <g id="pages">
+              <!--ssg:Pages-->
+            </g>
+          </defs>
+          <g stroke-width="2">
+            <path d="M250 172Q221 100 297 30M245 111Q222 72 176 67M241 133Q272 91 335 97" />
+            <use href="#leaf" transform="translate(278 50) rotate(54) scale(1.12)" />
+            <use href="#leaf" transform="translate(258 78) rotate(-6) scale(.94)" />
+            <use href="#leaf" transform="translate(204 74) rotate(-71) scale(1.18)" />
+            <use href="#leaf" transform="translate(238 101) rotate(-19) scale(1.06)" />
+            <use href="#leaf" transform="translate(242 132) rotate(-63) scale(1.08)" />
+            <use href="#leaf" transform="translate(277 106) rotate(39) scale(.97)" />
+            <use href="#leaf" transform="translate(311 97) rotate(76) scale(1.15)" />
+            <use href="#leaf" transform="translate(252 121) rotate(99) scale(.8)" />
+          </g>
+          <use href="#pages" />
+          <use href="#pages" transform="translate(500) scale(-1 1)" />
+        </svg>
+      </div>
+      <div class="reading">
+        <nav aria-label="On this page">
+          <span>In this guide</span>
+          <a href="#publishers">Find my translation</a>
+          <a href="#people">Behind the words</a>
+          <a href="#project">What are you making?</a>
+          <a href="#kjv">KJV in the US and UK</a>
+          <a href="#youversion">YouVersion licensing</a>
+          <a href="#ask">How to ask</a>
+        </nav>
+        <article>
+          <section id="publishers" aria-labelledby="question">
+            <h2 id="question">Do I need a license?</h2>
+            <fieldset id="translations" hidden>
+              <legend>Choose a translation</legend>
+            </fieldset>
+            <div id="guidance">
+              <section data-edition="niv">
+                <h3>New International Version</h3>
+                <p><strong>Fast route: license through a platform</strong><br />For noncommercial apps and sites that display the NIV online without AI or machine learning features, get an NIV Express License through <a href="https://platform.youversion.com/">YouVersion Platform</a> or <a href="https://care.api.bible/article/385-how-to-use-an-express-license">API.Bible</a>. That license is your permission. No separate request to Biblica is needed for the use it covers.</p>
+                <p><strong>Standard route: ask Biblica directly</strong><br />For a paid app, ads or downloads, <a href="https://biblica.com/permission-request-form/">request written approval</a>. Biblica grants full Bible and New Testament licenses only to registered legal entities.</p>
+                <p><strong>Just quoting?</strong> Check <a href="https://www.biblica.com/permissions/">Biblica’s guidelines</a> for your format. For apps and websites, count quotations across the entire platform, not per screen.</p>
+              </section>
+              <section data-edition="nlt">
+                <h3>New Living Translation</h3>
+                <p><strong>Fast route: license through API.Bible</strong><br />Tyndale directs app developers to <a href="https://care.api.bible/article/385-how-to-use-an-express-license">API.Bible</a>. Select the NLT for your app and review the terms. For paid apps, check the <a href="https://care.api.bible/article/384-understanding-commercial-use">Pro commercial plan</a>.</p>
+                <p><strong>Standard route: ask Tyndale</strong><br />If the license doesn’t cover your use, describe it in <a href="https://tyndale.com/permissions/form">Tyndale’s questionnaire</a>. Mention any offline downloads.</p>
+                <p><strong>Quoting in print or an ebook?</strong> <a href="https://www.tyndale.com/permissions">Tyndale’s guidelines</a> allow up to 500 verses and up to 25% of the work, with credit and no complete Bible book.</p>
+              </section>
+              <section data-edition="esv">
+                <h3>English Standard Version</h3>
+                <p><strong>Fast route: register for the ESV API</strong><br />Qualifying noncommercial apps can use <a href="https://www.esv.org/api/">Crossway’s API</a> without a separate request. Store at most 500 verses or half a book, whichever is less.</p>
+                <p><strong>Standard route: ask Crossway</strong><br />For paid apps or a full offline Bible, check <a href="https://www.crossway.org/permissions/">Crossway’s digital permissions</a>. Crossway licenses uses beyond the API terms to organizations, not individual developers.</p>
+                <p><strong>Just quoting?</strong> Check the verse, book and percentage limits and required credit. Commentaries and biblical reference works fall outside standard use.</p>
+              </section>
+              <section data-edition="csb">
+                <h3>Christian Standard Bible</h3>
+                <p><strong>Fast route: license through API.Bible</strong><br />Select the CSB in <a href="https://care.api.bible/article/385-how-to-use-an-express-license">API.Bible</a> and review the license for your app. The <a href="https://care.api.bible/article/384-understanding-commercial-use">Pro commercial plan</a> also offers the CSB for eligible paid apps.</p>
+                <p><strong>Standard route: ask Holman</strong><br />If the license doesn’t cover your use, <a href="mailto:contact@csbible.com">email the CSB team</a> about written permission. Include what readers can save and share.</p>
+                <p><strong>Just quoting?</strong> <a href="https://csbible.com/about-the-csb/faqs/#faq/may-i-use-the-christian-standard-bible-in-my-writing">Holman’s guidelines</a> allow up to 1,000 verses and up to 50% of your work, with the required credit and no complete Bible book.</p>
+              </section>
+              <section data-edition="kjv">
+                <h3>King James Version</h3>
+                <p><strong>In the US, you don’t need a copyright license for the historic KJV text.</strong> <a href="https://www.gutenberg.org/ebooks/10">Project Gutenberg</a> offers a public-domain edition. Check any added notes, recordings and provider terms separately.</p>
+                <p>Reaching UK readers? <a href="#kjv">Check the Crown’s rights</a> and Cambridge’s quotation conditions. Seek written permission for a full reader.</p>
+              </section>
+              <section data-edition="bsb">
+                <h3>Berean Standard Bible</h3>
+                <p><strong>No copyright license is needed where the public-domain dedication applies.</strong> You can include the complete text in a paid or free app, even offline. Read the <a href="https://berean.bible/terms.htm">Berean terms</a> before naming an adapted edition.</p>
+                <p>Use a source that permits downloads. A service can limit bulk requests even when the translation itself is public domain.</p>
+              </section>
+            </div>
+            <script>
+              // Set the initial height before the browser positions a shared section link.
+              {
+                const picker = document.getElementById("translations");
+                const guides = [...document.querySelectorAll("#guidance > section")];
+                const choices = guides.map(guide => {
+                  const input = document.createElement("input");
+                  input.type = "radio";
+                  input.name = "translation";
+                  input.value = guide.dataset.edition;
+                  const label = document.createElement("label");
+                  label.append(input, input.value.toUpperCase());
+                  picker.append(label);
+                  return input;
+                });
+                function syncTranslation() {
+                  const edition = new URL(location.href).searchParams.get("translation")?.toLowerCase();
+                  const selected = choices.find(input => input.value === edition) ?? choices[0];
+                  selected.checked = true;
+                  for (const guide of guides) guide.hidden = guide.dataset.edition !== selected.value;
+                }
+                syncTranslation();
+                picker.hidden = false;
+                window.addEventListener("popstate", syncTranslation);
+                picker.onchange = event => {
+                  const link = new URL(location.href);
+                  link.searchParams.set("translation", event.target.value);
+                  link.hash = "publishers";
+                  history.replaceState(history.state, "", link);
+                  syncTranslation();
+                };
+              }
+            </script>
+            <p>Another translation or a special use? <a href="#ask">See how to ask for permission.</a></p>
+          </section>
+          <p>You’re building a reading plan for your church. You find the NIV, ESV or NLT in a public GitHub repository. There’s even a license next to the code. Can you put the verses in your app?</p>
+          <p>It’s an easy question to miss. A public repository alone doesn’t give you permission. Its license may cover only the software. A publisher can also make a Bible free to read without giving everyone permission to distribute a copy. <strong>Look for permission that covers both the translation and what you’ll do with it.</strong></p>
+
+          <h2 id="people">Behind the words</h2>
+          <p>The New International Version began with a problem a Seattle engineer named Howard Long ran into. He loved the King James Bible, but when he tried to share it, the person listening struggled with the English.</p>
+          <p>Scholars went back to the Hebrew, Aramaic and Greek. Pastors, students and other readers tested the words they chose. The New York Bible Society, now Biblica, even mortgaged its office building to help pay for the work.</p>
+          <p>The translation committee still meets every year. Today, gifts and royalties both help fund <a href="https://www.biblica.com/financial-stewardship/">Biblica’s ministry</a>. A license can be one way to support that work. Sometimes the people behind a translation have already made a way for you to share it for free.</p>
+
+          <h2 id="project">What are you making?</h2>
+          <h3>A printed church bulletin</h3>
+          <p>Suppose you quote John 3:16 in the middle of a page of announcements. Under <a href="https://www.crossway.org/permissions/">Crossway’s ESV guidelines</a>, you can use the verse without writing for approval if you meet the conditions, including the credit. Print a poster with just that verse and it’s now all the text. It no longer fits the rule that quotations make up less than 25% of the work.</p>
+
+          <h3 id="downloads">A Bible people can download</h3>
+          <p>For an offline reader, start with the <a href="https://berean.bible/terms.htm">Berean Standard Bible</a>. Its creators dedicated the text to the public domain. Where that dedication applies, you can include the whole text without asking for copyright permission. Check the terms for the name and any extras, like study notes, separately.</p>
+          <p>An <strong>open license</strong> can also allow copying. The creator keeps copyright and gives permission up front. For example, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">Creative Commons Attribution-ShareAlike 4.0</a>, give credit, link the license, indicate changes and share adaptations under the same or a compatible license. Check the exact license on your edition.</p>
+          <p>Where you get the file matters too. A service can limit bulk downloads even for public-domain text. Use a source that offers downloads for your purpose.</p>
+
+          <h2 id="kjv">The KJV depends on where you share it</h2>
+          <p>The historic King James Version text is <a href="https://www.gutenberg.org/ebooks/10">public domain in the United States</a>. A modern edition’s notes or a new audio recording can carry separate rights.</p>
+          <p>In the United Kingdom, rights in the Authorized Version are vested in the Crown. Cambridge University Press administers permissions as the Crown’s patentee. Its <a href="https://www.cambridge.org/gb/universitypress/bibles/about/rights-and-permissions">KJV guidelines and request form</a> spell out limited quotation for worship and noncommercial education. For a full reader reaching the UK, seek written approval and check your provider’s territory limits.</p>
+
+          <h2 id="youversion">How YouVersion makes licensing easier</h2>
+          <p>With <a href="https://www.youversion.com/platform">Fast-Track Bible Licensing</a>, participating publishers offer licenses through YouVersion Platform so qualifying projects can skip individual negotiations. Publishers opt in. A version you read in the Bible App may be unavailable on Platform.</p>
+          <p><a href="https://platform.youversion.com/">Register your app</a>, find the edition and review the publisher’s license before accepting it. Developers can also <a href="https://developers.youversion.com/api/licenses">check licenses through the API</a>. The <a href="https://platform.youversion.com/terms">Platform terms</a> alone don’t grant Bible text rights.</p>
+          <p>For example, Biblica calls its route <a href="https://www.biblica.com/permissions/">Express Licensing</a>. It requires a noncommercial app or website with no AI or machine learning features. YouVersion’s FAQ excludes subscriptions, ads, sponsorships and even indirect revenue. If you plan to charge, store chapters offline or add AI features, confirm coverage with <a href="https://platform.youversion.com/support">YouVersion</a> and the publisher before building around that edition.</p>
+
+          <h2 id="ask">How to ask for permission</h2>
+          <p>Use the publisher’s form or the service they recommend. A short description like this gives the permissions team something concrete to answer.</p>
+          <blockquote>
+            <p>Could we include the NLT in our church’s 30-day reading plan? We expect 200 readers in the US. Our app is free, with no ads or subscriptions.</p>
+            <p>We’d like to show one chapter each day and save all 30 chapters on each phone for a month. Readers could share a link, but no text. Which license would cover this, and what credit should we display?</p>
+          </blockquote>
+          <p>Keep the answer with your project. If you’re waiting on approval, you can launch the plan with references and links to the publisher’s reader. People can start reading together while you work out the details.</p>
+          <footer>Bible SDK is an independent project. Its <a href="/docs/permissions/">translation usage checker</a> helps you find terms. It can’t grant rights or give legal advice.</footer>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>

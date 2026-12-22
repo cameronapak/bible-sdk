@@ -66,6 +66,7 @@
               </details>
               <details><summary>Plan your integration</summary>
               <ul>
+                <li><a href="/permissions/">Do I need a license? ↗</a></li>
                 <li><a href="#providers">Choose a provider</a></li>
                 <li><a href="#permissions">Translation usage</a></li>
                 <li><a href="#reader-privacy">Reader privacy</a></li>
@@ -118,7 +119,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 console.log(passage.text);
 console.log(passage.attribution.text);</textarea>
         </sensible-code>
-        <p><a href="#attribution">Keep the credit with the text</a>. Before publishing, review <code>passage.instructions</code> and <a href="#permissions">the translation’s terms</a>.</p>
+        <p><a href="#attribution">Keep the credit with the text</a>. Before publishing, review <code>passage.instructions</code> and <a href="#permissions">the translation’s terms</a>. Unsure whether you need a license? <a href="/permissions/#publishers">Find your translation</a>.</p>
         <details><summary>List versions, books and chapters</summary>
         <div class="stack">
         <p>Choose a version first. Its catalog determines which books and chapters you can read.</p>
@@ -283,6 +284,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
 <bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
         </sensible-code>
         <p>Change <code>passage-id</code> to show another verse, range or chapter. <a href="#passage">Try different layouts</a>.</p>
+        <p>This example uses the <a href="/permissions/?translation=bsb#publishers">public-domain Berean Standard Bible</a>. If you switch translations, check what you can publish on your site.</p>
         <p>The script also turns <a href="#references">Bible references</a> into links. To show only the passage, use <a href="#javascript">JavaScript setup</a>.</p>
         <details id="setup">
           <summary>Migrating from Scripture Inline or helloao</summary>
@@ -319,6 +321,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
           </template>
         </div>
         <h2>Copy the whole reader</h2>
+        <p>Will readers be able to open any chapter? <a href="/permissions/#publishers">Check permission for a full Bible reader</a> before offering a translation. A publisher’s quotation allowance may cover only excerpts.</p>
         <p>Paste this into the <code>&lt;body&gt;</code> of an HTML page. It uses AO Lab and needs no API key or build step. If you already load <code>bible-sdk.js</code>, include it only once, before the setup code.</p>
         <div id="reader-code"></div>
         <p>The form listens for changes to either field. When both have a selection, it shows the <a href="#passage">passage</a> and announces the reference and translation to screen readers. If a translation lacks that passage, the reader keeps your reference and shows an error so you can try another translation.</p>
@@ -344,7 +347,8 @@ console.log(passage.text, passage.attribution, passage.instructions);</textarea>
 
       <section class="stack" id="providers">
         <h2>Choose a Bible provider</h2>
-        <p>Start with AO Lab unless you need a specific translation or feature. Each client uses one provider. Default version IDs appear in parentheses.</p>
+        <p>Start with AO Lab unless you need a specific translation or feature. Already know which translation you want? <a href="/permissions/#publishers">Find out where to get permission</a> before choosing a provider.</p>
+        <p>Each client uses one provider. Default version IDs appear in parentheses.</p>
         <p><a href="#permissions">Check each edition’s terms</a> before requesting text. For paid apps, resolve <a href="#youversion-requirements">YouVersion’s conflicting commercial guidance</a> first.</p>
         <details id="ao-lab">
           <summary>AO Lab · Default, no key (BSB)</summary>
@@ -534,7 +538,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16" });
 console.log(passage.text, passage.attribution);</textarea>
             </sensible-code>
             <h3 id="youversion-requirements">YouVersion requirements</h3>
-            <p>YouVersion has no commercial-use flag. Its <a href="https://platform.youversion.com/terms">Platform terms</a> do not grant Bible-content rights. Check the selected publisher's license and applicable Tool terms.</p>
+            <p>YouVersion has no commercial-use flag. Its <a href="https://platform.youversion.com/terms">Platform terms</a> alone do not grant Bible-content rights. Check the selected publisher’s license and applicable Tool terms. <a href="/permissions/#youversion">See how Fast-Track Bible Licensing works</a> for participating publishers.</p>
             <ul>
               <li>The <a href="https://www.youversion.com/platform">official FAQ</a> says Platform use is noncommercial and excludes subscriptions, purchases, ads, sponsorships, and direct/indirect revenue. The general terms also describe paid-app disclosure. That condition is not commercial permission. Resolve applicable Tool/account terms and publisher rights with YouVersion before commercial launch. If paid use is authorized, conspicuously state that the YouVersion Bible App is free.</li>
               <li>The terms prohibit using Tools with AI for open-ended user chat except to retrieve and display Scripture verbatim.</li>
@@ -597,7 +601,7 @@ scriptureInline({ provider });</textarea>
 
       <section class="stack" id="permissions">
         <h2>Translation usage</h2>
-        <p>Check a translation before fetching Scripture. The same text can have different rules on different services.</p>
+        <p>Check a translation before fetching Scripture. The same text can have different rules on different services. <a href="/permissions/">Learn when and how to ask for permission.</a></p>
         <div class="stack" id="usage-check" data-scripture-inline-ignore>
           <div id="usage-fields">
             <div><label for="usage-provider">Provider</label>
@@ -627,7 +631,7 @@ console.log(usage.ai.prompt, usage.ai.training, usage.sources);</textarea>
         <p>The <a href="#advanced-effect">Effect client</a> returns the same <code>VersionUsage</code> lazily. Custom providers without guidance return <code>unsupported</code>. A capability means the SDK can perform an operation. A passage’s <code>cache.expiresAt</code> tells you when to refresh it. Neither grants rights.</p>
         <h2>Before you publish</h2>
         <ol class="stack">
-          <li>Before fetching text, check the <a href="#providers">provider’s terms</a> and edition license for your audience, countries, commercial use and redistribution. Service limits can apply even to public-domain text.</li>
+          <li>Before fetching text, check the <a href="#providers">provider’s terms</a> and edition license for your audience, countries, commercial use and redistribution. Service limits can apply even to public-domain text. If your use falls outside the terms, <a href="/permissions/#ask">see a sample permission request</a>.</li>
           <li>Check AI rights separately. Permission to display Scripture may exclude prompts, training or model improvement. Keep restricted text out of models and logs.</li>
           <li>Follow <code>passage.licenses</code> and the <a href="#display-guidance">display instructions</a>. Preserve line breaks, reading direction, copyright notices and attribution links.</li>
           <li>Plan how you’ll <a href="#reader-privacy">report views</a> and <a href="#offline">refresh or delete stored copies</a> when access changes.</li>
@@ -648,6 +652,7 @@ console.log(usage.ai.prompt, usage.ai.training, usage.sources);</textarea>
 
       <section class="stack" id="offline">
         <h2>Caching and offline use</h2>
+        <p>Can readers save a whole Bible on their phones? Permission to display a passage online may exclude downloads. <a href="/permissions/#downloads">Check what you can distribute offline</a> before you bundle the files.</p>
         <p>For local reading, pass a trusted HTTP(S) directory as <code>baseUrl</code> without credentials, query or fragment. Use the resulting provider with the data client or components. Keep the server reachable and allow cross-origin reads if needed. For self-hosted collection data, the SDK rejects redirects and never switches hosts for missing files. The <a href="#request-policy">SDK cache</a> alone won’t keep Scripture available offline.</p>
         <ul class="stack">
           <li><a href="#ao-lab">AO Lab</a>: include <code>available_translations.json</code>, each translation’s <code>books.json</code> and chapters such as <code>BSB/JHN/3.json</code>. For daily verses include <code>d/verse-of-the-day/verses.json</code>. AO Lab displays need no external CSS.</li>
@@ -704,7 +709,7 @@ console.log(daily.passage.attribution.text);</textarea>
 });</textarea>
             </sensible-code>
             <p>The <a href="https://bible.helloao.org/docs/reference/datasets/#verse-of-the-day">MIT-licensed calendar</a> uses BSB numbering. The SDK doesn’t convert verse numbers or substitute missing passages. Missing text returns <code>unavailable</code>.</p>
-            <p>The calendar license covers references only. Follow your <a href="#providers">provider’s requirements</a> for translation rights, attribution, reporting and caching.</p>
+            <p>The calendar license covers references only. <a href="/permissions/">Check permission to share the verse text</a> and follow your <a href="#providers">provider’s requirements</a> for attribution, reporting and caching.</p>
           </div>
         </details>
         <details>
@@ -1197,7 +1202,7 @@ scripture-card {
 
       <section class="stack" id="version-input">
         <h2>Translation picker</h2>
-        <p>Search by name or abbreviation, or filter by language. Choose a translation to update the version ID.</p>
+        <p>Search by name or abbreviation, or filter by language. Choose a translation to update the version ID. <a href="/permissions/#publishers">Can I use this translation in my app?</a></p>
         <div class="demo stack">
           <div>
             <label for="version-demo">Translation</label>

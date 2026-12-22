@@ -8,6 +8,17 @@ Let people read a passage, try a control and copy a working example. Keep the **
 - [Bible references](https://bible-sdk.com/docs/references/) shows how to teach a feature. Put a short instruction next to a working example, group its controls on one surface and follow it with copyable code. Use the docs sidebar for navigation. [Markup](docs/index.html) · [Styles](src/demo.css)
 - [Explorer](https://bible-sdk.com/playground/#components) shows how to fit more controls beside a preview. Its compact header and separate Inspect pane keep the example in reach. Use that density for tools, not as the default for reading. [Markup](playground/index.html) · [Styles](playground/style.css) · [Preview and exported HTML](playground/components.ts)
 
+## Editorial illustrations look like one-color engravings
+
+Give each story its own subject. On [Home](index.html), the winding path echoes Psalm 119:105. In the [translation permissions guide](permissions/index.html), a branch grows from an open book. The hills and the pages use the same sweeping lines. Save this treatment for a page opening where the picture helps tell the story. In docs and tools, give that space to the working example.
+
+- Draw with the page’s ink and paper. Use `currentColor` for strokes and solid shapes, and `var(--background)` for cutouts. Let the page show through instead of adding a panel, gradient or shadow.
+- Start with one silhouette people can recognize at phone size. Repeat curved contours to suggest depth, using fine, light lines in the distance and heavier lines up front. Leave room between them. A small solid shape, like the sun or leaves, gives the eye somewhere to land.
+- Set the drawing beside a tight Geist heading on wide screens and below the introduction on phones. Keep the composition wide, roughly 2:1, with breathing room around it. Keep words and credits in HTML.
+- Use an inline SVG with a `viewBox` so the artwork follows the theme. Mark decorative art `aria-hidden="true"`. For repeated lines, see `Hills` and `Pages` in [the site renderer](scripts/site.ts). Both draw the contours at build time.
+
+Compare the illustration with Home at 390px and desktop width in both themes. Can you still distinguish the fine lines, the open space and the subject? If lines merge into a gray patch, simplify the drawing before making it larger.
+
 ## Reuse the shell before styling a page
 
 1. Start with native HTML and the [Sensible UI](https://sensibleui.com/) imports in the closest example. Check `node_modules/@faith-tools/sensible-ui/skills/using-sensible-ui/SKILL.md` after `pnpm install` for the installed version’s variants. The online gallery can be ahead of the package here.
