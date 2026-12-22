@@ -118,6 +118,8 @@ The 1,529 and 1,530 counts come from different revisions. We could not retrieve 
 
 In `por_tft`, John 4:1–2, 6–8 and 43–44 appear under their first numbers without range metadata ([AO Lab #184](https://github.com/HelloAOLab/bible-api/issues/184)). A missing number alone cannot establish a range. In `por_blt`, Matthew 17:21 instead has an explicit verse containing only a footnote. The SDK keeps that note with verse 21 and leaves the Scripture text empty.
 
+For hosted `por_tft`, the SDK checks the [TfTP range table](../bible-api/README.md#portuguese-edition-fidelity) against each chapter. Only a present first number followed by absent covered numbers qualifies. The display label, text target, reference and resolved passage ID cover the full range. [The publisher’s John 4](https://ebible.org/portft/JHN04.htm) confirms all three examples. Custom endpoints retain their own numbering.
+
 **The official schemas reject live data.** All ten sampled responses fail strict validation against this subset, and pass once `additionalProperties: false` is relaxed. Every object in the spec is closed, but live responses add fields the spec does not declare:
 
 | Undeclared field | Where |

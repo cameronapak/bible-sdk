@@ -59,25 +59,29 @@ export function passageReference(name: string, { chapter, first, endChapter, las
 }
 
 /** Chapter-backed providers select open ends from the edition, never a reference versification. */
-export function passageChapters<T extends { translation: unknown; name: string; numbers: number[]; url: string }>(
+export function passageChapters<T extends { translation: unknown; name: string; numbers: number[]; url: string; bridges: VerseBridges }>(
   passageId: string, versionId: string, load: (book: string, chapter: number) => Effect.Effect<T, ScriptureError>,
 ) {
   return Effect.gen(function*() {
     const range = yield* passageRange(passageId, true);
     const { book, endChapter } = range;
-    const parts: { payload: T; number: number; includes: (verse: number) => boolean }[] = [];
-    for (const { chapter: number, first: from, last: to } of chapterSlices(range)) {
+    const parts = [];
+    for (const requested of chapterSlices(range)) {
+      const number = requested.chapter;
       const payload = yield* load(book, number);
       const previous = parts[0]?.payload;
       if (previous && (payload.name !== previous.name || !Equal.equals(payload.translation, previous.translation))) {
         return yield* new ScriptureError({ code: "invalid_response", message: "Chapter edition or attribution changed within the passage." });
       }
-      yield* validateVerses(payload.numbers, from, to);
-      parts.push({ payload, number, includes: (verse) => (from === undefined || verse >= from) && (to === undefined || verse <= to) });
+      const slice = resolveSlice(requested, payload.bridges);
+      const { first, last } = slice;
+      yield* validateVerses(payload.numbers, first, slice.lastRecord);
+      parts.push({ ...slice, payload, number, includes: (verse: number) => (first === undefined || verse >= first) && (last === undefined || verse <= last) });
     }
     const urls = parts.map(({ payload }) => payload.url);
-    const reference = passageReference(parts[0].payload.name, range);
-    return { book, parts, reference, source: { versionId, url: urls[0], ...(endChapter ? { urls } : {}) } };
+    const resolved = resolvedPassage(passageId, range, parts);
+    const reference = passageReference(parts[0].payload.name, resolved.range);
+    return { book, parts, reference, resolvedId: resolved.id, source: { versionId, url: urls[0], ...(endChapter ? { urls } : {}) } };
   });
 }
 
@@ -163,4 +167,71 @@ function makeProviderCache(timeToLive?: Duration.Input) {
       for (const listener of listeners) listener();
     }).pipe(Effect.andThen(cache.clear)),
   };
+}
+
+type VerseBridges = readonly (readonly [number, number])[];
+
+export function resolveSlice({ chapter, first, last }: ReturnType<typeof chapterSlices>[number], bridges: VerseBridges) {
+  const containing = (verse?: number) => verse === undefined ? undefined : bridges.find(([a, b]) => a <= verse && verse <= b);
+  // The final record is stored under its first number, but the reference covers its last number too.
+  const end = containing(last);
+  return { chapter, first: containing(first)?.[0] ?? first, last: end?.[1] ?? last, lastRecord: end?.[0] ?? last, bridges };
+}
+
+export function resolvedPassage(id: string, range: typeof Range.Type, slices: ReturnType<typeof resolveSlice>[]) {
+  const first = slices[0].first, last = slices.at(-1)!.last;
+  if (first === range.first && last === range.last) return { id, range };
+  const end = range.endChapter ? `-${range.endChapter}.${last}` : `-${last}`;
+  return { id: `${range.book}.${range.chapter}.${first}${end}`, range: { ...range, first, last } };
+}
+
+// TfTP's combined verses (<v id="6-8"/>) in open-bibles 3c3298f. Never infer a bridge from a gap alone.
+const tftpRanges: Record<string, VerseBridges> = {
+  "MAT.7": [[13, 14]],
+  "MAT.9": [[20, 21]],
+  "MAT.10": [[9, 10], [11, 12]],
+  "MAT.11": [[29, 30]],
+  "MAT.13": [[20, 21]],
+  "MAT.14": [[3, 4]],
+  "MAT.15": [[37, 38]],
+  "MAT.23": [[13, 14]],
+  "MAT.24": [[37, 39]],
+  "MRK.1": [[1, 2]],
+  "MRK.2": [[1, 2]],
+  "MRK.15": [[42, 43]],
+  "LUK.1": [[1, 2], [54, 55]],
+  "LUK.2": [[6, 7], [22, 23], [29, 32]],
+  "LUK.5": [[8, 9]],
+  "LUK.8": [[28, 29]],
+  "LUK.17": [[35, 36]],
+  "LUK.21": [[3, 4]],
+  "JHN.4": [[1, 2], [6, 8], [43, 44]],
+  "JHN.5": [[3, 4]],
+  "JHN.11": [[56, 57]],
+  "ACT.1": [[24, 25]],
+  "ACT.4": [[21, 22]],
+  "ACT.7": [[49, 50]],
+  "ACT.8": [[1, 2], [36, 37]],
+  "ACT.13": [[38, 39]],
+  "ACT.15": [[33, 34]],
+  "ACT.21": [[27, 29]],
+  "ACT.28": [[28, 29]],
+  "ROM.9": [[11, 12]],
+  "ROM.16": [[23, 24]],
+  "1CO.11": [[11, 12]],
+  "2CO.1": [[15, 16]],
+  "2CO.12": [[3, 4]],
+  "EPH.5": [[22, 23], [29, 30]],
+  "PHP.1": [[15, 16]],
+  "PHP.2": [[29, 30]],
+  "TIT.3": [[4, 5]],
+  "HEB.3": [[3, 4]],
+  "1JN.2": [[12, 13]],
+  "REV.4": [[7, 8], [9, 10]],
+  "REV.16": [[15, 16]],
+  "REV.18": [[12, 13]],
+};
+
+export function tftpBridges(book: string, chapter: number, present: number[]) {
+  return (tftpRanges[`${book}.${chapter}`] ?? []).filter(([first, last]) => present.includes(first) && !present.some(n => n > first && n <= last));
 }
