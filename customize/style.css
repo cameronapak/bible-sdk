@@ -48,9 +48,12 @@ output { text-align: right; width: 56px; color: var(--sub); font-variant-numeric
 .colors { display: flex; justify-content: space-between; }
 .colors label { flex-direction: column; font-size: 13px; gap: 6px; width: 18%; cursor: pointer; }
 fieldset p { font-size: 13px; margin: 10px 0; }
-.translation { min-height: 48px; }
-#search { font-size: 13px; text-decoration: underline; text-underline-offset: 3px; padding-inline: 4px; }
-#version { width: 100%; }
+#version-label { min-height: 36px; }
+#version { display: flex; gap: 10px; justify-content: start; width: 100%; background: var(--sheet); border-radius: 12px; font-size: 14px; font-weight: 450; }
+#version svg { flex: none; color: var(--sub); }
+#version-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#quick-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 14px; font-size: 13px; color: var(--sub); }
+#quick-picks button { padding-inline: 10px; font-size: 13px; }
 #sample { color: inherit; background: var(--tint); padding: 10px; border-radius: 10px; overflow-wrap: anywhere; }
 #catalog { width: min(94%, 480px); margin-top: max(5dvh, 50dvh - 290px); }
 #catalog h2 { font-size: 21px; }

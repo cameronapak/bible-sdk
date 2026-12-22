@@ -85,10 +85,12 @@ it("keeps catalog selections in embeds and shared designs without previewing unr
   const bibleVersion = { id: "spa_r09", title: "Reina Valera 1909" };
   picker.dispatchEvent(new CustomEvent("change", { detail: { bibleVersion } }));
   expect(location.hash).toBe("#version=spa_r09");
+  expect(document.querySelector("#version-title")!.textContent).toBe(bibleVersion.title);
   expect(preview.options.bibleVersionId).toBe("BSB");
   expect(document.querySelector("#sample")!.textContent).toContain("spa_r09");
   click("#undo");
   expect(location.hash).toBe("");
+  expect(document.querySelector("#version-title")!.textContent).toBe("Berean Standard Bible");
   visit("#version=spa_r09");
   click(".install");
   expect(install.textContent).toContain('data-bible-version-id="spa_r09"');

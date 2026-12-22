@@ -88,13 +88,13 @@
             <legend>Reading</legend>
             <label>Open on<select name="trigger"><option value="click">Click</option><option value="hover">Hover or tap</option></select></label>
             <label>Reference<select name="reference"><option value="heading">Heading</option><option value="citation">Citation</option><option value="quote">Quote</option><option value="none">None</option></select></label>
-            <div class="bar translation">
-              <label for="version">Translation</label>
-              <button type="button" id="search" data-variant="ghost" aria-haspopup="dialog" aria-controls="catalog">Search all translations</button>
-            </div>
-            <select id="version" name="version" aria-describedby="privacy"></select>
+            <label for="version" id="version-label">Translation</label>
+            <button type="button" id="version" data-variant="outline" aria-labelledby="version-label version-title" aria-describedby="privacy" aria-haspopup="dialog" aria-controls="catalog">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+              <span id="version-title"></span>
+            </button>
             <p id="sample" role="status" hidden></p>
-            <p id="privacy">Search loads AO Lab’s catalog. BSB is local. Previewing ASV or World English Bible Classic sends the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
+            <p id="privacy">Select the translation to search AO Lab’s catalog. BSB is local. Previewing ASV or World English Bible Classic sends the reference and your IP to <a href="/docs/reader-privacy/">AO Lab</a>.</p>
             <p>Bible SDK also supports YouVersion, fetch.bible, bible-api.com and API.Bible. <a href="/docs/providers/" target="_blank" rel="noopener">Compare providers ↗</a></p>
             <label>Publisher notes<input type="checkbox" role="switch" name="notes" checked /></label>
             <label>Share button<input type="checkbox" role="switch" name="share" checked /></label>
@@ -115,7 +115,7 @@
     </dialog>
     <dialog id="catalog" aria-labelledby="catalog-title">
       <form method="dialog" class="bar"><h2 id="catalog-title">Search translations</h2><button data-variant="ghost">Close</button></form>
-      <p>Choose an AO Lab translation for your embed. Live previews are available for BSB, ASV and World English Bible Classic.</p>
+      <div id="quick-picks" role="group" aria-label="Translations with live previews">Live preview</div>
       <bible-sdk-version-input language="all" value="" placeholder="Name, abbreviation or language"></bible-sdk-version-input>
     </dialog>
   </body>

@@ -30,7 +30,7 @@ document.getElementById("theme")!.onclick = () => {
 };
 const frame = document.querySelector("iframe")!;
 const field = (name: string) => editor.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
-const version = field("version") as HTMLSelectElement;
+const version = document.querySelector<HTMLButtonElement>("#version")!;
 const matchLink = field("matchLink") as HTMLInputElement;
 const underlineDefaults = {
   thickness: (field("thickness") as HTMLInputElement).defaultValue,
@@ -38,11 +38,21 @@ const underlineDefaults = {
 };
 (field("shadow") as HTMLSelectElement).add(new Option("Subtle", presets.Shadcn.shadow));
 const demos = sources["ao-lab"].editions;
-for (const [id, name] of demos) version.add(new Option(name, id));
+const abbreviations = { BSB: "BSB", eng_asv: "ASV", eng_web: "WEBC" };
+const titles = new Map<string, string>();
+for (const [id, name] of demos) {
+  titles.set(id, name);
+  const button = document.createElement("button");
+  button.dataset.variant = "outline";
+  button.textContent = abbreviations[id];
+  button.title = name;
+  button.onclick = () => chooseVersion(id);
+  document.getElementById("quick-picks")!.append(button);
+}
 
 const catalog = document.querySelector<HTMLDialogElement>("#catalog")!;
 const picker = document.querySelector("bible-sdk-version-input")!;
-document.getElementById("search")!.onclick = () => {
+version.onclick = () => {
   // Connecting the picker loads the catalog, so only upgrade it on request.
   defineVersionInput();
   picker.value = "";
@@ -53,21 +63,21 @@ picker.addEventListener("scripture-versions-load", () => {
   if (catalog.open) picker.focus();
 });
 
-function selectVersion(id: string, title?: string) {
-  // Shared links and catalog IDs both reach the copyable script attribute.
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(id)) return false;
-  const option = Array.from(version.options).find(item => item.value === id);
-  if (!option) version.add(new Option(title ?? id, id));
-  else if (title && option.text === id) option.text = title;
+// Shared links and catalog IDs both reach the copyable script attribute.
+const validId = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/;
+function chooseVersion(id: string, title?: string) {
+  if (!validId.test(id)) return;
+  if (title) titles.set(id, title);
+  requestedVersion = id;
   version.value = id;
-  return true;
+  catalog.close();
+  update();
+  save();
 }
 
 picker.addEventListener("change", event => {
   const { bibleVersion } = (event as CustomEvent<VersionInputDetail>).detail;
-  if (!bibleVersion || !selectVersion(bibleVersion.id, bibleVersion.title)) return;
-  catalog.close();
-  version.dispatchEvent(new Event("change", { bubbles: true }));
+  if (bibleVersion) chooseVersion(bibleVersion.id, bibleVersion.title);
 });
 
 type Preset = keyof typeof presets;
@@ -111,13 +121,14 @@ function syncPage() {
 function restore(hash: string) {
   const params = new URLSearchParams(hash.slice(1));
   editor.reset();
+  const id = params.get("version");
+  version.value = id && validId.test(id) ? id : "BSB";
   const name = params.get("preset");
   applyPreset(name && Object.hasOwn(presets, name) ? name as Preset : "Paper");
   for (const control of controls) {
     const value = params.get(control.name);
     if (value === null) continue;
-    if (control === version) selectVersion(value);
-    else if (control instanceof HTMLSelectElement) {
+    if (control instanceof HTMLSelectElement) {
       if (Array.from(control.options).some(option => option.value === value)) control.value = value;
     } else if (control.type === "checkbox") control.checked = value !== "off";
     else if (control.type === "color" && /^#[a-f0-9]{6}$/i.test(value)) control.value = value;
@@ -130,6 +141,7 @@ function restore(hash: string) {
 function save() {
   const params = new URLSearchParams();
   if (preset !== "Paper") params.set("preset", preset);
+  if (version.value !== "BSB") params.set("version", version.value);
   for (const control of controls) {
     const key = control.name;
     if (key === "page" && field("pageTheme").value !== "custom") continue;
@@ -225,6 +237,7 @@ function update() {
   const edited = !matchLink.checked || Object.entries({ ...presets[preset], ...underlineDefaults }).some(([key, value]) => key !== "page" && field(key).value !== String(value));
   document.getElementById("style-label")!.textContent = edited ? `${preset} · Customized` : "Starting style";
   const detail = settings();
+  document.getElementById("version-title")!.textContent = titles.get(version.value) ?? version.value;
   const sample = document.getElementById("sample")!;
   sample.hidden = detail.options.bibleVersionId === version.value;
   sample.textContent = sample.hidden ? "" : `Your embed uses ${version.value}. The preview shows BSB because only three translations are cleared for this demo.`;
@@ -264,7 +277,6 @@ undo.onclick = () => { restore(previous); save(); undo.disabled = true; };
 editor.onsubmit = event => event.preventDefault();
 function edit(event: Event) {
   if (event.target === field("page")) field("pageTheme").value = "custom";
-  if (event.target === version) requestedVersion = version.value;
   update();
 }
 editor.oninput = event => {
