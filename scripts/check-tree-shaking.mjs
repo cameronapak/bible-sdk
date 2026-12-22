@@ -47,6 +47,13 @@ for (const loc of urls) {
   assert.doesNotMatch(file.source, /__VITE_ASSET__|<!--ssg:|ampcode\.com\/w\//);
   const { document } = new JSDOM(file.source, { url }).window;
   assert.equal(document.querySelector("link[rel=canonical]").href, url.href);
+  const theme = document.querySelector("header button#theme");
+  assert.ok(theme?.getAttribute("aria-label")?.trim(), `Missing labeled theme button on ${url.pathname}`);
+  // Docs link their CSS; home and Explorer inline it.
+  const styles = Array.from(document.head.querySelectorAll('style, link[rel="stylesheet"]'), node =>
+    node.href ? site.output.find(asset => `/${asset.fileName}` === new URL(node.href).pathname)?.source : node.textContent);
+  assert.ok(styles.some(css => /--sheet\s*:/.test(css)),
+    `Missing shared site theme on ${url.pathname}. Import src/site.css after Sensible UI.`);
   pages.set(url.pathname, document);
   if (!url.pathname.startsWith("/docs/")) continue;
   assert.equal(document.querySelectorAll("main > section").length, 1);

@@ -610,6 +610,8 @@ Use `bible-sdk-*` tags and `BIBLE_SDK_*_TAG` constants for new work. Existing `s
 | `pnpm build:site` | Builds the docs and demo page into `dist-site`. |
 | `pnpm check` | Runs the typecheck, tests, and both builds, as CI does. |
 
+Changing the website? [DESIGN.md](https://github.com/cameronapak/bible-sdk/blob/main/DESIGN.md) links working examples and shared styles, and shows how to check that preview settings leave the site controls unchanged.
+
 ### Architecture
 
 One Effect implementation powers the async functions, the native Effect API, and the web components. [OpenAPI contracts](https://github.com/cameronapak/bible-sdk/tree/main/openapi) describe the HTTP operations each adapter uses. We aim to call those APIs directly wherever the provider permits it and we can preserve the official SDK's behavior and obligations.
@@ -647,6 +649,6 @@ Bible SDK is an independent community project in preview. It isn't affiliated wi
 - From [Cameron Pak](https://cameronpak.com), part of [Faith Tools Software Solutions, LLC](https://faith.tools).
 - Default Bible text from [AO Lab's Free Use Bible API](https://bible.helloao.org/docs/), with optional [YouVersion Platform](https://developers.youversion.com/), [fetch.bible](https://fetch.bible/), [bible-api.com](https://bible-api.com/), and server-only [API.Bible](https://api.bible/) support.
 - References parsed by [grab-bcv](https://github.com/dpshde/grab-bcv), and links open [route.bible](https://route.bible), both by [Dylan Shade](https://github.com/dpshde).
-- Docs styled with [Sensible UI](https://sensibleui.com).
+- Website styled with [Sensible UI](https://sensibleui.com).
 
 The SDK uses the [MIT license](https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md). Bible translations have [separate usage terms](#check-usage-rights).

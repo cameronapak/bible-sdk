@@ -22,7 +22,7 @@ Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messa
 - `src/ui-effect.ts` - The experimental `/ui/effect` bindings, the only module that imports `effect/ui`.
 - `openapi/<provider>/` - HTTP contracts. Each README gives provenance, rights, drift, and whether the adapter keeps the official SDK.
 - `docs/decisions/` - Architecture decision records. [ADR 0002](docs/decisions/0002-effect-native-architecture.md) is the source of truth for the Effect architecture and provider transports.
-- `index.html` - Homepage. `docs/index.html` - Docs and demos. Both use Sensible UI.
+- Before changing the homepage, docs, Explorer or another site page, follow [DESIGN.md](DESIGN.md) for working examples, shared styles and the boundary between the shell and embedded demos.
 
 ## Effect architecture
 - Effect-first: use Effect as the shared runtime and async model, and Effect Schema to validate provider data. Write behavior once and expose it through `/data/effect`, `/data`, and, where applicable, components. Users of `/data`, the root entry, components, and the script tag must never need to install or import Effect; keep it out of their examples.
@@ -45,7 +45,7 @@ Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messa
 - The docs page and the README each have attribute tables for every component. Change both together.
 
 ## Verifying UI
-- Inspect changes in the browser with `agent-browser` at desktop width and 390px, in light and dark mode. Check that `document.documentElement.scrollWidth` matches the viewport width.
+- Use `agent-browser` for the [design checks](DESIGN.md#check-a-new-page-against-its-example). Apply the width, theme and interaction checks to published component changes too.
 - AO Lab Scripture cards need no app key. Test the click and hover modes in the Bible references demo. Only the optional YouVersion provider needs a real public app key.
 
 ## Releasing
