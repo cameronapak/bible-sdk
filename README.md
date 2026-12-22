@@ -4,6 +4,17 @@
   <strong>Help people read Scripture in a language and translation they know.</strong>
 </p>
 
+<p align="center">
+  <a href="https://bible-sdk.com/docs/passage/">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png">
+      <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage-dark.png" width="560" alt="Psalm 119:105 beneath a sunrise: Your word is a lamp to my feet and a light to my path. Berean Standard Bible · AO Lab.">
+    </picture>
+  </a>
+</p>
+
+## Why Bible SDK exists
+
 “Can I read this in the translation my church uses?” For someone using your app, that’s a simple question. For you, it can mean changing Bible providers, rewriting your reader and working through a new publisher’s terms.
 
 We built **Bible SDK** so you can bring Scripture to your app or website without rebuilding it each time you [change providers](https://bible-sdk.com/docs/switch-providers/). One open source JavaScript API works with five providers. You choose the source and edition. [The SDK never silently substitutes another translation.](https://cameronpak.com/posts/new-project-bible-sdk)
@@ -75,16 +86,7 @@ For a devotional, you might want everyone to see the verse right away. Put `<bib
 <script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></script>
 ```
 
-The component shows Psalm 119:105 with the citation and credit below it. On [bible-sdk.com](https://bible-sdk.com/), we added the sunrise above the verse.
-
-<p align="center">
-  <a href="https://bible-sdk.com/docs/passage/">
-    <picture>
-      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png">
-      <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage-dark.png" width="560" alt="Explore embedded passages: Psalm 119:105 beneath a sunrise, with the Berean Standard Bible and AO Lab credits below the verse.">
-    </picture>
-  </a>
-</p>
+The component shows Psalm 119:105 with the citation and credit below it. The sunrise at the top of this README is artwork we added on [bible-sdk.com](https://bible-sdk.com/).
 
 The script also tags references in page text. To **embed just the passage**, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).
 
