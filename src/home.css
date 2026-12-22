@@ -45,6 +45,9 @@ header { padding: 24px 0; }
 .brand { font-weight: 660; letter-spacing: -0.05em; font-size: 21px; gap: 9px; }
 .brand svg { width: 30px; height: 30px; }
 nav { gap: 26px; }
+nav a.stars { gap: 6px; padding-inline: 10px; border-radius: 10px; }
+.stars svg { width: 16px; height: 16px; stroke-width: 2; }
+#star-count { min-width: 3ch; color: var(--sub); font-variant-numeric: tabular-nums; }
 nav a,
 footer a {
   font-size: 14px;
@@ -312,9 +315,13 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 @media (max-width: 740px) {
   header { position: relative; }
   nav { width: 100%; justify-content: space-between; gap: 4px; }
-  nav a:has(img) { position: absolute; right: 0; top: 12px; }
-  nav img { width: clamp(126px, 40vw, 174px); height: auto; }
+  nav a.stars { position: absolute; right: 0; top: 17px; }
+  .stars span:first-of-type { display: none; }
   #card-styles { padding-block: 32px; gap: 24px; }
+}
+
+@media (max-width: 650px) {
+  nav a.stars { top: 4px; }
 }
 
 @media (max-width: 370px) {

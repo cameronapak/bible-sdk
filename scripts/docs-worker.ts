@@ -1,4 +1,4 @@
-export async function starsBadge() {
+export async function starsBadge(format: "svg" | "json") {
   let count = "";
   try {
     const response = await fetch("https://img.shields.io/github/stars/cameronapak/bible-sdk.json", {
@@ -12,6 +12,9 @@ export async function starsBadge() {
     // Keep the repository link usable when the count is unavailable.
   }
 
+  const headers = { "Cache-Control": count ? "public, max-age=900" : "public, max-age=60" };
+  if (format === "json") return Response.json({ count }, { headers });
+
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="174" height="36" viewBox="0 0 174 36">
     <title>Star on GitHub${count ? ` · ${count} stars` : ""}</title>
     <rect x=".5" y=".5" width="173" height="35" rx="17.5" fill="#20211f" stroke="#535450"/>
@@ -24,7 +27,7 @@ export async function starsBadge() {
   </svg>`;
   return new Response(svg, { headers: {
     "Content-Type": "image/svg+xml; charset=utf-8",
-    "Cache-Control": count ? "public, max-age=900" : "public, max-age=60",
+    ...headers,
   } });
 }
 
@@ -37,7 +40,8 @@ export default {
       url.port = "";
       return Response.redirect(url.href, 308);
     }
-    if (url.pathname === "/github-stars.svg") return starsBadge();
+    if (url.pathname === "/github-stars.svg") return starsBadge("svg");
+    if (url.pathname === "/github-stars.json") return starsBadge("json");
     return env.ASSETS.fetch(request);
   },
 };

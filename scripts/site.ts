@@ -255,11 +255,13 @@ export const site: Plugin = {
         res.end(code);
       }, next);
     });
-    server.middlewares.use("/github-stars.svg", async (_req, res) => {
-      const badge = await starsBadge();
-      res.writeHead(badge.status, Object.fromEntries(badge.headers));
-      res.end(await badge.text());
-    });
+    for (const format of ["svg", "json"] as const) {
+      server.middlewares.use(`/github-stars.${format}`, async (_req, res) => {
+        const badge = await starsBadge(format);
+        res.writeHead(badge.status, Object.fromEntries(badge.headers));
+        res.end(await badge.text());
+      });
+    }
     server.middlewares.use((req, _res, next) => {
       if (req.url?.match(/^\/docs\/[a-z0-9-]+\/?(?:\?|$)/)) req.url = "/docs/index.html";
       next();

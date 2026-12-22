@@ -17,6 +17,22 @@ const scheme = matchMedia("(prefers-color-scheme: dark)");
 scheme.onchange = () => document.documentElement.classList.toggle("dark", scheme.matches);
 document.querySelector("#theme").onclick = () => document.documentElement.classList.toggle("dark");
 
+async function showStars() {
+  const stars = document.querySelector("#star-count");
+  try {
+    const response = await fetch("/github-stars.json");
+    if (!response.ok) return;
+    const { count } = await response.json();
+    if (count) {
+      stars.textContent = count;
+      stars.parentElement.setAttribute("aria-label", `Star Bible SDK on GitHub · ${count} stars`);
+    }
+  } catch {
+    // Keep the static link and arrow when the count is unavailable.
+  }
+}
+showStars();
+
 const sermon = document.querySelector("#card-styles iframe");
 const customize = document.querySelector("#card-styles a");
 const markPreset = presetButtons(preview);

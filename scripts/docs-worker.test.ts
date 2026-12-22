@@ -19,6 +19,19 @@ it("shows the GitHub star count without embedding upstream markup or errors", as
   expect(await (await badge()).text()).toBe(fallback);
 });
 
+it("serves the homepage a validated count and retries unavailable counts sooner", async () => {
+  using upstream = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ message: "0" }))
+    .mockResolvedValueOnce(Response.json({ message: "unavailable" }));
+  const stars = () => worker.fetch(new Request("https://bible-sdk.com/github-stars.json"), env);
+  const response = await stars();
+  expect(await response.json()).toEqual({ count: "0" });
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=900");
+  const fallback = await stars();
+  expect(await fallback.json()).toEqual({ count: "" });
+  expect(fallback.headers.get("Cache-Control")).toBe("public, max-age=60");
+});
+
 it.each(["scripture-inline.cameronandrewpak.workers.dev", "www.bible-sdk.com"])("permanently redirects %s while preserving paths and queries", async (hostname) => {
   const response = await worker.fetch(new Request(`https://${hostname}/assets/site.js?version=2&value=a%2Fb`), env);
   expect(response.status).toBe(308);
