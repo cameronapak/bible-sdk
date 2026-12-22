@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createAOLabProvider, type BibleProvider } from "./providers";
 import { createScriptureClient } from "./data";
+import { ScriptureError } from "./data-types";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { BIBLE_TOKENS, defineScripturePassage } from "./scripture-passage";
 import { stubAOLab } from "./test/ao-lab-fetch";
@@ -154,6 +155,8 @@ it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s lo
   document.body.append(passage);
   expect((await loaded).detail).toMatchObject({ provider: "helloao", bibleVersionId: "BSB", passageId: "JHN.3.16" });
   expect(passage.shadowRoot?.querySelector('[part="text"]')?.textContent).toContain("For God so loved the world");
+  expect(passage.shadowRoot?.querySelector("section")?.lang).toBe("en");
+  expect(passage.shadowRoot?.querySelector("bdi")?.lang).toBe("en");
   const attribution = passage.shadowRoot!.querySelector('[part="attribution"]')!;
   expect(attribution.textContent).toBe("Berean Standard Bible · AO Lab");
   expect([...attribution.querySelectorAll("a")].map((a) => [a.textContent, a.href])).toEqual([
@@ -240,6 +243,7 @@ it("does not resurrect cleared Scripture when display attributes change", async 
   passage.setAttribute("dir", "rtl");
   expect(passage.shadowRoot?.querySelector('[role="alert"]')?.textContent).toContain("Set passage-id");
   expect(passage.shadowRoot?.textContent).not.toContain("Previous text");
+  expect(passage.shadowRoot?.querySelector("a")).toBeNull();
 });
 
 it("switches same-ID providers without reusing another provider's cached passage or version default", async () => {
@@ -360,6 +364,7 @@ it("purges mounted zero-TTL displays without refetching and drops detached conte
   passage.setAttribute("reference", "none");
   expect(passage.shadowRoot!.textContent).not.toContain("Original active text");
   expect(passage.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain("cleared");
+  expect(passage.shadowRoot!.querySelector("a")).toBeNull();
   text = "New authorized text";
   passage.remove();
   expect(passage.shadowRoot!.querySelector(".scripture-root")!.textContent).toBe("");
@@ -402,6 +407,34 @@ it.each(["connection", "attribute change"])("does not revive queued passage work
   document.body.append(passage);
   await reloaded;
   expect(passage.shadowRoot!.querySelector('[part="text"]')?.textContent).toBe("Authorized fixture");
+});
+
+it.each(["none", "route.bible"])("honors reference-link=%s set while the quote waits for fonts", async (setting) => {
+  let finishFonts!: () => void;
+  Object.assign(document.fonts, { ready: new Promise<void>((resolve) => { finishFonts = resolve; }) });
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = { id: "staged", defaultVersionId: "edition", async getPassage() {
+    return { html: "Text", version: { id: "edition", title: "Test", abbreviation: "T" }, attribution: "Owner" };
+  } };
+  passage.setAttribute("passage-id", "JHN.3");
+  passage.setAttribute("reference", "quote");
+  if (setting === "none") passage.setAttribute("reference-link", "route.bible");
+  try {
+    const loaded = nextEvent(passage);
+    document.body.append(passage);
+    const root = passage.shadowRoot!;
+    await vi.waitFor(() => expect(root.querySelector('.scripture-stage [part="citation"]')).not.toBeNull());
+    passage.setAttribute("reference-link", setting);
+    if (setting === "route.bible") passage.setAttribute("share", "");
+    finishFonts();
+    await loaded;
+    expect(Boolean(root.querySelector("bible-sdk-share"))).toBe(setting === "route.bible");
+    expect(root.querySelector<HTMLAnchorElement>('[part="citation"] a')?.href).toBe(setting === "none" ? undefined : "https://route.bible/jhn.3");
+    expect(root.querySelector('[part="citation"]')?.textContent).toBe("John 3 T");
+  } finally {
+    finishFonts();
+    Object.assign(document.fonts, { ready: Promise.resolve() });
+  }
 });
 
 it("discards pending staged zero-TTL text on detach and reconnects with a fresh display", async () => {
@@ -470,4 +503,111 @@ it("renders publisher notes as labeled buttons outside the Scripture text", asyn
   expect(button.getAttribute("aria-label")).toBe("Note for John 3:16");
   expect(button.getAttribute("aria-expanded")).toBe("false");
   expect(passage.shadowRoot!.querySelector('[role="note"]')?.textContent).toBe("Or unique");
+});
+
+it.each(["heading", "citation", "quote"])("links only the %s citation title to route.bible, without the version, and keeps the publisher's text and credit", async (layout) => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.setAttribute("reference", layout);
+  passage.setAttribute("passage-id", "ROM.8.28-30");
+  passage.setAttribute("bible-version-id", "edition");
+  passage.bibleProvider = { id: "fixture", defaultVersionId: "edition", async getPassage() { return {
+    html: '<p class="scripture-citation"><a class="scripture-route-link" href="https://publisher.example/">Publisher</a> words</p>',
+    reference: "Romanos 8:28-30",
+    version: { id: "edition", title: "Edition", abbreviation: "ED", language: "es" },
+    attribution: "Edition", credit: { editionHtml: '<a href="https://publisher.example/rights">Edition</a>', providerHtml: "Source", inline: true },
+  }; } };
+  const loads = vi.fn();
+  passage.addEventListener("scripture-load", loads);
+  document.body.append(passage);
+  const root = passage.shadowRoot!;
+  await vi.waitFor(() => expect(loads).toHaveBeenCalledTimes(1));
+  const titleLink = () => root.querySelector<HTMLAnchorElement>('[part="citation"] > [part="reference-link"]');
+  // Absent means a plain title.
+  expect(titleLink()).toBeNull();
+  const publisher = root.querySelector('[part="text"]')!.innerHTML;
+  const credit = root.querySelector('[part="attribution"]')!.innerHTML;
+
+  passage.setAttribute("reference-link", "route.bible");
+  const link = titleLink()!;
+  expect(link.href).toBe("https://route.bible/rom.8.28-30");
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toBe("noreferrer");
+  expect(link.textContent).toBe("Romanos 8:28-30");
+  expect(link.querySelector("bdi")?.lang).toBe("es");
+  expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  expect(link.getAttribute("aria-description")).toBe("Opens in a new tab");
+  expect(root.querySelector('[part="citation"]')?.textContent).toBe("Romanos 8:28-30 ED");
+  expect(root.querySelector('[part="text"]')!.innerHTML).toBe(publisher);
+  expect(root.querySelector('[part="attribution"]')!.innerHTML).toBe(credit);
+
+  passage.lang = "es";
+  await vi.waitFor(() => expect(titleLink()?.getAttribute("aria-description")).toBe("Se abre en una pestaña nueva"));
+  passage.setAttribute("reference-link", "none");
+  expect(titleLink()).toBeNull();
+  expect(root.querySelector('[part="citation"]')?.textContent).toBe("Romanos 8:28-30 ED");
+  expect(loads).toHaveBeenCalledTimes(1);
+});
+
+it("renders cross-chapter readings without single-chapter link or sharing controls", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = { id: "helloao", defaultVersionId: "BSB", async getPassage() { return {
+    html: '<sup class="scripture-verse-number">13</sup>Behold',
+    version: { id: "BSB", title: "Berean Standard Bible", abbreviation: "BSB" },
+    attribution: "Berean Standard Bible",
+  }; } };
+  passage.setAttribute("passage-id", "ISA.52.13-53.12");
+  passage.setAttribute("reference-link", "route.bible");
+  passage.setAttribute("verse-links", "");
+  passage.setAttribute("share", "");
+  const loaded = nextEvent(passage, "scripture-load");
+  document.body.append(passage);
+  await loaded;
+  expect(passage.shadowRoot!.querySelector('[part="text"]')?.textContent).toContain("Behold");
+  expect(passage.shadowRoot!.querySelector('bible-sdk-share, a[href^="https://route.bible/"]')).toBeNull();
+});
+
+it("offers a valid single-chapter passage on route.bible after a loading failure unless reference-link is none", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = { id: "down", defaultVersionId: "down", async getPassage() { throw new Error("Outage"); } };
+  passage.setAttribute("passage-id", "JHN.3.16-18");
+  const failed = nextEvent(passage, "scripture-error");
+  document.body.append(passage);
+  await failed;
+  const root = passage.shadowRoot!;
+  const alternative = () => root.querySelector<HTMLAnchorElement>('[part="error-link"]');
+  expect(root.querySelector('[role="alert"]')?.textContent).toContain("Check your connection");
+  const link = alternative()!;
+  expect(link.textContent).toBe("Open John 3:16-18 on route.bible");
+  expect(link.href).toBe("https://route.bible/jhn.3.16-18");
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toBe("noreferrer");
+  expect(link.closest('[role="alert"]')).toBeNull();
+
+  passage.lang = "ja";
+  await vi.waitFor(() => expect(alternative()?.textContent).toBe("route.bible でJohn 3:16-18を開く"));
+  expect(alternative()).toBe(link);
+  expect(link.querySelector("bdi")?.lang).toBe("en");
+  expect(link.getAttribute("aria-description")).toBe("新しいタブで開きます");
+  passage.setAttribute("reference-link", "none");
+  expect(alternative()).toBeNull();
+  expect(root.querySelector('[role="alert"]')).not.toBeNull();
+  passage.removeAttribute("reference-link");
+  expect(alternative()?.href).toBe("https://route.bible/jhn.3.16-18");
+});
+
+it.each([
+  ["a cross-chapter passage", "JHN.3.16-JHN.4.2", new Error("Outage")],
+  ["a chapter range", "JHN.3-4", new Error("Outage")],
+  ["a display name instead of a passage ID", "John 3:16", new Error("Outage")],
+  ["an unparseable passage", "XYZ.1.1", new Error("Outage")],
+  ["a passage the provider rejects as invalid", "JHN.3.16", new ScriptureError({ code: "invalid_reference", message: "No such verse." })],
+])("offers no route.bible alternative for %s", async (_, passageId, error) => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = { id: "down", defaultVersionId: "down", async getPassage() { throw error; } };
+  passage.setAttribute("passage-id", passageId);
+  const failed = nextEvent(passage, "scripture-error");
+  document.body.append(passage);
+  await failed;
+  expect(passage.shadowRoot!.querySelector('[role="alert"]')).not.toBeNull();
+  expect(passage.shadowRoot!.querySelector("a")).toBeNull();
 });

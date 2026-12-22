@@ -18,6 +18,42 @@ export const sources = {
   },
 } as const;
 
+export const john316 = ["For God so loved the world that He gave", " His one and only", " Son, that everyone who believes in Him shall not perish but have eternal life."];
+export const hope = ["ROM.15.13", "HEB.11.1", "ROM.12.12"];
+
+export function inputCode(alphabetical = false) {
+  return [
+    `<bible-sdk-passage-input name="passage"${alphabetical ? ' book-order="alphabetical"' : ""}></bible-sdk-passage-input>`,
+    "<script>",
+    '  document.querySelector("bible-sdk-passage-input").addEventListener("change", (event) => {',
+    "    console.log(event.detail.passageId);",
+    "  });",
+    "</script>",
+  ];
+}
+
+export function versionCode(id = "BSB") {
+  return [
+    `<bible-sdk-version-input name="translation" value="${id}"></bible-sdk-version-input>`,
+    "<script>",
+    '  document.querySelector("bible-sdk-version-input").addEventListener("change", (event) => {',
+    "    console.log(event.detail.bibleVersionId);",
+    "  });",
+    "</script>",
+  ];
+}
+
+export function passageCode(passageId: string, versionId: string, effect: boolean) {
+  const call = `client.getPassage({\n  passageId: ${JSON.stringify(passageId)},\n  versionId: ${JSON.stringify(versionId)},\n})`;
+  return [
+    ...(effect ? ['import { Effect } from "effect";'] : []),
+    `import { createScriptureClient } from "@faith-tools/bible-sdk/data${effect ? "/effect" : ""}";`,
+    "", "const client = createScriptureClient();",
+    `const passage = await ${effect ? `Effect.runPromise(${call})` : call};`,
+    "", "console.log(passage.text);", "console.log(passage.attribution.text);",
+  ];
+}
+
 export const examples = {
   ...sources,
   youversion: { name: "YouVersion" },

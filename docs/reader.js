@@ -1,4 +1,4 @@
-for (const form of document.querySelectorAll("form[data-reader]")) {
+export function initReader(form) {
   const { edition, reading } = form.elements;
   const status = form.querySelector("output");
   const passage = document.createElement("bible-sdk-passage");

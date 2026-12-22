@@ -9,6 +9,12 @@ import { watchLocale, type LocalizationOptions } from "./i18n";
 export type CardOptions = ProviderOptions & LocalizationOptions & {
   /** How the card's passage shows its reference, as on <si-passage>. */
   reference: ReferenceLayout;
+  /** Link the citation and offer a route.bible alternative on loading errors. */
+  referenceLink?: "route.bible" | "none";
+  /** Show sharing controls. Default: true. */
+  share?: boolean;
+  /** Link identifiable verse numbers. Default: false. */
+  verseLinks?: boolean;
   /** Show publisher footnotes. Default: true. false matches notes="hide" on <si-passage>. */
   notes?: boolean;
 };
@@ -20,7 +26,7 @@ const MARGIN = 8;
  * One Scripture card per page, rendered in a Shadow DOM so the host page's
  * CSS cannot reach it. `toggle(anchor)` opens it above the anchor.
  */
-export function createScriptureCard({ reference, notes = true, ...options }: CardOptions) {
+export function createScriptureCard({ reference, referenceLink = "route.bible", share = true, verseLinks = false, notes = true, ...options }: CardOptions) {
   defineScripturePassage();
   const provider = resolveProvider(options);
   const versionId = options.bibleVersionId || (provider.id === "youversion" && options.yvpBibleVersionId ? String(options.yvpBibleVersionId) : provider.defaultVersionId);
@@ -128,6 +134,9 @@ export function createScriptureCard({ reference, notes = true, ...options }: Car
     text.setAttribute("passage-id", passageId);
     text.setAttribute("theme", "auto");
     text.setAttribute("reference", reference);
+    text.setAttribute("reference-link", referenceLink);
+    text.toggleAttribute("share", share);
+    text.toggleAttribute("verse-links", verseLinks);
     if (!notes) text.setAttribute("notes", "hide");
     const dialog = card;
     text.addEventListener("scripture-load", (event) => {
@@ -137,6 +146,11 @@ export function createScriptureCard({ reference, notes = true, ...options }: Car
     text.addEventListener("scripture-error", (event) => console.error("[scripture-inline]", (event as CustomEvent).detail));
     card.querySelector(".body")!.append(text);
     closeButton.addEventListener("click", () => close());
+    // Keep an interactive preview alive while a reader uses its share dialog.
+    card.addEventListener("focusin", () => {
+      cancelHover?.();
+      openedByHover = false;
+    });
     card.addEventListener("pointerenter", () => cancelHover?.());
     card.addEventListener("pointerleave", unhover);
     shadow.append(card);

@@ -1,6 +1,6 @@
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
-import { createScriptureClient, ScriptureError, type SearchKind, type SearchOptions, type SearchResult, type VideoSummary } from "../src/data";
-import { createYouVersionProvider } from "../src/providers/youversion";
+import type { SearchKind, SearchOptions, SearchResult, VideoSummary } from "../src/data";
+import { hope } from "./examples";
 import { showCode } from "./code";
 
 const form = document.querySelector<HTMLFormElement>("#search-playground")!;
@@ -27,7 +27,7 @@ type Groups = Pick<SearchResult<"all">, Exclude<SearchKind, "all" | "videos">> &
   videos: readonly (VideoSummary & { title?: string })[];
 };
 const examples = new Map([
-  ["hope", { ids: ["ROM.15.13", "HEB.11.1", "ROM.12.12"], related: ["Faith", "Encouragement"] }],
+  ["hope", { ids: hope, related: ["Faith", "Encouragement"] }],
   ["peace", { ids: ["JHN.14.27", "PHP.4.7", "ISA.26.3"], related: ["Rest", "Trust"] }],
   ["love", { ids: ["1CO.13.4-7", "JHN.3.16", "1JN.4.19"], related: ["Kindness", "Grace"] }],
 ]);
@@ -107,7 +107,7 @@ function render(page?: SearchResult) {
     if (!items.length) continue;
     count += items.length;
     if (page.kind === "all") {
-      const heading = document.createElement("h4");
+      const heading = document.createElement("h2");
       heading.textContent = `${name[0].toUpperCase()}${name.slice(1)} (${items.length})`;
       results.append(heading);
       if (name === "videos") {
@@ -267,7 +267,12 @@ async function search(more: boolean) {
   const current = ++revision;
   busy(more ? next : submit);
   status.textContent = "Searching YouVersion…";
+  let ScriptureError: typeof import("../src/data").ScriptureError | undefined;
   try {
+    const [data, { createYouVersionProvider }] = await Promise.all([import("../src/data"), import("../src/providers/youversion")]);
+    if (current !== revision) return;
+    ScriptureError = data.ScriptureError;
+    const { createScriptureClient } = data;
     const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: key.value.trim() }) });
     const page = await client.search(more && cursor ? { cursor } : request());
     if (current !== revision) return;
@@ -281,7 +286,7 @@ async function search(more: boolean) {
     if (more && !cursor && count) results.focus({ preventScroll: true });
   } catch (error) {
     if (current !== revision) return;
-    const code = error instanceof ScriptureError ? error.code : undefined;
+    const code = ScriptureError && error instanceof ScriptureError ? error.code : undefined;
     status.textContent = code === "authentication" ? "Check your YouVersion public app key and its allowed domains."
       : code === "rate_limit" ? "YouVersion’s request limit was reached. Try again later."
       : code === "invalid_reference" ? "Check your query. YouVersion accepts up to 100 characters."

@@ -1,47 +1,15 @@
-diff --git a/dist/sensible-ui.css b/dist/sensible-ui.css
---- a/dist/sensible-ui.css
-+++ b/dist/sensible-ui.css
-@@ -1882,5 +1882,5 @@
-     textarea,
-     select
-   ):is(.dark *) {
--    background: color-mix(in oklab, var(--input) 30%, transparent);
-+    background-color: color-mix(in oklab, var(--input) 30%, transparent);
-   }
-@@ -6808,1 +6808,32 @@
- /* src/css/index.css */
-+
-+@layer utilities {
-+  .segmented {
-+    display: flex;
-+    inline-size: fit-content;
-+    max-inline-size: 100%;
-+    background: var(--muted);
-+    border-radius: var(--radius);
-+    padding: 3px;
-+    gap: 2px;
-+  }
-+  .segmented > button {
-+    min-block-size: 44px;
-+    padding-inline: 14px;
-+    border-radius: calc(var(--radius) - 2px);
-+    font: 500 14px var(--font-sans, system-ui);
-+    color: var(--muted-foreground);
-+    background: transparent;
-+    border: none;
-+    box-shadow: none;
-+    cursor: pointer;
-+  }
-+  .segmented > button:hover { color: var(--foreground); }
-+  .segmented > button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
-+  .segmented > button:disabled { opacity: .5; cursor: default; }
-+  .segmented > button:is([aria-pressed=true], [aria-selected=true]) {
-+    color: var(--foreground);
-+    background: var(--card);
-+    box-shadow: 0 1px 3px #0002;
-+  }
-+}
+diff --git a/dist/sensible-code.js b/dist/sensible-code.js
+index 5cc5caf3ee5a4b439b605b8338bb1dafe81b918a..d4ba25dec7864242603778fd2d19335473bd0f55 100644
+--- a/dist/sensible-code.js
++++ b/dist/sensible-code.js
+@@ -24,4 +24,4 @@ var Bt=Object.defineProperty;var Ft=(e)=>e;function Wt(e,t){this[e]=Ft.bind(null
+ `)return 1;return e+t==="*/"?2:0};var bs=new Set(["as","associatedtype","break","case","catch","class","continue","convenience","default","defer","deinit","didSet","do","dynamic","else","enum","extension","fallthrough","false","fileprivate","final","for","func","get","guard","if","import","in","indirect","infix","init","inout","internal","is","lazy","let","mutating","nil","nonmutating","open","operator","override","precedencegroup","private","protocol","public","repeat","required","rethrows","return","self","set","some","static","struct","subscript","super","switch","throw","throws","true","try","typealias","unowned","var","weak","where","while","willSet"]),_s=new Set(["Any","Bool","Character","Double","Float","Int","Never","String","UInt","Void"]);var ks=new Set(["false","true"]),Cs=!0;var vs=(e,t)=>Fe(e,{...t,typescript:!0});var Ts=new Set(["false","False","FALSE","no","No","NO","null","Null","NULL","off","Off","OFF","on","On","ON","true","True","TRUE","yes","Yes","YES"]),Es=!0;var $s=new Set(["addrspace","align","allowzero","and","anyframe","anytype","asm","async","await","break","callconv","catch","comptime","const","continue","defer","else","enum","errdefer","error","export","extern","false","fn","for","if","inline","linksection","noalias","noinline","nosuspend","null","opaque","or","orelse","packed","pub","resume","return","struct","suspend","switch","test","threadlocal","true","try","undefined","union","unreachable","usingnamespace","var","volatile","while"]),zs=new Set(["anyerror","anyopaque","bool","c_char","c_int","c_long","c_longdouble","c_longlong","c_short","c_uint","c_ulong","c_ulonglong","c_ushort","comptime_float","comptime_int","f16","f32","f64","f80","f128","i8","i16","i32","i64","i128","isize","noreturn","type","u8","u16","u32","u64","u128","usize","void"]),Ns=(e,t)=>e+t==="//"?1:0,Ls=(e,t)=>t===`
+ `?1:0;function Is(e,t,n){if(e!=="\\"||n[t+1]!=="\\")return 0;let s=n.lastIndexOf(`
+ `,t-1)+1;if(n.slice(s,t).trim())return 0;let o=n.indexOf(`
+-`,t+2);return(o===-1?n.length:o)-t}function u(e){return{...e,jsx:!1,regex:!1,templateStrings:!1}}function js(){return{javascript:pe,typescript:ze,css:u(re),python:u(_e),c:u(ne),go:u(le),java:u(de),rust:u(Ce),json:u(he),diff:u(ie),shell:u(ve),cpp:u(se),csharp:u(oe),sql:u(Te),html:me,vue:Le,svelte:Ne,yaml:u(Ie),markdown:u(ye),plaintext:u(Se),ruby:u(ke),kotlin:u(ge),swift:u(Ee),php:u(we),toml:u($e),powershell:u(be),dockerfile:u(ae),graphql:u(ce),hcl:u(fe),zig:u(je),lua:u(xe)}}var As=js();function It(e){return As[e||"javascript"]}function jt(e,t){let{lang:n,cx:s,mark:o,markLine:l}=t||{},i=bt(e,It(n));return Ye(i,{cx:s,mark:o,markLine:l})}var qs=[{id:"javascript",extension:"js",aliases:["js","jsx","node"],config:pe},{id:"typescript",extension:"ts",aliases:["ts","tsx"],config:ze},{id:"css",extension:"css",aliases:["scss"],config:u(re)},{id:"python",extension:"py",aliases:["py","python3"],config:u(_e)},{id:"c",extension:"c",aliases:[],config:u(ne)},{id:"go",extension:"go",aliases:["golang"],config:u(le)},{id:"java",extension:"java",aliases:[],config:u(de)},{id:"rust",extension:"rs",aliases:["rs"],config:u(Ce)},{id:"json",extension:"json",aliases:["jsonc"],config:u(he)},{id:"diff",extension:"diff",aliases:["patch"],config:u(ie)},{id:"shell",extension:"sh",aliases:["sh","bash","zsh"],config:u(ve)},{id:"cpp",extension:"cpp",aliases:["c++","cc","cxx"],config:u(se)},{id:"csharp",extension:"cs",aliases:["c#","cs","dotnet"],config:u(oe)},{id:"sql",extension:"sql",aliases:[],config:u(Te)},{id:"html",extension:"html",aliases:["htm","xml"],config:me},{id:"vue",extension:"vue",aliases:[],config:Le},{id:"svelte",extension:"svelte",aliases:[],config:Ne},{id:"yaml",extension:"yaml",aliases:["yml"],config:u(Ie)},{id:"markdown",extension:"md",aliases:["md","mdx"],config:u(ye)},{id:"plaintext",extension:"txt",aliases:["text","plain"],config:u(Se)},{id:"ruby",extension:"rb",aliases:[],config:u(ke)},{id:"kotlin",extension:"kt",aliases:["kts"],config:u(ge)},{id:"swift",extension:"swift",aliases:[],config:u(Ee)},{id:"php",extension:"php",aliases:[],config:u(we)},{id:"toml",extension:"toml",aliases:[],config:u($e)},{id:"powershell",extension:"ps1",aliases:["pwsh"],config:u(be)},{id:"dockerfile",extension:"dockerfile",aliases:["docker"],config:u(ae)},{id:"graphql",extension:"graphql",aliases:["gql"],config:u(ce)},{id:"hcl",extension:"hcl",aliases:["terraform","tf"],config:u(fe)},{id:"zig",extension:"zig",aliases:[],config:u(je)},{id:"lua",extension:"lua",aliases:[],config:u(xe)}];function At(e){return e.trim().toLowerCase().replace(/^\./,"")}var ft=new Map;for(let e of qs){let t=new Set([e.id,e.extension,...e.aliases]);for(let n of t){let s=At(n),o=ft.get(s);if(o&&o!==e)throw Error(`Language name "${s}" is shared by "${o.id}" and "${e.id}"`);ft.set(s,e)}}function Ks(e){if(typeof e!=="string")return;return ft.get(At(e))}function qt(e){return Ks(e)?.id}class Kt extends HTMLElement{static observedAttributes=["data-wrap"];#e;#t;attributeChangedCallback(e,t,n){if(t==="true"===(n==="true"))return;let s=this.querySelector(":scope > .sensible-code-toolbar .sensible-code-wrap");if(s)s.setAttribute("aria-pressed",String(n==="true")),s.dataset.variant=n==="true"?"primary":"outline";let o=this.querySelector(":scope > pre");if(o)o.scrollLeft=0,o.scrollTop=0}connectedCallback(){if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",()=>{if(this.isConnected)this.#n()},{once:!0});return}this.#n()}disconnectedCallback(){this.#t?.disconnect()}#n(){if(this.#s(),this.#e!==void 0)return;this.#t??=new MutationObserver(()=>this.#s()),this.#t.observe(this,{childList:!0,subtree:!0,characterData:!0})}#s(){let e=this.querySelector(":scope > textarea");if(!e||!e.textContent)return;this.#e??=e.textContent,this.#t?.disconnect();let t=qt(this.getAttribute("language")??"plaintext")??"plaintext",n=document.createElement("pre"),s=document.createElement("code");if(s.innerHTML=jt(this.#e,{lang:t}).replaceAll("\r","&#13;"),n.append(s),e.replaceWith(n),this.querySelector(":scope > .sensible-code-toolbar"))return;let o=document.createElement("div");o.className="sensible-code-toolbar";let l=document.createElement("span");l.textContent=t.toUpperCase();let i=document.createElement("div");i.className="sensible-code-actions";let c=document.createElement("button");c.type="button",c.dataset.size="sm",c.dataset.variant=this.dataset.wrap==="true"?"primary":"outline",c.className="sensible-code-wrap",c.textContent="Wrap lines",c.setAttribute("aria-pressed",String(this.dataset.wrap==="true")),c.addEventListener("click",()=>{if(this.dataset.wrap==="true")this.removeAttribute("data-wrap");else this.dataset.wrap="true"});let m=document.createElement("button");m.type="button",m.dataset.size="sm",m.dataset.variant="outline",m.textContent="Copy",m.setAttribute("aria-label","Copy code"),m.setAttribute("aria-live","polite"),m.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(this.#e??""),m.textContent="Copied"}catch{let d=document.createElement("textarea");d.value=this.#e??"",d.style.position="fixed",d.style.opacity="0",document.body.append(d),d.select(),m.textContent=document.execCommand("copy")?"Copied":"Copy failed",d.remove()}setTimeout(()=>{m.textContent="Copy"},1500)}),i.append(c,m),o.append(l,i),this.prepend(o)}}customElements.define("sensible-code",Kt);
++`,t+2);return(o===-1?n.length:o)-t}function u(e){return{...e,jsx:!1,regex:!1,templateStrings:!1}}function js(){return{javascript:pe,typescript:ze,css:u(re),python:u(_e),c:u(ne),go:u(le),java:u(de),rust:u(Ce),json:u(he),diff:u(ie),shell:u(ve),cpp:u(se),csharp:u(oe),sql:u(Te),html:me,vue:Le,svelte:Ne,yaml:u(Ie),markdown:u(ye),plaintext:u(Se),ruby:u(ke),kotlin:u(ge),swift:u(Ee),php:u(we),toml:u($e),powershell:u(be),dockerfile:u(ae),graphql:u(ce),hcl:u(fe),zig:u(je),lua:u(xe)}}var As=js();function It(e){return As[e||"javascript"]}function jt(e,t){let{lang:n,cx:s,mark:o,markLine:l}=t||{},i=bt(e,It(n));return Ye(i,{cx:s,mark:o,markLine:l})}var qs=[{id:"javascript",extension:"js",aliases:["js","jsx","node"],config:pe},{id:"typescript",extension:"ts",aliases:["ts","tsx"],config:ze},{id:"css",extension:"css",aliases:["scss"],config:u(re)},{id:"python",extension:"py",aliases:["py","python3"],config:u(_e)},{id:"c",extension:"c",aliases:[],config:u(ne)},{id:"go",extension:"go",aliases:["golang"],config:u(le)},{id:"java",extension:"java",aliases:[],config:u(de)},{id:"rust",extension:"rs",aliases:["rs"],config:u(Ce)},{id:"json",extension:"json",aliases:["jsonc"],config:u(he)},{id:"diff",extension:"diff",aliases:["patch"],config:u(ie)},{id:"shell",extension:"sh",aliases:["sh","bash","zsh"],config:u(ve)},{id:"cpp",extension:"cpp",aliases:["c++","cc","cxx"],config:u(se)},{id:"csharp",extension:"cs",aliases:["c#","cs","dotnet"],config:u(oe)},{id:"sql",extension:"sql",aliases:[],config:u(Te)},{id:"html",extension:"html",aliases:["htm","xml"],config:me},{id:"vue",extension:"vue",aliases:[],config:Le},{id:"svelte",extension:"svelte",aliases:[],config:Ne},{id:"yaml",extension:"yaml",aliases:["yml"],config:u(Ie)},{id:"markdown",extension:"md",aliases:["md","mdx"],config:u(ye)},{id:"plaintext",extension:"txt",aliases:["text","plain"],config:u(Se)},{id:"ruby",extension:"rb",aliases:[],config:u(ke)},{id:"kotlin",extension:"kt",aliases:["kts"],config:u(ge)},{id:"swift",extension:"swift",aliases:[],config:u(Ee)},{id:"php",extension:"php",aliases:[],config:u(we)},{id:"toml",extension:"toml",aliases:[],config:u($e)},{id:"powershell",extension:"ps1",aliases:["pwsh"],config:u(be)},{id:"dockerfile",extension:"dockerfile",aliases:["docker"],config:u(ae)},{id:"graphql",extension:"graphql",aliases:["gql"],config:u(ce)},{id:"hcl",extension:"hcl",aliases:["terraform","tf"],config:u(fe)},{id:"zig",extension:"zig",aliases:[],config:u(je)},{id:"lua",extension:"lua",aliases:[],config:u(xe)}];function At(e){return e.trim().toLowerCase().replace(/^\./,"")}var ft=new Map;for(let e of qs){let t=new Set([e.id,e.extension,...e.aliases]);for(let n of t){let s=At(n),o=ft.get(s);if(o&&o!==e)throw Error(`Language name "${s}" is shared by "${o.id}" and "${e.id}"`);ft.set(s,e)}}function Ks(e){if(typeof e!=="string")return;return ft.get(At(e))}function qt(e){return Ks(e)?.id}class Kt extends HTMLElement{static observedAttributes=["data-wrap"];#e;#t;attributeChangedCallback(e,t,n){if(this.#e===void 0||t==="true"===(n==="true"))return;let s=this.querySelector(":scope > .sensible-code-toolbar .sensible-code-wrap");if(s)s.setAttribute("aria-pressed",String(n==="true")),s.dataset.variant=n==="true"?"primary":"outline";let o=this.querySelector(":scope > pre");if(o)o.scrollLeft=0,o.scrollTop=0}connectedCallback(){if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",()=>{if(this.isConnected)this.#n()},{once:!0});return}this.#n()}disconnectedCallback(){this.#t?.disconnect()}#n(){if(this.#s(),this.#e!==void 0)return;this.#t??=new MutationObserver(()=>this.#s()),this.#t.observe(this,{childList:!0,subtree:!0,characterData:!0})}#s(){if(this.#e!==void 0)return;let e=this.querySelector(":scope > pre > code, :scope > textarea");if(!e?.textContent)return;this.#e=e.textContent,this.#t?.disconnect();let t=qt(this.getAttribute("language")??"plaintext")??"plaintext",n=e instanceof HTMLTextAreaElement?document.createElement("code"):e;if(!n.firstElementChild)n.innerHTML=jt(this.#e,{lang:t}).replaceAll("\r","&#13;");if(n!==e){let d=document.createElement("pre");d.append(n),e.replaceWith(d)}if(this.querySelector(":scope > .sensible-code-toolbar"))return;let o=document.createElement("div");o.className="sensible-code-toolbar";let l=document.createElement("span");l.textContent=t.toUpperCase();let i=document.createElement("div");i.className="sensible-code-actions";let c=document.createElement("button");c.type="button",c.dataset.size="sm",c.dataset.variant=this.dataset.wrap==="true"?"primary":"outline",c.className="sensible-code-wrap",c.textContent="Wrap lines",c.setAttribute("aria-pressed",String(this.dataset.wrap==="true")),c.addEventListener("click",()=>{if(this.dataset.wrap==="true")this.removeAttribute("data-wrap");else this.dataset.wrap="true"});let m=document.createElement("button");m.type="button",m.dataset.size="sm",m.dataset.variant="outline",m.textContent="Copy",m.setAttribute("aria-label","Copy code"),m.setAttribute("aria-live","polite"),m.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(this.#e??""),m.textContent="Copied"}catch{let d=document.createElement("textarea");d.value=this.#e??"",d.style.position="fixed",d.style.opacity="0",document.body.append(d),d.select(),m.textContent=document.execCommand("copy")?"Copied":"Copy failed",d.remove()}setTimeout(()=>{m.textContent="Copy"},1500)}),i.append(c,m),o.append(l,i),this.prepend(o)}}customElements.define("sensible-code",Kt);
 diff --git a/src/css/code.css b/src/css/code.css
+index 112b3590fce9151cbb83ddab3f9e0834e9bc0602..64eda8a1311dde858b553b927ca7bb60f470b01b 100644
 --- a/src/css/code.css
 +++ b/src/css/code.css
 @@ -61,7 +61,65 @@
@@ -49,8 +17,7 @@ diff --git a/src/css/code.css b/src/css/code.css
      margin-inline-start: auto;
    }
 +}
--
-+
+
 +@layer utilities {
 +  sensible-code[language="sh"][data-toolbar="copy"] {
 +    display: flex;
@@ -111,3 +78,16 @@ diff --git a/src/css/code.css b/src/css/code.css
    sensible-code > :is(pre, textarea) {
      overflow: auto;
      margin: 0;
+diff --git a/src/css/input.css b/src/css/input.css
+index 9cc699e331bd9b2f16dd38ea05f6c1d10021a2a9..ad73635491271eb62aaa803037998925166163d6 100644
+--- a/src/css/input.css
++++ b/src/css/input.css
+@@ -48,7 +48,7 @@
+     }
+
+     &:is(.dark *) {
+-      background: color-mix(in oklab, var(--input) 30%, transparent);
++      background-color: color-mix(in oklab, var(--input) 30%, transparent);
+     }
+     &:is(.dark *)[aria-invalid="true"] {
+       box-shadow: 0 0 0 3px

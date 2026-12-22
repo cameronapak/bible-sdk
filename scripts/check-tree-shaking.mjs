@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
 import { build } from "vite";
 
 // Resolve the package's own root export after building, without the site's Vite config.
@@ -17,17 +18,50 @@ assert.ok(entry.moduleIds.some((id) => id.endsWith("/dist/find.js")), "The consu
 assert.deepEqual(entry.moduleIds.filter((id) => /\/node_modules\/effect\/|\/dist\/(providers|runtime)\b/.test(id)), []);
 assert.doesNotMatch(entry.code, /bible\.helloao\.org|api\.youversion\.com|matchMedia|bible-sdk-(passage|version-input)/);
 
-// Search can land in a shared chunk, but both pages must load it at startup.
+// Search must be reachable from both sites without loading a provider at startup.
 const site = await build({ mode: "site", build: { write: false } });
 const scripts = site.output.filter((file) => file.type === "chunk");
-for (const page of ["docs", "playground"]) {
-  const pageEntry = scripts.find((file) => file.facadeModuleId?.endsWith(`/${page}/index.html`));
+for (const page of ["docs/index.html", "playground/index.html", "docs/passage.js", "docs/input.js", "docs/version.js", "docs/references.js"]) {
+  const pageEntry = scripts.find((file) => file.facadeModuleId?.endsWith(`/${page}`));
   assert.ok(pageEntry, `Missing ${page} entry`);
   const startup = new Set([pageEntry.fileName]);
   for (const name of startup) {
     const chunk = scripts.find((file) => file.fileName === name);
     for (const dependency of chunk.imports) startup.add(dependency);
   }
-  assert.ok(scripts.some((file) => startup.has(file.fileName) && file.moduleIds.some((id) => id.endsWith("/docs/search.ts"))),
-    `The production /${page}/ page must initialize search`);
+  const initial = scripts.filter(file => startup.has(file.fileName));
+  assert.deepEqual(initial.flatMap(file => file.moduleIds).filter(id => /\/(docs\/search|src\/(providers|data|runtime|version-input|passage-input|scripture-passage|card))\.ts$/.test(id)), []);
+  if (!page.endsWith(".html")) continue;
+  const lazy = initial.flatMap(file => file.dynamicImports);
+  assert.ok(scripts.some(file => lazy.includes(file.fileName) && file.moduleIds.some(id => id.endsWith("/docs/search.ts"))),
+    `The production /${page} page must load search on demand`);
 }
+
+const sitemap = site.output.find(file => file.fileName === "sitemap.xml");
+const urls = new JSDOM(sitemap.source, { contentType: "text/xml" }).window.document.querySelectorAll("loc");
+const pages = new Map();
+for (const loc of urls) {
+  const url = new URL(loc.textContent);
+  const file = site.output.find(item => item.fileName === `${url.pathname.slice(1)}index.html`);
+  assert.ok(file, `Missing sitemap page ${url.pathname}`);
+  assert.doesNotMatch(file.source, /__VITE_ASSET__|<!--ssg:|ampcode\.com\/w\//);
+  const { document } = new JSDOM(file.source, { url }).window;
+  assert.equal(document.querySelector("link[rel=canonical]").href, url.href);
+  pages.set(url.pathname, document);
+  if (!url.pathname.startsWith("/docs/")) continue;
+  assert.equal(document.querySelectorAll("main > section").length, 1);
+  assert.equal(document.querySelector("#contents [aria-current=page]").href, url.href);
+  const subheading = document.querySelector("main > section > :is(h2,h3)");
+  if (subheading) assert.equal(subheading.tagName, "H2", `Skipped heading level on ${url.pathname}`);
+}
+for (const doc of pages.values()) {
+  for (const link of doc.querySelectorAll('a[href^="/docs/"]')) {
+    const target = pages.get(link.pathname);
+    assert.ok(target && (!link.hash || target.getElementById(link.hash.slice(1))), `Broken docs link ${link.href}`);
+  }
+}
+assert.match(pages.get("/docs/").querySelector('sensible-code[language="js"] pre code').textContent, /createScriptureClient/);
+assert.equal(pages.get("/docs/share/").querySelector("#share-demo a").href, "https://route.bible/rom.8.28-30");
+assert.equal(pages.get("/").querySelectorAll("#example-code sensible-code pre code").length, 5);
+assert.match(pages.get("/docs/reader/").querySelector("#reader-code code").textContent, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@faith-tools\/bible-sdk@[^"\s]+"><\/script>\s*<script>\s*function initReader/);
+assert.match(pages.get("/docs/").querySelector("#credits").textContent, /Berean Standard Bible/);

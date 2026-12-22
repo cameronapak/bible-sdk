@@ -1,4 +1,9 @@
-@import "@faith-tools/sensible-ui";
+@import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/navigation";
+@import "@faith-tools/sensible-ui/button-group";
+@import "@faith-tools/sensible-ui/table";
+@import "@faith-tools/sensible-ui/utils";
+@import "./segmented.css";
 @import "@faith-tools/sensible-ui/code/css";
 @import "@faith-tools/sensible-ui/spinner";
 @import "./site.css";
@@ -24,16 +29,43 @@
 .docs-sidebar { position: sticky; top: 2rem; max-height: calc(100dvh - 4rem); overflow-y: auto; }
 .docs-layout > .docs-content { min-width: 0; max-width: 45rem; gap: 2rem; }
 @media (scripting: enabled) {
-  main:has(> section.initial-page, > section:target, > section :target) > section:not(.initial-page,:target,:has(:target)),
-  main:not(:has(> section.initial-page, > section:target, > section :target)) > section:not(#data-sdk) { display: none; }
+  bible-sdk-passage-input:not(:defined), bible-sdk-share:not(:defined) { display: block; min-height: 2.25rem; }
+  bible-sdk-version-input:not(:defined) { display: block; min-height: 6.75rem; }
+  @media (any-pointer: coarse) {
+    bible-sdk-passage-input:not(:defined), bible-sdk-share:not(:defined) { min-height: max(44px, 2.25rem); }
+    bible-sdk-version-input:not(:defined) { min-height: calc(2 * max(44px, 2.25rem) + 2.25rem); }
+  }
 }
+.passage-preview { display: grid; min-height: 11rem; }
+@media (width < 32rem) { .passage-preview { min-height: 13rem; } }
+.passage-preview > * { grid-area: 1 / 1; min-width: 0; }
+#initial-passage + #layout-demo { visibility: hidden; }
+#initial-passage { font: 16px/1.5 system-ui, sans-serif; max-width: 32rem; }
+#initial-passage p { margin: 1rem 0; font: 20px/1.625 Georgia, serif; text-wrap: wrap; }
+#initial-passage :is(small, span, sup) { color: var(--sub); }
+#initial-passage small { display: block; font-size: 13px; }
+#initial-passage .red-letter { color: #a52424; }
+.dark #initial-passage .red-letter { color: #ff9090; }
+#initial-passage button { vertical-align: super; background: none; color: var(--sub); padding: 0; width: 24px; height: 24px; min-width: 0; min-height: 0; border: 0; box-shadow: none; }
+#passage-status { position: absolute; top: 0.625rem; right: 1rem; }
+#initial-note { margin: auto; max-width: min(19rem, 90vw); padding: 1rem; background: var(--background); color: var(--foreground); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shade); }
+.initial-translation { display: grid; gap: 6px; font-size: 14px; }
+.demo .initial-translation :is(span, button) { display: flex; align-items: center; min-height: 2.25rem; }
+.initial-translation small { font-size: 12px; line-height: 1.5rem; color: var(--sub); }
+.demo bible-sdk-passage-input > input {
+  margin: 0; width: 100%; min-width: 0; height: 2.25rem; min-height: 0; font-size: 14px;
+}
+@media (any-pointer: coarse) {
+  .demo bible-sdk-passage-input > input, .demo .initial-translation :is(span, button) { min-height: 44px; font-size: 16px; }
+}
+#share-demo > a { display: inline-flex; align-items: center; min-height: 2.25rem; }
 #pager { display: flex; min-height: 61px; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--border); padding-top: 16px; }
 #pager a { display: grid; flex-shrink: 1; min-width: 0; align-items: center; min-height: 44px; text-decoration: none; color: inherit; overflow-wrap: anywhere; }
-#pager a:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { #pager a:hover { text-decoration: underline; } }
 #pager [rel=next] { margin-left: auto; text-align: right; }
 .docs-content :is(h1,h2,h3) { font-weight: 600; letter-spacing: -0.04em; line-height: 1.12; text-wrap: balance; }
-.docs-content h1 { font-size: clamp(33px, 4vw, 50px); letter-spacing: -0.055em; }
-.docs-content h2 { font-size: clamp(26px, 3vw, 34px); }
+#data-sdk h1 { font-size: clamp(33px, 4vw, 50px); letter-spacing: -0.055em; }
+.docs-content :is(h1,h2) { font-size: clamp(26px, 3vw, 34px); }
 .docs-content h3 { font-size: 21px; }
 .docs-content section > :not(:first-child):is(h2,h3) { margin-top: 1.5rem; }
 .docs-content footer { font-size: 13px; color: var(--sub); }
@@ -43,6 +75,8 @@
 .docs-content ul.stack > li { list-style: disc; }
 .docs-content li { overflow-wrap: anywhere; }
 .docs-content a { text-underline-offset: 3px; }
+#references-demo .scripture-inline-ref { color: inherit; text-decoration: underline dotted 1.5px; }
+#references-demo .scripture-inline-ref:hover { text-decoration-style: solid; }
 #data-sdk h1 + p { font-size: 18px; color: var(--sub); }
 #safeguard-release, .docs-content details, .table-scroll, .demo {
   background: var(--sheet);
@@ -166,8 +200,8 @@ table td:last-child {
 }
 
 /* Keep the plain source readable in the same space as the highlighted example. */
-sensible-code > textarea { min-height: 0; }
-sensible-code:not([language=sh]) > textarea { margin-top: 44px; }
+sensible-code[data-toolbar=copy]:not([language=sh]):not(:has(.sensible-code-toolbar)) { padding-top: 44px; }
+sensible-code[language=sh]:not(:has(.sensible-code-toolbar)) { padding-right: 7em; }
 sensible-code > pre, sensible-code > textarea { font: 14px/20px monospace; }
 
 /* Names never break mid-word and descriptions keep a readable width, so a wide table scrolls. */
@@ -228,7 +262,8 @@ footer a {
 #search-playground p { color: var(--sub); font-size: 14px; }
 #search-policy { margin-top: 6px; }
 #search-results { max-height: 20rem; overflow: auto; border-block: 1px solid var(--border); }
-#search-results h4 { padding: 8px 12px; background: var(--tint); font-size: 14px; }
+.search-heading h2 { font-size: 21px; }
+#search-results h2 { padding: 8px 12px; background: var(--tint); font-size: 14px; }
 #search-results li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 12px; }
 #search-results li + li { border-top: 1px solid var(--border); }
 #search-results p { padding: 12px; }

@@ -1,10 +1,12 @@
 import { Clock, Effect } from "effect";
 import { fetchDisplayEffect, resolveProvider, resolveProviderEffect, providerDefaults as defaults, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
-import { providerCache } from "./data-helpers";
+import { passageRange, providerCache } from "./data-helpers";
 import { ScriptureError } from "./data-types";
 import { LocalizedElement } from "./i18n";
+import { BIBLE_SDK_SHARE_TAG, defineShare } from "./share";
+import { isSingleChapter, linkVerseNumbers } from "./verse-links";
 import { listen, nextFrame, waitForEvent } from "./dom-runtime";
-import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
+import { formatPassageForDisplay, toResolverUrl, tryParsePassage, type ParsedPassage } from "grab-bcv";
 
 export const SCRIPTURE_PASSAGE_TAG = "si-passage";
 /** @deprecated The rebrand omitted the d in SDK. Use BIBLE_SDK_PASSAGE_TAG. */
@@ -111,9 +113,11 @@ const STYLES = `
   transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .scripture-note-button svg { width: 0.75em; height: 0.75em; }
-.scripture-note-button:active { transform: scale(0.9); }
+@media (prefers-reduced-motion: no-preference) {
+  .scripture-note-button:active:not(:focus-visible) { transform: scale(0.97); transition-duration: 100ms; }
+}
 .scripture-note-button[aria-expanded="true"] { color: var(--scripture-red); background: var(--scripture-note-bg); }
-@media (hover: hover) { .scripture-note-button:hover { color: inherit; background: var(--scripture-note-bg); } }
+@media (hover: hover) and (pointer: fine) { .scripture-note-button:hover { color: inherit; background: var(--scripture-note-bg); } }
 .scripture-note-button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .scripture-note-text {
   position: fixed; inset: auto; margin: 0; box-sizing: border-box; max-width: min(20rem, calc(100vw - 16px));
@@ -133,7 +137,7 @@ const STYLES = `
 .scripture-note-text[data-side="above"]::before { bottom: -5.5px; border-right: inherit; border-bottom: inherit; }
 .scripture-note-text[data-side="below"]::before { top: -5.5px; border-left: inherit; border-top: inherit; }
 .scripture-note-text:not(:popover-open) { opacity: 0; transform: scale(0.97); transition-duration: 120ms; }
-@starting-style { .scripture-note-text:popover-open { opacity: 0; transform: scale(0.6); } }
+@starting-style { .scripture-note-text:popover-open { opacity: 0; transform: scale(0.96); } }
 @media (prefers-reduced-motion: reduce) {
   .scripture-note-text, .scripture-note-text:not(:popover-open) { transform: none; }
   @starting-style { .scripture-note-text:popover-open { transform: none; } }
@@ -197,6 +201,12 @@ const STYLES = `
 }
 .scripture-root > .scripture-citation:first-child { margin-block: 0 1rem; }
 .scripture-citation > .scripture-version { color: var(--yv-muted-foreground, var(--scripture-muted)); }
+.scripture-citation:has(> bible-sdk-share) { display: flex; align-items: center; gap: 0.35em; overflow-wrap: anywhere; }
+.scripture-citation > bible-sdk-share { flex: none; margin-block: -0.375rem; margin-inline-start: auto; }
+.scripture-root > bible-sdk-share { margin-block-start: 0.75rem; }
+.scripture-root a.scripture-verse-link { color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 0.15em; }
+@media (hover: hover) and (pointer: fine) { .scripture-root a.scripture-verse-link:hover { text-decoration-style: solid; } }
+.scripture-root a.scripture-verse-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* The attribution always comes after the text, right under a citation when one follows it. */
 .scripture-attribution {
   all: unset;
@@ -218,6 +228,15 @@ const STYLES = `
   .scripture-root .scripture-attribution a:hover { text-decoration: underline; }
 }
 .scripture-citation + .scripture-attribution { margin-block-start: 0; }
+/* route.bible links: the citation title and the alternative to an error. */
+.scripture-route-link { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 60%, transparent); text-underline-offset: 0.2em; }
+.scripture-route-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
+.scripture-route-link > svg { width: 0.9em; height: 0.9em; margin-inline-start: 0.1em; vertical-align: -0.1em; }
+.scripture-route-link:dir(rtl) > svg { transform: scaleX(-1); }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .scripture-citation > .scripture-route-link:not(:hover):not(:focus-visible) { text-decoration: none; }
+}
+.scripture-alternative { all: unset; display: block; margin-block-start: 0.5rem; font-family: var(--yv-font-sans, system-ui, sans-serif); }
 .scripture-quote {
   all: unset;
   display: block;
@@ -228,6 +247,8 @@ const STYLES = `
 
 // Lucide "loader-circle".
 const LOADER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`;
+// Hugeicons "arrow-up-right-01" (free, MIT).
+const ARROW_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6.65032C9 6.65032 15.9383 6.10759 16.9154 7.08463C17.8924 8.06167 17.3496 15 17.3496 15M16.5 7.5L6.5 17.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 export type ReferenceLayout = "heading" | "citation" | "quote" | "none";
@@ -236,14 +257,14 @@ const LAYOUTS: readonly ReferenceLayout[] = ["heading", "citation", "quote", "no
 /**
  * Displays Scripture with its required attribution. Works in the page or inside a shadow root.
  *
- * Attributes choose what shows: `reference`, `verse-numbers="hide"`, `red-letter="off"`,
+ * Attributes choose what shows: `reference`, `reference-link`, `share`, `verse-links`, `verse-numbers="hide"`, `red-letter="off"`,
  * `headings="hide"`, `notes="hide"`, `direction`, and `theme`. CSS properties choose how it looks:
  * `--scripture-font-size`, `--scripture-line-height`, `--scripture-font-family`, `--scripture-max-width`.
- * Parts: `text`, `citation`, `version`, `attribution`, `quote`, `loader`, `error`.
+ * Parts: `text`, `citation`, `reference-link`, `share`, `version`, `attribution`, `quote`, `loader`, `error`, `error-link`.
  */
 export class ScripturePassage extends LocalizedElement {
   // verse-numbers, red-letter, headings, and notes are pure CSS, so they need no callback.
-  static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "direction"];
+  static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "reference-link", "direction", "share", "verse-links"];
 
   private providerOverride?: BibleProvider;
   /** A custom provider for this passage. The provider attribute takes precedence. */
@@ -254,8 +275,9 @@ export class ScripturePassage extends LocalizedElement {
   }
 
   private generation = 0;
+  private layoutRevision = 0;
   /** The loaded passage, kept so a layout change re-renders without a request. */
-  private loaded: { display: PassageDisplay; passageId: string } | null = null;
+  private loaded: { display: PassageDisplay; passageId: string; provider: string } | null = null;
   private cancelLoad?: () => void;
   private cancelTheme?: () => void;
   private cancelAnimation?: () => void;
@@ -369,8 +391,12 @@ export class ScripturePassage extends LocalizedElement {
     if (oldValue === newValue || !this.isConnected) return;
     if (this.refreshExpired()) return;
     if (name === "theme") this.applyTheme();
-    else if (name === "reference" || name === "direction") this.relayout();
-    else this.scheduleLoad();
+    else if (name === "reference" || name === "direction" || name === "share" || name === "verse-links") this.relayout();
+    else if (name === "reference-link") {
+      const citation = this.displayLayout(this.root).querySelector(":scope > .scripture-citation");
+      if (citation) this.updateTitleLink(citation, tryParsePassage(this.getAttribute("passage-id")!.trim()));
+      else this.showAlternative();
+    } else this.scheduleLoad();
   }
 
   private scheduleLoad(): void {
@@ -380,10 +406,14 @@ export class ScripturePassage extends LocalizedElement {
     this.cancelExpiry?.();
     this.cancelCache?.();
     if (this.isConnected) this.cancelLoad = Effect.runCallback(this.load(this.generation).pipe(
-      Effect.catch((error) => Effect.sync(() => {
-        this.showError(error.code);
+      Effect.catch((error) => Effect.gen(function*(this: ScripturePassage) {
+        // A provider can fail before it validates the passage ID. Only offer valid single-chapter IDs.
+        const id = this.getAttribute("passage-id")?.trim();
+        const parsed = id && error.code !== "invalid_reference" && (yield* Effect.isSuccess(passageRange(id)))
+          ? tryParsePassage(id) : undefined;
+        this.showError(error.code, parsed?.ok ? parsed.value : undefined);
         this.dispatchEvent(new CustomEvent("scripture-error", { detail: error }));
-      })),
+      }.bind(this))),
       Effect.scoped,
     ));
   }
@@ -403,6 +433,7 @@ export class ScripturePassage extends LocalizedElement {
     const setting = this.getAttribute("theme");
     const theme = setting === "dark" || (setting === "auto" && this.systemDark.matches) ? "dark" : "light";
     this.root.dataset.theme = theme;
+    this.root.querySelector('bible-sdk-share[part="share"]')?.setAttribute("theme", theme);
     for (const el of this.root.querySelectorAll("[data-yv-sdk]")) el.setAttribute("data-yv-theme", theme);
     for (const el of this.root.querySelectorAll(".api-bible")) el.setAttribute("data-color-mode", theme);
   }
@@ -413,11 +444,12 @@ export class ScripturePassage extends LocalizedElement {
     return value && LAYOUTS.includes(value) ? value : "heading";
   }
 
-  /** Swaps the reference layout in place. Only the label moves, so there is no loader or grow. */
+  /** Reuse the display even if the layout changes while waiting for fonts. */
   private relayout(): void {
+    this.layoutRevision++;
     if (!this.loaded || this.getAttribute("aria-busy")) return;
     this.releaseNote();
-    this.root.replaceChildren(...this.compose(this.loaded.display, this.loaded.passageId));
+    this.root.replaceChildren(...this.compose(this.loaded.display, this.loaded.passageId, this.loaded.provider));
     this.localizeDisplay(this.root);
     this.applyTheme();
   }
@@ -427,10 +459,18 @@ export class ScripturePassage extends LocalizedElement {
   protected localize(): void {
     const loader = this.root.querySelector(".scripture-loading");
     loader?.setAttribute("aria-label", this.ui.messages["passage.loading"]);
-    const alert = this.root.querySelector('[part="error"]');
+    const alert = this.root.querySelector(':scope > [part="error"]');
     if (alert && this.errorKey) alert.textContent = this.ui.messages[this.errorKey];
+    const alternative = this.root.querySelector<HTMLAnchorElement>(":scope > .scripture-alternative > a");
+    if (alternative) this.labelAlternative(alternative);
     // The display may already be staged while fonts load. Update it without replacing Scripture or open notes.
     this.localizeDisplay(this.root);
+  }
+
+  /** Only touch the SDK layout, including while fonts load. Publisher HTML can reuse these classes. */
+  private displayLayout(root: HTMLElement) {
+    const stage = root.querySelector(":scope > .scripture-stage") ?? root;
+    return stage.querySelector(":scope > .scripture-quote") ?? stage;
   }
 
   private localizeDisplay(root: HTMLElement) {
@@ -439,9 +479,14 @@ export class ScripturePassage extends LocalizedElement {
       button.lang = locale;
       button.setAttribute("aria-label", messages["passage.note"].replace("{reference}", () => button.dataset.reference!));
     }
-    // Publisher HTML can contain the same class names. Only touch the SDK's own layout.
-    const stage = root.querySelector(":scope > .scripture-stage") ?? root;
-    const layout = stage.querySelector(":scope > .scripture-quote") ?? stage;
+    const layout = this.displayLayout(root);
+    const share = layout.querySelector<HTMLElementTagNameMap["bible-sdk-share"]>(":scope > .scripture-citation > bible-sdk-share, :scope > bible-sdk-share");
+    if (share) {
+      share.lang = locale;
+      share.messages = this.messages;
+    }
+    for (const link of layout.querySelectorAll("a.scripture-verse-link")) link.setAttribute("aria-description", messages["passage.newTab"]);
+    layout.querySelector(":scope > .scripture-citation > .scripture-route-link")?.setAttribute("aria-description", messages["passage.newTab"]);
     const credit = layout.querySelector(":scope > .scripture-attribution > .scripture-credit");
     if (!credit) return;
     const edition = credit.querySelector(":scope > .scripture-edition")!;
@@ -457,7 +502,7 @@ export class ScripturePassage extends LocalizedElement {
   }
 
   /** Builds the passage, its reference and version in the chosen layout, and its attribution. */
-  private compose(display: PassageDisplay, passageId: string): HTMLElement[] {
+  private compose(display: PassageDisplay, passageId: string, providerId: string): HTMLElement[] {
     const doc = this.ownerDocument;
     // Each piece is also a CSS part, such as si-passage::part(citation).
     const el = (tag: string, className: string, part: string, text?: string) => {
@@ -478,6 +523,7 @@ export class ScripturePassage extends LocalizedElement {
     const direction = this.getAttribute("direction");
     scripture.setAttribute("dir", direction === "ltr" || direction === "rtl" ? direction : display.direction ?? "auto");
     scripture.innerHTML = display.html;
+    if (this.hasAttribute("verse-links")) linkVerseNumbers(scripture, passageId, providerId);
     this.wireNotes(scripture);
 
     // The citation carries the reference and version; the layout only moves it.
@@ -487,6 +533,18 @@ export class ScripturePassage extends LocalizedElement {
     title.textContent = reference;
     if (display.reference) title.lang = scripture.lang || display.version.language || "";
     citation.append(title, " ", el("span", "scripture-version", "version", display.version.abbreviation));
+    this.updateTitleLink(citation, parsed);
+    let share;
+    if (parsed.ok && isSingleChapter(parsed.value) && this.hasAttribute("share")) {
+      defineShare();
+      share = doc.createElement(BIBLE_SDK_SHARE_TAG);
+      share.setAttribute("part", "share");
+      share.setAttribute("passage-id", parsed.value.canonical);
+      if (this.referenceLayout !== "none") {
+        share.setAttribute("compact", "");
+        citation.append(share);
+      }
+    }
 
     // SDK display policy keeps attribution visible; exact legal duties vary by edition.
     const attribution = el("p", "scripture-attribution", "attribution");
@@ -525,7 +583,7 @@ export class ScripturePassage extends LocalizedElement {
         return [quote];
       }
       case "none":
-        return [scripture, attribution];
+        return share ? [scripture, attribution, share] : [scripture, attribution];
     }
   }
 
@@ -541,8 +599,37 @@ export class ScripturePassage extends LocalizedElement {
     this.root.replaceChildren(loading);
   }
 
-  private showError(key: NonNullable<ScripturePassage["errorKey"]>): void {
+  /** Move only the title, leaving the version, Scripture, open notes and attribution in place. */
+  private updateTitleLink(citation: Element, parsed: ReturnType<typeof tryParsePassage>): void {
+    const title = citation.querySelector("bdi")!;
+    if (parsed.ok && isSingleChapter(parsed.value) && this.getAttribute("reference-link") === "route.bible") {
+      const link = this.routeLink(parsed.value, "reference-link");
+      link.setAttribute("aria-description", this.ui.messages["passage.newTab"]);
+      title.replaceWith(link);
+      link.append(title);
+      link.insertAdjacentHTML("beforeend", ARROW_SVG);
+    } else {
+      title.closest("a")?.replaceWith(title);
+    }
+  }
+
+  /** Opens a passage on route.bible in a new tab. It names no version, so readers keep their own translation. */
+  private routeLink(passage: ParsedPassage, part: string): HTMLAnchorElement {
+    const link = this.ownerDocument.createElement("a");
+    link.className = "scripture-route-link";
+    link.setAttribute("part", part);
+    link.href = toResolverUrl("https://route.bible", passage);
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    return link;
+  }
+
+  /** The valid single-chapter passage that failed to load, offered on route.bible instead. */
+  private failed?: ParsedPassage;
+
+  private showError(key: NonNullable<ScripturePassage["errorKey"]>, failed?: ParsedPassage): void {
     this.errorKey = key;
+    this.failed = failed;
     const alert = this.ownerDocument.createElement("p");
     alert.setAttribute("role", "alert");
     alert.setAttribute("part", "error");
@@ -550,6 +637,31 @@ export class ScripturePassage extends LocalizedElement {
     this.removeAttribute("aria-busy");
     this.releaseNote();
     this.root.replaceChildren(alert);
+    this.showAlternative();
+  }
+
+  /** Shows or removes the route.bible alternative under an error. reference-link="none" turns it off. */
+  private showAlternative(): void {
+    this.root.querySelector(":scope > .scripture-alternative")?.remove();
+    if (!this.failed || this.getAttribute("reference-link") === "none" || !this.root.querySelector(':scope > [part="error"]')) return;
+    const paragraph = this.ownerDocument.createElement("p");
+    paragraph.className = "scripture-alternative";
+    const link = this.routeLink(this.failed, "error-link");
+    this.labelAlternative(link);
+    paragraph.append(link);
+    this.root.append(paragraph);
+  }
+
+  /** Relabels the alternative in place, so a locale change keeps its focus. */
+  private labelAlternative(link: HTMLAnchorElement): void {
+    const { messages } = this.ui;
+    // grab-bcv formats English book names.
+    const reference = this.ownerDocument.createElement("bdi");
+    reference.lang = "en";
+    reference.textContent = formatPassageForDisplay(this.failed!);
+    link.replaceChildren(...messages["passage.open"].split(/(\{reference\})/).map(part => part === "{reference}" ? reference : part));
+    link.insertAdjacentHTML("beforeend", ARROW_SVG);
+    link.setAttribute("aria-description", messages["passage.newTab"]);
   }
 
   private readonly load = Effect.fn("scripture.passage.load")(function*(this: ScripturePassage, generation: number) {
@@ -596,7 +708,8 @@ export class ScripturePassage extends LocalizedElement {
       // Wait for the Bible CSS and fonts so the text appears styled, at its final height.
       yield* this.installStylesheets(display);
       if (!this.isConnected || generation !== this.generation) return;
-      const parts = this.compose(display, passageId);
+      const layoutRevision = this.layoutRevision;
+      const parts = this.compose(display, passageId, provider.id);
 
       // Lay the text out unseen first, so the browser fetches the fonts it uses,
       // and swap it in once they arrive. That way the text never shifts.
@@ -616,9 +729,13 @@ export class ScripturePassage extends LocalizedElement {
 
       const from = this.offsetHeight;
       this.releaseNote();
-      this.root.replaceChildren(...parts);
+      if (layoutRevision === this.layoutRevision) this.root.replaceChildren(...parts);
+      else {
+        this.root.replaceChildren(...this.compose(display, passageId, provider.id));
+        this.localizeDisplay(this.root);
+      }
       this.root.style.minHeight = "";
-      this.loaded = { display, passageId };
+      this.loaded = { display, passageId, provider: provider.id };
       if (display.cache) this.cancelExpiry = Effect.runCallback(Effect.gen(function*(this: ScripturePassage) {
         for (;;) {
           const remaining = display.cache!.expiresAt - (yield* Clock.currentTimeMillis);

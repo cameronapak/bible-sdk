@@ -1,4 +1,7 @@
-@import "@faith-tools/sensible-ui";
+@import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/accordion";
+@import "@faith-tools/sensible-ui/button-group";
+@import "../src/segmented.css";
 @import "@faith-tools/sensible-ui/code/css";
 @import "@faith-tools/sensible-ui/spinner";
 @import "../src/site.css";
@@ -15,18 +18,17 @@ body { margin: 0; background: var(--sheet); }
 header, .brand, .title, .mode, .examples, .controls, .query, .meta { display: flex; align-items: center; gap: 10px; }
 header { position: sticky; top: 0; z-index: 3; padding-inline: 3vw; height: var(--bar); border-bottom: 1px solid var(--border); background: var(--sheet); font-size: 14px; }
 header a { text-decoration: none; color: inherit; }
-header a:hover { text-decoration: underline; }
 header span { margin-right: auto; color: var(--sub); }
 header span::before { content: "/"; padding-right: 10px; opacity: .5; }
 svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; width: 17px; }
 .brand { font-size: 19px; letter-spacing: -.05em; font-weight: 650; }
 .brand svg { width: 27px; }
 header button, .examples button { height: 44px; border-radius: 12px; }
-#inspect[aria-expanded=true], header button:hover { background: var(--tint); }
+#inspect[aria-expanded=true] { background: var(--tint); }
 main { display: grid; grid-template-columns: minmax(0,1fr); }
 #reader nav { display: flex; gap: 24px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
 #reader nav a { display: grid; place-items: center; min-height: 44px; text-decoration: none; color: var(--sub); font-size: 14px; font-weight: 500; border-bottom: 2px solid transparent; }
-#reader nav a[aria-current], #reader nav a:hover { color: inherit; border-color: currentColor; }
+#reader nav a[aria-current] { color: inherit; border-color: currentColor; }
 #reference { flex-direction: row; margin: 14px 0 12px; }
 #reference button, #translation button { min-height: 44px; border-radius: 10px; }
 #reference button { padding-inline: 22px; }
@@ -60,7 +62,11 @@ h1 { margin: 0; font-size: clamp(25px, 3vw, 38px); letter-spacing: -.055em; font
 .mode { min-height: 44px; cursor: pointer; }
 .examples { margin: 22px 0 10px; }
 .examples button { border-radius: 30px; background: transparent; color: inherit; border: 1px solid var(--border); padding: 0 18px; gap: 8px; box-shadow: none; }
-.examples button:hover { background: var(--tint); }
+@media (hover: hover) and (pointer: fine) {
+  header a:hover { text-decoration: underline; }
+  header button:hover, .examples button:hover { background: var(--tint); }
+  #reader nav a:hover { color: inherit; border-color: currentColor; }
+}
 .examples button[aria-pressed=true] { background: var(--foreground); color: var(--sheet); border-color: transparent; }
 form:not([data-mode=example]) .examples, form:not([data-mode=example]) .hint, form:has(#search-server:not([hidden])) .hint, form:not(:has(blockquote)) #credit { display: none; }
 p, .meta, label, small, #search-results li span { font-size: 13px; color: var(--sub); }
@@ -93,23 +99,31 @@ mark { background: #efb32c42; color: inherit; border-radius: 4px; }
 #inspector { min-width: 0; position: sticky; top: var(--bar); height: calc(100dvh - var(--bar)); background: var(--background); border-left: 1px solid var(--border); padding: 24px; overflow: auto; overscroll-behavior: contain; }
 #inspector sensible-code { border: none; background: transparent; box-shadow: none; --code-surface: transparent; }
 #inspector pre { padding: 12px 0; font-size: 13px; line-height: 1.65; }
+#passage-code > pre { white-space: pre-wrap; overflow-wrap: anywhere; padding-inline: 12px; }
 main:has([data-mode=live]) #search-json:empty::after { content: "Run a live search to inspect the response."; color: var(--sub); display: block; margin-top: 24px; }
 .views { width: 100%; }
 .views button { flex: 1; }
 #search-style { margin-top: 20px; }
 @media (width > 820px) {
-  main:has(#inspector:not([hidden])) { grid-template-columns: minmax(0, 1.42fr) minmax(360px, 1fr); }
+  main:not(:has(#inspector[hidden])) { grid-template-columns: minmax(0, 1.42fr) minmax(360px, 1fr); }
 }
 @media (width <= 820px) {
   :root, :root.dark { --bar: 58px; }
   #options > summary { display: flex; justify-content: space-between; min-height: 44px; padding: 0; font-size: 14px; }
   #options { margin-block: 8px; }
   #options .controls { margin: 0 0 16px; }
-  header { gap: 5px; padding-inline: 14px; }
+  header { gap: 5px; padding-inline: min(2vw, 14px); }
   header span { display: none; }
   .brand { margin-right: auto; font-size: 17px; gap: 5px; }
   #inspect { padding-inline: 10px; }
-  #reader:not([inert]) + #inspector { display: none; }
+  @media (scripting: enabled) {
+    #reader:not([inert]) + #inspector { display: none; }
+    #inspector { position: fixed; inset: var(--bar) 0 0; z-index: 2; }
+  }
+  @media (scripting: none) {
+    #inspect { display: none; }
+    #inspector { position: static; height: auto; }
+  }
   #reader { width: min(90%, 620px); padding-top: 18px; }
   #reader nav { gap: 18px; margin-bottom: 16px; }
   #builder .controls { gap: 10px; margin-block: 10px; }
@@ -118,6 +132,6 @@ main:has([data-mode=live]) #search-json:empty::after { content: "Run a live sear
   .examples button { padding: 0 8px; flex: 1; }
   #reader :is(select,input:not([type=checkbox])) { font-size: 16px; }
   #reader blockquote { font-size: 18px; }
-  #inspector { position: fixed; inset: var(--bar) 0 0; border: none; padding: 16px; z-index: 2; }
+  #inspector { border: none; padding: 16px; }
   body:has(#reader[inert]) { overflow: hidden; }
 }

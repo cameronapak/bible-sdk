@@ -12,7 +12,7 @@ import {
   type OsisBookCode,
 } from "grab-bcv";
 import { LocalizedElement, type InterfaceText } from "./i18n";
-import { passageInputConnection } from "./dom-runtime";
+import { passageInputCommit, passageInputConnection } from "./dom-runtime";
 import type { BibleBook } from "./data-types";
 
 export const PASSAGE_INPUT_TAG = "si-passage-input";
@@ -42,7 +42,10 @@ input {
   transition: color 0.15s, box-shadow 0.15s;
 }
 /* iOS Safari zooms the page into a focused field whose text is under 16px. */
-@media (pointer: coarse) { input { font-size: 16px; } }
+@media (any-pointer: coarse) {
+  input { font-size: max(16px, 0.875rem); min-height: 44px; }
+  [role="option"] { box-sizing: border-box; min-height: 44px; }
+}
 input:focus-visible {
   border-color: var(--ring, Highlight);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring, Highlight) 50%, transparent);
@@ -55,6 +58,7 @@ input:disabled { cursor: not-allowed; opacity: 0.5; }
   z-index: 50;
   box-sizing: border-box;
   max-height: 16rem;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 4px;
   overflow-y: auto;
@@ -382,6 +386,7 @@ export class ScripturePassageInput extends LocalizedElement {
       this.input.value = text;
       this.input.setAttribute("aria-invalid", "true");
       this.internals.setValidity({ customError: true }, this.ui.messages[this.errorKey], this.input);
+      this.dispatchEvent(new Event(passageInputCommit));
       return;
     }
     this.errorKey = undefined;
@@ -390,10 +395,11 @@ export class ScripturePassageInput extends LocalizedElement {
     const passageId = parsed?.value.canonical ?? "";
     const label = this.label(passageId);
     this.input.value = label;
-    if (passageId === this.committed) return;
+    const changed = passageId !== this.committed;
     this.committed = passageId;
-    this.internals.setFormValue(passageId || null);
-    if (notify) {
+    if (changed) this.internals.setFormValue(passageId || null);
+    this.dispatchEvent(new Event(passageInputCommit));
+    if (changed && notify) {
       this.dispatchEvent(new CustomEvent<PassageInputDetail>("change", { bubbles: true, detail: { passageId, label } }));
     }
   }

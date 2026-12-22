@@ -1,5 +1,5 @@
 // Drop-in entry: <script src="bible-sdk.js"></script> (scripture-inline.js remains compatible).
-import { definePassageInput, defineVersionInput, defineScripturePassage, scriptureInline, type Mode, type ReferenceLayout, type Trigger, type ProviderOptions } from "./index";
+import { definePassageInput, defineVersionInput, defineScripturePassage, defineShare, scriptureInline, type Mode, type ReferenceLayout, type Trigger, type ProviderOptions } from "./index";
 
 import { scriptDefaults } from "./i18n";
 
@@ -18,6 +18,7 @@ const providerOptions: ProviderOptions = {
 defineScripturePassage(providerOptions);
 definePassageInput();
 defineVersionInput();
+defineShare();
 
 const run = () =>
   scriptureInline({
@@ -25,6 +26,9 @@ const run = () =>
     trigger: data.trigger as Trigger | undefined,
     ...providerOptions,
     reference: data.reference as ReferenceLayout | undefined,
+    referenceLink: data.referenceLink === "none" ? "none" : "route.bible",
+    share: data.share !== "false",
+    verseLinks: data.verseLinks !== undefined && data.verseLinks !== "false",
     notes: data.notes !== "hide" && data.notes !== "false",
   });
 

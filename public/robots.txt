@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://bible-sdk.com/sitemap.xml

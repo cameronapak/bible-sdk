@@ -1,9 +1,7 @@
-import { createScriptureCard } from "./card";
+import { createScriptureCard, type CardOptions } from "./card";
 import { Effect } from "effect";
 import { REF_CLASS, unwrapReferences, wrapReferences } from "./scan";
 import type { ReferenceLayout } from "./scripture-passage";
-import type { ProviderOptions } from "./providers";
-import type { LocalizationOptions } from "./i18n";
 
 export type { LocalizationOptions } from "./i18n";
 export type { Messages } from "./locales/en";
@@ -11,6 +9,7 @@ export type { Messages } from "./locales/en";
 export { findReferences, type FoundReference } from "./find";
 export { unwrapReferences, wrapReferences } from "./scan";
 export { createScriptureCard } from "./card";
+export { BIBLE_SDK_SHARE_TAG, ScriptureShare, defineShare } from "./share";
 export { renderAttribution, type PassageAttribution } from "./attribution";
 export { BIBLE_SDK_PASSAGE_INPUT_TAG, BIBLE_PASSAGE_INPUT_TAG, PASSAGE_INPUT_TAG, ScripturePassageInput, definePassageInput, type PassageInputDetail } from "./passage-input";
 export { BIBLE_SDK_VERSION_INPUT_TAG, BIBLE_VERSION_INPUT_TAG, VERSION_INPUT_TAG, ScriptureVersionInput, defineVersionInput, type VersionInputDetail } from "./version-input";
@@ -20,15 +19,13 @@ export { aoLabProvider, createAOLabProvider, helloaoProvider, createYouVersionPr
 export type Mode = "link" | "card";
 export type Trigger = "click" | "hover";
 
-export type ScriptureInlineOptions = ProviderOptions & LocalizationOptions & {
+export type ScriptureInlineOptions = Omit<CardOptions, "reference"> & {
   /** "link" opens route.bible. "card" shows the passage in a card. Default: "card". */
   mode?: Mode;
   /** What opens a card: "click", or "hover" with a mouse (taps and clicks still work). Default: "click". */
   trigger?: Trigger;
   /** Where a card shows the reference: "heading", "citation", "quote", or "none". Default: "heading". */
   reference?: ReferenceLayout;
-  /** Show publisher footnotes in cards behind a note button. Default: true. false matches notes="hide". */
-  notes?: boolean;
   /** Where to look for references. Default: the whole page, including a body that replaces it. */
   root?: Node;
   /** Keep linking references in content added later, such as pages swapped in by Turbo or a router. Default: true. */
@@ -66,10 +63,9 @@ export function scriptureInline({
   mode = "card",
   trigger = "click",
   reference = "heading",
-  notes = true,
   root,
   watch = true,
-  ...providerOptions
+  ...cardOptions
 }: ScriptureInlineOptions = {}): ScriptureInline {
   if (!document.getElementById("scripture-inline-styles")) {
     const style = document.createElement("style");
@@ -107,7 +103,7 @@ export function scriptureInline({
     card?.closeIfDetached();
   });
   if (mode === "card") {
-    const opened = (card = createScriptureCard({ ...providerOptions, reference, notes }));
+    const opened = (card = createScriptureCard({ ...cardOptions, reference }));
     const refFrom = (event: Event) => (event.target as Element).closest?.(`a.${REF_CLASS}`) as HTMLAnchorElement | null;
 
     events.addEventListener("click", (event) => {

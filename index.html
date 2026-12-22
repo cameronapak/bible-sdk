@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <script src="https://ampcode.com/w/pw_dwDzhHm0LrfsqgURoObPUwFGmVE8fvalN6ufX51iQMo.js" async></script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Bible SDK | Integrate Scripture and compare Bible APIs</title>
     <meta
       name="description"
@@ -50,17 +50,17 @@
               Help people read the Bible in a translation they know. Connect to five Bible providers with one JavaScript SDK.
             </p>
             <div class="provider-links" aria-label="Provider setup guides" role="group">
-              <a href="/docs/#ao-lab">AO Lab</a>
-              <a href="/docs/#youversion">YouVersion</a>
-              <a href="/docs/#fetch-bible">fetch.bible</a>
-              <a href="/docs/#api-bible">API.Bible</a>
-              <a href="/docs/#bible-api">bible-api.com</a>
+              <a href="/docs/providers/#ao-lab">AO Lab</a>
+              <a href="/docs/providers/#youversion">YouVersion</a>
+              <a href="/docs/providers/#fetch-bible">fetch.bible</a>
+              <a href="/docs/providers/#api-bible">API.Bible</a>
+              <a href="/docs/providers/#bible-api">bible-api.com</a>
             </div>
             <div class="actions">
               <a class="button" href="/playground/">Try Explorer →</a>
               <a class="button" data-variant="outline" href="/docs/">Read the docs</a>
             </div>
-            <a class="quick" href="/docs/#getting-started">No build step? Copy the HTML script tag →</a>
+            <a class="quick" href="/docs/getting-started/">No build step? Copy the HTML script tag →</a>
           </section>
           <div class="verse">
             <svg class="art" viewBox="0 0 500 228" aria-hidden="true">
@@ -116,7 +116,7 @@
             <p>
               Review the publisher’s terms first. The SDK returns attribution and display guidance with the passage, not permission to use it.
             </p>
-            <a href="/docs/#permissions">Before you publish ↗</a>
+            <a href="/docs/permissions/">Before you publish ↗</a>
           </section>
           <section>
             <svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6" /></svg>
@@ -139,19 +139,19 @@
               </div>
               <output for="command"></output>
               <small>
-                For a custom layout, use <a href="/docs/#data-sdk"><code>getPassage()</code></a>
+                For a custom layout, use <a href="/docs/"><code>getPassage()</code></a>
                 and show the returned attribution and links below the text. Keep publisher notices intact.
               </small>
               <div class="setup-guides">
                 <h3>Set up another provider</h3>
-                <a href="/docs/#youversion">YouVersion <span>Public app key ↗</span></a>
-                <a href="/docs/#fetch-bible">fetch.bible <span>Declare your usage ↗</span></a>
-                <a href="/docs/#api-bible">API.Bible <span>Private server key ↗</span></a>
+                <a href="/docs/providers/#youversion">YouVersion <span>Public app key ↗</span></a>
+                <a href="/docs/providers/#fetch-bible">fetch.bible <span>Declare your usage ↗</span></a>
+                <a href="/docs/providers/#api-bible">API.Bible <span>Private server key ↗</span></a>
               </div>
             </div>
             <div class="panel">
               <!--ssg:ExampleProviders-->
-              <div id="example-code"><!--ssg:PsalmCode--></div>
+              <!--ssg:PsalmCode-->
               <div data-sample="ao-lab">
                 <small>
                   No key or SDK telemetry. AO Lab receives the request, including the reader’s IP on direct
@@ -164,13 +164,13 @@
                 </small>
               </div>
               <div data-sample="youversion" inert>
-                <small>Replace the placeholder with your public app key. Check that your <a href="/docs/#youversion">YouVersion agreement</a> allows browser use.</small>
+                <small>Replace the placeholder with your public app key. Check that your <a href="/docs/providers/#youversion">YouVersion agreement</a> allows browser use.</small>
               </div>
               <div data-sample="fetch-bible" inert>
-                <small>This example assumes noncommercial use. Set <code>commercial</code> for your app and check the <a href="/docs/#fetch-bible">edition’s license</a>.</small>
+                <small>This example assumes noncommercial use. Set <code>commercial</code> for your app and check the <a href="/docs/providers/#fetch-bible">edition’s license</a>.</small>
               </div>
               <div data-sample="api-bible" inert>
-                <small>Server only. Verify BSB access, preserve publisher notices and links, and report each web display to FUMS. <a href="/docs/#api-bible-components">Connect the passage component ↗</a></small>
+                <small>Server only. Verify BSB access, preserve publisher notices and links, and report each web display to FUMS. <a href="/docs/providers/#api-bible-components">Connect the passage component ↗</a></small>
               </div>
             </div>
           </div>
@@ -230,12 +230,12 @@
             </div>
           </div>
           <small id="caveat">
-            <a href="/docs/#reader-privacy">Check what providers receive</a> and
-            <a href="/docs/#offline">what you can store for offline reading</a>.
+            <a href="/docs/reader-privacy/">Check what providers receive</a> and
+            <a href="/docs/offline/">what you can store for offline reading</a>.
           </small>
           <small>
             Each translation has its own license. Check
-            <a href="/docs/#providers">provider and edition terms</a>
+            <a href="/docs/providers/">provider and edition terms</a>
             before commercial use, redistribution, or sending text to an AI model.
           </small>
         </section>
@@ -248,7 +248,7 @@
               <p>
                 Browse books and chapters, then read a passage with attribution from any of the five providers.
               </p>
-              <a href="/docs/#passage-data">Passage data ↗</a>
+              <a href="/docs/data-reference/#passage-data">Passage data ↗</a>
             </section>
             <section>
               <span class="status badge" data-variant="secondary">Available</span>
@@ -269,7 +269,7 @@
               <a href="https://github.com/cameronapak/bible-sdk/pull/58">Audio proposal ↗</a>
             </section>
           </div>
-          <a class="quick" href="/docs/#interleaf">Built with Bible SDK: Interleaf study notes →</a>
+          <a class="quick" href="/docs/interleaf/">Built with Bible SDK: Interleaf study notes →</a>
         </section>
       </main>
       <details id="agents">
@@ -287,7 +287,7 @@
       </details>
       <footer>
         <small>Independent community project · @faith-tools/bible-sdk</small>
-        <a href="/docs/#getting-started">Explore browser components →</a>
+        <a href="/docs/getting-started/">Explore browser components →</a>
       </footer>
     </div>
   </body>

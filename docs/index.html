@@ -3,21 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       // Amp walks up to the nearest selectable ancestor when picking a target.
       window.ampPortalReviewFilter = element => !element.matches("#search-key, :has(#search-key)");
     </script>
-    <script src="https://ampcode.com/w/pw_dwDzhHm0LrfsqgURoObPUwFGmVE8fvalN6ufX51iQMo.js" async></script>
+    <!--legacy-bookmarks-->
     <title>Bible SDK documentation and demos</title>
     <meta name="description" content="A unified Bible data SDK with async and Effect APIs, plus optional drop-in Scripture web components." />
     <link rel="canonical" href="https://bible-sdk.com/docs/" />
     <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- A head stylesheet blocks first paint, so the page never shows unstyled. -->
     <link rel="stylesheet" href="/src/demo.css" />
+    <script type="module" src="/docs/navigation.js"></script>
     <script>
       // Sensible UI's dark theme is class-based; follow the system like the cards do.
       const systemDark = matchMedia("(prefers-color-scheme: dark)");
-      const followSystem = () => document.documentElement.classList.toggle("dark", systemDark.matches);
+      const followSystem = () => {
+        let dark = systemDark.matches;
+        try { dark = JSON.parse(sessionStorage.getItem("docs-dark")) ?? dark; } catch {}
+        document.documentElement.classList.toggle("dark", dark);
+      };
       followSystem();
       systemDark.addEventListener("change", followSystem);
     </script>
@@ -79,6 +84,7 @@
               <ul>
                 <li><a href="#references">Bible references</a></li>
                 <li><a href="#passage">Passage</a></li>
+                <li><a href="#share">Share a passage</a></li>
                 <li><a href="#passage-input">Passage input</a></li>
                 <li><a href="#version-input">Translation picker</a></li>
               </ul>
@@ -93,17 +99,6 @@
         </details>
         <script>
           if (matchMedia("(width < 64rem)").matches) document.getElementById("contents").open = false;
-          const currentLink = Array.from(document.querySelectorAll("#contents nav a")).find(link => link.hash === location.hash);
-          const opening = document.createElement("style");
-          if (currentLink) {
-            for (const group of document.querySelectorAll("#contents nav details")) group.open = group.contains(currentLink);
-          }
-          // Before :target resolves, match either the section or an anchor inside it.
-          if (location.hash && location.hash !== "#content") {
-            const id = CSS.escape(location.hash.slice(1));
-            opening.textContent = `#content > section { display: none; } #content > section:is(#${id}, :has(#${id})) { display: flex; }`;
-            document.head.append(opening);
-          }
         </script>
       </aside>
     <main class="stack docs-content" id="content" tabindex="-1">
@@ -140,6 +135,7 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
           <p id="verse" style="white-space: pre-wrap"></p>
           <div id="credits"></div>
         </div>
+        <button type="button" id="load-credit" data-variant="outline">Load live example from AO Lab</button>
         <details><summary>Copy the verse and credit example</summary>
           <div class="stack">
             <p>Add this markup, then run the JavaScript in your browser app. One request supplies the verse and the credit.</p>
@@ -189,7 +185,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
         <p>Choose an example to see the results and code. Live search requires a YouVersion public app key. <a href="#api-bible">API.Bible searches run on your server</a>.</p>
-        <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-scripture-inline-ignore>
+        <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-mode="example" data-scripture-inline-ignore>
           <div class="search-heading">
             <a href="/playground/#search" data-search-link>Open Explorer →</a>
             <label><input type="checkbox" role="switch" id="search-live" />Live search</label>
@@ -217,7 +213,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
             </div>
           </div>
           <div class="examples segmented" role="group" aria-label="Example searches">
-            <button type="button" value="hope">Hope</button>
+            <button type="button" value="hope" aria-pressed="true">Hope</button>
             <button type="button" value="peace">Peace</button>
             <button type="button" value="love">Love</button>
           </div>
@@ -242,17 +238,17 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
             </div>
           </fieldset>
           <div class="search-heading search-status-row">
-            <p role="status" id="search-status"></p>
-            <label hidden><input type="checkbox" role="switch" id="search-show-json" aria-controls="search-json" /><span id="json-label">Example JSON</span></label>
+            <p role="status" id="search-status">3 example results for “hope”</p>
+            <label><input type="checkbox" role="switch" id="search-show-json" aria-controls="search-json" /><span id="json-label">Example JSON</span></label>
             <button type="button" id="search-next" data-variant="outline" hidden>Next page</button>
           </div>
-          <div id="search-output" hidden>
-            <div id="search-results" tabindex="0" role="region" aria-label="Search results"></div>
+          <div id="search-output">
+            <div id="search-results" tabindex="0" role="region" aria-label="Search results"><!--ssg:SearchResults--></div>
             <div id="search-json" role="region" aria-label="SDK response JSON" hidden></div>
           </div>
         </form>
         <div class="search-heading">
-          <h3>SDK code</h3>
+          <h2>SDK code</h2>
           <div id="search-style" class="segmented" role="group" aria-label="SDK interface">
             <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
             <button type="button" data-variant="outline" aria-pressed="false">Effect</button>
@@ -300,6 +296,11 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <h2>Build a Bible reader</h2>
         <p>Choose a translation or type <strong>Romans 8:28</strong> in Passage and press Enter. Clear the field and press Enter to hide the text. Reset brings back John 3:16 in the Berean Standard Bible.</p>
         <div class="demo">
+          <div id="reader-preview" class="stack">
+            <!--ssg:Passage-->
+            <button id="start-reader" type="button">Open reader with AO Lab</button>
+          </div>
+          <template id="reader-form">
           <form data-reader aria-label="Bible reader">
             <div>
               <label for="edition">Translation</label>
@@ -312,8 +313,9 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
             <div><button type="reset" data-variant="outline">Reset</button></div>
             <output for="edition reading" data-scripture-inline-ignore style="position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden"></output>
           </form>
+          </template>
         </div>
-        <h3>Copy the whole reader</h3>
+        <h2>Copy the whole reader</h2>
         <p>Paste this into the <code>&lt;body&gt;</code> of an HTML page. It uses AO Lab and needs no API key or build step. If you already load <code>bible-sdk.js</code>, include it only once, before the setup code.</p>
         <div id="reader-code"></div>
         <p>The form listens for changes to either field. When both have a selection, it shows the <a href="#passage">passage</a> and announces the reference and translation to screen readers. If a translation lacks that passage, the reader keeps your reference and shows an error so you can try another translation.</p>
@@ -597,6 +599,7 @@ scriptureInline({ provider });</textarea>
           <div id="usage-fields">
             <div><label for="usage-provider">Provider</label>
               <select id="usage-provider">
+                <option value="" disabled selected>Choose provider</option>
                 <option>AO Lab</option><option>fetch.bible</option><option>bible-api.com</option>
                 <option>YouVersion</option><option>API.Bible</option>
               </select>
@@ -606,7 +609,7 @@ scriptureInline({ provider });</textarea>
           <p role="status" id="usage-status"></p>
           <div id="usage-result" class="stack"></div>
         </div>
-        <h3>Check in code</h3>
+        <h2>Check in code</h2>
         <p>Use the selected provider’s version ID. This example uses AO Lab. <code>getUsage</code> reads catalog or edition metadata only. It never checks your private agreements.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -619,7 +622,7 @@ console.log(usage.ai.prompt, usage.ai.training, usage.sources);</textarea>
         </sensible-code>
         <p>Each decision has a <code>status</code> and <code>reason</code>. Read the scope of <code>allowed</code>, meet all <code>conditional</code> requirements and stop for <code>prohibited</code>. Both <code>unknown</code> and <code>conflicting</code> require review. Missing information never grants permission.</p>
         <p>The <a href="#advanced-effect">Effect client</a> returns the same <code>VersionUsage</code> lazily. Custom providers without guidance return <code>unsupported</code>. A capability means the SDK can perform an operation. A passage’s <code>cache.expiresAt</code> tells you when to refresh it. Neither grants rights.</p>
-        <h3>Before you publish</h3>
+        <h2>Before you publish</h2>
         <ol class="stack">
           <li>Before fetching text, check the <a href="#providers">provider’s terms</a> and edition license for your audience, countries, commercial use and redistribution. Service limits can apply even to public-domain text.</li>
           <li>Check AI rights separately. Permission to display Scripture may exclude prompts, training or model improvement. Keep restricted text out of models and logs.</li>
@@ -826,7 +829,7 @@ const passage = await Effect.runPromise(program);</textarea>
 
       <section class="stack" id="references">
         <h2>Bible references</h2>
-        <p>Try a reference below. Choose whether it opens a Scripture card or takes readers to route.bible.</p>
+        <p>Try a reference below. In a Scripture card, open the heading on route.bible or use <a href="#share">Share</a> to copy a link or make a QR code.</p>
         <div class="demo stack">
           <div id="references-demo">
           <p>
@@ -838,6 +841,7 @@ const passage = await Effect.runPromise(program);</textarea>
             <strong>Gen. 1:1</strong> through the end of the chapter. Meet at 10:30 in room 12.
           </p>
           <pre><code>Code is ignored: John 3:16</code></pre>
+          <small id="card-status" role="status"></small>
           </div>
           <div class="demo-controls stack" role="group" aria-label="Reference controls">
             <label><input type="checkbox" role="switch" id="references-on" checked />Show Scripture for references</label>
@@ -848,7 +852,12 @@ const passage = await Effect.runPromise(program);</textarea>
             </div>
           </div>
         </div>
-        <div id="references-code"></div>
+        <div id="references-code"><sensible-code language="html" data-wrap="true">
+          <textarea readonly>&lt;script
+  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"
+  data-mode="card"
+&gt;&lt;/script&gt;</textarea>
+        </sensible-code></div>
         <p>To skip a section, add <code>data-scripture-inline-ignore</code>. The reference finder already skips links, form fields, <code>code</code>, <code>pre</code> and notes inside <a href="#interleaf"><code>interleaf-passage</code></a>.</p>
         <details>
           <summary>Options reference</summary>
@@ -869,6 +878,9 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>messages</code></td><td>Built-in catalog</td><td>JavaScript only. Override card and passage text, for example <code>messages: { "card.close": "Cerrar pasaje" }</code>.</td></tr>
             <tr><td><code>data-yvp-bible-version-id</code><br /><code>yvpBibleVersionId</code></td><td><code>3034</code></td><td>YouVersion-only alias. <code>bibleVersionId</code> takes precedence.</td></tr>
             <tr><td><code>data-reference</code><br /><code>reference</code></td><td><code>heading</code></td><td>The card's reference layout, as on <a href="#passage">bible-sdk-passage</a>.</td></tr>
+            <tr><td><code>data-reference-link</code><br /><code>referenceLink</code></td><td><code>route.bible</code></td><td>Use <code>none</code> to disable the card’s citation link and loading error alternative. The original reference in the page stays linked.</td></tr>
+            <tr><td><code>data-share</code><br /><code>share</code></td><td><code>true</code></td><td>Set to <code>false</code> to hide sharing in cards.</td></tr>
+            <tr><td><code>data-verse-links</code><br /><code>verseLinks</code></td><td><code>false</code></td><td>Set to <code>true</code> to link individual verse numbers in cards.</td></tr>
             <tr><td><code>data-notes</code><br /><code>notes</code></td><td>Shown</td><td><code>hide</code> (or <code>false</code> in JavaScript) removes publisher footnotes from cards, as <code>notes="hide"</code> does on <a href="#passage">bible-sdk-passage</a>.</td></tr>
             <tr><td><code>root</code></td><td>Whole page</td><td>The element to look for references in. Leave it unset on sites that replace <code>&lt;body&gt;</code>.</td></tr>
             <tr><td><code>watch</code></td><td><code>true</code></td><td>Also links references in content added later, such as pages that Turbo swaps in. <code>false</code> scans once. Mark content that a framework like React renders with <code>data-scripture-inline-ignore</code>.</td></tr>
@@ -883,7 +895,12 @@ const passage = await Effect.runPromise(program);</textarea>
         <h2>Passage</h2>
         <p>Choose a passage and translation, then adjust the layout. The code updates as you go and the attribution stays with the text.</p>
         <div class="demo stack">
-          <bible-sdk-passage id="layout-demo" passage-id="JHN.3.16" reference="heading" theme="auto"></bible-sdk-passage>
+          <div class="passage-preview">
+            <!--ssg:Passage-->
+            <template id="live-example">
+              <bible-sdk-passage id="layout-demo" passage-id="JHN.3.16" reference="heading" theme="auto"></bible-sdk-passage>
+            </template>
+          </div>
           <div class="demo-controls stack" role="group" aria-label="Passage controls">
           <div class="cluster" role="group" aria-label="Reference layout" id="layout-picker">
             <button type="button" data-size="sm" data-variant="outline" data-value="heading" aria-pressed="true">Heading</button>
@@ -892,14 +909,17 @@ const passage = await Effect.runPromise(program);</textarea>
             <button type="button" data-size="sm" data-variant="outline" data-value="none" aria-pressed="false">None</button>
           </div>
           <div class="auto-grid" style="--min-item-size: 14rem" id="passage-picker">
-            <div><label for="pick-passage">Passage</label><bible-sdk-passage-input id="pick-passage" value="JHN.3.16" placeholder="Romans 8 or John 3:16"></bible-sdk-passage-input></div>
-            <div><label for="pick-version">Translation</label><bible-sdk-version-input id="pick-version" passage-input-id="pick-passage" value="BSB"></bible-sdk-version-input></div>
+            <div><label for="pick-passage">Passage</label><bible-sdk-passage-input id="pick-passage" value="JHN.3.16" placeholder="Romans 8 or John 3:16"><!--ssg:John--></bible-sdk-passage-input></div>
+            <div><label for="pick-version">Translation</label><bible-sdk-version-input id="pick-version" passage-input-id="pick-passage" value="BSB"><!--ssg:Translation--></bible-sdk-version-input></div>
           </div>
           <div class="cluster" id="content-switches">
             <label><input type="checkbox" role="switch" data-attribute="verse-numbers" data-off="hide" checked />Verse numbers</label>
             <label><input type="checkbox" role="switch" data-attribute="red-letter" data-off="off" checked />Words of Jesus in red</label>
             <label><input type="checkbox" role="switch" data-attribute="headings" data-off="hide" checked />Headings</label>
             <label><input type="checkbox" role="switch" data-attribute="notes" data-off="hide" checked />Footnotes</label>
+            <label><input type="checkbox" role="switch" data-attribute="reference-link" data-on="route.bible" />Link reference</label>
+            <label><input type="checkbox" role="switch" data-attribute="share" data-on="" />Share</label>
+            <label><input type="checkbox" role="switch" data-attribute="verse-links" data-on="" />Link verse numbers</label>
           </div>
           <div class="auto-grid" style="--min-item-size: 12rem" id="type-controls">
             <div>
@@ -925,7 +945,10 @@ const passage = await Effect.runPromise(program);</textarea>
           </div>
           </div>
         </div>
-        <div id="layout-code"></div>
+        <div id="layout-code"><sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-passage
+  passage-id="JHN.3.16"
+  reference="heading"
+></bible-sdk-passage></textarea></sensible-code></div>
         <details>
           <summary>Attributes, styling, and events</summary>
           <div class="stack">
@@ -941,6 +964,9 @@ const passage = await Effect.runPromise(program);</textarea>
             <tr><td><code>yvp-bible-version-id</code></td><td><code>3034</code></td><td>YouVersion-only alias. <code>bible-version-id</code> takes precedence.</td></tr>
             <tr><td><code>passage-id</code></td><td>None</td><td>A USFM passage, such as <code>ROM.8.28-30</code>, or a whole chapter, <code>ROM.8</code>. Required.</td></tr>
             <tr><td><code>reference</code></td><td><code>heading</code></td><td>Where the reference shows: <code>heading</code>, <code>citation</code>, <code>quote</code>, or <code>none</code>.</td></tr>
+            <tr><td><code>reference-link</code></td><td>Errors only</td><td>Use <code>route.bible</code> to link the visible reference in a new tab. Links and sharing require a passage within one chapter. A valid single-chapter passage that fails to load offers a route.bible link by default. Use <code>none</code> to disable both.</td></tr>
+            <tr><td><code>share</code></td><td>Off</td><td>Add the <a href="#share">Share</a> button.</td></tr>
+            <tr><td><code>verse-links</code></td><td>Off</td><td>Link identifiable verse numbers to route.bible. Hidden numbers stay hidden.</td></tr>
             <tr><td><code>lang</code></td><td>Inherited</td><td>Interface language for controls, credits and errors. Use <code>en</code>, <code>es</code>, <code>ar</code> or <code>ja</code>. Scripture and publisher notices stay unchanged.</td></tr>
             <tr><td><code>verse-numbers</code></td><td>Shown</td><td><code>hide</code> removes verse numbers.</td></tr>
             <tr><td><code>headings</code></td><td>Shown</td><td><code>hide</code> removes section headings.</td></tr>
@@ -977,11 +1003,14 @@ const passage = await Effect.runPromise(program);</textarea>
           <tbody>
             <tr><td><code>text</code></td><td>The Bible text.</td></tr>
             <tr><td><code>citation</code></td><td>The reference and version.</td></tr>
+            <tr><td><code>reference-link</code></td><td>The link around the reference title, when enabled.</td></tr>
+            <tr><td><code>share</code></td><td>The sharing component.</td></tr>
             <tr><td><code>version</code></td><td>The version abbreviation inside the citation.</td></tr>
             <tr><td><code>attribution</code></td><td>The edition notice and any provider credit.</td></tr>
             <tr><td><code>quote</code></td><td>The block quote in the <code>quote</code> layout.</td></tr>
             <tr><td><code>loader</code></td><td>The spinner while the text loads.</td></tr>
             <tr><td><code>error</code></td><td>The message when the text can't load.</td></tr>
+            <tr><td><code>error-link</code></td><td>The alternative link below a loading error.</td></tr>
           </tbody>
         </table>
         </div>
@@ -1000,18 +1029,48 @@ const passage = await Effect.runPromise(program);</textarea>
         </details>
       </section>
 
+      <section class="stack" id="share">
+        <h2>Share a passage</h2>
+        <p>Choose a passage, then open Share to copy the reference, copy a link or download a QR code for a slide. On supported devices you can also use the system share sheet.</p>
+        <div class="demo stack">
+          <div>
+            <label for="share-passage">Passage</label>
+            <bible-sdk-passage-input id="share-passage" value="ROM.8.28-30"><!--ssg:Romans--></bible-sdk-passage-input>
+          </div>
+          <bible-sdk-share id="share-demo" passage-input-id="share-passage"><!--ssg:Share--></bible-sdk-share>
+        </div>
+        <p>The SDK builds links and QR codes locally. No Bible provider or API key is required. Opening <a href="https://route.bible/rom.8.28-30" rel="noreferrer" target="_blank">route.bible/rom.8.28-30</a> sends the passage to route.bible. The link leaves the translation up to the reader and includes no Scripture text or credentials.</p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><bible-sdk-passage-input id="pick" value="ROM.8.28-30"></bible-sdk-passage-input>
+<bible-sdk-share passage-input-id="pick"></bible-sdk-share></textarea>
+        </sensible-code>
+        <p>For a fixed passage, use <code>&lt;bible-sdk-share passage-id="JHN.3.16"&gt;&lt;/bible-sdk-share&gt;</code>. The browser script registers both components. With a bundler, call <code>defineShare()</code> and, for the linked field, <code>definePassageInput()</code> from <code>@faith-tools/bible-sdk</code>.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Attribute</th><th scope="col">Default</th><th scope="col">Purpose</th></tr></thead>
+            <tbody>
+              <tr><td><code>passage-id</code></td><td>None</td><td>A verse, range or chapter ID.</td></tr>
+              <tr><td><code>passage-input-id</code></td><td>None</td><td>Follow a <a href="#passage-input">passage input</a> in the same document or shadow root.</td></tr>
+              <tr><td><code>compact</code></td><td>Off</td><td>Show only the share icon.</td></tr>
+              <tr><td><code>lang</code></td><td>Inherited</td><td>Language of the sharing controls.</td></tr>
+              <tr><td><code>theme</code></td><td>Page colors</td><td><code>light</code>, <code>dark</code> or <code>auto</code> to follow the system.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="stack" id="passage-input">
         <h2>Passage input</h2>
         <p>Type “Romans 8” to find a chapter or “Ps 119:” to browse verses. The form submits the passage ID.</p>
         <div class="demo stack">
           <div>
             <label for="input-demo">Passage</label>
-            <bible-sdk-passage-input id="input-demo" name="passage" placeholder="Romans 8 or John 3:16"></bible-sdk-passage-input>
+            <bible-sdk-passage-input id="input-demo" name="passage" placeholder="Romans 8 or John 3:16"><!--ssg:Input--></bible-sdk-passage-input>
           </div>
           <label><input type="checkbox" role="switch" id="input-order" />Books A to Z</label>
           <p>Value: <code id="input-value">(empty)</code></p>
         </div>
-        <div id="input-code"></div>
+        <div id="input-code"><sensible-code language="html" data-wrap="true"><!--ssg:InputCode--></sensible-code></div>
         <details>
           <summary>Attributes, styling, and events</summary>
           <div class="stack">
@@ -1057,11 +1116,11 @@ const passage = await Effect.runPromise(program);</textarea>
         <div class="demo stack">
           <div>
             <label for="version-demo">Translation</label>
-            <bible-sdk-version-input id="version-demo" name="translation" value="BSB"></bible-sdk-version-input>
+            <bible-sdk-version-input id="version-demo" name="translation" value="BSB"><!--ssg:Translation--></bible-sdk-version-input>
           </div>
           <p>Value: <code id="version-value">BSB</code></p>
         </div>
-        <div id="version-code"></div>
+        <div id="version-code"><sensible-code language="html" data-wrap="true"><!--ssg:VersionCode--></sensible-code></div>
         <details>
           <summary>Attributes, styling, and events</summary>
           <div class="stack">
@@ -1150,6 +1209,7 @@ scriptureInline({
             <tr><td><code>aoLabProvider</code></td><td>The default provider, calling AO Lab's API directly through the shared Effect <code>httpGetJson</code> helper on <code>fetch</code>. <code>helloaoProvider</code> remains a deprecated alias.</td></tr>
             <tr><td><code>createYouVersionProvider({ yvpPublicAppKey, yvpApiHost })</code></td><td>Creates the optional YouVersion provider.</td></tr>
             <tr><td><code>definePassageInput()</code></td><td>Registers <code>&lt;bible-sdk-passage-input&gt;</code>, deprecated <code>&lt;bible-sk-passage-input&gt;</code>, and compatible <code>&lt;si-passage-input&gt;</code>.</td></tr>
+            <tr><td><code>defineShare()</code></td><td>Registers <a href="#share"><code>&lt;bible-sdk-share&gt;</code></a>.</td></tr>
             <tr><td><code>defineVersionInput(options)</code></td><td>Registers <code>&lt;bible-sdk-version-input&gt;</code>, deprecated <code>&lt;bible-sk-version-input&gt;</code>, and compatible <code>&lt;si-version-input&gt;</code>. Shares provider defaults with <code>defineScripturePassage()</code>.</td></tr>
             <tr><td><code>listBibleVersions(options)</code></td><td>Returns the provider's catalog as <code>Promise&lt;BibleVersion[]&gt;</code>. Accepts provider options; caches successful requests.</td></tr>
             <tr><td><code>findReferences(text)</code></td><td>Returns the references in a string, without touching the page.</td></tr>
@@ -1208,281 +1268,5 @@ console.log(passage.text, passage.attribution.text);</textarea>
       </footer>
     </main>
     </sensible-sidebar-layout>
-    <script>
-      opening.remove();
-      const initialPage = document.getElementById(location.hash.slice(1))?.closest("main > section");
-      if (initialPage) {
-        initialPage.classList.add("initial-page");
-        addEventListener("hashchange", () => initialPage.classList.remove("initial-page"), { once: true });
-      }
-    </script>
-    <script type="module">
-      import "@faith-tools/sensible-ui/code";
-      import { showCode } from "./code.ts";
-      import readerCode from "./reader.js?raw";
-      import "./search.ts";
-      import { definePassageInput, defineVersionInput, defineScripturePassage, scriptureInline } from "/src/index.ts";
-      import { showPassage } from "./attribution.js";
-      import example from "./attribution.js?raw";
-
-      const markup = document.getElementById("custom-passage").innerHTML;
-      showCode("custom-markup", "html", markup.trim().split("\n").map(line => line.trim()));
-      showCode("custom-code", "js", [example.trim()
-        .replace("../src/data", "@faith-tools/bible-sdk/data")
-        .replace("../src/index", "@faith-tools/bible-sdk"), "", "showPassage();"]);
-      let passageStarted = false;
-
-      // Narrow tables stack each record. Label values from the same headers used on desktop.
-      for (const table of document.querySelectorAll(".table-scroll table")) {
-        const headers = table.tHead.rows[0].cells;
-        for (const cell of table.querySelectorAll("td:not(:first-child)")) {
-          cell.dataset.column = headers[cell.cellIndex].textContent;
-        }
-      }
-
-      const contents = document.getElementById("contents");
-      const wideLayout = matchMedia("(min-width: 64rem)");
-      const sizeContents = () => { contents.open = wideLayout.matches; };
-      wideLayout.addEventListener("change", sizeContents);
-      contents.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape" || wideLayout.matches) return;
-        contents.open = false;
-        contents.querySelector("summary").focus();
-      });
-      document.addEventListener("click", (event) => {
-        if (!wideLayout.matches && !contents.contains(event.target)) contents.open = false;
-      });
-      contents.addEventListener("focusout", (event) => {
-        if (!wideLayout.matches && event.relatedTarget && !contents.contains(event.relatedTarget)) contents.open = false;
-      });
-      contents.addEventListener("click", (event) => {
-        const link = event.target.closest("a");
-        if (!link) return;
-        if (!wideLayout.matches) contents.open = false;
-        if (link.hash === location.hash) followHash();
-      });
-
-      const entries = Array.from(contents.querySelectorAll("a"), link => ({
-        link, target: document.getElementById(link.hash.slice(1)),
-      }));
-      const pages = entries.filter(({ target }) => target.matches("main > section"));
-      const followHash = () => {
-        const fragment = document.getElementById(location.hash.slice(1));
-        const page = fragment?.closest("main > section") ?? pages[0].target;
-        const target = page.contains(fragment) ? fragment : page;
-        const active = entries.find(entry => entry.target !== page && entry.target.contains(target))
-          ?? pages.find(entry => entry.target === page);
-        for (const { link } of entries) link.removeAttribute("aria-current");
-        active.link.setAttribute("aria-current", "page");
-        for (const group of contents.querySelectorAll("nav details")) group.open = group.contains(active.link);
-        const pager = document.getElementById("pager");
-        pager.replaceChildren();
-        const index = pages.findIndex(entry => entry.target === page);
-        for (const step of [-1, 1]) {
-          const neighbor = pages[index + step];
-          if (!neighbor) continue;
-          const link = neighbor.link.cloneNode(true);
-          link.rel = step < 0 ? "prev" : "next";
-          if (step < 0) link.prepend("← ");
-          else link.append(" →");
-          pager.append(link);
-        }
-        document.title = `${active.link.textContent} | Bible SDK`;
-        document.querySelector(".skip-link").hash = page.id;
-        let parent = target.closest("details");
-        while (parent) {
-          parent.open = true;
-          parent = parent.parentElement.closest("details");
-        }
-        if (page.id === "data-sdk" && !passageStarted) {
-          passageStarted = true;
-          showPassage();
-        }
-        // Card setup registers passages and would fetch the hidden layout demo too.
-        if (page.id === "references" && referencesOn.checked) references ??= start();
-        if (page.id === "reader" || page.querySelector("bible-sdk-passage")) defineScripturePassage();
-        if (page.querySelector("bible-sdk-passage-input")) definePassageInput();
-        if (page.querySelector("bible-sdk-version-input")) defineVersionInput();
-        if (page.id === "reader") import("./reader.js");
-        if (page.id === "permissions") import("./usage.ts").then(({ initUsage }) => initUsage());
-        if (location.hash === "#content") return;
-        if (target === page) requestAnimationFrame(() => window.scrollTo(0, 0));
-        else target.scrollIntoView({ behavior: "instant", block: "start" });
-        if (fragment) {
-          const focus = target.querySelector(":scope > :is(summary,h1,h2)") ?? target;
-          if (!focus.matches("summary")) focus.tabIndex = -1;
-          focus.focus({ preventScroll: true });
-        }
-      };
-      window.addEventListener("hashchange", followHash);
-      for (const block of document.querySelectorAll("sensible-code")) block.dataset.toolbar = "copy";
-
-      // Capture the form before custom elements upgrade and add runtime attributes.
-      const reader = document.querySelector("form[data-reader]");
-      showCode("reader-code", "html", [
-        reader.outerHTML.replace(/^ {10}/gm, ""),
-        "",
-        '<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"></' + "script>",
-        "<script>", readerCode.trim(), "</" + "script>",
-      ]);
-
-      const demo = document.getElementById("layout-demo");
-      // The SDK follows the OS. Only the docs preview has a manual theme override.
-      const syncTheme = () => {
-        const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
-        demo.setAttribute("theme", theme);
-        reader.querySelector("bible-sdk-passage")?.setAttribute("theme", theme);
-        const card = document.querySelector("scripture-card")?.shadowRoot.querySelector('.card:not([data-state="closing"])');
-        if (!card) return;
-        card.style.setProperty("--bg", "var(--sheet)");
-        card.style.setProperty("--fg", "var(--foreground)");
-        card.style.setProperty("--muted", "var(--sub)");
-        card.style.setProperty("--hover", "var(--tint)");
-        card.querySelector("si-passage").setAttribute("theme", theme);
-      };
-      document.getElementById("theme").onclick = () => document.documentElement.classList.toggle("dark");
-      new MutationObserver(syncTheme).observe(reader, { childList: true });
-      new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ["class"] });
-      // The host is added on first open and its shadow content is replaced for each reference.
-      const cardObserver = new MutationObserver(syncTheme);
-      new MutationObserver(() => {
-        cardObserver.disconnect();
-        const root = document.querySelector("scripture-card")?.shadowRoot;
-        if (root) {
-          cardObserver.observe(root, { childList: true });
-          syncTheme();
-        }
-      }).observe(document.body, { childList: true });
-      syncTheme();
-
-      // References: only the demo frame is scanned, so names in these docs stay plain text.
-      // Each mode button stops the script and starts it again with the new options, without a reload.
-      let mode = "card";
-      let trigger = "click";
-      const referencesOn = document.getElementById("references-on");
-      const modes = document.getElementById("mode-picker");
-      const start = () =>
-        scriptureInline({ mode, trigger, root: document.getElementById("references-demo") });
-      const showReferencesCode = () =>
-        showCode("references-code", "html", [
-          "<script",
-          '  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.16.0/dist/bible-sdk.js"',
-          `  data-mode="${mode}"`,
-          ...(mode === "card" && trigger === "hover" ? ['  data-trigger="hover"'] : []),
-          "></" + "script>",
-        ]);
-      // The switch stops the script, which turns the links back into plain text, and starts it again.
-      let references;
-      referencesOn.addEventListener("change", () => {
-        if (referencesOn.checked) references = start();
-        else {
-          references.stop();
-          references = undefined;
-        }
-        for (const button of modes.querySelectorAll("button")) button.disabled = !referencesOn.checked;
-      });
-      modes.addEventListener("click", (event) => {
-        const button = event.target.closest("button[data-mode]");
-        if (!button || button.getAttribute("aria-pressed") === "true") return;
-        for (const other of modes.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));
-        mode = button.dataset.mode;
-        trigger = button.dataset.trigger ?? "click";
-        references.stop();
-        references = start();
-        showReferencesCode();
-      });
-      showReferencesCode();
-
-      // Passage: each control sets one attribute or property, and the code shows the markup on screen.
-      const showPassageCode = () =>
-        showCode("layout-code", "html", [
-          "<bible-sdk-passage",
-          ...(demo.hasAttribute("bible-version-id") ? [`  bible-version-id="${demo.getAttribute("bible-version-id")}"`] : []),
-          `  passage-id="${demo.getAttribute("passage-id")}"`,
-          `  reference="${demo.getAttribute("reference")}"`,
-          // Only what differs from the defaults.
-          ...["verse-numbers", "red-letter", "headings", "notes"]
-            .filter((name) => demo.hasAttribute(name))
-            .map((name) => `  ${name}="${demo.getAttribute(name)}"`),
-          ...(demo.style.length ? [`  style="${demo.style.cssText}"`] : []),
-          "></bible-sdk-passage>",
-        ]);
-      const layouts = document.getElementById("layout-picker");
-      layouts.addEventListener("click", (event) => {
-        const button = event.target.closest("button[data-value]");
-        if (!button) return;
-        for (const other of layouts.querySelectorAll("button")) other.setAttribute("aria-pressed", String(other === button));
-        demo.setAttribute("reference", button.dataset.value);
-        showPassageCode();
-      });
-      // Switches set content attributes; an on switch removes its attribute, the default.
-      document.getElementById("content-switches").addEventListener("change", ({ target }) => {
-        if (target.checked) demo.removeAttribute(target.dataset.attribute);
-        else demo.setAttribute(target.dataset.attribute, target.dataset.off);
-        showPassageCode();
-      });
-      // Typography controls set --scripture-* properties inline; a default value removes it.
-      document.getElementById("type-controls").addEventListener("input", ({ target }) => {
-        const value = target.value + target.dataset.unit;
-        if (target.value === target.defaultValue || (target.tagName === "SELECT" && !target.value)) {
-          demo.style.removeProperty(target.dataset.property);
-        } else demo.style.setProperty(target.dataset.property, value);
-        const output = target.labels[0].querySelector("output");
-        if (output) output.value = value;
-        showPassageCode();
-      });
-      document.getElementById("pick-passage").addEventListener("change", ({ detail }) => {
-        if (!detail.passageId) return;
-        demo.setAttribute("passage-id", detail.passageId);
-        showPassageCode();
-      });
-      const version = document.getElementById("pick-version");
-      version.addEventListener("change", ({ detail }) => {
-        if (!detail.bibleVersionId) return;
-        demo.setAttribute("bible-version-id", detail.bibleVersionId);
-        showPassageCode();
-      });
-      showPassageCode();
-
-      // Passage input: show its value and the markup for the chosen book order.
-      const input = document.getElementById("input-demo");
-      const showInputCode = () =>
-        showCode("input-code", "html", [
-          `<bible-sdk-passage-input name="passage"${input.hasAttribute("book-order") ? ' book-order="alphabetical"' : ""}></bible-sdk-passage-input>`,
-          "<script>",
-          '  document.querySelector("bible-sdk-passage-input").addEventListener("change", (event) => {',
-          "    console.log(event.detail.passageId);",
-          "  });",
-          "</" + "script>",
-        ]);
-      input.addEventListener("change", ({ detail }) => {
-        document.getElementById("input-value").textContent = detail.passageId || "(empty)";
-      });
-      document.getElementById("input-order").addEventListener("change", ({ target }) => {
-        if (target.checked) input.setAttribute("book-order", "alphabetical");
-        else input.removeAttribute("book-order");
-        showInputCode();
-      });
-      showInputCode();
-
-      // Translation picker: show the chosen provider ID and matching markup.
-      const versionInput = document.getElementById("version-demo");
-      const showVersionCode = () =>
-        showCode("version-code", "html", [
-          `<bible-sdk-version-input name="translation" value="${versionInput.value || "BSB"}"></bible-sdk-version-input>`,
-          "<script>",
-          '  document.querySelector("bible-sdk-version-input").addEventListener("change", (event) => {',
-          "    console.log(event.detail.bibleVersionId);",
-          "  });",
-          "</" + "script>",
-        ]);
-      versionInput.addEventListener("change", ({ detail }) => {
-        document.getElementById("version-value").textContent = detail.bibleVersionId;
-        showVersionCode();
-      });
-      showVersionCode();
-      followHash();
-
-    </script>
   </body>
 </html>

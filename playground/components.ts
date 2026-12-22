@@ -1,4 +1,4 @@
-import { scriptureInline, type ReferenceLayout, type Trigger } from "../src/index";
+import type { ReferenceLayout, Trigger } from "../src/index";
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
 import { showCode } from "../docs/code";
 
@@ -19,7 +19,7 @@ export function configureComponents(active: boolean, passageId: string, versionI
     return;
   }
   const reference = formatPassageForDisplay(parsePassage(passageId));
-  function render() {
+  async function render() {
     stop?.();
     stop = undefined;
     const card = select("component").value === "card";
@@ -79,7 +79,17 @@ export function configureComponents(active: boolean, passageId: string, versionI
     context.replaceChildren("Using ", link, ". Preview requests go to AO Lab.");
     if (!start.hidden) return;
     if (sample !== preview.firstChild) preview.replaceChildren(sample);
-    if (card) stop = scriptureInline({ root: preview, watch: false, bibleVersionId: versionId, reference: layout, trigger, notes }).stop;
+    if (card) {
+      const { scriptureInline } = await import("./card");
+      if (sample !== preview.firstChild) return;
+      stop = scriptureInline({ root: preview, watch: false, bibleVersionId: versionId, reference: layout, trigger, notes }).stop;
+    } else if (picker) {
+      const { defineVersionInput } = await import("../src/version-input");
+      defineVersionInput();
+    } else {
+      const { defineScripturePassage } = await import("../src/scripture-passage");
+      defineScripturePassage();
+    }
   }
   start.onclick = () => { start.hidden = true; render(); };
   builder.onchange = event => {

@@ -1,4 +1,4 @@
-import { parseToResolverUrl } from "grab-bcv";
+import { toResolverUrl } from "grab-bcv";
 import { findReferences } from "./find";
 
 export const REF_CLASS = "scripture-inline-ref";
@@ -29,6 +29,7 @@ const SKIP_SELECTOR = [
   "bible-sk-passage-input",
   "bible-sdk-passage",
   "bible-sdk-passage-input",
+  "bible-sdk-share",
   // Interleaf reads its light DOM as .leaf source, even without a pre element.
   "interleaf-passage",
   "[data-scripture-inline-ignore]",
@@ -63,9 +64,9 @@ export function wrapReferences(root: Node): HTMLAnchorElement[] {
       fragment.append(text.slice(cursor, ref.start));
       const link = doc.createElement("a");
       link.className = REF_CLASS;
-      link.href = parseToResolverUrl("https://route.bible", ref.passage.canonical);
+      link.href = toResolverUrl("https://route.bible", ref.passage);
       link.target = "_blank";
-      link.rel = "noopener";
+      link.rel = "noopener noreferrer";
       link.dataset.passage = ref.passage.canonical;
       link.textContent = ref.text;
       fragment.append(link);

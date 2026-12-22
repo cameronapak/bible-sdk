@@ -92,6 +92,10 @@
     transform 160ms var(--ease-out);
 }
 
+@media (any-pointer: coarse) {
+  .close { width: 44px; height: 44px; top: 10px; inset-inline-end: 4px; }
+}
+
 /* Touch screens fire a false hover on tap, so only real pointers get it. */
 @media (hover: hover) and (pointer: fine) {
   .close:hover {
@@ -100,8 +104,11 @@
   }
 }
 
-.close:active {
-  transform: scale(0.95);
+@media (prefers-reduced-motion: no-preference) {
+  .close:active:not(:focus-visible) {
+    transform: scale(0.97);
+    transition-duration: 100ms;
+  }
 }
 
 .close:focus-visible {

@@ -1,0 +1,99 @@
+import "@faith-tools/sensible-ui/code";
+
+const contents = document.getElementById("contents");
+const wideLayout = matchMedia("(min-width: 64rem)");
+const sizeContents = () => { contents.open = wideLayout.matches; };
+wideLayout.addEventListener("change", sizeContents);
+contents.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || wideLayout.matches) return;
+  contents.open = false;
+  contents.querySelector("summary").focus();
+});
+document.addEventListener("click", (event) => {
+  if (!wideLayout.matches && !contents.contains(event.target)) contents.open = false;
+});
+contents.addEventListener("focusout", (event) => {
+  if (!wideLayout.matches && event.relatedTarget && !contents.contains(event.relatedTarget)) contents.open = false;
+});
+const syncTheme = () => {
+  const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  document.querySelector("#layout-demo, #share-demo")?.setAttribute("theme", theme);
+};
+document.getElementById("theme").onclick = () => {
+  const dark = document.documentElement.classList.toggle("dark");
+  try { sessionStorage.setItem("docs-dark", String(dark)); } catch {}
+};
+new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ["class"] });
+
+const page = document.querySelector("main > section");
+const showTarget = () => {
+  const target = document.getElementById(location.hash.slice(1));
+  if (!page.contains(target)) return;
+  for (let parent = target.closest("details"); parent; parent = parent.parentElement.closest("details")) parent.open = true;
+  target.scrollIntoView({ block: "start" });
+  target.querySelector(":scope > summary")?.focus({ preventScroll: true });
+};
+window.addEventListener("hashchange", showTarget);
+showTarget();
+
+switch (page.id) {
+  case "data-sdk":
+    document.getElementById("load-credit").onclick = async function () {
+      this.disabled = true;
+      try {
+        const { showPassage } = await import("./attribution.js");
+        await showPassage();
+      } catch {
+        this.textContent = "Couldn’t open the live example. Try again";
+      } finally {
+        this.disabled = false;
+      }
+    };
+    break;
+  case "reader":
+    document.getElementById("start-reader").onclick = async function () {
+      this.disabled = true;
+      this.textContent = "Opening reader…";
+      try {
+        const [sdk, { initReader }] = await Promise.all([import("../src/index"), import("./reader.js")]);
+        sdk.definePassageInput();
+        sdk.defineVersionInput();
+        sdk.defineScripturePassage();
+        document.getElementById("reader-preview").replaceWith(document.getElementById("reader-form").content);
+        initReader(document.querySelector("form[data-reader]"));
+        document.getElementById("reading").focus();
+      } catch {
+        this.disabled = false;
+        this.textContent = "Couldn’t open reader. Try again";
+      }
+    };
+    break;
+  case "permissions":
+    document.getElementById("usage-provider").onchange = async function () {
+      const status = document.getElementById("usage-status");
+      status.textContent = "Loading usage guidance…";
+      try {
+        const { initUsage } = await import("./usage.ts");
+        this.onchange = null;
+        initUsage();
+      } catch {
+        this.value = "";
+        status.textContent = "Couldn’t load usage guidance. Choose a provider to try again.";
+      }
+    };
+    break;
+  case "search": import("./search.ts"); break;
+  case "references": import("./references.js"); break;
+  case "passage":
+    import("./passage.js");
+    import("./input.js");
+    import("./version.js");
+    break;
+  case "passage-input": import("./input.js"); break;
+  case "version-input": import("./version.js"); break;
+  case "share":
+    syncTheme();
+    import("../src/passage-input").then(({ definePassageInput }) => definePassageInput());
+    import("../src/share").then(({ defineShare }) => defineShare());
+    break;
+}

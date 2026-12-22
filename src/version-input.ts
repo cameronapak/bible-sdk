@@ -34,7 +34,7 @@ input[aria-invalid="true"] { border-color: var(--destructive, #dc2626); }
 .search { position: relative; }
 [role="listbox"] {
   position: absolute; inset: calc(100% + 4px) 0 auto; z-index: 50; box-sizing: border-box;
-  max-height: 16rem; margin: 0; padding: 4px; overflow-y: auto; list-style: none;
+  max-height: 16rem; margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; list-style: none;
   color: var(--popover-foreground, inherit); background: var(--popover, Canvas);
   border: 1px solid var(--border, color-mix(in srgb, currentColor 15%, transparent));
   border-radius: var(--radius, 0.625rem); box-shadow: 0 8px 24px -8px #0003;
@@ -49,7 +49,10 @@ svg { flex: none; }
 [role="status"] svg { animation: spin 0.8s linear infinite; }
 button { border: 0; padding: 0; background: none; text-decoration: underline; cursor: pointer; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (pointer: coarse) { input, select { font-size: 16px; } }
+@media (any-pointer: coarse) {
+  input, select { font-size: max(16px, 0.875rem); min-height: 44px; }
+  button, [role="option"] { box-sizing: border-box; min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) { [role="status"] svg { animation-duration: 2.4s; } }
 @media (hover: hover) and (pointer: fine) { [role="option"]:hover { background: var(--accent, color-mix(in srgb, currentColor 10%, transparent)); } }
 `;

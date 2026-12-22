@@ -1,5 +1,4 @@
-import "@faith-tools/sensible-ui/code";
-import { examples, psalmCode, sources } from "../docs/examples";
+import { psalmCode, sources } from "../docs/examples";
 
 // The old single-page manual was linked directly from bookmarks and README examples.
 function followHash() {
@@ -22,21 +21,17 @@ const select = form.querySelector("select");
 const load = form.querySelector("button");
 const status = form.querySelector('[role="status"]');
 const live = document.querySelector("#live-passage");
-let provider;
+let provider = "ao-lab";
 let request = 0;
 
-function exampleCode(value, versionId) {
-  const code = document.createElement("sensible-code");
-  code.dataset.sample = value;
-  code.setAttribute("language", "javascript");
-  code.dataset.toolbar = "copy";
-  code.dataset.wrap = "true";
-  const source = document.createElement("textarea");
-  source.readOnly = true;
-  source.textContent = psalmCode(value, versionId);
-  code.append(source);
-  return code;
-}
+// The samples are readable as HTML. Add highlighting and copy just before they scroll into view.
+const examples = document.getElementById("example-code");
+const observer = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  observer.disconnect();
+  import("@faith-tools/sensible-ui/code");
+}, { rootMargin: "300px" });
+observer.observe(examples);
 
 function showExample(value) {
   for (const control of document.querySelectorAll(".panel .choices button"))
@@ -59,9 +54,14 @@ function showEdition() {
     source.editions[select.selectedIndex][2] ?? "https://github.com/seven1m/open-bibles#translation-details";
   terms.textContent = "Translation terms";
   document.querySelector("#privacy").replaceChildren(`${source.name} sees your IP address when you load a verse. `, terms);
-  document.querySelector("#example-code").replaceChildren(
-    ...Object.keys(examples).map((id) => exampleCode(id, id === provider ? select.value : undefined)),
-  );
+  const previous = examples.querySelector(`[data-sample="${provider}"]`);
+  const sample = previous.cloneNode(false);
+  const pre = document.createElement("pre");
+  const code = document.createElement("code");
+  code.textContent = psalmCode(provider, select.value);
+  pre.append(code);
+  sample.append(pre);
+  previous.replaceWith(sample);
   showExample(provider);
   status.textContent = "";
 }
@@ -83,7 +83,7 @@ for (const button of document.querySelectorAll(".choices button")) {
   button.disabled = false;
   button.onclick = () => button.closest(".panel") ? showExample(button.value) : chooseProvider(button.value);
 }
-chooseProvider("ao-lab");
+load.disabled = select.disabled = false;
 
 form.onsubmit = async (event) => {
   event.preventDefault();

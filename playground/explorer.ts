@@ -1,15 +1,11 @@
 import "@faith-tools/sensible-ui/code";
-import "../docs/search";
-import { defineScripturePassage } from "../src/scripture-passage";
-import { defineVersionInput } from "../src/version-input";
-import { createScriptureClient, ScriptureError, type ScripturePassage } from "../src/data";
+import type { createScriptureClient, ScripturePassage } from "../src/data";
 import { passageError } from "../src/passage-error";
-import { tryParsePassage } from "grab-bcv";
 import { showCode } from "../docs/code";
-import { configureComponents } from "./components";
+import { passageCode as passageExample } from "../docs/examples";
 
-defineScripturePassage();
-defineVersionInput();
+let configureComponents: typeof import("./components").configureComponents | undefined;
+let searchReady = false;
 const form = document.getElementById("search-playground")!;
 const results = document.getElementById("search-results")!;
 const inspector = document.getElementById("inspector")!;
@@ -18,6 +14,15 @@ const mobile = matchMedia("(max-width: 820px)");
 const tabs = [...inspector.querySelectorAll<HTMLButtonElement>("[role=tab]")];
 const [json, code] = tabs;
 const options = document.querySelector<HTMLDetailsElement>("#options")!;
+
+window.addEventListener("vite:preloadError", () => {
+  read.ariaBusy = "false";
+  status.textContent = "";
+  const notice = document.createElement("p");
+  notice.role = "alert";
+  notice.textContent = "Couldn’t load this feature. Refresh the page and try again.";
+  document.querySelector("#reader nav")!.after(notice);
+}, { once: true });
 
 function showInspector(open: boolean) {
   inspect.ariaExpanded = String(open);
@@ -80,7 +85,7 @@ const excerpts: Record<string, string> = {
   "PHP.4.7": "And the peace of God, which surpasses all understanding, will guard your hearts and your minds in Christ Jesus.",
   "ISA.26.3": "You will keep in perfect peace the steadfast of mind, because he trusts in You.",
   "1CO.13.4-7": "Love is patient, love is kind. It does not envy, it does not boast, it is not proud. It is not rude, it is not self-seeking, it is not easily angered, it keeps no account of wrongs. Love takes no pleasure in evil, but rejoices in the truth. It bears all things, believes all things, hopes all things, endures all things.",
-  "JHN.3.16": "For God so loved the world that He gave His one and only Son, that everyone who believes in Him shall not perish but have eternal life.",
+  "JHN.3.16": document.querySelector("#reading blockquote")!.textContent,
   "1JN.4.19": "We love because He first loved us.",
 };
 
@@ -90,7 +95,7 @@ function applyTheme(passage: Element) {
 document.getElementById("theme")!.onclick = () => {
   document.documentElement.classList.toggle("dark");
   results.querySelectorAll("bible-sdk-passage").forEach(applyTheme);
-  if (document.querySelector("#builder:not([hidden]) #type-controls:not([hidden])")) configureComponents(true, passageId, versionId);
+  if (document.querySelector("#builder:not([hidden]) #type-controls:not([hidden])")) configureComponents?.(true, passageId, versionId);
 };
 
 function addReadings() {
@@ -112,8 +117,11 @@ function addReadings() {
     source.textContent = "Load from AO Lab";
     summary.append(row.textContent!, source);
     details.append(summary);
-    details.ontoggle = () => {
+    details.ontoggle = async () => {
       if (!details.open) return;
+      const { defineScripturePassage } = await import("../src/scripture-passage");
+      if (!details.isConnected || !details.open || !details.ontoggle) return;
+      defineScripturePassage();
       const passage = document.createElement("bible-sdk-passage");
       applyTheme(passage);
       passage.setAttribute("passage-id", id);
@@ -126,9 +134,8 @@ function addReadings() {
   }
 }
 results.addEventListener("render", addReadings);
-addReadings();
 
-const client = createScriptureClient();
+let client: ReturnType<typeof createScriptureClient> | undefined;
 const address = document.querySelector<HTMLInputElement>("#address")!;
 const reading = document.getElementById("reading")!;
 const status = document.getElementById("load-status")!;
@@ -138,22 +145,29 @@ const translation = document.getElementById("translation")!;
 let versionId = "BSB";
 let passageId = "JHN.3.16";
 let revision = 0;
-reading.querySelector("blockquote")!.textContent = excerpts[passageId];
 response.textContent = "Choose Read to inspect the live AO Lab response.";
 
 function passageCode() {
   if (address.ariaInvalid === "true") return;
-  const effect = document.querySelector("#search-style button:last-child")!.ariaPressed === "true";
-  const call = `client.getPassage({\n  passageId: ${JSON.stringify(passageId)},\n  versionId: ${JSON.stringify(versionId)},\n})`;
-  showCode("passage-code", "js", [
-    ...(effect ? ['import { Effect } from "effect";'] : []),
-    `import { createScriptureClient } from "@faith-tools/bible-sdk/data${effect ? "/effect" : ""}";`,
-    "", "const client = createScriptureClient();",
-    `const passage = await ${effect ? `Effect.runPromise(${call})` : call};`,
-    "", "console.log(passage.text);", "console.log(passage.attribution.text);",
-  ]);
+  const effect = styles[1].ariaPressed === "true";
+  showCode("passage-code", "js", passageExample(passageId, versionId, effect));
 }
-document.getElementById("search-style")!.addEventListener("click", passageCode);
+// Search takes over the shared style buttons once its tab has loaded.
+const styles = document.querySelectorAll<HTMLButtonElement>("#search-style button");
+function setStyle(selected: HTMLButtonElement) {
+  for (const button of styles) button.ariaPressed = String(button === selected);
+}
+if (new URLSearchParams(location.search).get("style") === "effect") setStyle(styles[1]);
+document.getElementById("search-style")!.addEventListener("click", event => {
+  if (!searchReady && event.target instanceof HTMLButtonElement) {
+    setStyle(event.target);
+    const url = new URL(location.href);
+    if (event.target === styles[1]) url.searchParams.set("style", "effect");
+    else url.searchParams.delete("style");
+    history.replaceState(history.state, "", url);
+  }
+  passageCode();
+});
 passageCode();
 
 function display(passage: ScripturePassage) {
@@ -196,22 +210,27 @@ function display(passage: ScripturePassage) {
 
 async function lookup() {
   const current = ++revision;
-  const parsed = tryParsePassage(address.value.trim().replace(/[–—]/g, "-"));
-  address.ariaInvalid = String(!parsed.ok || parsed.value.rangeType === "cross_reference");
+  const reference = address.value;
+  read.ariaBusy = "true";
+  const { parseReference } = await import("./reference");
+  if (current !== revision) return;
+  const parsed = parseReference(reference);
+  address.ariaInvalid = String(!parsed.id);
   reading.hidden = true;
   response.textContent = "No passage loaded.";
-  read.ariaBusy = "false";
-  if (!parsed.ok || parsed.value.rangeType === "cross_reference") {
-    status.textContent = parsed.ok ? "Split this range into separate chapters, then read one at a time."
-      : "Enter a reference like Romans 8:28–30. For a word like hope, choose Search.";
+  if (parsed.error !== undefined) {
+    read.ariaBusy = "false";
+    status.textContent = parsed.error;
     document.getElementById("passage-code")!.textContent = status.textContent;
     return;
   }
-  passageId = parsed.value.canonical;
+  passageId = parsed.id;
   passageCode();
-  read.ariaBusy = "true";
   status.textContent = "Reading from AO Lab…";
+  const { createScriptureClient, ScriptureError } = await import("../src/data");
+  if (current !== revision) return;
   try {
+    client ??= createScriptureClient();
     const passage = await client.getPassage({ versionId, passageId });
     if (current !== revision) return;
     display(passage);
@@ -227,7 +246,9 @@ document.getElementById("reference")!.onsubmit = event => {
   event.preventDefault();
   void lookup();
 };
-translation.querySelector("button")!.onclick = () => {
+translation.querySelector("button")!.onclick = async () => {
+  const { defineVersionInput } = await import("../src/version-input");
+  defineVersionInput();
   const picker = document.createElement("bible-sdk-version-input");
   picker.setAttribute("aria-label", "Translation");
   picker.addEventListener("scripture-versions-load", () => picker.focus(), { once: true });
@@ -238,10 +259,21 @@ translation.querySelector("button")!.onclick = () => {
   translation.replaceChildren(picker);
 };
 
-function navigate() {
+async function navigate() {
   const search = location.hash === "#search" || (!location.hash && /[?&](topic|provider|kind)=/.test(location.search));
   const components = location.hash === "#components";
-  configureComponents(components, passageId, versionId);
+  const live = document.querySelector<HTMLInputElement>("#search-live")!;
+  if (!search && live.checked) live.click();
+  const hash = location.hash;
+  if (search && !searchReady) {
+    await import("../docs/search");
+    searchReady = true;
+  }
+  if (components && !configureComponents) {
+    configureComponents = (await import("./components")).configureComponents;
+  }
+  if (hash !== location.hash) return;
+  configureComponents?.(components, passageId, versionId);
   document.getElementById("embed")!.hidden = !components;
   inspector.querySelector<HTMLElement>(".views")!.hidden = components;
   form.hidden = !search;
@@ -251,9 +283,7 @@ function navigate() {
   }
   for (const name of ["json-label", "search-json", "search-code"]) document.getElementById(name)!.hidden = !search;
   for (const name of ["passage-label", "passage-json", "passage-code"]) document.getElementById(name)!.hidden = search;
-  const live = document.querySelector<HTMLInputElement>("#search-live")!;
-  if (!search && live.checked) live.click();
-  document.getElementById("guide")!.setAttribute("href", search ? `/docs/${location.search}#search` : components ? "/docs/#passage" : "/docs/#data-sdk");
+  document.getElementById("guide")!.setAttribute("href", search ? `/docs/search/${location.search}` : components ? "/docs/passage/" : "/docs/");
   syncTabs();
   selectTab(search && !json.disabled ? json : code);
   if (components) document.getElementById("snippet")!.hidden = true;

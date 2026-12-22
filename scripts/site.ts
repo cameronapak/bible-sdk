@@ -1,29 +1,45 @@
+import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
+import type { View } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
+import { JSDOM } from "jsdom";
+import { highlight } from "sugar-high";
+import { lang } from "sugar-high/lang";
 import type { Plugin } from "vite";
-import { examples, psalmCode, sources } from "../docs/examples.ts";
+import { formatPassageForDisplay, parsePassage } from "grab-bcv";
+import { examples, hope, inputCode, john316, passageCode, psalmCode, sources, versionCode } from "../docs/examples.ts";
+import { renderAttribution } from "../src/attribution.ts";
 
 const Group = Html.customElement({ tag: "sensible-button-group" });
-const providers = (label: string, choices: Record<string, { name: string }>) => (h: Html.H<never>) =>
+const Code = Html.customElement({ tag: "sensible-code" });
+const providers = (label: string, choices: typeof sources) => (h: Html.H<never>) =>
   Group(h).class("choices").attr("role", "group").attr("aria-label", label).children(
     ...Object.entries(choices).map(([id, source]) => h.button.attr("value", id).attr("data-variant", "ghost")
       .attr("aria-pressed", id === "ao-lab" ? "true" : "false").disabled(true).children(source.name)),
   );
 
 const views = {
+  InputCode: (h: Html.H<never>) => h.textarea.value(inputCode().join("\n")),
+  VersionCode: (h: Html.H<never>) => h.textarea.value(versionCode().join("\n")),
+  SearchResults: (h: Html.H<never>) => h.ul(...hope.map(id => h.li(formatPassageForDisplay(parsePassage(id))))),
   Hills: (h: Html.H<never>) => h.g.attr("clip-path", "url(#cut)").children(
     h.circle.attr("cx", "310").attr("cy", "80").attr("r", "33").attr("fill", "currentColor"),
-    ...Array.from({ length: 72 }, (_, i) => h.path.attr("d", `M349 80h${i % 2 ? 57 : 48}`)
-      .attr("transform", `rotate(${i * 5} 310 80)`).attr("stroke", "currentColor").attr("opacity", ".48").attr("stroke-width", ".65")),
+    // Draw the rays as one path instead of styling 72 rotated elements on first paint.
+    h.path.attr("d", Array.from({ length: 72 }, (_, i) => {
+      const angle = i * Math.PI / 36;
+      const point = (r: number) => `${(310 + r * Math.cos(angle)).toFixed(2)} ${(80 + r * Math.sin(angle)).toFixed(2)}`;
+      return `M${point(39)}L${point(i % 2 ? 96 : 87)}`;
+    }).join("")).attr("stroke", "currentColor").attr("opacity", ".48").attr("stroke-width", ".65"),
+    // Relative curves let all 38 contour lines share one SVG path per hill.
     ...[
-      "M0 120 Q70 40 155 85 T330 102 T510 60",
-      "M0 92 Q84 67 186 111 T384 105 T510 92",
-      "M0 166 Q110 92 264 132 T510 105",
-      "M0 127 Q100 132 200 164 T510 139",
-    ].map((d, j) => h.g(
-      h.path.attr("d", `${d}V250H0Z`).attr("fill", "var(--background)"),
-      ...Array.from({ length: 38 }, (_, k) => h.path.attr("d", d).attr("transform", `translate(0 ${k * 3.35})`)
-        .attr("stroke", "currentColor").attr("stroke-width", String(0.6 + j * 0.32)).attr("opacity", String(0.44 + j * 0.17))),
+      { y: 120, curve: "q70 -80 155 -35t175 17t180 -42" },
+      { y: 92, curve: "q84 -25 186 19t198 -6t126 -13" },
+      { y: 166, curve: "q110 -74 264 -34t246 -27" },
+      { y: 127, curve: "q100 5 200 37t310 -25" },
+    ].map(({ y, curve }, j) => h.g(
+      h.path.attr("d", `M0 ${y}${curve}V250H0Z`).attr("fill", "var(--background)"),
+      h.path.attr("d", Array.from({ length: 38 }, (_, k) => `M0 ${(y + k * 3.35).toFixed(2)}${curve}`).join(""))
+        .attr("stroke", "currentColor").attr("stroke-width", String(0.6 + j * 0.32)).attr("opacity", String(0.44 + j * 0.17)),
     )),
     h.path.attr("fill", "var(--background)").attr("d", "M292 123C160 164 424 140 215 225H305C440 135 200 159 292 123Z"),
   ),
@@ -31,24 +47,196 @@ const views = {
   ExampleProviders: providers("Example provider", examples),
   Editions: (h: Html.H<never>) => h.select.attr("aria-label", "Translation for Psalm 119:105").attr("aria-describedby", "privacy")
     .disabled(true).children(...sources["ao-lab"].editions.map(([id, name]) => h.option.attr("value", id).children(name))),
-  PsalmCode: (h: Html.H<never>) => h.pre(h.code(psalmCode("ao-lab"))),
+  ExplorerVerse: (h: Html.H<never>) => h.blockquote(john316.join("")),
+  ExplorerCode: (h: Html.H<never>) => h.pre(h.code(passageCode("JHN.3.16", "BSB", false).join("\n"))),
+  PsalmCode: (h: Html.H<never>) => h.div.id("example-code").children(
+    ...(Object.keys(examples) as (keyof typeof examples)[]).map(id => Code(h).attr("data-sample", id)
+      .attr("inert", id === "ao-lab" ? undefined : "")
+      .attr("language", "javascript").attr("data-toolbar", "copy").attr("data-wrap", "true")
+      .children(h.pre(h.code(psalmCode(id))))),
+  ),
+  Passage: (h: Html.H<never>) => h.div.id("initial-passage").children(
+    h.div("John 3:16 ", h.span("BSB")),
+    h.p(h.sup("16"), " ", h.span.class("red-letter").children(john316[0]), john316[1],
+      h.button.attr("type", "button").attr("popovertarget", "initial-note").attr("aria-label", "Note for John 3:16").children("∗"), john316[2]),
+    h.div.id("initial-note").attr("popover", "auto").children("Or only begotten or unique; also in verse 18"),
+    h.small(h.a.attr("href", "https://berean.bible/terms.htm").children("Berean Standard Bible"), " · ",
+      h.a.attr("href", "https://bible.helloao.org/docs/").children("AO Lab")),
+    h.small.id("passage-status").attr("role", "status").children(""),
+  ),
+  Share: (h: Html.H<never>) => h.a.attr("href", "https://route.bible/rom.8.28-30").attr("rel", "noreferrer").children("Open Romans 8:28-30 ↗"),
+  Romans: (h: Html.H<never>) => h.input.attr("aria-label", "Passage").disabled(true).value("Romans 8:28-30"),
+  John: (h: Html.H<never>) => h.input.attr("aria-label", "Passage").disabled(true).value("John 3:16"),
+  Input: (h: Html.H<never>) => h.input.attr("aria-label", "Passage").disabled(true).attr("placeholder", "Romans 8 or John 3:16"),
+  Translation: (h: Html.H<never>) => h.div.class("initial-translation").children(
+    h.span("Berean Standard Bible (BSB)"),
+    h.button.attr("type", "button").attr("data-variant", "outline").disabled(true).children("Change translation"),
+    h.small.attr("role", "status").children("Loads translations from AO Lab"),
+  ),
 };
+
+const origin = "https://bible-sdk.com";
+
+async function render(name: string, view: (h: Html.H<never>) => View.Content<never>) {
+  const Example = Html.component({ name, model: Schema.Struct({}), message: Schema.Never }).make({
+    init: () => ({}), update: $ => $.model, view: h => view(h),
+  });
+  return (await Effect.runPromise(HtmlServer.renderToHtml(Example, {}))).html;
+}
+
+// The documentation source is one outline. Resolve fragments against the whole
+// outline before detaching sections so nested links keep their owning page.
+export async function docsPages(html: string, requested?: string) {
+  const dom = new JSDOM(html, { url: `${origin}/docs/` });
+  const { document } = dom.window;
+  function sample(id: string, language: string, source: string) {
+    const block = document.createElement("sensible-code");
+    block.setAttribute("language", language);
+    block.dataset.wrap = "true";
+    const textarea = document.createElement("textarea");
+    textarea.textContent = source;
+    block.append(textarea);
+    document.getElementById(id)!.append(block);
+  }
+  const reader = document.querySelector("#reader-form")!.innerHTML.trim().replace(/^ {10}/gm, "");
+  const script = document.querySelector("#getting-started textarea")!.textContent.split("\n")[0];
+  sample("reader-code", "html", [
+    reader, "", script, "<script>", readFileSync("docs/reader.js", "utf8").trim().replace(/^export /, ""),
+    'document.querySelectorAll("form[data-reader]").forEach(initReader);', "</script>",
+  ].join("\n"));
+  sample("custom-markup", "html", document.getElementById("custom-passage")!.innerHTML.trim().replace(/^ +/gm, ""));
+  sample("custom-code", "javascript", readFileSync("docs/attribution.js", "utf8").trim()
+    .replace("../src/data", "@faith-tools/bible-sdk/data").replace("../src/index", "@faith-tools/bible-sdk") + "\n\nshowPassage();");
+  const reference = document.getElementById("reference")!;
+  reference.textContent = "John 3:16 · BSB";
+  reference.removeAttribute("aria-busy");
+  document.getElementById("verse")!.textContent = john316.join("");
+  renderAttribution(document.getElementById("credits")!, {
+    text: "Berean Standard Bible · AO Lab", urls: ["https://berean.bible/terms.htm", "https://bible.helloao.org/docs/"],
+  });
+  const sections = [...document.querySelectorAll<HTMLElement>("main > section")];
+  const routes = new Map<string, string>();
+  for (const section of sections) {
+    if (!/^[a-z0-9-]+$/.test(section.id)) throw new Error(`Invalid docs slug: ${section.id}`);
+    const path = section.id === "data-sdk" ? "/docs/" : `/docs/${section.id}/`;
+    routes.set(section.id, path);
+    for (const { id } of section.querySelectorAll("[id]")) routes.set(id, `${path}#${id}`);
+  }
+  const links = [...document.querySelectorAll<HTMLAnchorElement>("#contents nav a")];
+  const pages = links.filter(link => sections.some(section => link.hash === `#${section.id}`));
+  if (pages.length !== sections.length) throw new Error("Every docs page needs a sidebar link");
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]:not(.skip-link)')) {
+    const path = routes.get(link.hash.slice(1));
+    if (!path) throw new Error(`Unknown docs link: ${link.hash}`);
+    link.href = path;
+  }
+  for (const section of sections) section.remove();
+
+  const result = new Map<string, string>();
+  const pager = document.getElementById("pager")!;
+  for (const [index, link] of pages.entries()) {
+    const path = link.pathname;
+    if (requested && requested !== path) continue;
+    const section = sections.find(item => routes.get(item.id) === path)!;
+    const heading = section.querySelector("h1,h2")!;
+    const title = document.createElement("h1");
+    title.textContent = heading.textContent;
+    heading.replaceWith(title);
+    document.title = `${title.textContent} | Bible SDK`;
+    document.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href = origin + path;
+    document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content = section.querySelector("p")!.textContent.trim();
+    for (const group of document.querySelectorAll("#contents nav details")) group.toggleAttribute("open", group.contains(link));
+    link.setAttribute("aria-current", "page");
+    const prev = pages[index - 1], next = pages[index + 1];
+    pager.innerHTML = await render("Pager", h => h.div(
+      ...(prev ? [h.a.attr("rel", "prev").attr("href", prev.pathname).children(`← ${prev.textContent}`)] : []),
+      ...(next ? [h.a.attr("rel", "next").attr("href", next.pathname).children(`${next.textContent} →`)] : []),
+    ));
+    pager.replaceChildren(...pager.querySelectorAll("a"));
+    for (const table of section.querySelectorAll(".table-scroll table")) {
+      const headers = table.querySelectorAll("thead th");
+      for (const cell of table.querySelectorAll<HTMLTableCellElement>("td:not(:first-child)")) cell.dataset.column = headers[cell.cellIndex].textContent;
+    }
+    for (const block of section.querySelectorAll<HTMLElement>("sensible-code")) {
+      const source = block.querySelector("textarea")!.textContent;
+      block.dataset.toolbar = "copy";
+      block.innerHTML = await render("Code", h => h.pre(h.code(source)));
+      const code = block.querySelector("code")!;
+      code.innerHTML = highlight(source, { lang: lang(block.getAttribute("language") ?? "") ?? "plaintext" });
+      // Whitespace needs no styling, and adjacent punctuation shares a color.
+      for (const token of code.querySelectorAll(".sh__line > span")) {
+        if (token.classList.contains("sh__token--space")) token.replaceWith(token.textContent);
+        else if (token.previousSibling instanceof dom.window.Element && token.previousSibling.className === token.className) {
+          token.previousSibling.append(token.textContent);
+          token.remove();
+        }
+      }
+      if (code.textContent !== source) throw new Error(`Highlighting changed a code sample on ${path}`);
+    }
+    pager.before(section);
+    // Old bookmarks use /docs/#section. Redirect in the head, before the first
+    // page can paint, and keep query strings and nested disclosure targets.
+    const redirect = path === "/docs/" ? `<script>
+      function followBookmark() {
+        const routes = new Map(${JSON.stringify([...routes]).replaceAll("<", "\\u003c")});
+        const route = routes.get(location.hash.slice(1));
+        if (!route) return;
+        const url = new URL(route, location.origin);
+        if (url.pathname === "/docs/") return;
+        url.search = location.search;
+        document.documentElement.hidden = true;
+        location.replace(url);
+      }
+      followBookmark();
+      addEventListener("hashchange", followBookmark);
+    </script>` : "";
+    result.set(path, dom.serialize().replace("<!--legacy-bookmarks-->", () => redirect));
+    section.remove();
+    link.removeAttribute("aria-current");
+  }
+  dom.window.close();
+  return result;
+}
 
 export const site: Plugin = {
   name: "bible-sdk-static-examples",
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (req.url?.match(/^\/docs\/[a-z0-9-]+\/?(?:\?|$)/)) req.url = "/docs/index.html";
+      next();
+    });
+  },
+  generateBundle: {
+    order: "post",
+    async handler(_options, bundle) {
+      // Split after Vite resolves the entry's hashed script, CSS and font URLs.
+      const entry = bundle["docs/index.html"];
+      if (entry?.type !== "asset" || typeof entry.source !== "string") throw new Error("Missing docs entry");
+      const pages = await docsPages(entry.source);
+      for (const [path, source] of pages) {
+        if (path === "/docs/") entry.source = source;
+        else this.emitFile({ type: "asset", fileName: `${path.slice(1)}index.html`, source });
+      }
+      const urls = ["/", ...pages.keys(), "/playground/"].map(path => `<url><loc>${origin}${path}</loc></url>`);
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n` });
+    },
+  },
   transformIndexHtml: {
     order: "post",
-    async handler(html, { bundle }) {
+    async handler(html, { bundle, originalUrl, path }) {
       for (const [name, view] of Object.entries(views)) {
         const marker = `<!--ssg:${name}-->`;
         if (!html.includes(marker)) continue;
-        const Example = Html.component({ name, model: Schema.Struct({}), message: Schema.Never }).make({
-          init: () => ({}), update: $ => $.model, view: h => view(h),
-        });
-        const rendered = await Effect.runPromise(HtmlServer.renderToHtml(Example, {}));
-        html = html.replaceAll(marker, () => rendered.html);
+        const rendered = await render(name, view);
+        html = html.replaceAll(marker, () => rendered);
       }
       if (html.includes("<!--ssg:")) throw new Error("Unknown static example");
+      if (path === "/docs/index.html") {
+        if (bundle) return html;
+        const url = new URL(originalUrl ?? path, origin);
+        const route = url.pathname.replace(/index\.html$/, "").replace(/\/?$/, "/");
+        return (await docsPages(html, route)).get(route) ?? "<h1>Page not found</h1>";
+      }
       if (!bundle) return html;
       // These entry styles use root-relative asset URLs, so they work in the document too.
       let styles = "";

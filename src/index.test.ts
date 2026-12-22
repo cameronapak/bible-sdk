@@ -5,6 +5,31 @@ import { scriptureInline } from "./index";
 // MutationObserver callbacks run as a microtask after the change.
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
+it("offers a translation-neutral link and sharing in cards unless disabled", async () => {
+  Object.defineProperty(document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
+  document.body.innerHTML = "<p>Rom 8:28-30</p>";
+  const provider = {
+    id: "fixture", defaultVersionId: "private-version-id",
+    async getPassage() {
+      return { html: "Words", attribution: "Publisher", version: { id: "private-version-id", title: "Edition", abbreviation: "ED" } };
+    },
+  };
+  for (const disabled of [false, true]) {
+    const inline = scriptureInline(disabled ? { provider, share: false, referenceLink: "none" } : { provider });
+    try {
+      inline.links[0].click();
+      const passage = document.querySelector("scripture-card")!.shadowRoot!.querySelector("si-passage")!;
+      await new Promise(resolve => passage.addEventListener("scripture-load", resolve, { once: true }));
+      const root = passage.shadowRoot!;
+      expect(root.querySelector<HTMLAnchorElement>('[part="citation"] a')?.href).toBe(disabled ? undefined : "https://route.bible/rom.8.28-30");
+      expect(root.querySelector("bible-sdk-share")?.getAttribute("passage-id")).toBe(disabled ? undefined : "ROM.8.28-30");
+      expect(root.querySelector('[part="attribution"]')?.textContent).toBe("Publisher");
+    } finally {
+      inline.stop();
+    }
+  }
+});
+
 it("links surrounding prose without rewriting Interleaf source before or after insertion", async () => {
   document.body.innerHTML = `<p>Romans 8:1</p><interleaf-passage>See John 3:16</interleaf-passage>`;
   const inline = scriptureInline({ mode: "link" });

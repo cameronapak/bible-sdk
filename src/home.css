@@ -150,7 +150,7 @@ small { display: block; color: var(--sub); font-size: 14px; }
 /* Stack examples so the longest snippet sets the row size. */
 #example-code { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 386px; }
 #example-code > * { grid-area: 1 / 1; }
-#example-code > pre { padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#example-code sensible-code:not(:defined) { padding-top: 44px; }
 .panel > [data-sample] { grid-area: 3 / 1; }
 .panel [inert] { visibility: hidden; }
 .panel small { padding: 14px 18px; min-height: 70px; }
@@ -242,6 +242,7 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .hero .verse { width: 100%; }
 /* The inline illustration can span several packets before the rest of the verse arrives. */
 @media (width > 940px) { .hero .verse { min-height: 36rem; } }
+.intro p { max-width: 43ch; }
 .quick { display: inline-block; font-size: 14px; padding-block: 12px; margin-top: 8px; color: var(--sub); }
 .demo p { margin: 16px 0; font-size: 17px; max-width: 44ch; }
 .demo .install { margin-top: 28px; }

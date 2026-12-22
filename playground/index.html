@@ -3,12 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       // Amp walks up to the nearest selectable ancestor when picking a target.
       window.ampPortalReviewFilter = element => !element.matches("#search-key, :has(#search-key)");
     </script>
-    <script src="https://ampcode.com/w/pw_dwDzhHm0LrfsqgURoObPUwFGmVE8fvalN6ufX51iQMo.js" async></script>
     <title>Explorer | Bible SDK</title>
+    <meta name="description" content="Try Bible SDK in your browser. Read Scripture with translation credits, compare Promise and Effect code, and build an embeddable passage." />
+    <link rel="canonical" href="https://bible-sdk.com/playground/" />
     <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./style.css" />
     <script>document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches)</script>
@@ -41,17 +43,17 @@
             <button>Read</button>
           </form>
           <div id="translation"><button type="button" data-variant="outline">Berean Standard Bible <span>Change ↓</span></button></div>
-          <p class="notice">No key needed. <a href="/docs/#reader-privacy">AO Lab</a> receives your IP when you read or change translations.</p>
+          <p class="notice">No key needed. <a href="/docs/reader-privacy/">AO Lab</a> receives your IP when you read or change translations.</p>
           <div id="load-status" role="status"></div>
           <article id="reading">
             <h2>John 3:16 <small>BSB · Example</small></h2>
-            <blockquote></blockquote>
+            <!--ssg:ExplorerVerse-->
             <p><a href="https://berean.bible/terms.htm">Berean Standard Bible</a></p>
             <details id="rights">
               <summary>Using this translation</summary>
               <p id="license">The Berean Standard Bible is public domain. Read the edition terms before publishing.</p>
               <p>Keep the credit and links below the passage. AO Lab receives the requested chapter and IP address. The SDK sends no view reports to AO Lab.</p>
-              <p><a href="/docs/#permissions">Review usage rights</a> · <a href="/#compare">Compare providers</a></p>
+              <p><a href="/docs/permissions/">Review usage rights</a> · <a href="/#compare">Compare providers</a></p>
             </details>
           </article>
         </section>
@@ -90,7 +92,7 @@
             <button type="button" value="love"><svg viewBox="0 0 24 24"><path d="M12 21 4 13C-2 6 6 0 12 7 18 0 26 6 20 13Z"/></svg>Love</button>
           </div>
           <p class="hint">Choose an example or use a YouVersion public app key for live search.</p>
-          <p id="search-server" hidden>Examples only. Keep API.Bible keys on your server. Check edition rights and report actual web views through FUMS. <a href="/docs/#api-bible">Server setup</a></p>
+          <p id="search-server" hidden>Examples only. Keep API.Bible keys on your server. Check edition rights and report actual web views through FUMS. <a href="/docs/providers/#api-bible">Server setup</a></p>
           <details id="options" open>
           <script>if (matchMedia("(max-width: 820px)").matches) document.getElementById("options").open = false</script>
           <summary>YouVersion · Passages</summary>
@@ -105,7 +107,7 @@
           </details>
           <fieldset disabled hidden>
             <label>YouVersion public app key<input type="password" id="search-key" pattern=".*\S.*" required autocomplete="off" aria-describedby="policy" /></label>
-            <p id="policy">Use a <a href="https://platform.youversion.com/" rel="noreferrer" target="_blank">public app key</a> approved for this site. Leaving live mode clears it. YouVersion receives the query and, when storage works, a persistent installation ID. <a href="/docs/#youversion-requirements">Check publisher and reporting terms</a>.</p>
+            <p id="policy">Use a <a href="https://platform.youversion.com/" rel="noreferrer" target="_blank">public app key</a> approved for this site. Leaving live mode clears it. YouVersion receives the query and, when storage works, a persistent installation ID. <a href="/docs/providers/#youversion-requirements">Check publisher and reporting terms</a>.</p>
             <label>Version ID<input id="search-version" value="3034" required inputmode="numeric" pattern="[1-9][0-9]*" /></label>
             <label>Language<input id="search-language" value="en" required pattern="[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*" /></label>
             <label>Page size<input id="search-size" type="number" min="1" max="99" value="5" required /></label>
@@ -124,17 +126,17 @@
         <aside id="inspector" aria-label="Inspector">
           <section id="embed" hidden><h2>Copy HTML</h2><p>Include the script once per page. It also links Bible references in page text.</p><div id="markup"></div></section>
           <div class="views segmented" role="tablist" aria-label="Inspect results">
-            <button type="button" role="tab" id="json-tab" aria-selected="true" aria-controls="response"><span id="json-label">Example JSON</span><span id="passage-label">JSON</span></button>
-            <button type="button" role="tab" id="code-tab" aria-controls="snippet">Code</button>
+            <button type="button" role="tab" id="json-tab" aria-selected="false" aria-controls="response"><span id="json-label" hidden>Example JSON</span><span id="passage-label">JSON</span></button>
+            <button type="button" role="tab" id="code-tab" aria-selected="true" aria-controls="snippet">Code</button>
           </div>
-          <section id="response" role="tabpanel" aria-labelledby="json-tab"><div id="search-json"></div><div id="passage-json"></div></section>
-          <section id="snippet" role="tabpanel" aria-labelledby="code-tab" hidden>
+          <section id="response" role="tabpanel" aria-labelledby="json-tab" hidden><div id="search-json"></div><div id="passage-json"></div></section>
+          <section id="snippet" role="tabpanel" aria-labelledby="code-tab">
             <div id="search-style" class="segmented" role="group" aria-label="SDK interface">
               <button type="button" aria-pressed="true">Promise</button>
               <button type="button" aria-pressed="false">Effect</button>
             </div>
-            <div id="search-code"></div>
-            <div id="passage-code"></div>
+            <div id="search-code" hidden></div>
+            <div id="passage-code"><!--ssg:ExplorerCode--></div>
           </section>
         </aside>
     </main>

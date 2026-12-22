@@ -2,7 +2,7 @@
 
 Read Bible passages in JavaScript or add them to a web page with HTML. Both examples use the Berean Standard Bible from [AO Lab](https://bible.helloao.org/docs/). **No API key required.**
 
-[Documentation](https://bible-sdk.com/docs/) · [Compare providers](#choose-a-bible-provider) · [Check capabilities](#provider-capabilities) · [Try search](https://bible-sdk.com/docs/#search)
+[Documentation](https://bible-sdk.com/docs/) · [Compare providers](#choose-a-bible-provider) · [Check capabilities](#provider-capabilities) · [Try search](https://bible-sdk.com/docs/search/)
 
 ## Read a passage in JavaScript
 
@@ -73,9 +73,9 @@ Paste this into your page. The script also turns references like “John 3:16”
 
 <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/banner.png" alt="A passage picker, a Scripture card opened from John 3:16, and an embedded passage">
 
-Mark sections to skip with `data-scripture-inline-ignore`. To register only the components you need, use the [JavaScript setup](https://bible-sdk.com/docs/#javascript).
+Mark sections to skip with `data-scripture-inline-ignore`. To register only the components you need, use the [JavaScript setup](https://bible-sdk.com/docs/javascript/).
 
-Want readers to choose their own translation and passage? [Try the Bible reader and copy the complete HTML example](https://bible-sdk.com/docs/#reader). Each reader uses a separate form, so changing or resetting one leaves the others alone.
+Want readers to choose their own translation and passage? [Try the Bible reader and copy the complete HTML example](https://bible-sdk.com/docs/reader/). Each reader uses a separate form, so changing or resetting one leaves the others alone.
 
 ## Choose a Bible provider
 
@@ -89,9 +89,9 @@ Start with AO Lab unless you need a particular edition or feature. Each client u
 | [YouVersion](https://platform.youversion.com/) | Passage, media and topic search | Approved public app key | `3034` |
 | [API.Bible](https://api.bible/) | Server-side passage search and licensed editions | Private key on your server only | Choose an accessible edition |
 
-Version IDs belong to the provider. **Never put an API.Bible key in a browser.** Use [your own backend](https://bible-sdk.com/docs/#api-bible-components) for its components.
+Version IDs belong to the provider. **Never put an API.Bible key in a browser.** Use [your own backend](https://bible-sdk.com/docs/providers/#api-bible-components) for its components.
 
-[Switch providers](https://bible-sdk.com/docs/#switch-providers) · [Check usage rights](https://bible-sdk.com/docs/#permissions) · [Protect reader privacy](https://bible-sdk.com/docs/#reader-privacy) · [Storage and offline use](https://bible-sdk.com/docs/#offline)
+[Switch providers](https://bible-sdk.com/docs/switch-providers/) · [Check usage rights](https://bible-sdk.com/docs/permissions/) · [Protect reader privacy](https://bible-sdk.com/docs/reader-privacy/) · [Storage and offline use](https://bible-sdk.com/docs/offline/)
 
 Check a translation **before fetching Scripture**. Both `/data` and `/data/effect` return the same `VersionUsage` guidance from catalog or edition metadata. The default client uses AO Lab:
 
@@ -111,7 +111,7 @@ Check the provider's terms and the publisher's license for the exact edition **b
 
 - AO Lab supplies edition-specific licenses. For fetch.bible, choose an applicable license and check `sourceLimitations` for trimmed ranges and numbering differences.
 - bible-api.com may omit Psalm titles, poetry and notes. Its `leningrad` text has joined words and slash markers. Preserve source notices and links. The hosted service allows 15 requests per 30 seconds per IP and prohibits whole-Bible downloads. [Source limitations](https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0001-bible-api-plain-text.md)
-- YouVersion's FAQ excludes commercial use. A paid-app disclosure alone doesn't grant permission. Confirm publisher, AI, reporting and public app key terms. Browser requests use a persistent installation ID when local storage works. [YouVersion requirements](https://bible-sdk.com/docs/#youversion-requirements)
+- YouVersion's FAQ excludes commercial use. A paid-app disclosure alone doesn't grant permission. Confirm publisher, AI, reporting and public app key terms. Browser requests use a persistent installation ID when local storage works. [YouVersion requirements](https://bible-sdk.com/docs/providers/#youversion-requirements)
 - API.Bible requires attribution, linked publisher notices and [FUMS reporting](https://care.api.bible/article/417-understanding-fums) for actual web views, including cached views. A fetch or `scripture-load` isn't a view. Sanitize publisher HTML. Refresh by `cache.expiresAt` and within 30 days, honoring earlier removals. Check [plan, DRM, territory, messaging and AI restrictions](https://api.bible/terms-and-conditions).
 
 </details>
@@ -134,7 +134,7 @@ const collection = createFetchBibleProvider({
 const scripture = createScriptureClient({ provider: ao }); // Or use collection.
 ```
 
-Use a trusted HTTP(S) URL without credentials, query or fragment. Serve the [original file layout](https://bible-sdk.com/docs/#offline) directly. For self-hosted collection data, the SDK rejects redirects and never switches hosts for missing files. Keep edition rights, usage filters and attribution intact.
+Use a trusted HTTP(S) URL without credentials, query or fragment. Serve the [original file layout](https://bible-sdk.com/docs/offline/) directly. For self-hosted collection data, the SDK rejects redirects and never switches hosts for missing files. Keep edition rights, usage filters and attribution intact.
 
 For offline fetch.bible displays, bundle the SDK and serve `@gracious.tech/fetch-client@2.6.0/dist/client.css` locally. Set `stylesheetUrl` to its absolute HTTP(S) URL. Omitting it keeps jsDelivr even with a local `baseUrl`. Browsers follow stylesheet redirects, so serve CSS directly without redirects or external dependencies.
 
@@ -142,7 +142,7 @@ Data clients load no CSS. AO Lab displays need no external stylesheet and use th
 
 ## Provider capabilities
 
-**Technical support does not grant permission to use Scripture.** Check the [provider’s terms and edition license](https://bible-sdk.com/docs/#permissions) before requesting text.
+**Technical support does not grant permission to use Scripture.** Check the [provider’s terms and edition license](https://bible-sdk.com/docs/permissions/) before requesting text.
 
 Read `client.capabilities` without a network request on either `/data` or `/data/effect`. This example checks the default AO Lab client.
 
@@ -184,7 +184,7 @@ console.log(daily.date, daily.passage.reference, daily.passage.text);
 console.log(daily.passage.attribution.text);
 ```
 
-The date defaults to the runtime's local date. On a server, pass the reader's `date` as `YYYY-MM-DD`. AO Lab and YouVersion have native calendars; YouVersion supports the current year only. For any provider, `calendarSource: "ao-lab"` uses [AO Lab's daily reference](https://bible-sdk.com/docs/#verse-of-the-day) while keeping your chosen translation.
+The date defaults to the runtime's local date. On a server, pass the reader's `date` as `YYYY-MM-DD`. AO Lab and YouVersion have native calendars; YouVersion supports the current year only. For any provider, `calendarSource: "ao-lab"` uses [AO Lab's daily reference](https://bible-sdk.com/docs/verse-of-the-day/) while keeping your chosen translation.
 
 ## Search the selected provider
 
@@ -220,7 +220,7 @@ YouVersion accepts up to 100 characters. Media results don't include downloads o
 
 Paged searches default to 25. Call `client.search({ cursor: page.nextCursor })` with **only** the cursor until `nextCursor` is `null`, even after a short page. Hits can repeat. Cursors contain query data, not authorization. Recheck access on each request and inspect `page.kind` after passing cursors over HTTP.
 
-With the same `provider`, the [native Effect client](https://bible-sdk.com/docs/#native-effect) returns a lazy program:
+With the same `provider`, the [native Effect client](https://bible-sdk.com/docs/native-effect/) returns a lazy program:
 
 ```ts
 import { createScriptureClient as createEffectClient } from "@faith-tools/bible-sdk/data/effect";
@@ -232,14 +232,14 @@ const program = createEffectClient({ provider }).search({ query: "hope", kind: "
 
 ## Data reference
 
-- [Passage fields and notes](https://bible-sdk.com/docs/#data-reference): request `includeNotes: true` for footnotes when `client.capabilities.notes` is true.
-- [Errors and caching](https://bible-sdk.com/docs/#request-policy): handle `ScriptureError.code` without exposing `cause`. `client.clearCache()` clears shared SDK caches for that provider object, not your own storage.
-- [Native Effect](https://bible-sdk.com/docs/#native-effect): install `effect@^4` for `/data/effect`. The Promise API needs no separate install.
-- [Custom providers and request policies](https://bible-sdk.com/docs/#advanced-effect): implement `BibleDataProvider` for data or `BibleProvider` for components. Sanitize all display HTML before returning it.
+- [Passage fields and notes](https://bible-sdk.com/docs/data-reference/): request `includeNotes: true` for footnotes when `client.capabilities.notes` is true.
+- [Errors and caching](https://bible-sdk.com/docs/data-reference/#request-policy): handle `ScriptureError.code` without exposing `cause`. `client.clearCache()` clears shared SDK caches for that provider object, not your own storage.
+- [Native Effect](https://bible-sdk.com/docs/native-effect/): install `effect@^4` for `/data/effect`. The Promise API needs no separate install.
+- [Custom providers and request policies](https://bible-sdk.com/docs/data-reference/#advanced-effect): implement `BibleDataProvider` for data or `BibleProvider` for components. Sanitize all display HTML before returning it.
 
 ## Browser components
 
-[Reference cards](https://bible-sdk.com/docs/#references) · [Passage layouts](https://bible-sdk.com/docs/#passage) · [Passage picker](https://bible-sdk.com/docs/#passage-input) · [Translation picker](https://bible-sdk.com/docs/#version-input)
+[Reference cards](https://bible-sdk.com/docs/references/) · [Passage layouts](https://bible-sdk.com/docs/passage/) · [Passage picker](https://bible-sdk.com/docs/passage-input/) · [Translation picker](https://bible-sdk.com/docs/version-input/)
 
 ### Interface language
 
@@ -283,6 +283,9 @@ Use [the English catalog](src/locales/en.ts) for keys and placeholders. Keep eac
 | `messages` | Built-in catalog | JavaScript only. Override individual card and passage messages. |
 | `data-yvp-bible-version-id` / `yvpBibleVersionId` | `3034` | YouVersion-only alias. `bibleVersionId` takes precedence. |
 | `data-reference` / `reference` | `heading` | The card's reference layout, as on `<bible-sdk-passage>`. |
+| `data-reference-link` / `referenceLink` | `route.bible` | `none` disables the card's citation link and loading error alternative. The original page reference stays linked. |
+| `data-share` / `share` | `true` | Set to `false` to hide the card's Share button. |
+| `data-verse-links` / `verseLinks` | `false` | Set to `true` to link individual verse numbers in cards. |
 | `data-notes` / `notes` | Shown | `hide` (or `false` in JavaScript) removes publisher footnotes from cards, as `notes="hide"` does on `<bible-sdk-passage>`. |
 | `root` | Whole page | The element to look for references in. Leave it unset on sites that replace `<body>`. JavaScript only. |
 | `watch` | `true` | Also links references in content added later, such as pages that Turbo swaps in. `false` scans once. JavaScript only. |
@@ -303,6 +306,9 @@ Use [the English catalog](src/locales/en.ts) for keys and placeholders. Keep eac
 | `yvp-bible-version-id` | `3034` | YouVersion-only alias. `bible-version-id` takes precedence. |
 | `passage-id` | None | A USFM passage such as `ROM.8.28-30`, or a whole chapter such as `ROM.8`. Required. |
 | `reference` | `heading` | Where the reference shows: `heading`, `citation`, `quote`, or `none`. |
+| `reference-link` | Errors only | `route.bible` links the visible reference in a new tab. Links and sharing require a passage within one chapter. Valid single-chapter passages that fail to load offer an alternative link by default. `none` disables both. |
+| `share` | Off | Show the Share button. |
+| `verse-links` | Off | Link identifiable verse numbers to route.bible. Hidden numbers stay hidden. |
 | `lang` | Inherited | Interface language for controls, credits and errors. Does not select a Bible version. |
 | `verse-numbers` | Shown | `hide` removes verse numbers. |
 | `headings` | Shown | `hide` removes section headings. |
@@ -335,16 +341,41 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 | --- | --- |
 | `text` | The Bible text. |
 | `citation` | The reference and version. |
+| `reference-link` | The link around the reference title, when enabled. |
+| `share` | The sharing component. |
 | `version` | The version abbreviation inside the citation. |
 | `attribution` | The edition notice and any provider credit. |
 | `quote` | The block quote in the `quote` layout. |
 | `loader` | The spinner while the text loads. |
 | `error` | The message when the text can't load. |
+| `error-link` | The alternative link below a loading error. |
 
 | Event | Detail | When |
 | --- | --- | --- |
 | `scripture-load` | `provider`, `passageId`, `bibleVersionId`, `bibleVersion`, optional `reference` | The passage has rendered, not necessarily become visible. `reference` is the edition’s display text. `bibleVersion` has `id`, `abbreviation`, and `title`. API.Bible also supplies `reporting` and `cache`. YouVersion includes the original `yvpBibleVersionId` and `yvpBibleVersion`. |
 | `scripture-error` | The error | The passage could not load. |
+
+</details>
+
+<details>
+<summary>Share a passage: links and QR codes</summary>
+
+```html
+<bible-sdk-passage-input id="pick" value="ROM.8.28-30"></bible-sdk-passage-input>
+<bible-sdk-share passage-input-id="pick"></bible-sdk-share>
+```
+
+With a bundler, call `definePassageInput()` and `defineShare()` from `@faith-tools/bible-sdk`. The browser script registers both. For a fixed reference use `<bible-sdk-share passage-id="JHN.3.16"></bible-sdk-share>`.
+
+Readers can copy the link or reference, download an SVG QR code or use the system share sheet where available. The SDK makes links and QR codes locally without a Bible provider or key. Opening [the link](https://route.bible/rom.8.28-30) sends the passage reference to route.bible. Links omit Scripture text, credentials and provider-specific translation IDs so readers can choose their translation.
+
+| Attribute | Default | Purpose |
+| --- | --- | --- |
+| `passage-id` | None | A verse, range or chapter ID. |
+| `passage-input-id` | None | Follow a passage input in the same document or shadow root. |
+| `compact` | Off | Show only the share icon. |
+| `lang` | Inherited | Language of the sharing controls. |
+| `theme` | Page colors | `light`, `dark` or `auto` to follow the system. |
 
 </details>
 

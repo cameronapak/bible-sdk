@@ -545,7 +545,7 @@ export function createAOLabProvider({ baseUrl }: AOLabOptions = {}) {
         attributionHtml: attribution.attributionHtml,
         credit: attribution.credit,
         direction: translation.textDirection,
-        containerAttributes: { class: "scripture-bible", lang: translation.language },
+        containerAttributes: { class: "scripture-bible", lang: new Intl.Locale(translation.language).toString() },
       };
     }),
   };
