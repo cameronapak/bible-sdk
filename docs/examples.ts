@@ -1,25 +1,5 @@
 export const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.2/dist/bible-sdk.js";
 
-// Only offer editions reviewed for this public demo. Catalog membership alone is not permission.
-export const sources = {
-  "ao-lab": {
-    name: "Free Use Bible API",
-    editions: [
-      ["BSB", "Berean Standard Bible", "https://berean.bible/terms.htm"],
-      ["eng_asv", "American Standard Version", "https://ebible.org/Scriptures/details.php?id=eng-asv"],
-      ["eng_web", "World English Bible Classic", "https://ebible.org/Scriptures/details.php?id=eng-web"],
-    ],
-  },
-  "bible-api": {
-    name: "bible-api.com",
-    editions: [
-      ["web", "World English Bible"],
-      ["asv", "American Standard Version"],
-      ["bsb", "Berean Standard Bible"],
-    ],
-  },
-} as const;
-
 export const john316 = ["For God so loved the world that He gave", " His one and only", " Son, that everyone who believes in Him shall not perish but have eternal life."];
 export const hope = ["ROM.15.13", "HEB.11.1", "ROM.12.12"];
 
@@ -57,13 +37,14 @@ export function passageCode(passageId: string, versionId: string, effect: boolea
 }
 
 export const examples = {
-  ...sources,
+  "ao-lab": { name: "Free Use Bible API" },
+  "bible-api": { name: "bible-api.com" },
   youversion: { name: "YouVersion" },
   "fetch-bible": { name: "fetch.bible" },
   "api-bible": { name: "API.Bible" },
 };
 
-export function psalmCode(provider: keyof typeof examples, versionId?: string) {
+export function psalmCode(provider: keyof typeof examples) {
   if (provider === "api-bible") return `// Server only. Never bundle the private key.
 import { createScriptureClient }
   from "@faith-tools/bible-sdk/data";
@@ -83,8 +64,8 @@ const passage = await client.getPassage({
 });`;
 
   const [factory, options, edition] = {
-    "ao-lab": ["", "", sources["ao-lab"].editions[0][0]],
-    "bible-api": ["createBibleApiProvider", "", sources["bible-api"].editions[0][0]],
+    "ao-lab": ["", "", "BSB"],
+    "bible-api": ["createBibleApiProvider", "", "web"],
     youversion: ["createYouVersionProvider", '{\n  yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY",\n}', "3034"],
     "fetch-bible": ["createFetchBibleProvider", "{\n  usage: { commercial: false },\n}", "eng_bsb"],
   }[provider];
@@ -93,7 +74,7 @@ const passage = await client.getPassage({
 ${factory ? `import { ${factory} }\n  from "@faith-tools/bible-sdk/providers/${provider}";\n` : ""}
 defineScripturePassage();
 const verse = document.createElement("bible-sdk-passage");
-${factory ? `verse.bibleProvider = ${factory}(${options});\n` : ""}verse.setAttribute("bible-version-id", "${versionId ?? edition}");
+${factory ? `verse.bibleProvider = ${factory}(${options});\n` : ""}verse.setAttribute("bible-version-id", "${edition}");
 verse.setAttribute("passage-id", "PSA.119.105");
 verse.setAttribute("reference", "citation");
 verse.setAttribute("verse-numbers", "hide");

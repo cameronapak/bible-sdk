@@ -1,4 +1,3 @@
-import { psalmCode, sources } from "../docs/examples";
 import { cardCss, presetButtons, presets } from "../customize/presets";
 
 // The old single-page manual was linked directly from bookmarks and README examples.
@@ -57,14 +56,6 @@ function preview(name) {
 sermon.onload = () => preview(selected);
 preview(selected);
 
-const form = document.querySelector("#translations");
-const select = form.querySelector("select");
-const load = form.querySelector("button");
-const status = form.querySelector('[role="status"]');
-const live = document.querySelector("#live-passage");
-let provider = "ao-lab";
-let request = 0;
-
 // The samples are readable as HTML. Add highlighting and copy just before they scroll into view.
 const examples = document.getElementById("example-code");
 const observer = new IntersectionObserver(([entry]) => {
@@ -80,103 +71,10 @@ function showExample(value) {
   for (const sample of document.querySelectorAll(".panel [data-sample]")) sample.inert = sample.dataset.sample !== value;
 }
 
-function showEdition() {
-  const source = sources[provider];
-  live.replaceChildren();
-  for (const sample of document.querySelectorAll("#reading [data-sample]"))
-    sample.hidden = sample.dataset.sample !== provider || select.selectedIndex !== 0;
-  if (select.selectedIndex !== 0) {
-    const prompt = document.createElement("small");
-    prompt.textContent = `Select Load verse to read Psalm 119:105 in the ${select.selectedOptions[0].text}.`;
-    live.append(prompt);
-  }
-  const terms = document.createElement("a");
-  terms.href =
-    source.editions[select.selectedIndex][2] ?? "https://github.com/seven1m/open-bibles#translation-details";
-  terms.textContent = "Translation terms";
-  document.querySelector("#privacy").replaceChildren(`${source.name} sees your IP address when you load a verse. `, terms);
-  const previous = examples.querySelector(`[data-sample="${provider}"]`);
-  const sample = previous.cloneNode(false);
-  const pre = document.createElement("pre");
-  const code = document.createElement("code");
-  code.textContent = psalmCode(provider, select.value);
-  pre.append(code);
-  sample.append(pre);
-  previous.replaceWith(sample);
-  showExample(provider);
-  status.textContent = "";
-}
-select.onchange = showEdition;
-
-function chooseProvider(value) {
-  if (value === provider) return;
-  provider = value;
-  request++;
-  load.disabled = select.disabled = false;
-  load.ariaBusy = "false";
-  for (const control of document.querySelectorAll(".verse .choices button"))
-    control.ariaPressed = String(control.value === value);
-  select.replaceChildren(...sources[value].editions.map(([id, title]) => new Option(title, id)));
-  showEdition();
-}
-
-for (const button of document.querySelectorAll(".choices button")) {
+for (const button of document.querySelectorAll(".panel .choices button")) {
   button.disabled = false;
-  button.onclick = () => button.closest(".panel") ? showExample(button.value) : chooseProvider(button.value);
+  button.onclick = () => showExample(button.value);
 }
-load.disabled = select.disabled = false;
-
-form.onsubmit = async (event) => {
-  event.preventDefault();
-  const current = ++request;
-  const versionId = select.value;
-  select.disabled = load.disabled = true;
-  load.ariaBusy = "true";
-  status.textContent = "Loading Psalm 119:105…";
-  for (const sample of document.querySelectorAll("#reading [data-sample]")) sample.hidden = true;
-  live.replaceChildren();
-  function finish() {
-    if (current !== request) return;
-    select.disabled = load.disabled = false;
-    load.ariaBusy = "false";
-    status.textContent = "";
-  }
-  try {
-    const { defineScripturePassage } = await import("./scripture-passage.ts");
-    if (current !== request) return;
-    defineScripturePassage();
-    const verse = document.createElement("bible-sdk-passage");
-    if (provider === "bible-api") {
-      const { createBibleApiProvider } = await import("./providers/bible-api.ts");
-      const { interrupt } = await import("effect/Effect");
-      if (current !== request) return;
-      const adapter = createBibleApiProvider();
-      // A mounted passage normally refreshes on expiry. Only a new click may contact the host again.
-      verse.bibleProvider = adapter;
-      verse.addEventListener("scripture-load", () => {
-        adapter.effects.getPassageDisplay = () => {
-          if (verse.isConnected) {
-            const prompt = document.createElement("small");
-            prompt.textContent = "This reading expired. Select Load verse to read it again.";
-            verse.replaceWith(prompt);
-          }
-          return interrupt;
-        };
-      }, { once: true });
-    }
-    verse.setAttribute("bible-version-id", versionId);
-    verse.setAttribute("passage-id", "PSA.119.105");
-    verse.setAttribute("reference", "citation");
-    verse.setAttribute("verse-numbers", "hide");
-    verse.addEventListener("scripture-load", finish, { once: true });
-    verse.addEventListener("scripture-error", finish, { once: true });
-    live.append(verse);
-  } catch {
-    if (current !== request) return;
-    finish();
-    status.textContent = "Couldn’t load the passage component. Refresh the page and try again.";
-  }
-};
 
 const project = document.querySelector("#project");
 const recommendation = document.querySelector("#recommendation");

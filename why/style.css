@@ -1,0 +1,78 @@
+@import "@faith-tools/sensible-ui/typography";
+@import "../src/site.css";
+
+:root, :root.dark {
+  --font-sans: "Geist Variable", system-ui;
+  --primary: var(--foreground);
+  --accent: var(--tint);
+}
+body { margin: 0; }
+:focus-visible { outline: 2px solid var(--foreground); outline-offset: 3px; }
+main { width: min(92%, 1100px); margin: auto; }
+.intro, .reading { display: grid; gap: 5%; }
+.intro { grid-template-columns: 1.3fr 1fr; align-items: center; padding-block: clamp(44px, 6vw, 82px); border-bottom: 1px solid var(--border); }
+.art { width: 100%; height: auto; display: block; }
+h1, h2 { font-family: var(--font-sans); color: inherit; font-weight: 600; text-wrap: balance; }
+h1 { margin: 0 0 21px; font-size: clamp(42px, 4.65vw, 61px); line-height: 1.08; letter-spacing: -.054em; }
+h1 span { color: var(--sub); white-space: nowrap; }
+.intro p { font-size: 18px; color: var(--sub); max-width: 43ch; margin: 0; text-wrap: pretty; }
+.reading { grid-template-columns: 19% minmax(0, 650px); align-items: start; padding-block: 58px 100px; }
+.reading nav { position: sticky; top: 32px; display: grid; font-size: 15px; }
+.reading span { margin: 5px 0 14px; font-weight: 600; }
+.reading nav a { padding: 8px 0; color: var(--sub); text-decoration: none; }
+.reading nav a:hover { color: var(--foreground); text-decoration: underline; }
+article { font-size: clamp(18px, 1.6vw, 20px); line-height: 1.7; letter-spacing: -.012em; }
+article p { margin: 0 0 1em; text-wrap: pretty; }
+article a { color: inherit; text-decoration: underline 1px var(--sub); text-underline-offset: 4px; }
+h2 { scroll-margin-top: 32px; margin: 1.9em 0 .6em; font-size: clamp(30px, 3vw, 39px); line-height: 1.1; letter-spacing: -.05em; }
+strong { font-weight: 620; }
+blockquote { margin: 1.5em 0; padding: 0 0 0 1em; border-left: 2px solid var(--foreground); font: 1.12em/1.55 Georgia, serif; color: inherit; }
+blockquote p { margin: 0; }
+bible-sdk-passage { display: block; margin: 2em 0; border-left: 2px solid var(--foreground); padding-left: 1.35em; }
+bible-sdk-passage::part(quote) { border: 0; padding: 0; }
+bible-sdk-passage::part(text), bible-sdk-passage p { display: block; margin: 0 0 .6em; font: clamp(20px, 1.8vw, 22px)/1.55 Georgia, serif; letter-spacing: normal; }
+bible-sdk-passage::part(citation), bible-sdk-passage::part(attribution), bible-sdk-passage small, bible-sdk-passage div, article aside {
+  margin-block-start: 0;
+  color: var(--sub);
+  font: 15px/1.6 var(--font-sans);
+}
+bible-sdk-passage small { display: block; }
+.goals { margin: 1.6em 0; padding-block: 22px; border-block: 1px solid var(--border); font-size: 16px; line-height: 1.45; color: var(--sub); }
+.goals figcaption strong { display: block; color: var(--foreground); font-size: 20px; letter-spacing: -.03em; margin-bottom: 4px; }
+.goals dl { display: grid; grid-template-columns: 1fr 1.4fr 1.2fr; gap: 20px; margin: 24px 0 0; }
+.goals dl div { display: grid; align-content: start; gap: 6px; }
+.goals dd { grid-area: 1 / 1; margin: 0; color: var(--foreground); font: 550 clamp(34px, 4vw, 48px)/1.1 var(--font-sans); letter-spacing: -.055em; }
+@keyframes spread {
+  from { transform: scale(.74); opacity: .3; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .art > g:first-child {
+    transform-origin: 230px 198px;
+    animation: spread 900ms cubic-bezier(.22, .61, .36, 1);
+  }
+  .goals .pending dd { opacity: 0; transform: translateY(8px); }
+  .goals dl:not(.pending) dd {
+    transition: opacity 240ms ease-out, transform 240ms cubic-bezier(.23, 1, .32, 1);
+  }
+  .goals dl:not(.pending) div:nth-child(2) dd { transition-delay: 60ms; }
+  .goals dl:not(.pending) div:nth-child(3) dd { transition-delay: 100ms; }
+}
+@media (max-width: 600px) {
+  .goals dl { grid-template-columns: auto 1fr; gap: 18px; }
+  .goals dl div { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: inherit; }
+  .goals dd { text-align: right; }
+}
+footer { border-top: 1px solid var(--border); padding-top: 24px; margin-top: 54px; font-size: 15px; color: var(--sub); }
+@media (max-width: 800px) {
+  .masthead { padding-block: 12px; }
+  .masthead nav { gap: 12px; }
+  main { width: 89%; max-width: 620px; }
+  .intro, .reading { display: block; }
+  .intro { padding-block: 40px 22px; }
+  .art { width: min(94%, 360px); margin: 26px auto 0; }
+  h1 { margin: 16px 0; font-size: clamp(39px, 10.5vw, 56px); }
+  .reading { padding-block: 22px 60px; }
+  .reading nav { position: static; gap: 0; font-size: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 32px; }
+  .reading span { margin-bottom: 6px; }
+  .reading nav a { padding-block: 11px; text-decoration: underline; text-underline-offset: 3px; }
+}

@@ -75,38 +75,15 @@
               </defs>
               <!--ssg:Hills-->
             </svg>
-            <div aria-live="polite" id="reading">
-              <div data-sample="ao-lab">
-                <blockquote>
-                  Your word is a lamp to my feet
-                  <br />
-                  and a light to my path.
-                </blockquote>
-                <small>Psalm 119:105 BSB</small>
-                <small><a href="https://berean.bible/">Berean Standard Bible</a> · <a aria-description="Bible text provider" href="https://bible.helloao.org/docs/">Free Use Bible API</a></small>
-              </div>
-              <div data-sample="bible-api" hidden>
-                <blockquote>
-                  Your word is a lamp to my feet,
-                  <br />
-                  and a light for my path.
-                </blockquote>
-                <small>Psalms 119:105 web</small>
-                <small>
-                  <a href="https://github.com/seven1m/open-bibles#translation-details">World English Bible</a> ·
-                  <a aria-description="Bible text provider" href="https://bible-api.com/">bible-api.com</a>
-                </small>
-              </div>
-              <div id="live-passage"></div>
+            <div id="reading">
+              <blockquote>
+                Your word is a lamp to my feet
+                <br />
+                and a light to my path.
+              </blockquote>
+              <small>Psalm 119:105 BSB</small>
+              <small><a href="https://berean.bible/">Berean Standard Bible</a> · <a aria-description="Bible text provider" href="https://bible.helloao.org/docs/">Free Use Bible API</a></small>
             </div>
-            <small>Live demo · No API key needed</small>
-            <!--ssg:PassageProviders-->
-            <form id="translations">
-              <!--ssg:Editions-->
-              <button disabled data-variant="outline" aria-describedby="privacy">Load verse</button>
-              <small id="privacy">Free Use Bible API sees your IP address when you load a verse. <a href="https://berean.bible/terms.htm">Translation terms</a></small>
-              <small role="status"></small>
-            </form>
           </div>
         </div>
         <div class="steps">
@@ -145,8 +122,7 @@
             <div>
               <h2>Display a passage in your app</h2>
               <p>
-                Compare Psalm 119:105 across five providers. Try the Free Use Bible API or bible-api.com in the <a href="#reading">live preview</a> without an API key.
-                The passage component adds attribution below the text. Version 0.15.0 uses longer credits than this preview.
+                Compare the code for Psalm 119:105 across five providers. Try a passage in <a href="/playground/">Explorer</a> to see how the component displays the text and its attribution.
               </p>
               <div class="install">
                 <code id="command">pnpm add @faith-tools/bible-sdk</code>
@@ -287,6 +263,14 @@
           </div>
           <a class="quick" href="/docs/interleaf/">Built with Bible SDK: Interleaf study notes →</a>
         </section>
+        <section class="story split" id="story">
+          <!--ssg:Jar-->
+          <div>
+            <h2>Why we built Bible SDK</h2>
+            <p>We want people to read Scripture in the language they speak at home. That takes translators, publishers, Bible providers and people like you building together.</p>
+            <a href="/why/">Read our story →</a> <small>· 2 min read</small>
+          </div>
+        </section>
       </main>
       <section id="agents" aria-labelledby="agents-title">
         <div class="guide-head">
@@ -326,7 +310,7 @@
             <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#book-mark" /></svg>
             Bible SDK
           </a>
-          <p>An independent community project by <a href="https://cameronpak.com/">Cameron&nbsp;Pak</a>, part of <a href="https://faith.tools/">faith.tools</a>.</p>
+          <p>An independent community project by <a href="https://cameronpak.com/">Cam&nbsp;Pak</a>, part of <a href="https://faith.tools/">faith.tools</a>.</p>
         </div>
         <nav aria-label="Build">
           <strong>Build</strong>
@@ -337,6 +321,7 @@
         </nav>
         <nav aria-label="Project">
           <strong>Project</strong>
+          <a href="/why/">Why we built it</a>
           <a href="https://github.com/cameronapak/bible-sdk" target="_blank" rel="noopener noreferrer" aria-label="GitHub (opens in a new tab)">
             GitHub
             <!-- Hugeicons Free: arrow-up-right-01 -->

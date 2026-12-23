@@ -8,6 +8,10 @@ Let people read a passage, try a control and copy a working example. Keep the **
 - [Bible references](https://bible-sdk.com/docs/references/) shows how to teach a feature. Put a short instruction next to a working example, group its controls on one surface and follow it with copyable code. Use the docs sidebar for navigation. [Markup](docs/index.html) · [Styles](src/demo.css)
 - [Explorer](https://bible-sdk.com/playground/#components) shows how to fit more controls beside a preview. Its compact header and separate Inspect pane keep the example in reach. Use that density for tools, not as the default for reading. [Markup](playground/index.html) · [Styles](playground/style.css) · [Preview and exported HTML](playground/components.ts)
 
+## Link Scripture through route.bible
+
+In editorial prose, write Bible references as plain text and scope `scriptureInline()` to the article, as on [Why](why/index.html). It opens Scripture cards and generates route.bible links. For hand-written passage links, use `https://route.bible/` with a lowercase passage ID, such as `https://route.bible/eph.4.12-13`. Keep translation and provider credits linked to their own sources.
+
 ## Use Hugeicons Free for interface icons
 
 - Use [Hugeicons Free](https://github.com/hugeicons/hugeicons) for new interface icons. Keep the Bible SDK book mark and original editorial illustrations distinct from UI icons.
