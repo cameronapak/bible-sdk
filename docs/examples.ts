@@ -1,4 +1,4 @@
-export const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.0/dist/bible-sdk.js";
+export const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.2/dist/bible-sdk.js";
 
 // Only offer editions reviewed for this public demo. Catalog membership alone is not permission.
 export const sources = {
