@@ -29,6 +29,11 @@ const views = {
       return `M${80 - row * 3} ${106 + row * 4}C${143 - row * 3} ${78 + row * 4} 192 ${126 + row * 3} 248 ${176 + row * 2.8}`;
     }).join("")).attr("stroke-width", String(.8 + layer * .5)).attr("opacity", String(.55 + layer * .22)),
   )),
+  // Each ripple is two arcs: a faint far edge and a heavier near edge.
+  Ripples: (h: Html.H<never>) => h.g(...[false, true].map(near => h.path.attr("d", Array.from({ length: 14 }, (_, i) => {
+    const rx = 10 + i * 13 + i * i * .25, ry = rx * .22;
+    return `M${230 - rx} 198a${rx} ${ry.toFixed(2)} 0 0 ${near ? 0 : 1} ${rx * 2} 0`;
+  }).join("")).attr("stroke-width", near ? "1.5" : ".6").attr("opacity", near ? ".9" : ".45"))),
   Hills: (h: Html.H<never>) => h.g.attr("clip-path", "url(#cut)").children(
     h.circle.attr("cx", "310").attr("cy", "80").attr("r", "33").attr("fill", "currentColor"),
     // Draw the rays as one path instead of styling 72 rotated elements on first paint.
@@ -279,7 +284,7 @@ export const site: Plugin = {
         if (path === "/docs/") entry.source = source;
         else this.emitFile({ type: "asset", fileName: `${path.slice(1)}index.html`, source });
       }
-      const urls = ["/", ...pages.keys(), "/permissions/", "/playground/", "/customize/"].map(path => `<url><loc>${origin}${path}</loc></url>`);
+      const urls = ["/", ...pages.keys(), "/permissions/", "/why/", "/playground/", "/customize/"].map(path => `<url><loc>${origin}${path}</loc></url>`);
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n` });
     },
   },
@@ -299,7 +304,7 @@ export const site: Plugin = {
         const route = url.pathname.replace(/index\.html$/, "").replace(/\/?$/, "/");
         return (await docsPages(html, route)).get(route) ?? "<h1>Page not found</h1>";
       }
-      if (["/index.html", "/permissions/index.html", "/playground/index.html", "/customize/index.html"].includes(path)) html = socialPreview(html);
+      if (["/index.html", "/permissions/index.html", "/why/index.html", "/playground/index.html", "/customize/index.html"].includes(path)) html = socialPreview(html);
       if (!bundle) return html;
       // These entry styles use root-relative asset URLs, so they work in the document too.
       let styles = "";

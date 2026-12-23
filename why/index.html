@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Why we built Bible SDK | Bible SDK</title>
+    <meta name="description" content="Why Bible SDK exists: Scripture in the translation each reader needs, faithful credit for the people behind it, and code given freely under MIT-0." />
+    <link rel="canonical" href="https://bible-sdk.com/why/" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./style.css" />
+    <script>
+      let dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      try { dark = JSON.parse(sessionStorage.getItem("docs-dark")) ?? dark; } catch {}
+      document.documentElement.classList.toggle("dark", dark);
+    </script>
+  </head>
+  <body>
+    <header class="masthead">
+      <a href="/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" /></svg>Bible SDK</a>
+      <nav>
+        <a href="/docs/">Docs</a>
+        <a href="/playground/">Explorer ↗</a>
+        <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
+          <svg class="moon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg>
+          <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+      </nav>
+    </header>
+    <script type="module">
+      document.getElementById("theme").onclick = () => {
+        const dark = document.documentElement.classList.toggle("dark");
+        try { sessionStorage.setItem("docs-dark", String(dark)); } catch {}
+      };
+    </script>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>Why we built <span>Bible SDK</span></h1>
+          <p>Hi, I’m Cam Pak. Bible SDK is my independent community project, part of faith.tools. Here’s why it exists and what we hope you’ll build with it.</p>
+        </div>
+        <!-- A jar pours into widening ripples: “Come to the waters… without price” (Isaiah 55:1). -->
+        <svg class="art" viewBox="0 0 500 250" fill="none" stroke="currentColor" aria-hidden="true">
+          <!--ssg:Ripples-->
+          <path stroke-width="1.2" d="M254 99C239 112 230 142 227 197M258 101C243 115 234 145 230 198M262 104C247 118 238 148 233 197" />
+          <g fill="currentColor" stroke="none">
+            <circle cx="208" cy="180" r="2.8" /><circle cx="253" cy="177" r="2.4" /><circle cx="196" cy="168" r="1.8" /><circle cx="266" cy="164" r="1.6" /><circle cx="221" cy="160" r="1.3" />
+          </g>
+          <g transform="translate(260 95) rotate(-125) scale(1.1)">
+            <path stroke-width="3.2" d="M9 12q22 0 21 26M-9 12q-22 0-21 26" />
+            <path fill="currentColor" stroke="none" d="M-18-1Q0-6 18-1L13 6Q9 10 9 20Q36 30 37 52Q37 84 16 106L19 114H-19L-16 106Q-37 84-37 52Q-36 30-9 20Q-9 10-13 6Z" />
+            <path stroke="var(--background)" stroke-width="1.2" d="M-9 15Q0 17 9 15M-35 42Q0 50 35 42M-37 49Q0 57 37 49M-37 56Q0 64 37 56M-27 90Q0 97 27 90" />
+          </g>
+        </svg>
+      </div>
+      <div class="reading">
+        <nav aria-label="On this page">
+          <span>On this page</span>
+          <a href="#everyone">Scripture for everyone</a>
+          <a href="#honor">Honor the work</a>
+          <a href="#freely">Freely given</a>
+        </nav>
+        <article>
+          <p>Bible SDK started with a small wish. I wanted any page of writing to recognize references like Romans 8 or James 1:3, so a reader could hover or tap one and read the passage right there. It took one script tag. <a href="https://cameronpak.com/posts/new-project-bible-sdk">I wrote about it when it began.</a></p>
+          <p>That script grew into a toolkit for bringing Scripture into apps and websites. Three convictions shaped it along the way.</p>
+
+          <h2 id="everyone">Scripture for everyone</h2>
+          <p>Picture someone opening your app and asking, “Can I read this in the translation my church uses?” To them, it’s a simple question. They want the words they hear read aloud on Sunday, in the language they think and pray in.</p>
+          <p>Language and translation matter. A verse someone understands can stay with them for a lifetime. A verse in an unfamiliar translation or language can feel distant, even when it says the same thing.</p>
+          <p>For a developer, that simple question has often meant changing Bible providers and rewriting the reader. With Bible SDK, you keep your passages and components. Once you have permission for the edition your reader asked for, you change the provider and its version ID together.</p>
+          <pre><code>const scripture = createScriptureClient({
+  provider: createYouVersionProvider({
+    yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY",
+  }),
+});
+const passage = await scripture.getPassage({
+  versionId: "YOUR_LICENSED_VERSION_ID",
+  passageId: "JHN.3.16",
+});</code></pre>
+          <p>Each client uses one provider. The SDK never quietly substitutes another translation, so your reader gets the edition they asked for or a clear error. <a href="/docs/switch-providers/">See how to switch providers.</a></p>
+
+          <h2 id="honor">Honor the work behind every translation</h2>
+          <p>Every translation carries years of work. Scholars return to the Hebrew, Aramaic and Greek. Reviewers test the wording with readers. Publishers keep the text available, and some use license fees to fund the next translation.</p>
+          <p>We honor that work by presenting Scripture faithfully. Bible SDK shows the text the edition supplies, keeps its headings, poetry and red letters when the provider includes them, and places the translation’s credit below every passage.</p>
+          <p>Permission is part of honoring it too. Some translations are free to share. Others need a license for what you’re making. Before you switch, <a href="/permissions/">find out whether you need permission and who to ask</a>. Bible SDK can help you find a translation’s terms, but it can’t grant rights to the text.</p>
+
+          <h2 id="freely">Freely received, freely given</h2>
+          <blockquote>
+            <p>Freely you have received; freely give.</p>
+            <cite>Matthew 10:8</cite>
+          </blockquote>
+          <p>That’s why Bible SDK’s original code uses the <a href="https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md">MIT No Attribution License (MIT-0)</a>. You can use, change, share and even sell it without asking us and without giving us credit. A church volunteer can copy an example into a website, and a ministry can build it into an app, without keeping track of a notice for our code.</p>
+          <p><strong>That gift covers only the software we wrote.</strong> It doesn’t give anyone rights to a Bible translation, because those rights aren’t ours to give. Each translation has its own publisher or public-domain status, and the open source code we build on keeps its own license. Freely giving our part means respecting theirs.</p>
+          <p>We hope you’ll take what helps you. Build a reading plan for your small group. Let sermon notes open each reference in place. Make a reader in a language few apps serve, or a tool that helps the next developer. And if you can, give what you build away freely too.</p>
+          <p><a href="/docs/">Start with the documentation</a> or <a href="https://github.com/cameronapak/bible-sdk">explore the code on GitHub</a>.</p>
+          <footer>Bible SDK is an independent project, not affiliated with YouVersion or any Bible publisher. Translations and <a href="/THIRD_PARTY_NOTICES.md">third-party code</a> have their own terms.</footer>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>
