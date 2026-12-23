@@ -276,6 +276,7 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 #agents summary { min-height: 52px; }
 #agents button { margin-right: 12px; vertical-align: middle; }
 #agents a { font-size: 14px; }
+#agents output { box-sizing: content-box; min-height: 1lh; }
 .steps a, .setup-guides a { display: flex; align-items: center; min-height: 44px; }
 .verse blockquote { min-height: 2.65em; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
