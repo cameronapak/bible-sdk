@@ -337,7 +337,7 @@ curl -fsSL https://bible.helloao.org/api/BSB/complete.json -o bsb-source.json
 node scripts/build-bsb-index.mjs bsb-source.json bsb-index.json
 ```
 
-Copy only `bsb-index.json` into your app. The generator checks the BSB edition and public-domain flag. Review [AO Lab’s terms](https://bible.helloao.org/docs/terms.html) and the edition license before distributing indexes. No index, verse text or WebAssembly ships with the package.
+Copy only `bsb-index.json` into your app. The generator checks the BSB edition and its reviewed license metadata. Review [AO Lab’s terms](https://bible.helloao.org/docs/terms.html) and the edition license before distributing indexes. No index, verse text or WebAssembly ships with the package.
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";

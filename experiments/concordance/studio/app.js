@@ -18,13 +18,15 @@ const installed = book => state.installed.includes(book.id)
 const bookOf = id => state.catalog.books.find(book => book.id === id.split('.')[0])
 
 function network() {
-  $('network').textContent = !navigator.onLine ? 'Offline'
+  $('network').textContent = shellReady === null ? 'Offline reload unavailable'
+    : !navigator.onLine ? 'Offline'
     : shellReady && state?.installed.length ? 'Ready offline' : 'Online'
 }
 addEventListener('online', network)
 addEventListener('offline', network)
-navigator.serviceWorker?.register('./sw.js').catch(() => { $('network').textContent = 'Offline reload unavailable' })
-navigator.serviceWorker?.ready.then(() => { shellReady = true; network() })
+if (!navigator.serviceWorker) shellReady = null
+else navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready)
+  .then(() => { shellReady = true }, () => { shellReady = null }).finally(network)
 network()
 
 function choose(first, second, active) {
@@ -357,7 +359,9 @@ function controls() {
   picker.toggleAttribute('disabled', busy)
   $('john').disabled = busy || state.installed.includes('JHN')
   $('all').disabled = busy || state.installed.length === state.catalog.books.length
-  for (const id of ['compare', 'remove-all']) $(id).disabled = busy || !state.installed.length
+  $('compare').disabled = busy || !state.installed.length
+  // A corrupt library cannot open, but the reader can still discard it after confirmation.
+  $('remove-all').disabled = !!pending || state?.installed.length === 0
   $('results').inert = $('examples').inert = $('books').inert = $('reading').inert = busy
   $('retry').hidden = !!state || !!pending
   $('reading').ariaBusy = String(pending?.type === 'read')
@@ -378,7 +382,7 @@ function send(message, pane = false) {
 }
 function finish(message = '') {
   pending = null
-  $('status').textContent = message
+  $('status').textContent = message && !state ? `${message} Retry or use Downloads → Remove all to reset local books.` : message
   $('progress').hidden = true
   controls()
   if (message) $('status').scrollIntoView({ block: 'nearest' })

@@ -325,26 +325,26 @@ listen.onclick = async () => {
         <h2>Offline Bible search</h2>
         <p>Can a Bible API offer search without running a search server? In this experiment, a reader downloads the Berean Standard Bible once. Their browser answers each search from the same books it displays, even in airplane mode.</p>
         <p><a href="/offline/">Open the experimental reader</a> · No account or API key required. This is an independent Bible SDK whitepaper and demo, not an AO Lab service.</p>
-        <h3>Try it in airplane mode</h3>
+        <h2>Try it in airplane mode</h2>
         <ol class="stack">
           <li>Choose <strong>Install full Bible</strong> (1.73 MB of compressed books). Wait for <strong>Ready offline</strong>, disconnect and reload the reader.</li>
           <li>Type <code>love your enemies</code>. Results should appear as you type. Change the last word to <code>enemeis</code> and turn on <strong>Allow typos</strong> to recover the matches.</li>
           <li>Under <strong>Passage</strong>, open Genesis 1. Tap or hover over <strong>beginning</strong> and choose <strong>Search “beginning”</strong>. Expect 91 matching verses across all 66 books.</li>
-          <li>Reconnect. Open <strong>Inspect → Downloads</strong> to check for updates or remove the books. Try installing only John. Search results should now come only from John.</li>
+          <li>Reconnect and open <strong>Downloads</strong> (under <strong>Inspect</strong> on small screens). Check for updates. To test a smaller library, choose <strong>Remove all</strong>, confirm, then <strong>Install John</strong>. Search results should now come only from John.</li>
         </ol>
         <p><a href="https://github.com/cameronapak/bible-sdk/issues/new">Report a problem</a> with your browser, device, installed books, connection state and what happened. Use the example queries above instead of sharing personal searches.</p>
-        <h3>One revision for reading and search</h3>
+        <h2>One revision for reading and search</h2>
         <p>A generator splits <a href="https://bible.helloao.org/api/BSB/complete.json">AO Lab’s structured BSB</a> into compressed books. A <a href="/offline/catalog.json">catalog</a> records the revision, book order, sizes and file hashes. Any static host can serve those files. Downloads still cost bandwidth.</p>
         <p>The browser checks each file and stores the selected books in IndexedDB. A background worker builds an inverted index: each word points to the verses that contain it. For multiple words, the worker finds verses on every list, in any word order. This matches English words, not Hebrew or Greek roots.</p>
         <p>If an editor corrects a verse, the reader downloads only changed books and switches revisions in one transaction. A failed update leaves the old copy readable. The index rebuilds from the installed text, so a result cannot point to a different revision. An offline reader can still be behind the publisher.</p>
-        <h3>What the index costs</h3>
+        <h2>What the index costs</h2>
         <p>Across 31,086 verses, preparing the local index took 245 ms versus 198 ms for a scan. The extra work paid off for repeated searches with distinctive words. Sorting results for a common word could erase that gain.</p>
         <div class="table-scroll"><table>
           <thead><tr><th>Search</th><th>Scan</th><th>Local index</th></tr></thead>
           <tbody><tr><td>love your enemies</td><td>7.15 ms</td><td>0.12 ms</td></tr><tr><td>love your enemeis</td><td>7.73 ms</td><td>0.57 ms</td></tr><tr><td>the</td><td>9.7 ms</td><td>10.6 ms</td></tr></tbody>
         </table></div>
         <p>These are median warm engine times in Chromium 159 on one Linux machine, excluding downloads, decompression and display. The reader uses TypeScript. <strong>Compare with Blood</strong> optionally downloads WebAssembly and checks that both engines build identical word lists. <a href="https://github.com/cameronapak/bible-sdk/blob/main/experiments/concordance/snapshots.md">See the method and Bun results</a>.</p>
-        <h3>What leaves the device?</h3>
+        <h2>What leaves the device?</h2>
         <p>The demo sends no searches or passage selections to a server. The host sees downloads, including your IP address and requested books, and update checks. Browser storage is unencrypted and can be cleared. The <a href="https://berean.bible/terms.htm">BSB is public domain</a>. Check <a href="/permissions/#downloads">storage, indexing and redistribution rights</a> before using another edition.</p>
         <p>For a pilot, a publisher could host the catalog and books alongside its existing API. Developers can <a href="https://github.com/cameronapak/bible-sdk/tree/main/experiments/concordance/studio">run the demo from source</a> or inspect the <a href="https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0005-offline-snapshots.md">experimental snapshot format</a>. Existing provider search stays unchanged by default.</p>
       </section>

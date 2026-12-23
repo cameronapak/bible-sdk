@@ -1,4 +1,5 @@
 import { Effect, Schema } from "effect";
+import { reviewedBSB } from "./bsb-snapshot.ts";
 
 export type Catalog = {
   format: 1;
@@ -13,13 +14,8 @@ const hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 const isCatalog = Schema.is(Schema.Struct({
   format: Schema.Literal(1), revision: hash,
   translation: Schema.Struct({
-    id: Schema.Literal("BSB"), shortName: Schema.Literal("BSB"), name: Schema.Literal("Berean Standard Bible"),
-    language: Schema.Literal("eng"), textDirection: Schema.Literal("ltr"), sha256: hash,
-    website: Schema.Literal("https://berean.bible/"), licenseUrl: Schema.Literal("https://berean.bible/"),
-    license: Schema.Struct({
-      attribution: Schema.Literal("not-required"), commercialUse: Schema.Literal("allowed"),
-      derivatives: Schema.Literal("allowed"), copyleft: Schema.Literal(false), publicDomain: Schema.Literal(true),
-    }),
+    shortName: Schema.Literal("BSB"), textDirection: Schema.Literal("ltr"), sha256: hash,
+    website: Schema.Literal("https://berean.bible/"),
     numberOfBooks: positive, totalNumberOfChapters: positive, totalNumberOfVerses: positive,
   }),
   books: Schema.Array(Schema.Struct({
@@ -29,8 +25,7 @@ const isCatalog = Schema.is(Schema.Struct({
 }));
 
 export function validateCatalog(value: unknown): asserts value is Catalog {
-  if (!isCatalog(value) || Object.keys(value.translation.license).length !== 5 ||
-    "licenseNotice" in value.translation || "licenseNotes" in value.translation) {
+  if (!isCatalog(value) || !reviewedBSB(value.translation)) {
     throw new Error("Invalid offline catalog or unreviewed BSB license.");
   }
   const { books, revision, translation } = value;
@@ -45,13 +40,13 @@ export function validateCatalog(value: unknown): asserts value is Catalog {
 }
 
 const noteId = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-const part = Schema.Union([
-  Schema.String, Schema.Struct({ noteId }), Schema.Struct({ heading: Schema.String }),
-  Schema.Struct({ lineBreak: Schema.Literal(true) }), Schema.Struct({
+const headingPart = Schema.Union([
+  Schema.String, Schema.Struct({ noteId }), Schema.Struct({
     text: Schema.String, poem: Schema.optional(Schema.Int), wordsOfJesus: Schema.optional(Schema.Boolean),
     descriptive: Schema.optional(Schema.Boolean),
   }),
 ]);
+const part = Schema.Union([headingPart, Schema.Struct({ heading: Schema.String }), Schema.Struct({ lineBreak: Schema.Literal(true) })]);
 const isBook = Schema.is(Schema.Struct({
   id: Schema.String, name: Schema.String, order: positive, numberOfChapters: positive, totalNumberOfVerses: positive,
   chapters: Schema.Array(Schema.Struct({
@@ -61,7 +56,7 @@ const isBook = Schema.is(Schema.Struct({
       footnotes: Schema.Array(Schema.Struct({ noteId, text: Schema.String })),
       content: Schema.Array(Schema.Union([
         Schema.Struct({ type: Schema.Literal("verse"), number: positive, content: Schema.Array(part) }),
-        Schema.Struct({ type: Schema.Literals(["heading", "hebrew_subtitle"]), content: Schema.Array(part) }),
+        Schema.Struct({ type: Schema.Literals(["heading", "hebrew_subtitle"]), content: Schema.Array(headingPart) }),
         Schema.Struct({ type: Schema.Literal("line_break") }),
       ])),
     }),

@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { tokens } from "./local-index.ts";
 
 type Part = string | { text?: string };
@@ -5,7 +6,21 @@ export type Book = {
   id: string; name: string; numberOfChapters: number; totalNumberOfVerses: number;
   chapters: { chapter: { number: number; content: ({ type: "verse"; number: number; content: Part[] } | { type: "heading" | "line_break" | "hebrew_subtitle" })[] } }[];
 };
-type Source = { translation: Record<string, unknown> & { license?: { publicDomain?: boolean } }; books: Book[] };
+type Source = { translation: Record<string, unknown>; books: Book[] };
+
+const matchesEdition = Schema.is(Schema.Struct({
+  id: Schema.Literal("BSB"), name: Schema.Literal("Berean Standard Bible"), language: Schema.Literal("eng"),
+  licenseUrl: Schema.Literal("https://berean.bible/"),
+  license: Schema.Struct({
+    attribution: Schema.Literal("not-required"), commercialUse: Schema.Literal("allowed"),
+    derivatives: Schema.Literal("allowed"), copyleft: Schema.Literal(false), publicDomain: Schema.Literal(true),
+  }),
+}));
+
+export function reviewedBSB(translation: unknown) {
+  return matchesEdition(translation) && Object.keys(translation.license).length === 5 &&
+    !("licenseNotice" in translation) && !("licenseNotes" in translation);
+}
 
 function assert(valid: unknown, message = "Invalid structured AO Lab BSB snapshot"): asserts valid {
   if (!valid) throw new Error(message);
@@ -26,13 +41,12 @@ function verseText(parts: Part[]) {
 }
 
 export function readBSB({ translation, books }: Source, visit: (words: string[], row: number) => void, subset = false) {
-  assert(translation.id === "BSB" && translation.name === "Berean Standard Bible" && translation.language === "eng");
-  assert(translation.license?.publicDomain === true, "Review the edition license before indexing");
+  assert(reviewedBSB(translation), "Review the BSB edition and license before indexing");
   assert(typeof translation.sha256 === "string" && /^[a-f0-9]{64}$/.test(translation.sha256));
   assert(books.length > 0);
   if (!subset) assert(books.length === translation.numberOfBooks);
   const index = {
-    format: 1, provider: "helloao", edition: translation.id, revision: translation.sha256,
+    format: 1, provider: "helloao", edition: "BSB", revision: translation.sha256,
     credit: `${translation.name} · Public domain · AO Lab`,
     books: {} as Record<string, string>, refs: [] as string[], lengths: [] as number[],
   };

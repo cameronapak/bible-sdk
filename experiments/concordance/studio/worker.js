@@ -33,7 +33,6 @@ async function compare(source) {
 }
 
 async function run({ type, books, passageId, id, query, fuzzy, offset = 0 }) {
-  const start = performance.now()
   if (type === 'compare') return compare(active.source)
   if (type === 'read') {
     const passage = await active.client.getPassage({ passageId, includeNotes: true })
@@ -42,6 +41,7 @@ async function run({ type, books, passageId, id, query, fuzzy, offset = 0 }) {
   }
   if (type === 'search') {
     if (!active) return
+    const start = performance.now()
     const { rows, matches } = active.lookup.search(query, fuzzy)
     const corrections = [...matches].filter(([, hit]) => hit.score < 5).sort((a, b) => b[1].score - a[1].score)
       .slice(0, 4).map(([word, hit]) => query.replace(/[a-z0-9]+/gi, token => token.toLowerCase() === hit.term ? word : token))
@@ -72,13 +72,18 @@ async function run({ type, books, passageId, id, query, fuzzy, offset = 0 }) {
     catalog = active?.catalog ?? INITIAL_CATALOG
   }
   postMessage({ type: 'state', catalog, installed: active?.installed ?? [], revision: active?.catalog.revision ?? null,
-    generation: active?.generation, metadataChanged, updates, ms: performance.now() - start })
+    generation: active?.generation, metadataChanged, updates })
 }
 
 async function handle(data) {
   if (data.type === 'cancel') return download?.abort()
   try { await run(data) }
-  catch (error) { postMessage({ type: 'error', id: data.id, message: download?.signal.aborted ? 'Download cancelled.' : error.message }) }
+  catch (error) {
+    const message = download?.signal.aborted ? 'Download cancelled.'
+      : error.message === 'Failed to fetch' ? 'Could not reach the file host. Check your connection and try again.'
+      : error.message
+    postMessage({ type: 'error', id: data.id, message })
+  }
   finally { if (data.type !== 'search') download = null }
 }
 self.onmessage = event => handle(event.data)

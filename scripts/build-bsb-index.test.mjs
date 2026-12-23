@@ -4,7 +4,8 @@ import { createScriptureClient } from "../src/data.ts";
 import { localSearch } from "../src/local-search.ts";
 
 const translation = {
-  id: "BSB", name: "Berean Standard Bible", language: "eng", license: { publicDomain: true },
+  id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/",
+  license: { attribution: "not-required", commercialUse: "allowed", derivatives: "allowed", copyleft: false, publicDomain: true },
   sha256: "c".repeat(64), numberOfBooks: 1, totalNumberOfVerses: 2,
 };
 const content = [
@@ -34,7 +35,9 @@ it("follows the supplied book list, including additional USFM books in a synthet
 });
 
 it("rejects incorrect editions, unknown permissions and truncated data", () => {
-  for (const change of [{ id: "other" }, { license: {} }, { license: { publicDomain: false } }, { sha256: "" }, { totalNumberOfVerses: 3 }]) {
+  for (const change of [{ id: "other" }, { license: {} }, { license: { ...translation.license, publicDomain: false } },
+    { licenseNotes: "No indexes" }, { license: { ...translation.license, commercialUse: "not-allowed" } },
+    { sha256: "" }, { totalNumberOfVerses: 3 }]) {
     expect(() => buildBSBIndex({ translation: { ...translation, ...change }, books })).toThrow();
   }
 });

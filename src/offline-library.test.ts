@@ -60,7 +60,7 @@ function resources() {
   const files = new Map<string, ArrayBuffer>();
   const fetch = vi.fn(async (input: string | URL) => String(input) === url ? Response.json(data) : new Response(files.get(String(input))));
   vi.stubGlobal("fetch", fetch);
-  async function publish(id: string, value = book(id)) {
+  async function publish(id: string, value: unknown = book(id)) {
     const stream = new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream("gzip"));
     const bytes = await new Response(stream).arrayBuffer();
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -196,6 +196,10 @@ it("keeps the prior generation on incomplete, corrupt, invalid or cancelled down
     await expect(install()).rejects.toThrow(/book/);
   }
   const bad = book("EXO");
+  const chapter = bad.chapters[0].chapter;
+  const heading = { type: "heading", content: [{ lineBreak: true }] };
+  await publish("EXO", { ...bad, chapters: [{ numberOfVerses: 2, chapter: { ...chapter, content: [heading, ...chapter.content] } }] });
+  await expect(install()).rejects.toThrow(/book/);
   bad.chapters[0].chapter.content[1].number = 1;
   await publish("EXO", bad);
   await expect(install()).rejects.toThrow(/chapter/);
