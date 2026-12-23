@@ -35,10 +35,8 @@ header,
 nav,
 .brand,
 .choices,
-.actions,
-footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-header,
-footer { justify-content: space-between; }
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+header { justify-content: space-between; }
 .choices { gap: 3px; min-height: 44px; }
 .wrap { max-width: 1100px; margin: auto; width: 92%; }
 header { padding: 24px 0; }
@@ -48,8 +46,7 @@ nav { gap: 26px; }
 nav a.stars { gap: 6px; padding-inline: 10px; border-radius: 10px; }
 .stars svg { width: 16px; height: 16px; stroke-width: 2; }
 #star-count { min-width: 3ch; color: var(--sub); font-variant-numeric: tabular-nums; }
-nav a,
-footer a {
+nav a {
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
@@ -187,12 +184,17 @@ sensible-code {
 
 details { border: 0; cursor: default; }
 details p { max-width: 72ch; margin-bottom: 12px; }
-.license { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-top: 20px; }
+footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 28px; padding: 28px 0 38px; font-size: 14px; }
+footer .brand { display: inline-flex; min-height: 44px; text-decoration: none; }
+footer p { max-width: 34ch; margin-top: 8px; }
+footer nav { flex-direction: column; align-items: flex-start; gap: 0; }
+footer strong { line-height: 44px; }
+footer nav a { color: var(--sub); font-weight: 400; }
+footer p a,
+.license small a { text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.license { grid-column: 1 / -1; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-top: 24px; }
 .license img { display: block; }
-.license small { max-width: 100%; text-wrap: balance; }
-.license small a { text-decoration: underline; text-underline-offset: 3px; }
-footer { padding: 20px 0 38px; }
-footer small { font-size: 13px; }
+.license small { font-size: 13px; }
 #agents { margin: 12px 0; }
 output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
 .demo output { text-align: right; max-width: 425px; }
@@ -235,7 +237,8 @@ output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
   .verse { width: 100%; }
   .verse .art { max-height: 182px; }
   .verse small { text-wrap: balance; }
-  footer { gap: 4px; }
+  footer { grid-template-columns: 1fr 1fr; gap: 18px 12px; padding: 12px 0 24px; }
+  .identity { grid-column: 1 / -1; }
 }
 
 a.button:not([data-variant]) { color: var(--primary-foreground); }
@@ -307,7 +310,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
   .demo .install { margin-top: 18px; }
   .actions a.button { padding-inline: 13px; font-size: 13px; }
   .steps section p { line-height: 1.55; }
-  footer { padding-bottom: 22px; }
 }
 
 @media (max-width: 450px) {
@@ -318,7 +320,7 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 
 @media (max-width: 740px) {
   header { position: relative; }
-  nav { width: 100%; justify-content: space-between; gap: 4px; }
+  header nav { width: 100%; justify-content: space-between; gap: 4px; }
   nav a.stars { position: absolute; right: 0; top: 17px; }
   .stars span:first-of-type { display: none; }
   #card-styles { padding-block: 32px; gap: 24px; }

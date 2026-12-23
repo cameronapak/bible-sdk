@@ -21,12 +21,12 @@
     <div class="wrap">
       <header>
         <div class="brand">
-          <svg viewBox="0 0 32 32">
-            <path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" />
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path id="book-mark" d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" />
           </svg>
           Bible SDK
         </div>
-        <nav>
+        <nav aria-label="Main">
           <a href="/playground/">Explorer</a>
           <a href="/customize/">Customize</a>
           <a href="/docs/">Docs</a>
@@ -301,17 +301,35 @@
         <a href="/llms.txt">Read llms.txt</a>
         <output for="guide"></output>
       </details>
-      <div class="license">
-        <a href="https://freely.giving/"><img src="/freely-given.png" width="180" height="50" alt="Freely given, no conditions · freely.giving"></a>
-        <small>
-          Use Bible SDK’s original code without attribution under
-          <a href="https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md">MIT-0</a>.<br>
-          <a href="/permissions/">Bible translations</a> and <a href="/THIRD_PARTY_NOTICES.md">third-party code</a> have separate terms.
-        </small>
-      </div>
       <footer>
-        <small>Independent community project · @faith-tools/bible-sdk</small>
-        <a href="/docs/getting-started/">Explore browser components →</a>
+        <div class="identity">
+          <a class="brand" href="#top">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#book-mark" /></svg>
+            Bible SDK
+          </a>
+          <p>An independent community project by <a href="https://cameronpak.com/">Cameron&nbsp;Pak</a>, part of <a href="https://faith.tools/">faith.tools</a>.</p>
+        </div>
+        <nav aria-label="Build">
+          <strong>Build</strong>
+          <a href="/docs/">Documentation</a>
+          <a href="/docs/getting-started/">Browser components</a>
+          <a href="/playground/">Explorer</a>
+          <a href="/customize/">Customize</a>
+        </nav>
+        <nav aria-label="Project">
+          <strong>Project</strong>
+          <a href="https://github.com/cameronapak/bible-sdk">GitHub ↗</a>
+          <a href="https://www.npmjs.com/package/@faith-tools/bible-sdk">npm ↗</a>
+          <a href="https://github.com/cameronapak/bible-sdk/releases">Releases ↗</a>
+          <a href="https://github.com/cameronapak/bible-sdk/issues">Report an issue ↗</a>
+        </nav>
+        <div class="license">
+          <a href="https://freely.giving/"><img src="/freely-given.png" width="162" height="45" alt="Freely given, no conditions · freely.giving"></a>
+          <small>
+            Bible SDK’s original code requires no credit (<a href="https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md">MIT-0</a>).<br>
+            <a href="/permissions/">Bible translations</a> and <a href="/THIRD_PARTY_NOTICES.md">third-party code</a> have separate terms.
+          </small>
+        </div>
       </footer>
     </div>
   </body>
