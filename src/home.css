@@ -269,8 +269,11 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .explore p { font-size: 14px; }
 #agents { margin: 12px 0; padding: 28px 0; border-block: 1px solid var(--border); font-size: 14px; overflow-wrap: anywhere; }
 #agents h2 { font-size: 22px; letter-spacing: -0.035em; }
-#agents .guide-head p { margin-top: 6px; }
+#agents .guide-head p { margin-top: 6px; text-wrap: balance; }
 #agents button { padding-inline: 14px; max-inline-size: 100%; white-space: normal; text-wrap: balance; }
+@media (prefers-reduced-motion: no-preference) {
+  #agents button { -webkit-tap-highlight-color: transparent; }
+}
 #agents svg { width: 17px; height: 17px; }
 #agents [aria-expanded="true"] svg { rotate: 180deg; }
 #agents [data-copy] { display: inline-grid; }
