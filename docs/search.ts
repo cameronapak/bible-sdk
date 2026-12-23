@@ -174,7 +174,7 @@ function update(event?: Event) {
     key.value = "";
     showSearchCode();
     if (!youversion && !server) {
-      status.textContent = `${provider.value} doesn’t support keyword search. Choose YouVersion for browser search or API.Bible for server search. No request was sent.`;
+      status.textContent = `${provider.selectedOptions[0].label} doesn’t support keyword search. Choose YouVersion for browser search or API.Bible for server search. No request was sent.`;
       return;
     }
     const count = render(samplePage());

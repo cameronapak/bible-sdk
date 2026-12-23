@@ -60,14 +60,14 @@ it("renders only the inclusive range, escaping text and preserving formatting, s
   expect(section.querySelector(".scripture-poetry")?.textContent).toBe("3 A poem continues");
   expect(section.querySelector(".scripture-poetry")?.nextSibling?.textContent).toBe("Last selected");
   expect(section.querySelectorAll(".scripture-break")).toHaveLength(1);
-  expect(display.attribution).toBe("Required copyright notice · Translation website · Source: AO Lab Free Use Bible API");
+  expect(display.attribution).toBe("Required copyright notice · Translation website · Source: Free Use Bible API");
   const attribution = document.createElement("p");
   attribution.innerHTML = display.attributionHtml!;
   expect(attribution.textContent).toBe(display.attribution);
   expect([...attribution.querySelectorAll("a")].map((a) => [a.textContent, a.href])).toEqual([
     ["Required copyright notice", "https://example.com/license"],
     ["Translation website", "https://example.com/owner"],
-    ["AO Lab Free Use Bible API", "https://bible.helloao.org/docs/"],
+    ["Free Use Bible API", "https://bible.helloao.org/docs/"],
   ]);
   expect(display.direction).toBe("rtl");
   expect(display.version).toEqual({ id: "test", abbreviation: "TB", title: "Test Bible" });

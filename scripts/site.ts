@@ -68,7 +68,7 @@ const views = {
       h.button.attr("type", "button").attr("popovertarget", "initial-note").attr("aria-label", "Note for John 3:16").children("∗"), john316[2]),
     h.div.id("initial-note").attr("popover", "auto").children("Or only begotten or unique; also in verse 18"),
     h.small(h.a.attr("href", "https://berean.bible/terms.htm").children("Berean Standard Bible"), " · ",
-      h.a.attr("href", "https://bible.helloao.org/docs/").children("AO Lab")),
+      h.a.attr("href", "https://bible.helloao.org/docs/").children("Free Use Bible API")),
     h.small.id("passage-status").attr("role", "status").children(""),
   ),
   Share: (h: Html.H<never>) => h.a.attr("href", "https://route.bible/rom.8.28-30").attr("rel", "noreferrer").children("Open Romans 8:28-30 ↗"),
@@ -78,7 +78,7 @@ const views = {
   Translation: (h: Html.H<never>) => h.div.class("initial-translation").children(
     h.span("Berean Standard Bible (BSB)"),
     h.button.attr("type", "button").attr("data-variant", "outline").disabled(true).children("Change translation"),
-    h.small.attr("role", "status").children("Loads translations from AO Lab"),
+    h.small.attr("role", "status").children("Loads translations from the Free Use Bible API"),
   ),
 };
 
@@ -149,7 +149,7 @@ export async function docsPages(html: string, requested?: string) {
   reference.removeAttribute("aria-busy");
   document.getElementById("verse")!.textContent = john316.join("");
   renderAttribution(document.getElementById("credits")!, {
-    text: "Berean Standard Bible · AO Lab", urls: ["https://berean.bible/terms.htm", "https://bible.helloao.org/docs/"],
+    text: "Berean Standard Bible · Free Use Bible API", urls: ["https://berean.bible/terms.htm", "https://bible.helloao.org/docs/"],
   });
   const sections = [...document.querySelectorAll<HTMLElement>("main > section")];
   const routes = new Map<string, string>();

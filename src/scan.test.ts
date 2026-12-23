@@ -13,7 +13,10 @@ describe("wrapReferences", () => {
       <bible-sdk-passage><h2>Psalm 25</h2></bible-sdk-passage>
       <si-passage-input>Romans 8</si-passage-input>
       <bible-sk-passage-input>Romans 9</bible-sk-passage-input>
-      <bible-sdk-passage-input>Romans 10</bible-sdk-passage-input>`;
+      <bible-sdk-passage-input>Romans 10</bible-sdk-passage-input>
+      <si-version-input>Genesis 1:1</si-version-input>
+      <bible-sk-version-input>Genesis 1:2</bible-sk-version-input>
+      <bible-sdk-version-input>Genesis 1:3</bible-sdk-version-input>`;
 
     const links = wrapReferences(document.body);
 

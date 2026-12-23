@@ -182,10 +182,10 @@ const project = document.querySelector("#project");
 const recommendation = document.querySelector("#recommendation");
 const guidance = {
   all: recommendation.textContent,
-  keyless: "Start with AO Lab. Choose fetch.bible for publisher layouts or bible-api.com to self-host plain text.",
-  church: "Start with AO Lab’s HTML script for sermon references. Check the edition’s terms before posting or streaming Scripture.",
+  keyless: "Start with the Free Use Bible API. Choose fetch.bible for publisher layouts or bible-api.com to self-host plain text.",
+  church: "Start with the Free Use Bible API HTML script for sermon references. Check the edition’s terms before posting or streaming Scripture.",
   paid: "Check commercial rights for each edition. Declare commercial use with fetch.bible. API.Bible’s Starter plan excludes paid use.",
-  languages: "Start with AO Lab’s translation picker. Check language, reading direction and book coverage for each edition.",
+  languages: "Start with the Free Use Bible API translation picker. Check language, reading direction and book coverage for each edition.",
   search: "Use YouVersion for browser search or API.Bible on your server. Check which editions your account can search.",
   offline: "Use a custom provider with permitted downloads. Check the edition’s redistribution and storage rights first.",
 };

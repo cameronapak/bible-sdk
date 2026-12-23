@@ -236,7 +236,7 @@ function update() {
   document.getElementById("version-title")!.textContent = titles.get(version.value) ?? version.value;
   const sample = document.getElementById("sample")!;
   sample.hidden = !detail.missing && detail.options.bibleVersionId === version.value;
-  sample.textContent = detail.missing ? `AO Lab doesn’t list ${version.value}. Choose another translation before installing.`
+  sample.textContent = detail.missing ? `Free Use Bible API doesn’t list ${version.value}. Choose another translation before installing.`
     : sample.hidden ? "" : `Your embed uses ${version.value}. The preview shows BSB. Open the translation picker to see available live previews.`;
   const notice = document.getElementById("edition-warning")!;
   notice.textContent = detail.missing ? sample.textContent : !catalogLoaded && !demos.has(version.value)

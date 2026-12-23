@@ -8,7 +8,7 @@
   <a href="https://bible-sdk.com/docs/passage/">
     <picture>
       <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage.png">
-      <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage-dark.png" width="560" alt="Psalm 119:105 beneath a sunrise: Your word is a lamp to my feet and a light to my path. Berean Standard Bible · AO Lab.">
+      <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/embedded-passage-dark.png" width="560" alt="Psalm 119:105 beneath a sunrise: Your word is a lamp to my feet and a light to my path. Berean Standard Bible · Free Use Bible API.">
     </picture>
   </a>
 </p>
@@ -29,7 +29,7 @@ Each passage comes with attribution so you can keep the credit with the text. Th
 
 ## Let readers explore
 
-In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with AO Lab**. Type `Romans 8:28` in **Passage** and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
+In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with the Free Use Bible API**. Type `Romans 8:28` in **Passage** and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
 
 The [passage input](https://bible-sdk.com/docs/passage-input/) turns a reference into a passage ID. The [translation picker](https://bible-sdk.com/docs/version-input/) supplies the edition’s book names. [Copy the complete reader](https://bible-sdk.com/docs/reader/) to connect both fields to an embedded passage.
 
@@ -62,11 +62,11 @@ Choose a starting style, then adjust the colors, typography, underline and trans
 
 ### Use the default style
 
-Try it on your site by pasting this just before `</body>`. **No API key required.** The examples use the Berean Standard Bible (BSB) from [AO Lab](https://bible.helloao.org/docs/).
+Try it on your site by pasting this just before `</body>`. **No API key required.** The examples use the Berean Standard Bible (BSB) from [Free Use Bible API](https://bible.helloao.org/docs/).
 
 ```html
 <p>Read John 3:16 and Rom 8:28-30 together.</p>
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.0/dist/bible-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.2/dist/bible-sdk.js"></script>
 ```
 
 Already have references on the page? Copy just the script, once. It also finds references in content you add later. Add `data-trigger="hover"` to the script for mouse hover, or `data-scripture-inline-ignore` to a section you want to skip.
@@ -83,7 +83,7 @@ For a devotional, you might want everyone to see the verse right away. Put `<bib
   reference="citation"
   verse-numbers="hide"
 ></bible-sdk-passage>
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.0/dist/bible-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.2/dist/bible-sdk.js"></script>
 ```
 
 The component shows Psalm 119:105 with the citation and credit below it. The sunrise at the top of this README is artwork we added on [bible-sdk.com](https://bible-sdk.com/).
@@ -118,7 +118,7 @@ HTML and JavaScript share the same passage IDs. Try `JHN.3.16` for one verse, `J
 
 All five built-in providers accept `ISA.52.13-53.12` for Isaiah 52:13 through 53:12. Use `getPassage` or the passage component with the usual provider setup. Check `client.capabilities.crossChapter` for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.
 
-AO Lab and bible-api.com load each uncached chapter (`source.urls` lists them in order; `source.url` points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching `verseCount` for cross-chapter requests.
+Free Use Bible API and bible-api.com load each uncached chapter (`source.urls` lists them in order; `source.url` points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching `verseCount` for cross-chapter requests.
 
 Missing chapters, missing endpoints, conflicting credits or detected truncation fail the whole request. The SDK rejects spans over 150 chapters with `unsupported` before loading data. The passage input still accepts only single-chapter references.
 
@@ -128,11 +128,11 @@ The hosted bible-api.com quota counts requests, not chapters. Each provider inst
 
 ## Choose a Bible provider
 
-Start with AO Lab unless you need a particular edition or [feature](https://bible-sdk.com/docs/capabilities/). Each client uses one provider and never switches sources to fill a gap.
+Start with the Free Use Bible API unless you need a particular edition or [feature](https://bible-sdk.com/docs/capabilities/). Each client uses one provider and never switches sources to fill a gap.
 
 | Provider | Choose it for | Setup | Default ID |
 | --- | --- | --- | --- |
-| [AO Lab](https://bible.helloao.org/docs/) | Passages and a daily verse | None | `BSB` |
+| [Free Use Bible API](https://bible.helloao.org/docs/) | Passages and a daily verse | None | `BSB` |
 | [fetch.bible](https://fetch.bible/) | Publisher HTML and poetry | Declare intended usage | `eng_bsb` |
 | [bible-api.com](https://bible-api.com/) | Plain text or self-hosting | None | `web` |
 | [YouVersion](https://platform.youversion.com/) | Passage, media and topic search | Approved public app key | `3034` |
@@ -147,7 +147,7 @@ Version IDs belong to the provider. When you [switch providers](https://bible-sd
 <details>
 <summary>Check a translation in JavaScript with getUsage</summary>
 
-Both `/data` and `/data/effect` return the same `VersionUsage` guidance from catalog or edition metadata. To check AO Lab’s BSB:
+Both `/data` and `/data/effect` return the same `VersionUsage` guidance from catalog or edition metadata. To check the Free Use Bible API’s BSB:
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -168,8 +168,8 @@ Read each decision’s `reason` alongside its `status`. Respect the scope of `al
 
 Direct browser requests reveal the reader’s IP address and request to the provider. Review [reader privacy](https://bible-sdk.com/docs/reader-privacy/) and [storage limits](https://bible-sdk.com/docs/offline/). For AI, review prompts separately from training. Keep restricted text out of prompts, logs and traces.
 
-- AO Lab supplies edition-specific licenses. For fetch.bible, choose an applicable license and check `sourceLimitations` for trimmed ranges and numbering differences.
-- AO Lab and fetch.bible cache catalogs, licenses and text until eviction or clearing. Schedule routine refreshes on servers and workers or between reading sessions in browsers. Act immediately on catalog or license changes. [Refresh long-lived caches](https://bible-sdk.com/docs/offline/#refresh-catalogs)
+- Free Use Bible API supplies edition-specific licenses. For fetch.bible, choose an applicable license and check `sourceLimitations` for trimmed ranges and numbering differences.
+- Free Use Bible API and fetch.bible cache catalogs, licenses and text until eviction or clearing. Schedule routine refreshes on servers and workers or between reading sessions in browsers. Act immediately on catalog or license changes. [Refresh long-lived caches](https://bible-sdk.com/docs/offline/#refresh-catalogs)
   - With ES modules, use the same SDK instance and provider object as your components (`aoLabProvider` by default). Run `await client.clearCache()`, then recheck `getUsage` for each edition. Once you confirm access, remove and reinsert passages and translation pickers.
   - The standalone script has a separate cache. An imported client can’t clear it. If access changes, hide affected content immediately and prevent it from reopening. Confirm permission independently, then reload the page before showing it again. The browser’s HTTP cache can still serve older data.
 - bible-api.com may omit Psalm titles, poetry and notes. Its `leningrad` text has joined words and slash markers. `tftp` combined verses show their range, such as `6-8`, and a request inside one resolves to the whole range in `passageId`. When an edition skips other verse numbers, the verse before the gap gets no `data-scripture-passage-id` and a `bible-api-verse-gap` instruction names the missing numbers. Preserve source notices and links. The hosted service allows 15 requests per 30 seconds per IP and prohibits whole-Bible downloads. [Source limitations](https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0001-bible-api-plain-text.md)
@@ -179,9 +179,9 @@ Direct browser requests reveal the reader’s IP address and request to the prov
 </details>
 
 <details>
-<summary>Serve your own AO Lab or fetch.bible collection</summary>
+<summary>Serve your own Free Use Bible API or fetch.bible collection</summary>
 
-Pass the directory containing AO Lab’s `available_translations.json` or fetch.bible’s `manifest.json`. Omit `baseUrl` to keep the hosted defaults.
+Pass the directory containing the Free Use Bible API’s `available_translations.json` or fetch.bible’s `manifest.json`. Omit `baseUrl` to keep the hosted defaults.
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -201,7 +201,7 @@ Use a trusted HTTP(S) URL without credentials, query or fragment. Serve the [ori
 
 For offline fetch.bible displays, bundle the SDK and serve `@gracious.tech/fetch-client@2.6.0/dist/client.css` locally. Set `stylesheetUrl` to its absolute HTTP(S) URL. Omitting it keeps jsDelivr even with a local `baseUrl`. Browsers follow stylesheet redirects, so serve CSS directly without redirects or external dependencies.
 
-Data clients load no CSS. AO Lab displays need no external stylesheet and use the configured collection for daily verses. With fetch.bible, opting into `calendarSource: "ao-lab"` contacts hosted AO Lab.
+Data clients load no CSS. Free Use Bible API displays need no external stylesheet and use the configured collection for daily verses. With fetch.bible, opting into `calendarSource: "ao-lab"` contacts hosted Free Use Bible API.
 
 </details>
 
@@ -219,7 +219,7 @@ Data clients load no CSS. AO Lab displays need no external stylesheet and use th
 <details>
 <summary>Provider capabilities: notes, calendars, search and ranges</summary>
 
-Read `client.capabilities` without a network request on either `/data` or `/data/effect`. This example checks the default AO Lab client.
+Read `client.capabilities` without a network request on either `/data` or `/data/effect`. This example checks the default Free Use Bible API client.
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -234,14 +234,14 @@ console.log(Boolean(search && search.passages)); // false
 
 | Provider | Notes | Native calendar | Search | Cross-chapter ranges | Display source |
 | --- | --- | --- | --- | --- | --- |
-| AO Lab | Yes | Yes | None | SDK-assembled | Structured data |
+| Free Use Bible API | Yes | Yes | None | SDK-assembled | Structured data |
 | fetch.bible | Yes | No | None | SDK-assembled | Native HTML |
 | bible-api.com | No | No | None | SDK-assembled | Plain text |
 | YouVersion | Yes | Current year | All kinds | SDK-assembled | Native HTML |
 | API.Bible | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
 
 - `notes` means the adapter can extract publisher footnotes. With `includeNotes: true`, `notes: []` can mean either no footnotes in this passage or no adapter support.
-- `verseOfTheDay` checks the provider’s own calendar. Opt into `calendarSource: "ao-lab"` to use AO Lab’s reference while keeping your chosen text provider and version.
+- `verseOfTheDay` checks the provider’s own calendar. Opt into `calendarSource: "ao-lab"` to use the Free Use Bible API reference while keeping your chosen text provider and version.
 - `search` is `false` or a [map of supported kinds](#search-the-selected-provider) with scope and paging limits. API.Bible supports passage search directly or through an injected client that implements search.
 - `crossChapter` is true when one `getPassage` call can read a range within one book, such as `ISA.52.13-53.12`. The SDK either combines chapters or requests one native passage.
 
@@ -262,13 +262,13 @@ console.log(daily.date, daily.passage.reference, daily.passage.text);
 console.log(daily.passage.attribution.text);
 ```
 
-The date defaults to the runtime's local date. On a server, pass the reader's `date` as `YYYY-MM-DD`. AO Lab and YouVersion have native calendars; YouVersion supports the current year only. For any provider, `calendarSource: "ao-lab"` uses [AO Lab's daily reference](https://bible-sdk.com/docs/verse-of-the-day/) while keeping your chosen translation.
+The date defaults to the runtime's local date. On a server, pass the reader's `date` as `YYYY-MM-DD`. Free Use Bible API and YouVersion have native calendars; YouVersion supports the current year only. For any provider, `calendarSource: "ao-lab"` uses [Free Use Bible API's daily reference](https://bible-sdk.com/docs/verse-of-the-day/) while keeping your chosen translation.
 
 </details>
 
 ### Search the selected provider
 
-Use `getPassage` for a known reference. To find words like “hope”, use YouVersion or API.Bible. AO Lab, fetch.bible and bible-api.com return `unsupported` without downloading Scripture to search it.
+Use `getPassage` for a known reference. To find words like “hope”, use YouVersion or API.Bible. Free Use Bible API, fetch.bible and bible-api.com return `unsupported` without downloading Scripture to search it.
 
 <details>
 <summary>Search by keyword with a YouVersion public app key</summary>
@@ -357,7 +357,7 @@ Use [the English catalog](https://github.com/cameronapak/bible-sdk/blob/main/src
 | Script tag / JavaScript | Default | Purpose |
 | --- | --- | --- |
 | `data-provider` / `provider` | `ao-lab` | `ao-lab` or `youversion`. JavaScript also accepts a `BibleProvider` object. `helloao` is a deprecated input alias. |
-| `data-bible-version-id` / `bibleVersionId` | Provider default | `BSB` for AO Lab; `3034` for YouVersion. IDs are provider-specific. |
+| `data-bible-version-id` / `bibleVersionId` | Provider default | `BSB` for the Free Use Bible API; `3034` for YouVersion. IDs are provider-specific. |
 | `data-yvp-public-app-key` / `yvpPublicAppKey` | None | Your public app key. Required only for YouVersion. |
 | `data-yvp-api-host` / `yvpApiHost` | YouVersion's API | Another YouVersion API host, for testing. |
 | `data-mode` / `mode` | `card` | `card` opens a Scripture card. `link` links to route.bible. |
@@ -413,7 +413,7 @@ Reference links inherit text color and use a dotted underline that turns solid o
 | Attribute | Default | Purpose |
 | --- | --- | --- |
 | `provider` | The script's provider, or `ao-lab` | `ao-lab` or `youversion`. `helloao` is a deprecated input alias. |
-| `bible-version-id` | The script's version, or provider default | `BSB` for AO Lab; `3034` for YouVersion. |
+| `bible-version-id` | The script's version, or provider default | `BSB` for the Free Use Bible API; `3034` for YouVersion. |
 | `yvp-bible-version-id` | `3034` | YouVersion-only alias. `bible-version-id` takes precedence. |
 | `passage-id` | None | A USFM passage such as `ROM.8.28-30`, or a whole chapter such as `ROM.8`. Required. |
 | `reference` | `heading` | Where the reference shows: `heading`, `citation`, `quote`, or `none`. |
@@ -423,8 +423,8 @@ Reference links inherit text color and use a dotted underline that turns solid o
 | `lang` | Inherited | Interface language for controls, credits and errors. Does not select a Bible version. |
 | `verse-numbers` | Shown | `hide` removes verse numbers. |
 | `headings` | Shown | `hide` removes section headings. |
-| `notes` | Shown | `hide` removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. AO Lab, YouVersion, fetch.bible, and API.Bible supply notes. |
-| `red-letter` | Provider styling | `on` colors marked words of Jesus red; `off` uses the text color. Omitted: red for AO Lab, YouVersion, and fetch.bible; official muted styling for API.Bible. Requires source markers. |
+| `notes` | Shown | `hide` removes publisher footnotes. Each note is an asterisk button that opens the note in a popover. Copied text never includes notes. Free Use Bible API, YouVersion, fetch.bible, and API.Bible supply notes. |
+| `red-letter` | Provider styling | `on` colors marked words of Jesus red; `off` uses the text color. Omitted: red for the Free Use Bible API, YouVersion, and fetch.bible; official muted styling for API.Bible. Requires source markers. |
 | `theme` | `light` | `light`, `dark`, or `auto` to follow the system. |
 | `direction` | From the passage | `ltr` or `rtl`. |
 | `yvp-public-app-key` | The script tag's public app key | Overrides the page-wide public app key. |
@@ -443,7 +443,7 @@ bible-sdk-passage {
 | --- | --- | --- |
 | `--scripture-font-size` | `20px` | The Bible text size. The reference line scales with it. |
 | `--scripture-line-height` | `1.625` | Line height of the Bible text. |
-| `--scripture-font-family` | Georgia (AO Lab), Untitled Serif (YouVersion) | Font of the Bible text. |
+| `--scripture-font-family` | Georgia (Free Use Bible API), Untitled Serif (YouVersion) | Font of the Bible text. |
 | `--scripture-max-width` | `32rem` | Line length of the text, reference, and copyright. |
 
 The passage renders in a shadow root, so page CSS can't change it by accident. To restyle a piece on purpose, use its part, such as `bible-sdk-passage::part(citation) { font-style: italic; }`.
@@ -504,7 +504,7 @@ Use the field to choose a book, chapter, verse, or range. Focus the empty field 
 
 Passages and cards use the reference returned by the selected Bible source. Custom display providers can return `PassageDisplay.reference` as plain text. Providers that omit it keep the original reference formatting.
 
-**Addressing verses.** In `PassageDisplay.html`, AO Lab and bible-api.com add an optional `data-scripture-passage-id` to each verse wrapper with Scripture text. In your own rendered passage, use `root.querySelectorAll('[data-scripture-passage-id="JHN.3.16"]')` and collect every matching fragment in document order. The ID follows the selected edition's numbering. Keep the provider and version ID with your app's annotations.
+**Addressing verses.** In `PassageDisplay.html`, Free Use Bible API and bible-api.com add an optional `data-scripture-passage-id` to each verse wrapper with Scripture text. In your own rendered passage, use `root.querySelectorAll('[data-scripture-passage-id="JHN.3.16"]')` and collect every matching fragment in document order. The ID follows the selected edition's numbering. Keep the provider and version ID with your app's annotations.
 
 The marker locates a container, not a text offset. Skip `.scripture-verse-number`, `.scripture-heading`, `.scripture-subtitle` and `.scripture-note` when matching text. Other providers may omit markers. If a source joins verses without separate boundaries, only the whole bridge can be addressed, never its individual verses. Leave missing or ambiguous targets unmarked rather than guessing from labels or neighboring verses. Preserve the display's formatting, attribution and provider requirements.
 
@@ -586,7 +586,7 @@ Use the arrow keys and Enter to choose a translation, or Escape to close the lis
 | `scripture-versions-load` | `provider`, `versions` | The provider's catalog loads. |
 | `scripture-error` | The error | The catalog could not load. |
 
-The `value` property reads or sets the selected ID. `bibleVersion` has `id`, `abbreviation`, `title`, and optional `language` and `languageName`. An ID unavailable from the selected provider clears the field and marks it invalid. IDs are unique within a provider, not across providers. AO Lab's `BSB` and YouVersion's `3034` both name the Berean Standard Bible, but matching names or abbreviations do not guarantee identical editions.
+The `value` property reads or sets the selected ID. `bibleVersion` has `id`, `abbreviation`, `title`, and optional `language` and `languageName`. An ID unavailable from the selected provider clears the field and marks it invalid. IDs are unique within a provider, not across providers. Free Use Bible API's `BSB` and YouVersion's `3034` both name the Berean Standard Bible, but matching names or abbreviations do not guarantee identical editions.
 
 To connect the picker to a passage using the same provider:
 
@@ -635,7 +635,7 @@ Type `Romans 8:28` and press Enter. The `change` handler receives the decoded de
 
 ## For developers
 
-Clone the [repository](https://github.com/cameronapak/bible-sdk), then run `pnpm install` and `pnpm dev` to open the docs and demos locally. AO Lab needs no API key. Run `pnpm check` before opening a pull request. If you change the published package, include a [changeset](https://github.com/changesets/changesets).
+Clone the [repository](https://github.com/cameronapak/bible-sdk), then run `pnpm install` and `pnpm dev` to open the docs and demos locally. Free Use Bible API needs no API key. Run `pnpm check` before opening a pull request. If you change the published package, include a [changeset](https://github.com/changesets/changesets).
 
 <details>
 <summary>Migrating from Scripture Inline</summary>
@@ -696,7 +696,7 @@ Releases use [Changesets](https://github.com/changesets/changesets). Run `pnpm c
 Bible SDK is an independent community project in preview. It isn't affiliated with YouVersion or Life.Church. The API may change before 1.0.
 
 - From [Cameron Pak](https://cameronpak.com), part of [Faith Tools Software Solutions, LLC](https://faith.tools).
-- Default Bible text from [AO Lab's Free Use Bible API](https://bible.helloao.org/docs/), with optional [YouVersion Platform](https://developers.youversion.com/), [fetch.bible](https://fetch.bible/), [bible-api.com](https://bible-api.com/), and server-only [API.Bible](https://api.bible/) support.
+- Default Bible text from AO Lab’s [Free Use Bible API](https://bible.helloao.org/docs/), with optional [YouVersion Platform](https://developers.youversion.com/), [fetch.bible](https://fetch.bible/), [bible-api.com](https://bible-api.com/), and server-only [API.Bible](https://api.bible/) support.
 - References parsed by [grab-bcv](https://github.com/dpshde/grab-bcv), and links open [route.bible](https://route.bible), both by [Dylan Shade](https://github.com/dpshde).
 - Website styled with [Sensible UI](https://sensibleui.com).
 

@@ -48,7 +48,7 @@ export function aoUsage(version: BibleVersion, item: {
   const bsb = version.id === "BSB" && !languageMismatch && version.title === "Berean Standard Bible" && licenseUrl === "https://berean.bible/"
     && license?.publicDomain === true && license.commercialUse === "allowed" && license.attribution === "not-required"
     && license.derivatives === "allowed" && license.copyleft === false && !licenseNotice && !licenseNotes;
-  const review = decision("unknown", "AO Lab permits this, but check the edition’s license first.");
+  const review = decision("unknown", "Free Use Bible API permits this, but check the edition’s license first.");
   return {
     provider: "helloao", version, reviewedAt: reviewedAt.helloao,
     commercial: restriction ?? (bsb ? decision("allowed", "The publisher dedicated BSB to the public domain.")
@@ -56,13 +56,13 @@ export function aoUsage(version: BibleVersion, item: {
         ? decision("conditional", "The catalog permits commercial use. Check all edition conditions.") : review),
     offline: bsb ? decision("allowed", "Download or self-host the translation.") : review,
     cache: bsb ? decision("allowed", `No provider expiry. ${refreshCatalog}`)
-      : decision("unknown", `AO Lab sets no expiry. Verify the edition’s retention rules. ${refreshCatalog}`),
+      : decision("unknown", `Free Use Bible API sets no expiry. Verify the edition’s retention rules. ${refreshCatalog}`),
     ai: {
       prompt: bsb ? decision("allowed", "Use BSB in model context. Rename any altered translation.") : review,
-      training: bsb ? decision("allowed", "AO Lab permits model development with this public-domain text.") : review,
+      training: bsb ? decision("allowed", "Free Use Bible API permits model development with this public-domain text.") : review,
     },
-    attribution: bsb ? "Publisher credit is optional. Bible SDK shows the edition and AO Lab source." : attribution,
-    reporting: bsb ? noReports() : { kind: "unknown", text: `AO Lab requires no view reports. ${checkReporting.text}` },
+    attribution: bsb ? "Publisher credit is optional. Bible SDK shows the edition and Free Use Bible API source." : attribution,
+    reporting: bsb ? noReports() : { kind: "unknown", text: `Free Use Bible API requires no view reports. ${checkReporting.text}` },
     privacy: "Direct requests reveal IP, edition and chapter to the host infrastructure. AO Lab receives aggregate statistics.",
     sources: [source("Provider terms", "https://bible.helloao.org/docs/terms.html"), source("Privacy", "https://bible.helloao.org/docs/privacy.html"),
       ...links, ...(bsb ? [source("BSB publisher", "https://berean.bible/terms.htm")] : [])],

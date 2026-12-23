@@ -49,7 +49,7 @@ export interface BibleProvider {
 export type ProviderOptions = {
   /** Default: ao-lab. The helloao input is a deprecated alias. YouVersion must be selected explicitly. */
   provider?: "ao-lab" | "helloao" | "youversion" | BibleProvider;
-  /** The selected provider's version ID, such as BSB for AO Lab. */
+  /** The selected provider's version ID, such as BSB for Free Use Bible API. */
   bibleVersionId?: string;
   yvpPublicAppKey?: string;
   yvpBibleVersionId?: number;
@@ -170,11 +170,11 @@ function helloaoAttribution(translation: { name: string; licenseNotice?: string 
   const distinct = translation.website && translation.website !== translation.licenseUrl;
   const source = "https://bible.helloao.org/docs/";
   return {
-    text: `${translation.licenseNotice || `${translation.name}. ${translation.licenseUrl}`}${translation.website ? " · Translation website" : ""} · Source: AO Lab Free Use Bible API`,
-    attributionHtml: `${edition}${translation.licenseNotice ? "" : "."}${website} · Source: ${attributionLink("AO Lab Free Use Bible API", source)}`,
+    text: `${translation.licenseNotice || `${translation.name}. ${translation.licenseUrl}`}${translation.website ? " · Translation website" : ""} · Source: Free Use Bible API`,
+    attributionHtml: `${edition}${translation.licenseNotice ? "" : "."}${website} · Source: ${attributionLink("Free Use Bible API", source)}`,
     credit: {
       editionHtml: edition + (distinct ? `<span data-credit="website">${website}</span>` : ""),
-      providerHtml: attributionLink("AO Lab", source, "provider"),
+      providerHtml: attributionLink("Free Use Bible API", source, "provider"),
       inline: !translation.licenseNotice && !distinct,
     },
   };
@@ -381,7 +381,7 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
   const endpoint = baseUrl === undefined ? "https://bible.helloao.org/api" : providerBaseUrl(baseUrl);
   const helloaoGet = (operation: string, url: string) => {
     // encodeURIComponent leaves dot segments intact, and URL parsing would resolve them.
-    if (/\/\.{1,2}\//.test(url)) return Effect.fail(new ScriptureError({ code: "unavailable", message: "Use an AO Lab translation identifier." }));
+    if (/\/\.{1,2}\//.test(url)) return Effect.fail(new ScriptureError({ code: "unavailable", message: "Use a Free Use Bible API translation identifier." }));
     return httpGetJson(operation, url, {
       redirect: baseUrl === undefined ? undefined : "error",
       check: ({ status }) => status >= 200 && status < 300 ? undefined : requestError(new Error(`Failed request to ${url}. Status: ${status}`)),
@@ -397,15 +397,15 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
       const result = yield* helloaoGet("helloao.chapter", url).pipe(Effect.flatMap(helloaoChapter));
       if (result.translation.id !== versionId || (result.book.id !== undefined && result.book.id !== book)
         || (result.chapter.number !== undefined && result.chapter.number !== number)) {
-        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab returned a different edition, book or chapter." });
+        return yield* new ScriptureError({ code: "invalid_response", message: "Free Use Bible API returned a different edition, book or chapter." });
       }
       const numbers = result.chapter.content.filter((item) => item.type === "verse").map((item) => item.number);
       // Numbering can skip verses or repeat a verse across several fragments.
       if (numbers.some((number, index) => index > 0 && number < numbers[index - 1])) {
-        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab returned verses out of order." });
+        return yield* new ScriptureError({ code: "invalid_response", message: "Free Use Bible API returned verses out of order." });
       }
       if (result.numberOfVerses !== undefined && result.numberOfVerses !== new Set(numbers).size) {
-        return yield* new ScriptureError({ code: "invalid_response", message: "AO Lab's chapter does not match its declared verse count." });
+        return yield* new ScriptureError({ code: "invalid_response", message: "Free Use Bible API's chapter does not match its declared verse count." });
       }
       const bridges = endpoint === "https://bible.helloao.org/api" && versionId === "por_tft" ? tftpBridges(book, number, numbers) : [];
       return { ...result, name: result.book.name || book, numbers, bridges, url };
@@ -418,9 +418,9 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
   });
   const edition = Effect.fn("helloao.edition")(function*(id: string) {
     const matches = (yield* catalog()).translations.filter(t => t.id === id);
-    if (matches.length > 1) return yield* new ScriptureError({ code: "invalid_response", message: "Ambiguous AO Lab edition." });
+    if (matches.length > 1) return yield* new ScriptureError({ code: "invalid_response", message: "Ambiguous Free Use Bible API edition." });
     const [item] = matches;
-    if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown AO Lab edition." });
+    if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown Free Use Bible API edition." });
     return { version: version(item), rights: yield* catalogRights(item) };
   });
   const effects: BibleDisplayProvider & { readonly id: "helloao" } = {
