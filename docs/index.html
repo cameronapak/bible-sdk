@@ -57,6 +57,7 @@
               <details open><summary>Start building</summary>
               <ul>
                 <li><a href="#data-sdk">Get your first passage</a></li>
+                <li><a href="#audio">Audio Bibles</a></li>
                 <li><a href="#capabilities">Provider capabilities</a></li>
                 <li><a href="#search">Search Scripture</a></li>
                 <li><a href="#getting-started">Add Scripture to HTML</a></li>
@@ -114,7 +115,7 @@
     <main class="stack docs-content" id="content" tabindex="-1">
       <section class="stack" id="data-sdk">
         <h1>Get your first passage</h1>
-        <p>Read John 3:16–18 in the Berean Standard Bible through the Free Use Bible API. No API key required.</p>
+        <p>Read John 3:16–18 in the Berean Standard Bible through the Free Use Bible API. No API key required. Prefer to listen? <a href="#audio">Try the audio Bible</a>.</p>
         <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
           <textarea readonly>pnpm add @faith-tools/bible-sdk</textarea>
         </sensible-code>
@@ -187,53 +188,49 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
           <li><code>verseOfTheDay</code> checks the provider’s own calendar. Opt into <a href="#verse-of-the-day"><code>calendarSource: "ao-lab"</code></a> to use the Free Use Bible API reference while keeping your chosen text provider and version.</li>
           <li><code>search</code> is <code>false</code> or a <a href="#search">map of supported kinds</a> with scope and paging limits. API.Bible supports passage search directly or through an injected client that implements search.</li>
           <li><code>crossChapter</code> is true when one <code>getPassage</code> call can read a range within one book, such as <a href="#data-reference"><code>ISA.52.13-53.12</code></a>. The SDK either combines chapters or requests one native passage.</li>
-          <li><code>audio</code> supports recording discovery on AO Lab, YouVersion and API.Bible (direct or with an audio-capable client). It doesn’t guarantee a recording for this chapter.</li>
+          <li><a href="#audio"><code>audio</code> supports recording discovery</a> on AO Lab, YouVersion and API.Bible (direct or with an audio-capable client). It doesn’t guarantee a recording for this chapter.</li>
         </ul>
         <p>Display source describes how the SDK renders a passage. <a href="#api-bible-components">API.Bible display</a> requires <code>copyrightUrl</code>. YouVersion needs a public app key and, for server-side HTML display, <code>jsdom</code>.</p>
         <p>All five adapters read verses, whole chapters and ranges within or across chapters of one book. <code>listVersions()</code>, <code>listBooks({ versionId })</code> and <code>listChapters({ versionId, bookId })</code> can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.</p>
-        <h2 id="audio">Audio Bibles</h2>
-        <p>Use the same client and edition as the text. Both clients support chapters, verses and ranges within one chapter. Your app controls playback.</p>
-        <sensible-code language="js" data-wrap="true">
-          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+      </section>
 
-const client = createScriptureClient();
-const ref = { versionId: "BSB", passageId: "JHN.3" };
-const listen = document.createElement("button");
-listen.textContent = "Listen to John 3";
-document.body.append(listen);
-
-listen.onclick = async () => {
-  listen.disabled = true;
-  try {
-    const [reader] = await client.listRecordings(ref);
-    if (!reader) return listen.replaceWith("No recording for John 3.");
-    const { delivery, scope, copyright } = await client.getAudio({
-      ...ref, recordingId: reader.recordingId,
-    });
-    const player = new Audio();
-    const mime = { mp3: "audio/mpeg", hls: "application/vnd.apple.mpegurl" };
-    const source = delivery.kind === "stream" &amp;&amp; scope.kind === "chapter"
-      &amp;&amp; delivery.sources.find(s => player.canPlayType(mime[s.format]));
-    if (!source) return listen.replaceWith("No supported chapter stream.");
-    player.controls = true;
-    player.preload = "none";
-    player.src = source.url;
-    player.setAttribute("aria-label", "Listen to John 3");
-    listen.replaceWith(player, copyright || reader.title);
-  } catch (error) {
-    if (error.code === "unavailable") return listen.replaceWith("Recording unavailable.");
-    listen.textContent = "Retry loading audio";
-    listen.disabled = false;
-  }
-};</textarea>
+      <section class="stack" id="audio">
+        <h2>Audio Bibles</h2>
+        <p>Listen to John 3 in the Berean Standard Bible without an API key. Choose <strong>Load John 3</strong>, then press <strong>Play</strong> in the browser’s audio controls.</p>
+        <div class="demo stack" id="audio-demo">
+          <strong>John 3 · Berean Standard Bible · Free Use Bible API</strong>
+          <button type="button" id="load-audio">Load John 3</button>
+          <audio id="chapter-audio" controls preload="none" hidden aria-label="John 3, Berean Standard Bible"></audio>
+          <output id="recording-credit">No audio loaded</output>
+        </div>
+        <p>Bible SDK finds recordings and returns playback details. Your app provides the player. Loading a passage never starts audio.</p>
+        <h2 id="audio-providers">Which translations have audio?</h2>
+        <p>Use the same provider and version ID as your text. <code>client.capabilities.audio</code> tells you whether you can look for recordings, not whether a particular translation or chapter has one.</p>
+        <ul class="stack">
+          <li><a href="#ao-lab">Free Use Bible API (AO Lab)</a>: no key. Start with <code>BSB</code> and <code>JHN.3</code>. The available narrators and MP3s depend on the chapter.</li>
+          <li><a href="#youversion">YouVersion</a>: use a public app key for discovery and resolution. Confirm browser use with your agreement. Choose MP3 or HLS according to player support.</li>
+          <li><a href="#api-bible">API.Bible</a>: keep the private API key on your server. You need licensed audio access and <a href="#audio-server">server delivery</a>. A text license alone won’t do.</li>
+          <li>Both fetch.bible and bible-api.com lack audio support in Bible SDK.</li>
+        </ul>
+        <p>Use AO Lab and YouVersion stream URLs unchanged, without API headers. Show recording credit alongside translation attribution. Check recording rights separately before streaming, downloading or storing audio offline.</p>
+        <h2>Play a chapter in your app</h2>
+        <p>Audio requires Bible SDK <strong>0.18.0 or later</strong>. Install or update the package in your browser app.</p>
+        <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
+          <textarea readonly>npm install @faith-tools/bible-sdk</textarea>
         </sensible-code>
+        <p>Add this HTML to your page. Run the JavaScript in your browser app’s module entry point after the markup loads.</p>
+        <div id="audio-markup"></div>
+        <p><code>listRecordings</code> returns narrators for this selection. This example takes the first one and passes its <code>recordingId</code> to <code>getAudio</code>. An empty list means no match. Even a listed recording can lack this chapter (<code>unavailable</code>). Keep the text visible in either case.</p>
+        <div id="audio-code"></div>
+        <h2 id="audio-passage">Listen alongside a passage</h2>
+        <p>Both <code>/data</code> and <code>/data/effect</code> support a chapter, verse or range within one chapter. Split longer readings into separate chapter requests.</p>
         <p>After each <code>scripture-load</code>, use <code>passage.audio?.listRecordings()</code> and <code>passage.audio?.getAudio(recordingId)</code> for the displayed passage. The property is undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Keep the text visible if the list is empty or the chapter is unavailable.</p>
         <p>A recording’s <code>hasTimings</code> is a catalog hint. On resolved audio it means validated cues exist. If the timing map is unusable, playback falls back to the chapter or section without highlighting.</p>
         <p>Label the player using <code>audio.scope.kind</code>. For a <code>clip</code>, seek to <code>startMs</code> and stop at <code>endMs</code> (exclusive, or <code>null</code> for end of media). Divide by 1,000 for HTML audio. Use <code>audio.timings</code> for highlighting. Otherwise offer the actual chapter or section.</p>
-        <p>For <code>stream</code>, choose a supported URL from <code>audio.delivery.sources</code>. Use AO Lab or YouVersion media URLs unchanged without API headers. YouVersion requires a public app key for API requests.</p>
+        <h2 id="audio-server">Deliver API.Bible recordings from your server</h2>
+        <p>The SDK doesn’t fetch media or submit FUMS reports. Never send <code>delivery.resourceUrl()</code> to the browser.</p>
         <p>For <code>server</code>, keep <a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a> acquisition URLs on your server. Never stream them directly. Check <code>delivery.expiresAt</code> in Unix milliseconds, confirm licensed delivery and handle FUMS with <code>audio.reporting</code>. Only the direct adapter requests timecodes. It falls back to chapter or section playback for <code>null</code> or malformed timecodes. The injected SDK 2.0.2 accepts omitted timecodes but rejects <code>null</code> or malformed entries before fallback, so <code>getAudio</code> can fail with <code>invalid_response</code>.</p>
         <p>For a <a href="#api-bible-components">Promise-only browser provider</a>, add <code>audio: { listRecordings, getAudio }</code> with the data client’s options. Your server must authorize the requested edition, recording and chapter. Return matching recordings and your licensed HTTPS stream with copyright and reporting token. Set <code>scope</code> to the requested chapter or the actual section it covers. If you also return <code>section</code>, it must match. The SDK resolves verse clips locally.</p>
-        <p>Show recording credit alongside translation attribution. Verify recording rights separately, including storage and offline use. The SDK doesn’t fetch media or submit FUMS reports.</p>
       </section>
 
       <section class="stack" id="search">
@@ -748,7 +745,7 @@ console.log(passage.text, passage.attribution, passage.instructions);</textarea>
       <section class="stack" id="providers">
         <h2>Choose a Bible provider</h2>
         <p>Start with the Free Use Bible API unless you need a specific translation or feature. Already know which translation you want? <a href="/permissions/#publishers">Find out where to get permission</a> before choosing a provider.</p>
-        <p>Each client uses one provider. Default version IDs appear in parentheses.</p>
+        <p>Each client uses one provider. Default version IDs appear in parentheses. Need narration? <a href="#audio-providers">Compare audio Bible support</a>.</p>
         <p><a href="#permissions">Check each edition’s terms</a> before requesting text. For paid apps, resolve <a href="#youversion-requirements">YouVersion’s conflicting commercial guidance</a> first.</p>
         <details id="ao-lab">
           <summary>Free Use Bible API · Default, no key (BSB)</summary>
@@ -1125,6 +1122,7 @@ console.log(daily.passage.attribution.text);</textarea>
 
       <section class="stack" id="data-reference">
         <h2>Data reference</h2>
+        <p>For audio Bibles, <a href="#audio">find narrators with <code>listRecordings</code> and get playback details with <code>getAudio</code></a>.</p>
         <p>Before requesting a passage, call <a href="#permissions"><code>client.getUsage({ versionId })</code></a> for edition guidance. Omit the ID to check the provider’s default. <code>usage.cache.refreshWithinDays</code> describes a contractual refresh interval when known. If <code>followResponseHeaders</code> is true, check each response. Missing limits do not mean unlimited storage.</p>
         <p>Use an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>).</p>
         <p>All five built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
@@ -1385,6 +1383,7 @@ scripture-card {
       <section class="stack" id="passage">
         <h2>Passage</h2>
         <p>Choose a passage and translation, then adjust the layout. The code updates as you go and the attribution stays with the text.</p>
+        <p>Want a Listen button? <a href="#audio-passage">Connect your own audio player</a> after the passage loads.</p>
         <div class="demo stack">
           <div class="passage-preview">
             <!--ssg:Passage-->

@@ -245,6 +245,8 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
   padding: 2.75rem clamp(1rem,3vw,1.5rem) 1.5rem;
   box-shadow: var(--shade);
 }
+#load-audio, #chapter-audio { width: min(100%, 24rem); height: 54px; }
+#recording-credit { color: var(--sub); font-size: 0.875rem; }
 #custom-passage {
   --scripture-muted: var(--muted-foreground);
   min-height: 17rem;

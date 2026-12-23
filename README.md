@@ -26,6 +26,7 @@ If another provider offers Scripture in your readers’ first language, you can 
 ## What are you building?
 
 - [Build a reader](#let-readers-explore) with passage lookup and a translation picker.
+- [Play an audio Bible](#play-an-audio-bible) starting with John 3, no API key required.
 - [Work with Bible data](#build-with-bible-data) in your app or on your server.
 - [Embed a passage](#add-scripture-to-your-website) or [tag Bible references](#tag-bible-references) with [custom Scripture cards](https://bible-sdk.com/customize/).
 
@@ -210,6 +211,7 @@ Data clients load no CSS. Free Use Bible API displays need no external styleshee
 ## Documentation
 
 - [Get your first passage](https://bible-sdk.com/docs/): list versions, books and chapters, then request a passage by ID.
+- [Audio Bibles](https://bible-sdk.com/docs/audio/): play John 3 and check which providers offer recordings.
 - [Show the verse of the day](https://bible-sdk.com/docs/verse-of-the-day/): choose a calendar and use the reader’s local date.
 - [Search Scripture](https://bible-sdk.com/docs/search/): find references by keyword with YouVersion or API.Bible.
 - [Try offline Bible search](https://bible-sdk.com/offline/): install one book or the full BSB, disconnect and search. [Whitepaper and testing guide](https://bible-sdk.com/docs/offline-search/)
@@ -255,10 +257,19 @@ All five adapters read verses, whole chapters and ranges within or across chapte
 
 </details>
 
-<details>
-<summary>Audio Bibles: find a recording and resolve playback</summary>
+### Play an audio Bible
 
-Use the same client and edition as the text. Both `/data` and `/data/effect` support chapters, verses and ranges within one chapter. The SDK supplies playback details. Your app owns the player.
+[Listen to John 3](https://bible-sdk.com/docs/audio/): choose **Load John 3**, then **Play**. The Berean Standard Bible (`BSB`) on AO Lab’s Free Use Bible API needs no key. Bible SDK finds recordings and returns playback details. Your app supplies the player and shows the recording credit alongside the translation attribution.
+
+Audio requires Bible SDK **0.18.0 or later**. Install it in your browser app, then run the JavaScript in a bundled module after the page body loads.
+
+```sh
+npm install @faith-tools/bible-sdk
+```
+
+Check `client.capabilities.audio` before offering audio. YouVersion needs a public app key and permission for browser use. API.Bible needs licensed delivery and a private key on your server. The fetch.bible and bible-api.com adapters don’t support audio. Check recording rights separately, including streaming and offline use.
+
+Use the same provider and version ID as the text. `listRecordings` finds matching recordings, then `getAudio` checks the selected recording for this chapter. This example takes the first match. Choose **Load John 3**, then press **Play**.
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -266,7 +277,7 @@ import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 const client = createScriptureClient();
 const ref = { versionId: "BSB", passageId: "JHN.3" };
 const listen = document.createElement("button");
-listen.textContent = "Listen to John 3";
+listen.textContent = "Load John 3";
 document.body.append(listen);
 
 listen.onclick = async () => {
@@ -286,7 +297,7 @@ listen.onclick = async () => {
     player.preload = "none";
     player.src = source.url;
     player.setAttribute("aria-label", "Listen to John 3");
-    listen.replaceWith(player, copyright || reader.title);
+    listen.replaceWith(player, `John 3 · Berean Standard Bible · Free Use Bible API · ${copyright || reader.title}`);
   } catch (error) {
     if (error.code === "unavailable") return listen.replaceWith("Recording unavailable.");
     listen.textContent = "Retry loading audio";
@@ -295,7 +306,10 @@ listen.onclick = async () => {
 };
 ```
 
-After `scripture-load`, `passage.audio?.listRecordings()` and `passage.audio?.getAudio(recordingId)` use the displayed provider, version and passage. Read `audio` again after each load. It’s undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Rendering text doesn't request or play audio.
+<details>
+<summary>Passage components, verse clips and server delivery</summary>
+
+Both `/data` and `/data/effect` support chapters, verses and ranges within one chapter. After `scripture-load`, `passage.audio?.listRecordings()` and `passage.audio?.getAudio(recordingId)` use the displayed provider, version and passage. Read `audio` again after each load. It’s undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Rendering text doesn't request or play audio.
 
 For a Promise-only `BibleProvider`, supply `audio: { listRecordings, getAudio }` using the same options as the data client. The bridge receives a whole chapter ID and explicit version. Return matching recordings and a `BibleAudio` with your authorized HTTPS stream. Set `scope` to the requested chapter or the actual section it covers. If you also return `section`, it must match the section in `scope`. The SDK calculates clips locally. For API.Bible, enforce access on the server, keep acquisition details private and preserve `copyright` and `reporting`.
 

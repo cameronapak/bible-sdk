@@ -37,6 +37,9 @@ window.addEventListener("hashchange", showTarget);
 showTarget();
 
 switch (page.id) {
+  case "audio":
+    import("./audio.js");
+    break;
   case "data-sdk":
     document.getElementById("load-credit").onclick = async function () {
       this.disabled = true;

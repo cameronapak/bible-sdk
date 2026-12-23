@@ -63,6 +63,7 @@ h3 { font-size: 21px; letter-spacing: -0.03em; }
 p { color: var(--sub); text-wrap: pretty; }
 small { display: block; color: var(--sub); font-size: 14px; }
 .intro p { font-size: 17px; margin: 21px 0 6px; }
+.intro p a { text-decoration: underline; }
 .provider-links { display: flex; flex-wrap: wrap; column-gap: 14px; margin-bottom: 22px; }
 .provider-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 550; white-space: nowrap; }
 .split { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6%; padding: 52px 0 72px; }

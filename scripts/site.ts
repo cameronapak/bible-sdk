@@ -153,6 +153,8 @@ export async function docsPages(html: string, requested?: string) {
     document.getElementById(id)!.append(block);
   }
   const reader = document.querySelector("#reader-form")!.innerHTML.trim().replace(/^ {10}/gm, "");
+  sample("audio-markup", "html", document.getElementById("audio-demo")!.innerHTML.trim().replace(/^ {10}/gm, ""));
+  sample("audio-code", "js", readFileSync("docs/audio.js", "utf8").trim().replace("../src/data", "@faith-tools/bible-sdk/data"));
   const script = document.querySelector("#getting-started textarea")!.textContent.split("\n")[0];
   sample("reader-code", "html", [
     reader, "", script, "<script>", readFileSync("docs/reader.js", "utf8").trim().replace(/^export /, ""),
