@@ -58,14 +58,14 @@ h1,
 h2,
 h3 { font-weight: 600; letter-spacing: -0.045em; line-height: 1.08; text-wrap: balance; }
 h1 { font-size: clamp(42px, 4.65vw, 61px); letter-spacing: -0.054em; }
-h1 span { color: var(--sub); }
+h1 span { display: block; color: var(--sub); }
 h2 { font-size: clamp(30px, 3vw, 38px); }
 h3 { font-size: 21px; letter-spacing: -0.03em; }
 p { color: var(--sub); text-wrap: pretty; }
 small { display: block; color: var(--sub); font-size: 14px; }
-.intro p { font-size: 18px; margin: 21px 0 6px; max-width: 43ch; }
-.provider-links { display: flex; flex-wrap: wrap; column-gap: 20px; margin-bottom: 22px; }
-.provider-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 550; white-space: nowrap; }
+.intro p { font-size: 17px; margin: 21px 0 6px; }
+.provider-links { display: flex; flex-wrap: wrap; column-gap: 14px; margin-bottom: 22px; }
+.provider-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 550; white-space: nowrap; }
 .split { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6%; padding: 52px 0 72px; }
 .split > * { min-width: 0; }
 .actions { gap: 10px; }
@@ -186,7 +186,6 @@ output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
   .steps { gap: 20px; }
   .steps :is(h2, h3) { font-size: 18px; }
   .steps p { font-size: 14px; }
-  .intro p { font-size: 17px; }
   .compare,
   .demo { padding: 36px 0; }
   .panel { width: 100%; }
@@ -228,9 +227,8 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 
 .hero { padding: 30px 0 54px; }
 .hero .verse { width: 100%; }
-.intro p { max-width: 43ch; }
 .quick { display: inline-block; font-size: 14px; padding-block: 12px; margin-top: 8px; color: var(--sub); }
-.quick a { display: inline-block; color: var(--foreground); font-weight: 550; }
+.quick a { display: block; width: fit-content; color: var(--foreground); font-weight: 550; }
 #card-styles { border-bottom: 1px solid var(--border); padding-block: 48px; }
 #card-styles p { margin-block: 16px 24px; max-width: 44ch; }
 #card-styles iframe { width: 100%; height: 460px; border: 1px solid var(--border); border-radius: 18px; background: var(--tint); }
@@ -254,6 +252,7 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 #agents summary { min-height: 52px; }
 #agents button { margin-right: 12px; vertical-align: middle; }
 #agents a { font-size: 14px; }
+#agents output { min-height: calc(1lh + 1rem); }
 .steps a, .setup-guides a { display: flex; align-items: center; min-height: 44px; }
 .verse blockquote { min-height: 2.65em; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
