@@ -1,5 +1,18 @@
 # @faith-tools/bible-sdk
 
+## 0.18.0
+
+### Minor Changes
+
+- 6343304: Discover recordings with `listRecordings` and resolve chapter audio with `getAudio` on the Promise and Effect clients or through a loaded passage’s `audio` property. YouVersion and AO Lab provide stream sources. API.Bible returns expiring server-only acquisition details. Use `scope` to distinguish timed verse clips from whole chapters and sections. Your app controls playback, attribution and reporting.
+- eafcbd1: Opt into experimental, typo-tolerant passage search for AO Lab's Berean Standard Bible with `localSearch` from `@faith-tools/bible-sdk/search`. Supply your own bundled or lazily loaded index. Both data clients keep their native search behavior unless you explicitly select local search.
+  
+  Use the experimental `/offline` browser library to install BSB books from an app-hosted catalog, update changed books together and open a snapshot for local reading and search with either data client.
+
+### Patch Changes
+
+- 84db1f0: Bible SDK’s original code and accompanying documentation now use MIT-0. You can redistribute them without giving us credit. Both browser scripts now include the missing Effect and grab-bcv notices. Third-party licenses, provider terms and Scripture permissions still apply.
+
 ## 0.17.2
 
 ### Patch Changes
