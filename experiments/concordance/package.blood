@@ -1,0 +1,5 @@
+Package {
+    name: "concordance"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["search_verses", "rank_words", "index_words"] }
+}

@@ -18,6 +18,13 @@ assert.ok(entry.moduleIds.some((id) => id.endsWith("/dist/find.js")), "The consu
 assert.deepEqual(entry.moduleIds.filter((id) => /\/node_modules\/effect\/|\/dist\/(providers|runtime)\b/.test(id)), []);
 assert.doesNotMatch(entry.code, /bible\.helloao\.org|api\.youversion\.com|matchMedia|bible-sdk-(passage|version-input)/);
 
+const data = await build({ configFile: false, build: { write: false, rolldownOptions: { input: "scripts/data-consumer.js" } } });
+for (const chunk of [...chunks, ...data.output]) {
+  assert.equal(chunk.type, "chunk", "Default consumers should not emit index or Wasm assets");
+  assert.ok(!chunk.moduleIds.some(id => /\/dist\/(search|offline)\.js$/.test(id)), "Local search and storage must be opt-in");
+  assert.doesNotMatch(chunk.code, /qwertyuiopasdfghjkl|localSearch\.index|indexedDB\.open|DecompressionStream/);
+}
+
 // Search must be reachable from both sites without loading a provider at startup.
 const site = await build({ mode: "site", build: { write: false } });
 const scripts = site.output.filter((file) => file.type === "chunk");

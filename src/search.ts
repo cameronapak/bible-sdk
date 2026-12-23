@@ -38,6 +38,8 @@ type Requests<Id extends string> =
   Id extends "youversion" ? (Query & { apiBible?: never }) | { cursor: string } :
   Query | { cursor: string };
 export type SearchOptions<Id extends string = string> = Exclusive<Requests<Id>>;
+export type ClientSearchOptions<Id extends string, S> = S extends undefined ? SearchOptions<Id>
+  : Exclusive<{ query: string; kind?: "passages"; versionId?: "BSB" }>;
 export type SearchInput<Q> = Q & Record<Exclude<keyof Q, SearchKey>, never>;
 export type SearchCapabilities = {
   readonly [kind in SearchKind]?: {

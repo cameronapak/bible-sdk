@@ -324,7 +324,65 @@ The date defaults to the runtime's local date. On a server, pass the reader's `d
 
 ### Search the selected provider
 
-Use `getPassage` for a known reference. To find words like “hope”, use YouVersion or API.Bible. Free Use Bible API, fetch.bible and bible-api.com return `unsupported` without downloading Scripture to search it.
+Use `getPassage` for a known reference. YouVersion and API.Bible offer native search. By default Free Use Bible API, fetch.bible and bible-api.com return `unsupported` without downloading Scripture to search it.
+
+<details>
+<summary>Experimental: search AO Lab’s Berean Standard Bible locally</summary>
+
+Generate a reference index from the [structured AO Lab BSB edition](https://bible.helloao.org/api/BSB/complete.json). From a checkout of this repository with Node 24.2+:
+
+```sh
+curl -fsSL https://bible.helloao.org/api/BSB/complete.json -o bsb-source.json
+node scripts/build-bsb-index.mjs bsb-source.json bsb-index.json
+```
+
+Copy only `bsb-index.json` into your app. The generator checks the BSB edition and public-domain flag. Review [AO Lab’s terms](https://bible.helloao.org/docs/terms.html) and the edition license before distributing indexes. No index, verse text or WebAssembly ships with the package.
+
+```js
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { localSearch } from "@faith-tools/bible-sdk/search";
+
+const client = createScriptureClient({
+  search: localSearch({ index: () => import("./bsb-index.json") }),
+});
+const page = await client.search({ query: "love your enemeis" });
+console.log(page.total, page.items[0]?.passageId); // 4, MAT.5.44
+```
+
+The example uses a bundler with JSON imports. For fully offline search, pass the imported JSON object directly as `index`. A loader runs on the first supported search, shares concurrent loads and retries on the next call after failure. `clearCache()` drops the plugin’s parsed index. It doesn’t clear your bundler or browser cache. Use a versioned filename and optionally pass `revision` with the AO Lab SHA-256 printed by the generator. This checks declared metadata, not file integrity. Keep your index and source in sync, especially on mirrors.
+
+Both `/data` and `/data/effect` support this option. Queries stay local even on errors. Loading a remote file or calling `getPassage` for text can still make a request. Omitting the plugin preserves native provider behavior.
+
+Search returns unpaged BSB references only. Use a verse like `John 3:16` or `JHN.3.16`, or search for all words in any order, up to 128 characters. English matching ignores case and punctuation. Unknown words of three or more letters allow one typo, favoring adjacent QWERTY keys. Set `fuzzy: false` for exact words. Known words stay exact. The API and index format are experimental.
+
+</details>
+
+<details>
+<summary>Experimental: install BSB books for offline reading and search</summary>
+
+From the same checkout and structured BSB source as above, run `node scripts/build-bsb-library.mjs bsb-source.json public/bsb`. Serve the generated catalog and gzip files together over HTTPS. Read the [snapshot format and rights assumptions](docs/decisions/0005-offline-snapshots.md) first.
+
+```js
+import { offlineBible } from "@faith-tools/bible-sdk/offline";
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const library = offlineBible({ catalog: "/bsb/catalog.json" });
+// Only on an explicit download action. Use "all" for the entire edition.
+await library.install(["JHN"]);
+
+// On later launches, start here. No catalog request is needed.
+const snapshot = await library.open();
+const bible = createScriptureClient(snapshot);
+const page = await bible.search({ query: "Jesus wept" });
+const passage = await bible.getPassage({ passageId: "JHN.11.35", includeNotes: true });
+console.log(snapshot.books, page.total, passage.text, passage.attribution.text);
+```
+
+`open()` searches installed books only. It matches exact words by default. Pass `{ fuzzy: true }` for typo tolerance. Missing passages fail locally. `status()` returns the installed revision, generation and book IDs or `null`. `check()` downloads a fresh catalog. `update()` refreshes installed books. Adding a book also updates existing ones to the same revision. Pass `{ signal, onProgress(completed, total) {} }` to `install` or `update` to cancel or track verified books. `remove(["JHN"])` or `remove("all")` changes storage. Reopen and replace the client after any change. Existing clients retain their original data in memory.
+
+The library exposes the same operations as lazy Effects under `library.effects`. Use the opened snapshot with either data client. The browser shares one unencrypted IndexedDB library per origin and can evict it. Downloads disclose IP and book selection. Keep the app shell available separately for offline reloads. The [experimental playground](experiments/concordance/studio/README.md) runs the work in a Web Worker and caches only its shell with a service worker.
+
+</details>
 
 <details>
 <summary>Search by keyword with a YouVersion public app key</summary>

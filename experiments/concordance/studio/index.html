@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Private Bible search · A proposal for AO Lab | Bible SDK</title>
+    <script>document.documentElement.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches)</script>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="https://bible-sdk.com/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" /></svg>Bible SDK</a>
+      <span>A proposal for AO Lab</span>
+      <button id="about" data-variant="ghost">Proposal</button>
+      <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg>
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      </button>
+      <button id="inspect" data-variant="ghost" aria-controls="inspector" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16"/></svg>Inspect
+      </button>
+    </header>
+    <main>
+      <div id="reader">
+        <nav aria-label="Offline playground">
+          <button id="search" data-variant="ghost" aria-pressed="true">Search</button>
+          <button id="passage" data-variant="ghost" aria-pressed="false">Passage</button>
+          <small id="network" role="status"></small>
+        </nav>
+        <section id="lookup" hidden>
+          <h1>Read offline</h1>
+          <bible-sdk-passage-input id="address" aria-label="Find a passage" placeholder="Browse books or type John 3:16–18" disabled></bible-sdk-passage-input>
+        </section>
+        <section id="find">
+          <h1>Search Scripture privately</h1>
+          <form id="search-form" autocomplete="off">
+            <input type="search" id="query" aria-label="Search Scripture" placeholder="Try love your enemies or John 3:16" maxlength="100" spellcheck="false" autocorrect="off" autocapitalize="none" />
+          </form>
+          <div class="row"><label><input id="fuzzy" type="checkbox" role="switch" /> Allow typos</label><small>Queries stay on this device.</small></div>
+          <button id="jump" data-variant="outline" hidden></button>
+        </section>
+        <div id="scope" class="row"><p id="coverage"></p><button id="manage" data-variant="link">Choose books</button></div>
+        <div id="reader-feedback">
+          <div id="feedback">
+            <p id="status" role="status"></p>
+            <div id="progress" class="row" hidden><progress id="meter" aria-label="Download progress"></progress><button id="cancel" data-variant="outline">Cancel</button></div>
+            <button id="retry" data-variant="outline" hidden>Open again</button>
+          </div>
+        </div>
+        <div id="prompt" hidden>
+          <p id="hint"></p>
+          <div class="row"><button id="full">Install full Bible</button><button id="install-book" data-variant="outline">Install John</button></div>
+          <small>Downloads reveal your IP and selected books to this host. Searches stay local.</small>
+        </div>
+        <div id="examples" hidden>
+          <p>Type to search or try an example. Once you see “Ready offline”, disconnect and reload to test it.</p>
+          <div class="row"><button data-variant="outline">love your enemies</button><button data-variant="outline">peace</button><button data-variant="outline">Jesus wept</button></div>
+        </div>
+        <article id="reading" hidden>
+          <h2><span id="title">John 3:16</span> <small id="edition">BSB · Example</small></h2>
+          <p id="study-hint" hidden>Hover or tap a word to search it. Use ← and → to move between words.</p>
+          <blockquote id="text"></blockquote>
+          <button id="study" popover="manual"></button>
+          <p><a href="https://berean.bible/terms.htm" id="credit">Berean Standard Bible</a> · <a href="https://bible.helloao.org/docs/">Free Use Bible API</a></p>
+          <details id="notes" hidden><summary></summary><div></div></details>
+          <button id="chapter" data-variant="outline" hidden></button>
+        </article>
+        <section id="results" hidden>
+          <p id="count" role="status"></p>
+          <div id="corrections" class="row"></div>
+          <div id="hits"></div>
+          <p><a href="https://berean.bible/terms.htm">Berean Standard Bible</a> · <a href="https://bible.helloao.org/docs/">Free Use Bible API</a></p>
+          <div class="row"><button id="prev" data-variant="outline" hidden>Previous</button><button id="next" data-variant="outline" hidden>Next page</button></div>
+        </section>
+      </div>
+      <aside id="inspector" aria-label="Inspector" hidden>
+        <div class="segmented" role="group" aria-label="Inspect">
+          <button id="proposal" aria-pressed="true">Proposal</button>
+          <button id="downloads" aria-pressed="false">Downloads</button>
+          <button id="code" aria-pressed="false">Code</button>
+        </div>
+        <div id="pane-feedback"></div>
+        <section id="brief">
+          <small>Free Use Bible API · Experimental proposal</small>
+          <h2>Offer search without running a search server.</h2>
+          <p>AO Lab already publishes the Berean Standard Bible. An app can turn that download into static files and let each reader’s device answer every search, even offline.</p>
+          <ol>
+            <li><strong>Publish one revision.</strong> Split the structured edition into compressed books. A catalog lists their order, sizes and SHA-256 hashes.</li>
+            <li><strong>Index on the device.</strong> A Web Worker maps words to verses. Reading and search use the same verified books in IndexedDB.</li>
+            <li><strong>Update only changed books.</strong> Verify the replacements before switching revisions. If a download breaks, the previous Bible still opens.</li>
+          </ol>
+          <h3>Full Bible benchmarks</h3>
+          <p>31,086 BSB verses · 1.73 MB of compressed books</p>
+          <table aria-label="Median warm query time in Chromium"><thead><tr><th>Query</th><th>Scan</th><th>Index</th></tr></thead>
+            <tbody><tr><td>love your enemies</td><td>7.15 ms</td><td>0.12 ms</td></tr><tr><td>love your enemeis</td><td>7.73 ms</td><td>0.57 ms</td></tr><tr><td>the</td><td>9.7 ms</td><td>10.6 ms</td></tr></tbody>
+          </table>
+          <details><summary>What the timings include</summary>
+            <p>Chromium 159 on Linux, 11 warm batches after three warmups. Both engines use the same words and ranking. The index took 245 ms to prepare from decoded JSON versus 198 ms for the scan. Common words can still spend more time sorting than matching.</p>
+            <p>These are engine times, excluding download, decompression and display. The live result count shows your device’s lookup time. Under Downloads you can also compare TypeScript and Blood WebAssembly index builds.</p>
+          </details>
+          <h3>A first pilot for AO Lab</h3>
+          <p>Could AO Lab use the existing BSB revision to publish a catalog of book files and hashes? Apps can already generate and host those files themselves. File delivery still costs bandwidth, but more searches create no additional API requests.</p>
+          <p>This independent demo uses the public-domain BSB only. Other editions need permission for storage, indexing and redistribution.</p>
+          <p><a href="https://bible.helloao.org/api/BSB/complete.json">AO Lab source</a> · <a href="/catalog.json">Demo catalog</a> · <a href="https://berean.bible/terms.htm">BSB terms</a></p>
+        </section>
+        <section id="library" hidden>
+          <h2>Berean Standard Bible</h2>
+          <p id="summary">Opening library…</p>
+          <progress id="storage" aria-label="Installed books"></progress>
+          <p>Downloads reveal your IP and chosen books to this host. Your browser stores books unencrypted and may clear them.</p>
+          <div class="row" id="quick">
+            <button id="john">Install John</button>
+            <button id="all" data-variant="outline">Install full Bible</button>
+          </div>
+          <details id="picker">
+            <summary>Choose books</summary>
+            <div class="row"><p id="selection"></p><button id="clear" data-variant="link">Clear</button></div>
+            <div id="books" role="group" aria-label="Books in Bible order"></div>
+            <div class="row"><button id="install">Install selected</button><button id="remove" data-variant="outline">Remove selected</button></div>
+          </details>
+          <div class="row"><button id="check" data-variant="ghost">Check for updates</button><button id="remove-all" data-variant="ghost">Remove all</button></div>
+          <p id="updates"></p>
+          <button id="update" hidden>Update installed</button>
+          <p id="revision"></p>
+          <details>
+            <summary>Compare with Blood</summary>
+            <p>Build the index once per engine and check that both agree. WebAssembly downloads on demand. Timings exclude the download and compilation.</p>
+            <button id="compare" data-variant="outline">Run comparison</button>
+            <p id="timings" role="status"></p>
+          </details>
+        </section>
+        <section id="snippet" hidden>
+          <h2>Read a passage</h2>
+          <p>Serve the catalog and book files alongside your app. Install once, then open the library offline.</p>
+          <div class="segmented" role="group" aria-label="SDK interface">
+            <button id="promise" aria-pressed="true">Promise</button>
+            <button id="effect" aria-pressed="false">Effect</button>
+          </div>
+          <div id="example"></div>
+        </section>
+        <button id="done" data-variant="outline">Back to reader</button>
+      </aside>
+    </main>
+  </body>
+</html>

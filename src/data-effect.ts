@@ -6,7 +6,8 @@ import { decodeResponse as response, request } from "./runtime.js";
 import { displayAudio, getAudio, listRecordings, type RecordingOptions, type AudioOptions } from "./audio.js";
 export type { AudioCue, AudioOptions, AudioSource, BibleAudio, BibleRecording, ProviderAudio, RecordingOptions } from "./audio.js";
 import { usableSource } from "./usage.js";
-import { search, type SearchInput, type SearchOptions, type SearchResponse } from "./search.js";
+import { search, type ClientSearchOptions, type SearchInput, type SearchOptions, type SearchResponse } from "./search.js";
+import type { LocalSearch } from "./local-search.js";
 export type { ImageHit, PassageHit, ProviderSearch, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
 
 export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay, VersionUsage } from "./data-types.js";
@@ -83,10 +84,14 @@ export const scripture = {
   clearCache: Effect.gen(function*() { yield* (yield* BibleSource).clearCache; }),
 };
 
-export type ClientOptions<Id extends string> = { provider?: (BibleProvider | BibleDataProvider) & { readonly id: Id } };
+export type ClientOptions<Id extends string, S extends LocalSearch | undefined = undefined> = {
+  provider?: (BibleProvider | BibleDataProvider) & { readonly id: Id };
+  /** Experimental. Explicit local search replaces native search for this client only. */
+  search?: S & ("helloao" extends Id ? unknown : never);
+};
 
 /** One source per client. Effects are lazy; run them at the application boundary. */
-export function createScriptureClient<Id extends string = "helloao">(options: ClientOptions<Id> = {}) {
+export function createScriptureClient<Id extends string = "helloao", S extends LocalSearch | undefined = undefined>(options: ClientOptions<Id, S> = {}) {
   const provider = options.provider ?? createAOLabProvider();
   const unsupported = () => Effect.fail(new ScriptureError({ code: "unsupported", message: "This provider does not support this data operation." }));
   const source: BibleDataProvider = "getPassageData" in provider ? provider : provider.effects ?? {
@@ -96,13 +101,15 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
   };
   const audio = "getPassageData" in provider ? provider.audio : displayAudio(provider);
   const cache = providerCache(provider);
+  const local = options.search;
+  const adapter = local ? (local.provider === source.id ? local : undefined) : source.search;
   const layer = Layer.succeed(BibleSource, {
     id: source.id,
     defaultVersionId: source.defaultVersionId,
     cacheTimeToLive: source.cacheTimeToLive,
     notes: source.notes,
     crossChapter: source.crossChapter,
-    search: source.search,
+    search: adapter,
     audio,
     getUsage: source.getUsage ? (id) => source.getUsage!(id) : undefined,
     listVersions: () => cache.get("versions", () => source.listVersions().pipe(Effect.tap(response(Schema.Array(BibleVersion))))),
@@ -110,19 +117,19 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
     listChapters: (id, book) => cache.get(JSON.stringify(["chapters", id, book]), () => source.listChapters(id, book).pipe(Effect.tap(response(Schema.Array(BibleChapter))))),
     getPassageData: (id, passageId, options) => source.getPassageData(id, passageId, options),
     getVerseOfTheDay: source.getVerseOfTheDay ? (date) => source.getVerseOfTheDay!(date) : undefined,
-    clearCache: cache.clear.pipe(Effect.andThen(source.clearCache)),
+    clearCache: cache.clear.pipe(Effect.andThen(source.clearCache), Effect.andThen(local?.clearCache ?? Effect.void)),
   });
   return {
     provider: source.id, layer,
     capabilities: {
       verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true,
       crossChapter: source.crossChapter === true,
-      search: source.search?.capabilities ?? false as const,
+      search: adapter?.capabilities ?? false as const,
       audio: !!audio,
     },
     listRecordings: (options: RecordingOptions) => scripture.listRecordings(options).pipe(Effect.provide(layer)),
     getAudio: (options: AudioOptions) => scripture.getAudio(options).pipe(Effect.provide(layer)),
-    search: <Q extends SearchOptions<Id>>(options: SearchInput<Q>): Effect.Effect<SearchResponse<Q, Id>, ScriptureError> =>
+    search: <Q extends ClientSearchOptions<Id, S>>(options: SearchInput<Q>): Effect.Effect<SearchResponse<Q, Id>, ScriptureError> =>
       scripture.search<Q>(options).pipe(Effect.provide(layer)) as Effect.Effect<SearchResponse<Q, Id>, ScriptureError>,
     listVersions: () => scripture.listVersions().pipe(Effect.provide(layer)),
     getUsage: (options: { versionId?: string } = {}) => scripture.getUsage(options).pipe(Effect.provide(layer)),

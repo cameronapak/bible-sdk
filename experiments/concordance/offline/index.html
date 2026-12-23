@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline reader · Bible SDK</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#faf9f4,#191c19);--ink:light-dark(#202d28,#efece0);--muted:light-dark(#53645c,#bac7bf);--line:light-dark(#d8dbd3,#434e47);--green:light-dark(#175744,#a3d8be);--card:light-dark(#fffefa,#222923)}
+*{box-sizing:border-box}body{background:var(--paper);color:var(--ink);font:16px/1.5 system-ui;margin:0}main{max-width:680px;padding:0 20px 60px;margin:auto}header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,nav{justify-content:space-between}header{border-bottom:1px solid var(--line);padding:22px 0;margin-bottom:32px}header strong{letter-spacing:-.04em}small,p,footer,#stats,#status{color:var(--muted)}small,footer,#stats,#status{font-size:14px}h1,h2,article,.hit{font-family:Georgia,serif;font-weight:400}h1{font-size:clamp(34px,7vw,48px);line-height:1.1;letter-spacing:-.04em;margin:10px 0}h2{font-size:25px;line-height:1.2;margin:0 0 6px}p{margin:8px 0 22px}.label{font-size:12px;letter-spacing:.12em;font-weight:700;color:var(--green);text-transform:uppercase}button,select,input{font:inherit;color:inherit;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:46px;max-width:100%}button,select{cursor:pointer}button{font-weight:550;font-size:15px}button:disabled,select:disabled{opacity:.55;cursor:default}.primary{background:var(--green);color:var(--paper);border-color:transparent}button:hover:enabled,select:hover:enabled{border-color:var(--green)}:focus-visible{outline:3px solid var(--green);outline-offset:3px}a,sup,b{color:var(--green)}.panel{padding:20px;border-radius:16px;background:var(--card);border:1px solid var(--line);margin:14px 0}.panel .row{margin-top:12px}#pack,#book{flex:1;min-width:115px}#status{margin:10px 0;min-height:21px}#stats{margin-top:8px}#query{width:100%;margin:20px 0 10px;font-size:18px}#output{margin-top:20px}.hit{display:block;text-align:left;font-size:20px;line-height:1.5;width:100%;border:0;border-top:1px solid var(--line);border-radius:0;padding:16px 0;background:none}.hit b{display:block;font:600 15px system-ui;margin-bottom:6px}nav{margin:15px 0}article{font-size:21px;line-height:1.65;overflow-wrap:anywhere}article h2{margin:22px 0 12px}sup{font:600 12px system-ui;margin-right:5px}.focus{background:light-dark(#f7e7ae,#625327);scroll-margin:22vh}footer{border-top:1px solid var(--line);margin-top:26px;padding:18px 0}summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--green)}details p{font:16px/1.6 system-ui;margin:10px 0}#controls{margin-top:18px}progress{accent-color:var(--green)}[hidden]{display:none!important}@media(max-width:480px){.panel{padding:14px}#download{width:100%}header{margin-bottom:22px}#controls button{padding-inline:10px}}
+</style>
+<main>
+<header><strong>Bible SDK <small> / Lab</small></strong><small id="network">Offline reader</small></header>
+<div class="label">Berean Standard Bible</div>
+<h1 id="title">Read and search offline</h1>
+<p id="intro">Save one book or the whole Bible in this browser. Your searches stay on this device.</p>
+<details id="settings" open>
+  <summary>Offline library</summary>
+  <div class="panel">
+    <label for="pack">Choose a download</label>
+    <div class="row"><select id="pack"></select><button id="download" class="primary" disabled>Download</button></div>
+    <p id="size"></p>
+    <div class="row"><label for="engine">Search engine</label><select id="engine"><option>TypeScript</option><option>Blood</option></select></div>
+    <div class="row" id="saved" hidden><small>One download at a time. Replacing it keeps the old copy until the new one is ready.</small><button id="remove">Remove download</button></div>
+  </div>
+</details>
+<div id="status" role="status">Opening library…</div>
+<div class="row" id="progress" hidden><progress id="meter" max="1"></progress><button id="cancel">Cancel</button></div>
+<section id="reader" hidden>
+  <div id="stats"></div>
+  <input type="search" id="query" aria-label="Search downloaded Scripture" maxlength="128" placeholder="Search words or a verse…" autocomplete="off" spellcheck="false" autocorrect="off">
+  <div class="row" id="examples"><button>jesys wept</button><button>love</button><button>John 3:16</button></div>
+  <div class="row" id="controls"><select id="book" aria-label="Book"></select><select id="chapter" aria-label="Chapter"></select></div>
+  <div id="output"></div>
+  <nav><button id="prev">Previous</button><button id="next">Next</button></nav>
+</section>
+<footer><a id="credit" href="https://berean.bible/">Berean Standard Bible</a> · Public domain<br>Source: <a href="https://bible.helloao.org/docs/">Free Use Bible API</a> by AO Lab</footer>
+</main>
+<script type="module" src="app.js"></script>
+</html>

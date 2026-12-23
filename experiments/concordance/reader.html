@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline Bible search</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#fff, #161616);
+    --text: light-dark(#1c1c1b, #ededec);
+    --muted: light-dark(#62625f, #b6b6b1);
+    --line: light-dark(#dededb, #383836);
+    --accent: light-dark(#884113, #ffc690);
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui,sans-serif }
+  main { max-width: 44rem; margin: auto; padding: 2rem 1.25rem 4rem }
+  h1 { font-size: clamp(28px, 5vw, 38px); letter-spacing: -.045em; margin: 0 0 .2rem }
+  p, footer { color: var(--muted); margin: 0 0 1rem }
+  #term, button { background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: .6rem; padding: .7rem 1rem; font: inherit; min-height: 44px }
+  #term { display: block; width: 100%; font-size: 20px; margin: .4rem 0 .6rem }
+  button { cursor: pointer }
+  #more { width: 100%; margin: 1rem 0 }
+  #examples { display: flex; gap: .5rem; flex-wrap: wrap }
+  #examples button { padding: .35rem .65rem; color: var(--accent) }
+  #options { display: flex; align-items: center; gap: .5rem; margin: .5rem 0; min-height: 44px; cursor: pointer }
+  #fuzzy { width: 18px; height: 18px; accent-color: var(--accent); margin: 0 }
+  small { display: block; font: 14px/1.5 system-ui,sans-serif; color: var(--muted); margin-top: .35rem }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  section { padding: 1rem 0; border-top: 1px solid var(--line); font: 20px/1.5 Georgia,serif }
+  h2 { color: var(--accent); margin: 0 0 .25rem; font: 600 15px/1.5 system-ui,sans-serif }
+  mark { background: light-dark(#ffe7a8, #70501d); color: inherit }
+  footer { border-top: 1px solid var(--line); padding-top: 1rem }
+</style>
+<main>
+  <h1>Offline Bible search</h1>
+  <p id="scope">Opening the Berean Standard Bible…</p>
+  <label for="term">Find all words in any order, or enter a verse reference</label>
+  <input type="search" id="term" value="jesys wept" maxlength="128" disabled spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">
+  <div id="examples" aria-label="Example searches">
+    <button>jesys wept</button><button>love your enemeis</button><button>john 3:16</button>
+  </div>
+  <label id="options"><input type="checkbox" id="fuzzy" checked> Allow one typo per unknown word</label>
+  <p id="summary" role="status"></p>
+  <div id="results"></div>
+  <button id="more" hidden>Show more verses</button>
+  <footer><span id="credit"></span><br>Blood 0.0.19 · WebAssembly · Searches stay on this device</footer>
+</main>
+<script>
+/* engine */
+const term = document.querySelector('#term')
+const summary = document.querySelector('#summary')
+const results = document.querySelector('#results')
+const more = document.querySelector('#more')
+const fuzzy = document.querySelector('#fuzzy')
+const reasons = ['', 'different letter', 'extra or missing letter', 'swapped letters', 'neighboring keys']
+const decode = data => Uint8Array.from(atob(data), c => c.charCodeAt(0))
+async function openBook() {
+  const module = await WebAssembly.compile(decode('WASM_BASE64'))
+  const stream = new Blob([decode('VERSES_BASE64')]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const book = await new Response(stream).json()
+  const { names, search } = openIndex(module, book)
+  document.querySelector('#scope').textContent = `${names.length.toLocaleString()} verses · Berean Standard Bible`
+  document.querySelector('#credit').textContent = book.credit
+  let index, rows, matches
+  function showMore() {
+    const end = Math.min(index + 12, rows.length)
+    while (index < end) {
+      const i = rows[index++]
+      const section = document.createElement('section')
+      const heading = document.createElement('h2')
+      heading.textContent = names[i]
+      section.append(heading)
+      const notes = new Set()
+      for (const part of book.text[i].split(/([a-z0-9]+)/i)) {
+        const match = matches.get(part.toLowerCase())
+        if (!match) {
+          section.append(part)
+          continue
+        }
+        const mark = document.createElement('mark')
+        mark.textContent = part
+        section.append(mark)
+        if (match.score < 5) notes.add(`${match.term} → ${part} (${reasons[match.score]})`)
+      }
+      if (notes.size) {
+        const note = document.createElement('small')
+        note.textContent = [...notes].join(' · ')
+        section.append(note)
+      }
+      results.append(section)
+    }
+    more.hidden = index === rows.length
+  }
+  function update() {
+    results.replaceChildren()
+    index = 0
+    const start = performance.now()
+    ;({ rows, matches } = search(term.value, fuzzy.checked))
+    const elapsed = (performance.now() - start).toFixed(1)
+    summary.textContent = !term.value.trim() ? 'Try “Jesus wept.”' : rows.length
+      ? `${rows.length.toLocaleString()} matching ${rows.length === 1 ? 'verse' : 'verses'} · ${elapsed} ms search`
+      : fuzzy.checked ? 'No matches. Check the reference or try fewer words.' : 'No matches. Try allowing typos.'
+    showMore()
+  }
+  term.disabled = false
+  term.oninput = update
+  fuzzy.onchange = update
+  for (const button of document.querySelectorAll('#examples button')) {
+    button.onclick = () => {
+      term.value = button.textContent
+      update()
+    }
+  }
+  more.onclick = showMore
+  update()
+}
+openBook().catch(error => {
+  document.querySelector('#scope').textContent = 'Could not open the offline Bible.'
+  summary.textContent = error.message
+})
+</script>
+</html>

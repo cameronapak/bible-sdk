@@ -1,0 +1,111 @@
+namespace scripture
+
+pub struct Passage {
+    pub id: str,
+    pub text: str,
+    pub attribution: str,
+}
+
+pub struct MissingVerse { pub id: str }
+
+pub service BibleSource {
+    fn verse(id: str) -> str fails { MissingVerse };
+    fn attribution() -> str;
+}
+
+pub layer BibleSource.Web: BibleSource {
+    fn verse(id: str) -> str fails { MissingVerse } {
+        match id {
+            "JHN.11.35" => "Jesus wept.",
+            "JHN.11.36" => "The Jews therefore said, “See how much affection he had for him!”",
+            _ => fail MissingVerse { id: id.clone() },
+        }
+    }
+
+    fn attribution() -> str { "World English Bible · Public Domain · bible-api.com" }
+}
+
+pub layer BibleSource.Asv: BibleSource {
+    fn verse(id: str) -> str fails { MissingVerse } {
+        match id {
+            "JHN.11.35" => "Jesus wept.",
+            "JHN.11.36" => "The Jews therefore said, Behold how he loved him!",
+            _ => fail MissingVerse { id: id.clone() },
+        }
+    }
+
+    fn attribution() -> str { "American Standard Version (1901) · Public Domain · bible-api.com" }
+}
+
+pub fn passage(id: str) -> Passage needs { BibleSource } fails { MissingVerse } {
+    let text = if id == "JHN.11.35-36" {
+        let first = BibleSource.verse("JHN.11.35")?
+        let second = BibleSource.verse("JHN.11.36")?
+        "$first $second"
+    } else {
+        BibleSource.verse(id)?
+    }
+    Passage { id: id.clone(), text, attribution: BibleSource.attribution() }
+}
+
+priv fn read(id: str) -> u8 needs { BibleSource, std.sys.Stdio } fails { std.sys.IoError } {
+    let p = try { passage(id)? } catch {
+        MissingVerse { id: missing } => {
+            std.sys.Stdio.eprintln("$missing is unavailable in this sample: ${BibleSource.attribution()}")
+            return 1
+        },
+    }
+    std.sys.Stdio.write_out("${p.id}\n${p.text}\n${p.attribution}\n")?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let edition = std.sys.Env.arg(0) ?? "web"
+    let id = std.sys.Env.arg(1) ?? "JHN.11.35-36"
+    if edition == "web" {
+        provide { BibleSource.Web } { return read(id)? }
+    }
+    if edition == "asv" {
+        provide { BibleSource.Asv } { return read(id)? }
+    }
+    std.sys.Stdio.eprintln("Usage: scripture [web|asv] [passage-id]")
+    2
+}
+
+test "one request preserves each edition's wording and credit" {
+    provide { BibleSource.Web } {
+        let p = passage("JHN.11.35-36")?
+        assert p.id == "JHN.11.35-36"
+        assert p.text == "Jesus wept. The Jews therefore said, “See how much affection he had for him!”"
+        assert p.attribution == "World English Bible · Public Domain · bible-api.com"
+    }
+    provide { BibleSource.Asv } {
+        let p = passage("JHN.11.35-36")?
+        assert p.text == "Jesus wept. The Jews therefore said, Behold how he loved him!"
+        assert p.attribution == "American Standard Version (1901) · Public Domain · bible-api.com"
+    }
+}
+
+test "missing verses carry the requested ID" {
+    provide { BibleSource.Web } {
+        let result = try passage("JHN.11.37")
+        assert result is .Err(MissingVerse { id: "JHN.11.37" })
+    }
+}
+
+priv layer IncompleteDownload: BibleSource needs { BibleSource } {
+    fn verse(id: str) -> str fails { MissingVerse } {
+        if id == "JHN.11.36" { fail MissingVerse { id: id.clone() } }
+        BibleSource.verse(id)?
+    }
+
+    fn attribution() -> str { BibleSource.attribution() }
+}
+
+test "an interrupted download never returns a partial passage" {
+    provide { BibleSource.Asv, IncompleteDownload } {
+        assert passage("JHN.11.35")?.text == "Jesus wept."
+        let result = try passage("JHN.11.35-36")
+        assert result is .Err(MissingVerse { id: "JHN.11.36" })
+    }
+}

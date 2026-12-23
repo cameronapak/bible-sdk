@@ -1,6 +1,7 @@
 // Compile-only consumer check, run after building the package declarations.
 import { Effect } from "effect";
 import type { SearchResult } from "@faith-tools/bible-sdk/data";
+import { localSearch } from "@faith-tools/bible-sdk/search";
 import { createScriptureClient, ScriptureError, type ScripturePassage, type ScriptureErrorCode, type VerseOfTheDay } from "@faith-tools/bible-sdk/data";
 import { createScriptureClient as createEffectClient, scripture, type BibleDataProvider, type BibleSource } from "@faith-tools/bible-sdk/data/effect";
 import { createHelloAOProvider } from "@faith-tools/bible-sdk/providers/helloao";
@@ -10,6 +11,19 @@ import { createFetchBibleProvider } from "@faith-tools/bible-sdk/providers/fetch
 import { createBibleApiProvider } from "@faith-tools/bible-sdk/providers/bible-api";
 import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";
 import { createBibleClient } from "@americanbible/api-bible-sdk";
+
+export async function checkOffline() {
+  const { offlineBible } = await import("@faith-tools/bible-sdk/offline");
+  const library = offlineBible({ catalog: "/catalog.json" });
+  const snapshot = await library.open();
+  const client = createScriptureClient(snapshot);
+  const page: SearchResult<"passages"> = await client.search({ query: "love" });
+  const native = createEffectClient(await Effect.runPromise(library.effects.open()));
+  const result: Effect.Effect<SearchResult<"passages">, ScriptureError> = native.search({ query: "love" });
+  // @ts-expect-error Offline editions never silently substitute another translation.
+  client.search({ versionId: "WEB", query: "love" });
+  return { page, result };
+}
 
 export function checkDataTypes(error: unknown) {
   const aoLab = createAOLabProvider();
@@ -51,6 +65,21 @@ export function checkDataTypes(error: unknown) {
   createScriptureClient().search({ query: "hope" });
   // @ts-expect-error Explicit AO Lab has no search.
   native.search({ query: "hope" });
+  const plugin = localSearch({ index: async () => ({}) });
+  const local = createScriptureClient({ search: plugin });
+  const localEffect = createEffectClient({ provider: aoLab, search: plugin });
+  local.search({ query: "hope" }) satisfies Promise<SearchResult<"passages">>;
+  localEffect.search({ query: "hope", versionId: "BSB" }) satisfies Effect.Effect<SearchResult<"passages">, ScriptureError>;
+  // @ts-expect-error Local search covers only the BSB edition.
+  local.search({ query: "hope", versionId: "ENGWEBP" });
+  // @ts-expect-error A verse index does not add media search.
+  localEffect.search({ query: "hope", kind: "images" });
+  // @ts-expect-error There are no pages to resume.
+  local.search({ cursor: "other" });
+  // @ts-expect-error Local results are unpaged.
+  local.search({ query: "hope", pageSize: 10 });
+  // @ts-expect-error The BSB plugin cannot override another provider.
+  createScriptureClient({ provider: youversion, search: plugin });
   // @ts-expect-error fetch.bible has no remote search.
   regular.search({ query: "hope" });
   // @ts-expect-error bible-api.com supports reference lookup only.

@@ -1,0 +1,5 @@
+Package {
+    name: "scripture"
+    version: "0.1.0"
+    entry: "scripture.main"
+}

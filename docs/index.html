@@ -314,7 +314,8 @@ listen.onclick = async () => {
           <div class="stack">
             <p>Read <code>page.items</code> for a single result type. Pass <code>page.nextCursor</code> to fetch more when present. TypeScript preserves the item type across pages.</p>
             <p>YouVersion pages passages, images and videos. Choose <strong>All kinds</strong> for a grouped preview that also includes topics. API.Bible pages keyword matches and returns recognized references in one response.</p>
-            <p>Check <code>client.capabilities.search</code> first. Free Use Bible API, fetch.bible and bible-api.com return <code>unsupported</code> without a request. See <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">all search options</a>.</p>
+            <p>Check <code>client.capabilities.search</code> first. By default, Free Use Bible API, fetch.bible and bible-api.com return <code>unsupported</code> without a request. For AO Lab’s Berean Standard Bible, you can opt into <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">experimental local search</a> with your own index.</p>
+            <p>For offline reading too, the experimental <code>/offline</code> entry installs selected BSB books or the full edition. It builds the index from the same revision it reads. See the <a href="https://github.com/cameronapak/bible-sdk/tree/main/experiments/concordance/studio">offline playground</a> for the generator and browser setup.</p>
           </div>
         </details>
       </section>

@@ -1,0 +1,153 @@
+namespace concordance
+
+// Normalized words separated by spaces, verses by LF. Each hash slot holds
+// offset+1, length and previous row+1. Return (first offset, row gap) pairs.
+@export("index_words")
+pub fn index_words(text: [u8], mut slots: [u32], mut pairs: [u32]) -> u32 {
+    let capacity = slots.len() / 3
+    if capacity == 0 { return 0 }
+    for item in mut slots { item = 0 }
+    let row: u32 = 0
+    let i: u64 = 0
+    let n: u64 = 0
+    while i < text.len() {
+        let start = i
+        let hash: u64 = 0
+        while i < text.len() && text[i] != ' ' && text[i] != '\n' {
+            hash = (hash * 31 + text[i].to_u64()) % 4294967296
+            i += 1
+        }
+        let len = i - start
+        if len == 0 { return 0 }
+        let slot = hash % capacity * 3
+        let probes: u64 = 0
+        while slots[slot] != 0 {
+            let offset = slots[slot].to_u64() - 1
+            if slots[slot + 1].to_u64() == len && text[offset..offset + len].eq(text[start..i]) { break }
+            probes += 1
+            if probes == capacity { return 0 }
+            slot = (slot + 3) % (capacity * 3)
+        }
+        if slots[slot] == 0 {
+            slots[slot] = start.to_u32() + 1
+            slots[slot + 1] = len.to_u32()
+        }
+        let previous = slots[slot + 2]
+        if previous != row + 1 {
+            if n + 2 > pairs.len() { return 0 }
+            pairs[n] = slots[slot] - 1
+            pairs[n + 1] = if previous == 0 { row } else { row + 1 - previous }
+            slots[slot + 2] = row + 1
+            n += 2
+        }
+        if i < text.len() && text[i] == '\n' { row += 1 }
+        i += 1
+    }
+    n.to_u32()
+}
+
+test "resolve collisions, deduplicate and encode row gaps" {
+    let slots: [u32; 6] = [0, 0, 0, 0, 0, 0]
+    let pairs: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    assert index_words(b"a a c\nc\na", mut slots, mut pairs) == 8
+    assert pairs[0] == 0 && pairs[1] == 0 && pairs[2] == 4 && pairs[3] == 0
+    assert pairs[4] == 4 && pairs[5] == 1 && pairs[6] == 0 && pairs[7] == 2
+    assert index_words(b"a b c", mut slots, mut pairs) == 0
+}
+
+// Stagger the rows by half a key. Only adjacent rows can be neighbors.
+priv fn neighbors(a: u8, b: u8) -> bool {
+    let keys = b"qwertyuiopasdfghjkl zxcvbnm"
+    let x = std.bytes.find_byte(keys, 0, keys.len(), a)
+    let y = std.bytes.find_byte(keys, 0, keys.len(), b)
+    if x == keys.len() || y == keys.len() { return false }
+    let left = std.num.min(x, y)
+    let right = std.num.max(x, y)
+    if left / 10 == right / 10 { return right == left + 1 }
+    right == left + 10 || (left % 10 > 0 && right == left + 9)
+}
+
+// Exact, adjacent key, transposition, insertion/deletion, other substitution.
+priv fn rank(word: [u8], query: [u8]) -> u8 {
+    let n = word.len()
+    let m = query.len()
+    if m == 0 || n > m + 1 || m > n + 1 { return 0 }
+    let i: u64 = 0
+    while i < n && i < m && word[i] == query[i] { i += 1 }
+    if i == n && i == m { return 5 }
+    if m < 3 { return 0 }
+    if n != m {
+        let longer = if n > m { word } else { query }
+        let shorter = if n > m { query } else { word }
+        if longer[i + 1..].eq(shorter[i..]) { return 2 }
+        return 0
+    }
+    if word[i + 1..].eq(query[i + 1..]) {
+        if neighbors(word[i], query[i]) { return 4 }
+        return 1
+    }
+    if i + 1 < n && word[i] == query[i + 1] && word[i + 1] == query[i]
+        && word[i + 2..].eq(query[i + 2..]) { return 3 }
+    0
+}
+
+@export("rank_words")
+pub fn rank_words(words: [u8], query: [u8], mut scores: [u8]) {
+    let start: u64 = 0
+    for score in mut scores {
+        if start >= words.len() {
+            score = 0
+        } else {
+            let end = std.bytes.find_byte(words, start, words.len(), '\n')
+            score = rank(words[start..end], query)
+            start = end + 1
+        }
+    }
+}
+
+test "rank a single keyboard slip above a distant substitution" {
+    assert rank(b"jesus", b"jesus") == 5
+    assert rank(b"jesus", b"jesys") == 4
+    assert rank(b"jesus", b"jesjs") == 4
+    assert rank(b"jesus", b"jeszu") == 0
+    assert rank(b"jesus", b"jesua") == 4
+    assert rank(b"jesus", b"jesux") == 4
+    assert rank(b"jesus", b"jesup") == 1
+    assert rank(b"jesus", b"jesusx") == 2
+    assert rank(b"jesus", b"jsus") == 2
+    assert rank(b"jesus", b"jeuss") == 3
+    assert rank(b"is", b"it") == 0
+}
+
+// One flag per LF-delimited verse. A short output buffer requests a prefix.
+@export("search_verses")
+pub fn search_verses(text: [u8], query: [u8], mut hits: [u8]) -> u32 {
+    let start: u64 = 0
+    let count: u32 = 0
+    for hit in mut hits {
+        hit = 0
+        if start < text.len() {
+            let end = std.bytes.find_byte(text, start, text.len(), '\n')
+            if query.len() > 0 && std.bytes.find(text, start, end, query) < end {
+                hit = 1
+                count += 1
+            }
+            start = end + 1
+        }
+    }
+    count
+}
+
+test "count matching verses once, including the last without a newline" {
+    let hits: [u8; 4] = [9, 9, 9, 9]
+    assert search_verses(b"joy joy\n\nJoy\njoy", b"joy", mut hits) == 2
+    assert hits[0] == 1 && hits[1] == 0 && hits[2] == 0 && hits[3] == 1
+}
+
+test "no cross-verse or empty matches, no stale flags" {
+    let hits: [u8; 2] = [1, 1]
+    assert search_verses(b"a\nb", b"a\nb", mut hits) == 0
+    assert hits[0] == 0 && hits[1] == 0
+    assert search_verses(b"ab", b"", mut hits) == 0
+    assert search_verses(b"x\nx\nx", b"x", mut hits) == 2
+}

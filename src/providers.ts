@@ -396,7 +396,8 @@ export type AOLabOptions = {
   baseUrl?: string;
 };
 
-function aoLab({ baseUrl }: AOLabOptions = {}) {
+// A snapshot supplies the same chapter payloads without changing the passage renderer.
+export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: string, book: string, chapter: number) => Effect.Effect<unknown, ScriptureError>) {
   const cache = requestCache();
   const endpoint = baseUrl === undefined ? "https://bible.helloao.org/api" : providerBaseUrl(baseUrl);
   const helloaoGet = (operation: string, url: string) => {
@@ -414,7 +415,8 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
   const selection = (versionId: string, passageId: string) => passageChapters(passageId, versionId, (book, number) =>
     cache.get(JSON.stringify(["chapter", versionId, book, number]), () => Effect.gen(function*() {
       const url = chapterUrl(versionId, book, number);
-      const result = yield* helloaoGet("helloao.chapter", url).pipe(Effect.flatMap(helloaoChapter));
+      const payload = storedChapter ? storedChapter(versionId, book, number) : helloaoGet("helloao.chapter", url);
+      const result = yield* payload.pipe(Effect.flatMap(helloaoChapter));
       if (result.translation.id !== versionId || (result.book.id !== undefined && result.book.id !== book)
         || (result.chapter.number !== undefined && result.chapter.number !== number)) {
         return yield* new ScriptureError({ code: "invalid_response", message: "Free Use Bible API returned a different edition, book or chapter." });

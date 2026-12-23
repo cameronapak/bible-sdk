@@ -1,0 +1,133 @@
+@import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/button-group";
+@import "../../../src/segmented.css";
+@import "@faith-tools/sensible-ui/code/css";
+@import "@faith-tools/sensible-ui/spinner";
+@import "../../../src/site.css";
+
+[hidden] { display: none !important; }
+:root, :root.dark {
+  --font-sans: "Geist Variable", system-ui;
+  --primary: var(--foreground);
+  --primary-foreground: var(--sheet);
+  --accent: var(--tint);
+  --muted: var(--tint);
+  --card: var(--sheet);
+  --bar: 58px;
+  scroll-padding-top: calc(var(--bar) + 14px);
+}
+body { margin: 0; background: var(--sheet); }
+header, .brand, nav, form, .row, label { display: flex; align-items: center; gap: 8px; }
+header { position: sticky; top: 0; z-index: 3; padding-inline: 3vw; height: var(--bar); border-bottom: 1px solid var(--border); background: var(--sheet); font-size: 14px; }
+header a { text-decoration: none; color: inherit; }
+header span { display: none; margin-right: auto; color: var(--sub); }
+header span::before { content: "/"; padding-right: 10px; opacity: .5; }
+svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; width: 17px; }
+.brand { margin-right: auto; gap: 5px; font-size: 17px; letter-spacing: -.05em; font-weight: 650; }
+.brand svg { width: 27px; }
+button { min-height: 44px; border-radius: 12px; }
+#inspect { padding-inline: 10px; }
+#inspect[aria-expanded=true] { background: var(--tint); }
+:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+main { display: grid; grid-template-columns: minmax(0,1fr); }
+#reader { width: min(90%, 660px); margin-inline: auto; padding-block: 18px 72px; }
+nav { gap: 20px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }
+nav button { padding: 0; background: transparent; color: var(--sub); border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+nav [aria-pressed=true] { color: inherit; border-color: currentColor; }
+#network { margin-left: auto; text-align: right; }
+h1 { margin: 0; font-size: clamp(28px, 3vw, 38px); font-weight: 600; letter-spacing: -.055em; }
+h2 { margin: 0; font-size: 20px; letter-spacing: -.035em; }
+form { flex-direction: row; margin: 16px 0 6px; }
+form input[type=search] { flex: 1; min-width: 0; height: 46px; border-radius: 12px; font-size: 16px; }
+#address { margin: 16px 0 6px; --popover: var(--sheet); --popover-foreground: var(--foreground); }
+#address::part(input) { height: 46px; font-size: 16px; border-radius: 12px; }
+#address::part(option) { min-height: 44px; box-sizing: border-box; }
+#jump { width: 100%; margin-block: 6px; }
+p, small { margin: 0; font-size: 13px; color: var(--sub); font-weight: 400; letter-spacing: normal; overflow-wrap: anywhere; }
+p a { color: inherit; text-underline-offset: 3px; }
+label { font-size: 14px; cursor: pointer; min-height: 44px; }
+.row { justify-content: space-between; flex-wrap: wrap; }
+[data-variant=link] { color: inherit; padding: 0; text-underline-offset: 3px; }
+#scope { margin-bottom: 12px; }
+#coverage { flex: 1; }
+#prompt, #reading, #results { padding-block: 24px; border-top: 1px solid var(--border); }
+#prompt p { font-size: 15px; margin-bottom: 14px; }
+#edition { margin-left: 6px; }
+#text { color: inherit; margin: 16px 0 24px; padding: 0; border: 0; font: clamp(21px, 2vw, 26px)/1.6 Georgia, serif; overflow-wrap: anywhere; }
+#text .scripture-verse-number { font: 550 .6em/0 var(--font-sans); vertical-align: super; color: var(--sub); }
+#text .scripture-break { height: .625em; }
+#text .scripture-heading { display: block; margin: 1em 0 .5em; font: 600 .78em/1.4 var(--font-sans); }
+#text .scripture-poetry { display: block; padding-inline-start: calc(var(--indent) * 1.5em); }
+#text .scripture-subtitle { display: block; margin-block: .5em; font: italic .9em/1.5 Georgia, serif; color: inherit; }
+#study-hint { margin-top: 6px; }
+#text .word { cursor: pointer; border-radius: 3px; }
+#text .word.current { background: color-mix(in srgb, #e5ad35 32%, transparent); }
+#study { position: fixed; inset: auto; margin: 0; max-width: calc(100vw - 16px); border: 1px solid var(--border); background: var(--foreground); color: var(--sheet); box-shadow: 0 4px 14px #0002; }
+#study:not(:popover-open) { display: none; }
+#notes, #chapter, #compare, #timings:not(:empty) { margin-top: 16px; }
+#notes p { margin: 0 0 12px; font-size: 15px; }
+#corrections { justify-content: flex-start; }
+#hits { display: grid; margin: 12px 0; }
+#hits button { display: grid; justify-content: start; height: auto; padding: 16px 8px; border-bottom: 1px solid var(--border); border-radius: 0; white-space: normal; text-align: left; }
+#hits span { font: 18px/1.5 Georgia, serif; }
+#quick { margin-top: 14px; }
+#next { margin-left: auto; }
+#inspector { min-width: 0; position: fixed; inset: var(--bar) 0 0; z-index: 2; background: var(--background); padding: 18px 5vw 40px; overflow: auto; overscroll-behavior: contain; }
+body:has(#reader[inert]) { overflow: hidden; }
+#inspector > .segmented, #done { width: 100%; }
+#inspector > .segmented button, #quick button, #picker .row:last-child button { flex: 1; }
+#inspector section, #done, #snippet .segmented, #example { margin-top: 22px; }
+#inspector h2 { margin-bottom: 6px; }
+progress { accent-color: var(--foreground); height: 6px; width: 100%; display: block; }
+#storage { margin: 14px 0 18px; }
+#quick button, #picker button, #library [data-variant=ghost] { padding-inline: 10px; }
+#library [data-variant=ghost] { padding-inline: 4px; font-size: 13px; }
+details { margin-top: 18px; border-block: 1px solid var(--border); }
+summary { padding-block: 15px; font-size: 14px; font-weight: 550; }
+details[open] { padding-bottom: 16px; }
+#picker[open] summary { padding-bottom: 2px; }
+#books { background: var(--sheet); max-height: min(38dvh, 360px); overflow: auto; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 12px; }
+#books label { padding: 4px 12px; }
+#books label:has(:checked) { background: var(--tint); }
+#books small { margin-left: auto; text-align: right; }
+#revision, #update { margin-top: 10px; }
+#inspector sensible-code { border: none; background: transparent; box-shadow: none; --code-surface: transparent; }
+#inspector pre { padding: 12px 0; font-size: 13px; line-height: 1.65; }
+#status:not(:empty) { color: inherit; margin-block: 14px; font-size: 14px; }
+#progress progress { flex: 1; min-width: 0; }
+#progress, #retry { margin-bottom: 16px; }
+@media (hover: hover) and (pointer: fine) {
+  header a:hover { text-decoration: underline; }
+  header button:hover, #books label:hover { background: var(--tint); }
+  nav button:hover { color: inherit; border-color: currentColor; }
+}
+#prompt .row, #examples .row { justify-content: start; margin: 12px 0; }
+#prompt small { display: block; }
+#examples { border-top: 1px solid var(--border); padding-top: 22px; }
+#about { padding-inline: 8px; }
+#brief { font-size: 14px; line-height: 1.55; }
+#brief h2 { font-size: 25px; line-height: 1.15; margin-block: 8px 12px; }
+#brief h3 { margin: 22px 0 6px; font-size: 17px; letter-spacing: -.03em; }
+#brief p, #brief li { font-size: inherit; margin: 0 0 10px; color: var(--sub); }
+#brief strong, #brief li::marker { color: var(--foreground); font-weight: 600; }
+#brief ol { padding-left: 20px; margin: 20px 0; }
+#brief table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#brief :is(th,td) { padding: 8px 0; text-align: right; border-bottom: 1px solid var(--border); }
+#brief :is(th,td):first-child { text-align: left; }
+#brief details { margin-top: 0; border-top: none; }
+#hits mark { background: color-mix(in srgb, #e5ad35 32%, transparent); color: inherit; border-radius: 3px; }
+@media (width <= 820px) {
+  #prompt .row button { width: 100%; }
+  #inspector > .segmented button { padding-inline: 5px; }
+}
+@media (width < 380px) { #inspect { font-size: 0; gap: 0; } }
+@media (width > 820px) {
+  #about { display: none; }
+  :root, :root.dark { --bar: 64px; }
+  header span { display: block; }
+  .brand { margin: 0; font-size: 19px; gap: 10px; }
+  main:has(#inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(372px, 38vw, 530px); }
+  #reader { width: min(86%, 660px); padding-top: clamp(28px, 5vh, 64px); }
+  #inspector { position: sticky; top: var(--bar); height: calc(100dvh - var(--bar)); padding: 24px; border-left: 1px solid var(--border); }
+  #done { display: none; }
+}

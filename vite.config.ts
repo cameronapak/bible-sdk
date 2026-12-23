@@ -40,6 +40,8 @@ export default defineConfig(({ mode, command }) => ({
                 // Keep the root re-export separate from component initialization.
                 find: "src/find.ts",
                 "data/effect": "src/data-effect.ts",
+                search: "src/local-search.ts",
+                offline: "src/offline.ts",
                 "ui/effect": "src/ui-effect.ts",
                 "providers/ao-lab": "src/providers/ao-lab.ts",
                 "providers/helloao": "src/providers/helloao.ts",
