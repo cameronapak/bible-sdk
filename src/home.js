@@ -198,18 +198,36 @@ project.onchange = () => {
 
 for (const button of document.querySelectorAll("[data-copy]")) {
   const message = document.querySelector(`output[for="${button.dataset.copy}"]`);
+  const source = document.getElementById(button.dataset.copy);
+  const isGuide = source.id === "guide";
+  let pending = false;
+  let manual = false;
   let timer;
   button.onclick = async () => {
-    const source = document.getElementById(button.dataset.copy);
-    try {
-      await navigator.clipboard.writeText(source.textContent.trim().replace(/\s+/g, " "));
-      message.textContent = "Copied";
-    } catch {
-      if (source.id === "guide" && agentPreview.hidden) previewButton.click();
-      window.getSelection().selectAllChildren(source);
-      message.textContent = source.id === "guide" ? "Copy manually" : "Selected. Copy manually.";
-    }
+    if (pending) return;
     clearTimeout(timer);
+    if (!manual) {
+      pending = true;
+      try {
+        await navigator.clipboard.writeText(source.textContent.trim().replace(/\s+/g, " "));
+        message.textContent = "Copied";
+      } catch {
+        manual = true;
+        // A delayed permission response must not expand the preview under the pointer.
+        if (isGuide && agentPreview.hidden) {
+          message.textContent = "Select to copy";
+          return;
+        }
+      } finally {
+        pending = false;
+      }
+    }
+    if (manual) {
+      if (isGuide && agentPreview.hidden) previewButton.click();
+      window.getSelection().selectAllChildren(source);
+      message.textContent = isGuide ? "Copy manually" : "Selected. Copy manually.";
+      manual = false;
+    }
     timer = setTimeout(() => (message.textContent = ""), 2000);
   };
 }
