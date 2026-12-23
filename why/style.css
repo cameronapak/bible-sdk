@@ -1,9 +1,11 @@
 @import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/button";
 @import "../src/site.css";
 
 :root, :root.dark {
   --font-sans: "Geist Variable", system-ui;
   --primary: var(--foreground);
+  --primary-foreground: var(--background);
   --accent: var(--tint);
 }
 body { margin: 0; }
@@ -37,6 +39,29 @@ bible-sdk-passage::part(citation), bible-sdk-passage::part(attribution), bible-s
   font: 15px/1.6 var(--font-sans);
 }
 bible-sdk-passage small { display: block; }
+.psalm { margin: 1.6em 0; padding-block: 22px; border-block: 1px solid var(--border); }
+.psalm figcaption, .psalm .controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.psalm figcaption, .psalm small { color: var(--sub); font: 15px/1.5 var(--font-sans); }
+.readers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 18px 0 22px; }
+.readers button { --paper: var(--background); padding: 6px 0; height: auto; min-height: 44px; border-radius: 14px; color: var(--sub); background: var(--paper); }
+.readers button:hover { --paper: var(--tint); color: var(--foreground); }
+.readers button[aria-pressed=true] { --paper: var(--tint); color: var(--foreground); box-shadow: inset 0 0 0 1.5px currentColor; }
+.readers button svg { width: min(100%, 72px); height: auto; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+/* Share the tallest verse and credit rows so the controls stay put, even on the blank page. */
+.translations { display: grid; row-gap: 14px; }
+.translations > div { display: grid; grid-area: 1 / 1 / 4 / 2; grid-template-rows: subgrid; }
+.translations [inert] { visibility: hidden; }
+.translations a { transition: none; }
+.translations blockquote, .translations .blank {
+  margin: 0;
+  padding-left: .72em;
+  border-left: 2px solid var(--foreground);
+  font: clamp(21px, 5.75vw, 34px)/1.35 Georgia, serif;
+  letter-spacing: -.02em;
+}
+.psalm .controls { margin-top: 22px; flex-wrap: wrap; }
+.psalm .controls button { border-radius: 999px; min-height: 44px; padding-inline: 20px; }
+.psalm .next { min-width: 148px; }
 .goals { margin: 1.6em 0; padding-block: 22px; border-block: 1px solid var(--border); font-size: 16px; line-height: 1.45; color: var(--sub); }
 .goals figcaption strong { display: block; color: var(--foreground); font-size: 20px; letter-spacing: -.03em; margin-bottom: 4px; }
 .goals dl { display: grid; grid-template-columns: 1fr 1.4fr 1.2fr; gap: 20px; margin: 24px 0 0; }
@@ -45,7 +70,26 @@ bible-sdk-passage small { display: block; }
 @keyframes spread {
   from { transform: scale(.74); opacity: .3; }
 }
+@keyframes gesture {
+  42% { transform: var(--gesture); }
+}
+@keyframes wave {
+  30% { transform: rotate(-19deg); }
+  65% { transform: rotate(7deg); }
+}
+.readers [aria-pressed=true] .shepherd-head { transform: translateY(2px) rotate(29deg); }
+.readers [aria-pressed=true] .shepherd-arm { transform: rotate(43deg); }
 @media (prefers-reduced-motion: no-preference) {
+  .shepherd-head, .shepherd-arm { transition: transform 240ms ease-out; }
+  .readers [aria-pressed=true] {
+    .nod { --gesture: translateY(2px) rotate(9deg); }
+    .step { --gesture: rotate(17deg); }
+    .lift { --gesture: translateY(-3px); }
+    :is(.nod, .step, .lift) { animation: gesture 480ms ease-in-out; }
+    .wave { animation: wave 600ms ease-in-out; }
+    .shepherd-head { transition: transform 820ms 90ms ease-in-out; }
+    .shepherd-arm { transition: transform 680ms ease-in-out; }
+  }
   .art > g:first-child {
     transform-origin: 230px 198px;
     animation: spread 900ms cubic-bezier(.22, .61, .36, 1);
