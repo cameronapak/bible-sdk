@@ -8,6 +8,15 @@ import { componentEdition, providerDefaults, type BibleProvider, type ProviderOp
 export const BIBLE_SDK_AUDIO_TAG = "bible-sdk-audio";
 export const audioAttributes = ["layout", "skip-buttons", "recording-id", "narrator-picker", "show-narrator", "narrator-name"];
 
+// Hugeicons Free (MIT): Play, Pause, GoBackward15Sec and GoForward15Sec.
+const PLAY = "M18.8906 12.846C18.5371 14.189 16.8667 15.138 13.5257 17.0361C10.296 18.8709 8.6812 19.7884 7.37983 19.4196C6.8418 19.2671 6.35159 18.9776 5.95624 18.5787C5 17.6139 5 15.7426 5 12C5 8.2574 5 6.3861 5.95624 5.42132C6.35159 5.02245 6.8418 4.73288 7.37983 4.58042C8.6812 4.21165 10.296 5.12907 13.5257 6.96393C16.8667 8.86197 18.5371 9.811 18.8906 11.154C19.0365 11.7084 19.0365 12.2916 18.8906 12.846Z";
+const PAUSE = "M4 7C4 5.58579 4 4.87868 4.43934 4.43934C4.87868 4 5.58579 4 7 4C8.41421 4 9.12132 4 9.56066 4.43934C10 4.87868 10 5.58579 10 7V17C10 18.4142 10 19.1213 9.56066 19.5607C9.12132 20 8.41421 20 7 20C5.58579 20 4.87868 20 4.43934 19.5607C4 19.1213 4 18.4142 4 17V7ZM14 7C14 5.58579 14 4.87868 14.4393 4.43934C14.8787 4 15.5858 4 17 4C18.4142 4 19.1213 4 19.5607 4.43934C20 4.87868 20 5.58579 20 7V17C20 18.4142 20 19.1213 19.5607 19.5607C19.1213 20 18.4142 20 17 20C15.5858 20 14.8787 20 14.4393 19.5607C14 19.1213 14 18.4142 14 17V7Z";
+// Mirror the arrow, never the digits.
+const SKIP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M12 5L10.8961 3.45459C10.4851 2.87911 10.2795 2.59137 10.4093 2.32411C10.5391 2.05684 10.8689 2.04153 11.5286 2.01092C11.6848 2.00367 11.842 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 8.72836 3.57111 5.82368 6 3.99927"/>
+  <path d="M8 10.9997C8.528 10.5797 9.008 9.8871 9.308 10.0157C9.608 10.1442 9.512 10.5677 9.512 11.2277C9.512 11.8877 9.512 14.6804 9.512 16.0037M16 10H13.3595C13.1212 10 12.916 10.1682 12.8692 10.4019L12.504 12.504C13.14 12.24 13.4607 12.1429 14.1766 12.1429C15.2126 12.1429 16.104 12.78 16.002 14.1C16.02 15.66 14.76 16.02 14.1766 16C13.5931 15.98 12.66 16.2 12.5 15"/>
+</svg>`;
+
 const styles = `
 :host { display:block; color-scheme:inherit; }
 :host([theme=dark]) { color-scheme:dark; }
@@ -42,7 +51,9 @@ svg { flex:none; width:2.75rem; height:auto; color:var(--accent); }
 select { border:1px solid var(--line); background:var(--sheet); max-width:100%; min-height:1.875rem; }
 .voice { min-width:4.5rem; max-width:min(9rem,100%); }
 .voice:empty { visibility:hidden; }
-.skip { min-height:2rem; }
+.skip { width:2.25rem; height:2.25rem; padding:0; justify-content:center; }
+.skip svg { width:1.5rem; color:inherit; }
+.forward path:first-child { transform-origin:center; transform:scaleX(-1); }
 .skip:disabled { opacity:.5; }
 small, .seek { color:var(--sub); font-size:.8125rem; font-weight:400; }
 small { display:block; white-space:pre-wrap; }
@@ -104,13 +115,14 @@ export class ScriptureAudio extends LocalizedElement {
             <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
             <circle class="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
             <circle cx="22" cy="22" r="18" fill="var(--scripture-audio-face,var(--ink))"/>
-            <path fill="var(--scripture-audio-glyph,var(--sheet))"/>
+            <path transform="translate(10 10)" fill="var(--scripture-audio-glyph,var(--sheet))"/>
           </svg>
           <span><span class="name"></span> <span class="badge"></span><small id="narrator"></small></span>
         </button>
         <div class="controls">
           <select class="voice"></select>
-          <button type="button" class="skip" dir="ltr">↶ 15</button><button type="button" class="skip" dir="ltr">15 ↷</button>
+          <button type="button" class="skip">${SKIP}</button>
+          <button type="button" class="skip forward">${SKIP}</button>
           <select class="speed" dir="ltr">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>
         </div>
       </div>
@@ -307,7 +319,7 @@ export class ScriptureAudio extends LocalizedElement {
     this.toggle.disabled = this.state === "loading" || this.state === "unavailable";
     this.toggle.classList.toggle("loading", this.state === "loading");
     this.toggle.setAttribute("aria-label", `${action} ${name}${whole ? `, ${m["audio.whole"]}` : ""}`);
-    this.toggle.querySelector("path")!.setAttribute("d", playing ? "M16 15h4v14h-4zM24 15h4v14h-4z" : "M17 14l13 8-13 8z");
+    this.toggle.querySelector("path")!.setAttribute("d", playing ? PAUSE : PLAY);
     this.toggle.querySelector(".name")!.textContent = this.state === "ready" || this.state === "loading" ? name : `${name} · ${action}`;
     const badge = this.toggle.querySelector<HTMLElement>(".badge")!;
     badge.hidden = !whole;
