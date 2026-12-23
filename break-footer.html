@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Break: Bible SDK footer</title>
+  <link rel="stylesheet" href="/src/home.css" />
+  <style>
+    body { padding-bottom: 80px; }
+    aside { position: fixed; bottom: 12px; left: 50%; translate: -50% 0; background: #ddd; padding: 4px; border-radius: 24px; font: 14px system-ui; white-space: nowrap; color: #222; }
+    aside a { display: inline-block; padding: 9px 12px; text-decoration: none; }
+    aside [aria-current] { background: white; border-radius: 20px; }
+  </style>
+  <div class="wrap"></div>
+  <aside><a href="?data=demo">Demo data</a><a href="?data=worst">Worst case</a></aside>
+  <script type="module">
+    import home from "./index.html?raw";
+
+    const worst = new URLSearchParams(location.search).get("data") === "worst";
+    document.querySelectorAll("aside a")[Number(worst)].setAttribute("aria-current", "page");
+    const page = new DOMParser().parseFromString(home, "text/html");
+    const footer = page.querySelector("footer");
+    if (worst) {
+      const labels = [
+        "Aleksandra Wiśniewska-Kowalczyk", "faith.tools",
+        "Entwicklerdokumentation", "Composants pour navigateur", "探索", "تخصيص",
+        "GitHub", "@faith-tools/bible-sdk", "Veröffentlichungshinweise", "Signaler un problème",
+        "MIT-0", "Traductions de la Bible et autorisations de publication", "Drittanbieterbibliotheken",
+      ];
+      footer.querySelectorAll("a:not(.brand, :has(img))").forEach((link, i) => {
+        link.firstChild.textContent = labels[i];
+      });
+    }
+    const mark = page.querySelector(".brand svg");
+    mark.setAttribute("hidden", "");
+    document.querySelector(".wrap").append(mark, footer);
+  </script>
+</html>

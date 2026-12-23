@@ -184,16 +184,18 @@ sensible-code {
 
 details { border: 0; cursor: default; }
 details p { max-width: 72ch; margin-bottom: 12px; }
-footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 28px; padding: 28px 0 38px; font-size: 14px; }
+footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 28px; padding: 28px 0 38px; font-size: 14px; overflow-wrap: anywhere; }
 footer .brand { display: inline-flex; min-height: 44px; text-decoration: none; }
 footer p { max-width: 34ch; margin-top: 8px; }
 footer nav { flex-direction: column; align-items: flex-start; gap: 0; }
 footer strong { line-height: 44px; }
 footer nav a { color: var(--sub); font-weight: 400; }
 footer p a,
-.license small a { text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.license small a { text-decoration: underline; text-underline-offset: 3px; }
+.license small a:first-child { white-space: nowrap; }
 .license { grid-column: 1 / -1; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-top: 24px; }
-.license img { display: block; }
+.license > a { max-width: 100%; }
+.license img { display: block; max-width: 100%; height: auto; }
 .license small { font-size: 13px; }
 #agents { margin: 12px 0; }
 output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
@@ -237,7 +239,7 @@ output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
   .verse { width: 100%; }
   .verse .art { max-height: 182px; }
   .verse small { text-wrap: balance; }
-  footer { grid-template-columns: 1fr 1fr; gap: 18px 12px; padding: 12px 0 24px; }
+  footer { grid-template-columns: repeat(auto-fit, minmax(clamp(40%, 130px, 100%), 1fr)); gap: 18px 12px; padding: 12px 0 24px; }
   .identity { grid-column: 1 / -1; }
 }
 
