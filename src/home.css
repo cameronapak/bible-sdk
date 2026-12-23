@@ -183,7 +183,7 @@ sensible-code {
 .panel pre code { font-size: 13px; }
 
 details { border: 0; cursor: default; }
-details p { max-width: 72ch; margin-bottom: 12px; }
+details p { max-width: 72ch; line-height: 1.6; overflow-wrap: anywhere; }
 footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 28px; padding: 28px 0 38px; font-size: 14px; overflow-wrap: anywhere; }
 footer .brand { display: inline-flex; min-height: 44px; text-decoration: none; }
 footer p { max-width: 34ch; margin-top: 8px; }
@@ -273,10 +273,11 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .status { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
 .explore p { font-size: 14px; }
 #agents { border-block: 1px solid var(--border); border-radius: 0; }
-#agents summary { min-height: 52px; }
-#agents button { margin-right: 12px; vertical-align: middle; }
-#agents a { font-size: 14px; }
-#agents output { box-sizing: content-box; min-height: 1lh; }
+#agents summary { min-height: 52px; align-items: center; }
+#agents code { font: 0.92em var(--font-mono); color: var(--foreground); }
+#agents .actions { gap: 16px; }
+#agents a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+#agents output { min-height: 1lh; margin-top: 6px; }
 .steps a, .setup-guides a { display: flex; align-items: center; min-height: 44px; }
 .verse blockquote { min-height: 2.65em; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
