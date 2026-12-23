@@ -158,10 +158,10 @@ it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s lo
   expect(passage.shadowRoot?.querySelector("section")?.lang).toBe("en");
   expect(passage.shadowRoot?.querySelector("bdi")?.lang).toBe("en");
   const attribution = passage.shadowRoot!.querySelector('[part="attribution"]')!;
-  expect(attribution.textContent).toBe("Berean Standard Bible · AO Lab");
+  expect(attribution.textContent).toBe("Berean Standard Bible · Free Use Bible API");
   expect([...attribution.querySelectorAll("a")].map((a) => [a.textContent, a.href])).toEqual([
     ["Berean Standard Bible", "https://berean.bible/"],
-    ["AO Lab", "https://bible.helloao.org/docs/"],
+    ["Free Use Bible API", "https://bible.helloao.org/docs/"],
   ]);
   expect(passage.shadowRoot?.querySelector("link")).toBeNull();
 });
@@ -185,7 +185,7 @@ it("reorders safe credits and relabels notes across shadow hosts without another
   const credit = () => root.querySelector('[part="attribution"]')?.textContent;
   const description = () => root.querySelector(".scripture-provider a")?.getAttribute("aria-description");
   await vi.waitFor(() => expect(description()).toBe("Proveedor del texto bíblico"));
-  expect(credit()).toBe("Edition · AO Lab");
+  expect(credit()).toBe("Edition · Free Use Bible API");
   const note = root.querySelector("button")!;
   expect(note.getAttribute("aria-label")).toBe("Nota sobre Juan <img> 3:16");
   host.lang = "ja";
@@ -197,11 +197,11 @@ it("reorders safe credits and relabels notes across shadow hosts without another
   passage.lang = "ar";
   passage.messages = { "attribution.via": "{provider} {provider}" };
   await vi.waitFor(() => expect(description()).toBe("مزوّد النص الكتابي"));
-  expect(credit()).toBe("Edition · AO Lab");
+  expect(credit()).toBe("Edition · Free Use Bible API");
   expect(root.querySelector(".scripture-root")?.getAttribute("dir")).toBe("rtl");
   expect(root.querySelector("section")?.dir).toBe("ltr");
   passage.messages = { "attribution.via": "{provider} <img> {translation}" };
-  await vi.waitFor(() => expect(credit()).toBe("AO Lab <img> Edition"));
+  await vi.waitFor(() => expect(credit()).toBe("Free Use Bible API <img> Edition"));
   expect(root.querySelector("img")).toBeNull();
   expect([...root.querySelectorAll("a")].map(a => a.href)).toEqual(["https://bible.helloao.org/docs/", "https://example.org/"]);
   expect(paths).toHaveLength(1);

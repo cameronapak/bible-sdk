@@ -133,7 +133,7 @@ export type VerseOfTheDayOptions = {
   versionId?: string;
   /** YYYY-MM-DD. Defaults to the runtime's local calendar date when executed. */
   date?: string;
-  /** Explicitly use AO Lab's reference calendar with "ao-lab". The "helloao" input is a deprecated alias. */
+  /** Explicitly use the Free Use Bible API's reference calendar with "ao-lab". The "helloao" input is a deprecated alias. */
   calendarSource?: "provider" | "ao-lab" | "helloao";
 };
 

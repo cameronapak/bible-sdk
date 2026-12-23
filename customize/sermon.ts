@@ -12,10 +12,10 @@ const sample: BibleProvider = {
       html: `<span class="scripture-verse" data-scripture-passage-id="JHN.3.16"><sup class="scripture-verse-number">16</sup> <span class="scripture-jesus">${john316[0]}</span>${john316[1]}${note}${john316[2]}</span>`,
       containerAttributes: { class: "scripture-bible", lang: "en" },
       version: { id: "BSB", abbreviation: "BSB", title: "Berean Standard Bible" },
-      attribution: "Berean Standard Bible · AO Lab",
+      attribution: "Berean Standard Bible · Free Use Bible API",
       credit: {
         editionHtml: '<a data-credit="translation" href="https://berean.bible/">Berean Standard Bible</a>',
-        providerHtml: '<a data-credit="provider" href="https://bible.helloao.org/docs/">AO Lab</a>', inline: true,
+        providerHtml: '<a data-credit="provider" href="https://bible.helloao.org/docs/">Free Use Bible API</a>', inline: true,
       },
     };
   },

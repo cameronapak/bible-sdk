@@ -114,7 +114,7 @@ function addReadings() {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     const source = document.createElement("small");
-    source.textContent = "Load from AO Lab";
+    source.textContent = "Load from the Free Use Bible API";
     summary.append(row.textContent!, source);
     details.append(summary);
     details.ontoggle = async () => {
@@ -145,7 +145,7 @@ const translation = document.getElementById("translation")!;
 let versionId = "BSB";
 let passageId = "JHN.3.16";
 let revision = 0;
-response.textContent = "Choose Read to inspect the live AO Lab response.";
+response.textContent = "Choose Read to inspect the live Free Use Bible API response.";
 
 function passageCode() {
   if (address.ariaInvalid === "true") return;
@@ -196,7 +196,7 @@ function display(passage: ScripturePassage) {
     }
   }
   const rules = passage.licenses[0]?.restrictions;
-  const guidance = [rules?.publicDomain === true ? "AO Lab lists this edition as public domain." : "Check the publisher’s license for this edition."];
+  const guidance = [rules?.publicDomain === true ? "Free Use Bible API lists this edition as public domain." : "Check the publisher’s license for this edition."];
   for (const [key, label] of [["commercialUse", "Commercial use"], ["derivatives", "Adaptations"]]) {
     if (rules?.[key] === "allowed") guidance.push(`${label}: allowed by the listed license.`);
     if (rules?.[key] === "not-allowed") guidance.push(`${label}: not allowed by the listed license.`);
@@ -226,7 +226,7 @@ async function lookup() {
   }
   passageId = parsed.id;
   passageCode();
-  status.textContent = "Reading from AO Lab…";
+  status.textContent = "Reading from the Free Use Bible API…";
   const { createScriptureClient, ScriptureError } = await import("../src/data");
   if (current !== revision) return;
   try {

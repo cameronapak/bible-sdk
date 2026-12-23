@@ -1,4 +1,4 @@
-# AO Lab Free Use Bible API: OpenAPI subset
+# Free Use Bible API: OpenAPI subset
 
 **Verdict: AO Lab works for open-source Effect clients.** AO Lab publishes an official OpenAPI 3.1 document, its source is MIT licensed, the API needs no key, and its terms allow caching, storage, and redistribution. `openapi.json` here is a verbatim subset of that document. It covers only the four HTTP operations Bible SDK's AO Lab adapter calls. **Treat it as a guide, not a strict validator:** every live response sampled on 2026-12-22 includes fields the official schemas reject.
 
@@ -80,7 +80,7 @@ The API has no accounts, keys, or tokens, and the spec has no security schemes. 
 
 ## Attribution follows each translation
 
-The terms let anyone "access, download, cache, store, analyze, modify, combine, publish, redistribute, and commercially use" API content, subject only to the license notice on each resource. Anyone who changes a translation's wording must give their version a different name. AO Lab asks no credit for itself, but Bible SDK adds "Source: AO Lab Free Use Bible API" by choice.
+The terms let anyone "access, download, cache, store, analyze, modify, combine, publish, redistribute, and commercially use" API content, subject only to the license notice on each resource. Anyone who changes a translation's wording must give their version a different name. AO Lab asks no credit for itself, but Bible SDK adds "Source: Free Use Bible API" by choice.
 
 Per-translation rights arrive in `ApiTranslation`: `licenseUrl`, `licenseNotice` (the spec says to display it with the text), `licenseNotes`, and the structured `license` object (`attribution`, `commercialUse`, `derivatives`, `copyleft`, `publicDomain`). In the 2026-12-22 catalog, 296 of 1,530 translations carry a `licenseNotice` and 1,513 carry a `license` object. The adapter shows `licenseNotice` (or the name and license URL) plus `website`, passes `license` through as `licenses[].restrictions`, and passes `licenseNotes` through as an instruction.
 

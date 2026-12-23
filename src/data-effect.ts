@@ -65,11 +65,11 @@ export const scripture = {
     const source = yield* BibleSource;
     const id = yield* version(source, versionId);
     yield* Schema.decodeUnknownEffect(Schema.Literals(["provider", "ao-lab", "helloao"]))(calendarSource).pipe(
-      Effect.mapError((cause) => new ScriptureError({ code: "unsupported", message: "Select the provider's calendar or AO Lab's calendar with calendarSource: 'ao-lab'.", cause })),
+      Effect.mapError((cause) => new ScriptureError({ code: "unsupported", message: "Select the provider's calendar or the Free Use Bible API's calendar with calendarSource: 'ao-lab'.", cause })),
     );
     const calendar = calendarSource === "provider" || (source.id === "helloao" && source.getVerseOfTheDay)
       ? source : aoLabProvider.effects;
-    if (!calendar.getVerseOfTheDay) return yield* new ScriptureError({ code: "unsupported", message: "This provider has no native daily verse calendar. Set calendarSource: 'ao-lab' to opt into AO Lab's reference calendar." });
+    if (!calendar.getVerseOfTheDay) return yield* new ScriptureError({ code: "unsupported", message: "This provider has no native daily verse calendar. Set calendarSource: 'ao-lab' to opt into the Free Use Bible API's reference calendar." });
     const selected = yield* calendar.getVerseOfTheDay(calendarDate).pipe(Effect.flatMap(response(DailyVerseReference)));
     const range = yield* passageRange(selected.passageId).pipe(Effect.mapError((cause) => new ScriptureError({ code: "invalid_response", message: "The daily verse calendar returned an invalid passage ID.", cause })));
     if (range.first === undefined) return yield* new ScriptureError({ code: "invalid_response", message: "The daily verse calendar must select a verse or same-chapter range." });

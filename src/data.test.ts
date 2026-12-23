@@ -223,7 +223,7 @@ it("resolves AO Lab's holiday range through the selected version with full passa
   expect(daily).toMatchObject({
     date: "2026-12-25",
     calendarSource: { provider: "helloao", sourceUrl: "https://bible.helloao.org/api/d/verse-of-the-day/verses.json" },
-    passage: { provider: "helloao", passageId: "JHN.3.16-17", text: "First selected. Second selected.", version: { id: "custom-version" }, attribution: { text: "Owner notice · Source: AO Lab Free Use Bible API" } },
+    passage: { provider: "helloao", passageId: "JHN.3.16-17", text: "First selected. Second selected.", version: { id: "custom-version" }, attribution: { text: "Owner notice · Source: Free Use Bible API" } },
   });
   expect(daily.passage.instructions).toContainEqual(expect.objectContaining({ code: "display-attribution" }));
   expect(daily.passage.licenses).toEqual([{ url: "https://example.com/license" }]);
@@ -435,7 +435,7 @@ it.effect("returns clean default-provider text and actionable RTL guidance witho
     { passageId: "JHN.3.3", offset: text.indexOf("Last selected") + "Last selected".length, text: "Second note" },
   ]);
   expect(passage).toMatchObject({ provider: "helloao", reference: "John 3:2-3", version: { id: "BSB", sourceLanguage: "heb" }, numbering: "unknown" });
-  expect(passage.attribution.text).toBe("Copyright notice · Source: AO Lab Free Use Bible API");
+  expect(passage.attribution.text).toBe("Copyright notice · Source: Free Use Bible API");
   expect(passage.licenses).toEqual([{ url: "https://example.com/license" }]);
   expect(passage.display).toMatchObject({ format: "text", direction: "rtl", whitespace: "pre-wrap", attributionPlacement: "after-passage" });
   expect(passage.instructions).toContainEqual(expect.objectContaining({ code: "display-attribution", level: "required", appliesTo: "all" }));
@@ -670,7 +670,7 @@ it("keeps discovery, data, calendars and displays on their configured collection
   for (const calendarSource of ["provider", "ao-lab", "helloao"] as const) {
     expect(await local.getVerseOfTheDay({ calendarSource, date: "2026-01-01" })).toMatchObject({
       calendarSource: { sourceUrl: `${origin}/ao/api/d/verse-of-the-day/verses.json` },
-      passage: { text: "Local words.", source: { url: `${origin}/ao/api/BSB/3JN/1.json` }, attribution: { text: "Local credit · Source: AO Lab Free Use Bible API" } },
+      passage: { text: "Local words.", source: { url: `${origin}/ao/api/BSB/3JN/1.json` }, attribution: { text: "Local credit · Source: Free Use Bible API" } },
     });
   }
   expect((await ao.getPassage("BSB", "3JN.1.2")).html).toContain("Local words.");

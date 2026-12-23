@@ -2,7 +2,7 @@
 
 > One JavaScript interface for reading Scripture from five providers. The package supplies adapters, not Scripture rights or credentials.
 
-Install with `npm install @faith-tools/bible-sdk`. AO Lab is the default and needs no API key. Check the provider and publisher terms for the edition and use before fetching.
+Install with `npm install @faith-tools/bible-sdk`. Free Use Bible API is the default and needs no API key. Check the provider and publisher terms for the edition and use before fetching.
 
 ## Add Scripture cards to an article
 
@@ -35,13 +35,13 @@ Use IDs from the selected provider's catalog. Never substitute a different editi
 - For keyword search check `client.capabilities.search` and the requested kind. Only YouVersion (approved public app key) and API.Bible (server only) support passage search. Fetch a hit with `getPassage` using the returned version and passage IDs. Never scan a downloaded Bible as a fallback.
 - For native Effect import `createScriptureClient` from `@faith-tools/bible-sdk/data/effect` and run the returned Effect with `yield*` inside `Effect.gen` or `Effect.runPromise`. Promise callers need only `/data`.
 - Use uppercase USFM book IDs: `JHN.3`, `JHN.3.16` or `JHN.3.16-18`. When `client.capabilities.crossChapter` is true, request a same-book range such as `ISA.52.13-53.12` in one `getPassage` call. The SDK accepts up to 150 chapters, and API.Bible limits passages to 200 verses. The passage input accepts only single-chapter references.
-- Keep the passage ID when switching providers. Choose a version from the new catalog. Defaults: AO Lab `BSB`, fetch.bible `eng_bsb`, bible-api.com `web`, YouVersion `3034`. API.Bible requires an explicit authorized version ID on the server.
+- Keep the passage ID when switching providers. Choose a version from the new catalog. Defaults: Free Use Bible API `BSB`, fetch.bible `eng_bsb`, bible-api.com `web`, YouVersion `3034`. API.Bible requires an explicit authorized version ID on the server.
 - Catch `ScriptureError` from `@faith-tools/bible-sdk/data`. Check `code`: `invalid_reference`, `unavailable`, `unsupported`, `authentication`, `rate_limit`, `network`, `timeout` or `invalid_response`. Do not expose `cause` or silently switch editions.
 
 ## Guides
 
 - [Async quick start](https://bible-sdk.com/docs/): Discover versions, books and chapters.
-- [Provider setup](https://bible-sdk.com/docs/providers/): AO Lab, fetch.bible, bible-api.com, YouVersion and API.Bible. Never put private keys in client code.
+- [Provider setup](https://bible-sdk.com/docs/providers/): Free Use Bible API, fetch.bible, bible-api.com, YouVersion and API.Bible. Never put private keys in client code.
 - [API.Bible](https://bible-sdk.com/docs/providers/#api-bible): Server-only integration, publisher permissions and web-view reporting.
 - [Display and licensing](https://bible-sdk.com/docs/data-reference/#display-guidance): Attribution, usage restrictions and source limitations.
 - [Before publishing](https://bible-sdk.com/docs/permissions/): Check provider and edition rights before fetching text.

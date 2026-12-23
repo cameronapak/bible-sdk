@@ -55,8 +55,8 @@
             <p>
               Help people read the Bible in a translation they know. Connect to five Bible providers with one JavaScript SDK.
             </p>
-            <div class="provider-links" aria-label="Provider setup guides" role="group">
-              <a href="/docs/providers/#ao-lab">AO Lab</a>
+            <div class="provider-links" aria-label="Bible providers" role="group">
+              <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>
               <a href="/docs/providers/#youversion">YouVersion</a>
               <a href="/docs/providers/#fetch-bible">fetch.bible</a>
               <a href="/docs/providers/#api-bible">API.Bible</a>
@@ -83,7 +83,7 @@
                   and a light to my path.
                 </blockquote>
                 <small>Psalm 119:105 BSB</small>
-                <small><a href="https://berean.bible/">Berean Standard Bible</a> · <a aria-description="Bible text provider" href="https://bible.helloao.org/docs/">AO Lab</a></small>
+                <small><a href="https://berean.bible/">Berean Standard Bible</a> · <a aria-description="Bible text provider" href="https://bible.helloao.org/docs/">Free Use Bible API</a></small>
               </div>
               <div data-sample="bible-api" hidden>
                 <blockquote>
@@ -104,7 +104,7 @@
             <form id="translations">
               <!--ssg:Editions-->
               <button disabled data-variant="outline" aria-describedby="privacy">Load verse</button>
-              <small id="privacy">AO Lab sees your IP address when you load a verse. <a href="https://berean.bible/terms.htm">Translation terms</a></small>
+              <small id="privacy">Free Use Bible API sees your IP address when you load a verse. <a href="https://berean.bible/terms.htm">Translation terms</a></small>
               <small role="status"></small>
             </form>
           </div>
@@ -145,7 +145,7 @@
             <div>
               <h2>Display a passage in your app</h2>
               <p>
-                Compare Psalm 119:105 across five providers. Try AO Lab or bible-api.com in the <a href="#reading">live preview</a> without an API key.
+                Compare Psalm 119:105 across five providers. Try the Free Use Bible API or bible-api.com in the <a href="#reading">live preview</a> without an API key.
                 The passage component adds attribution below the text. Version 0.15.0 uses longer credits than this preview.
               </p>
               <div class="install">
@@ -170,7 +170,7 @@
               <!--ssg:PsalmCode-->
               <div data-sample="ao-lab">
                 <small>
-                  No key or SDK telemetry. AO Lab receives the request, including the reader’s IP on direct
+                  No key or SDK telemetry. Free Use Bible API receives the request, including the reader’s IP on direct
                   browser calls.
                 </small>
               </div>
@@ -215,10 +215,10 @@
           </div>
           <div id="comparison" aria-live="polite">
             <div class="grid" data-fit="keyless church paid languages offline">
-              <strong><a href="https://bible.helloao.org/docs/terms.html">AO Lab ↗</a></strong>
+              <strong><a href="https://bible.helloao.org/docs/terms.html">Free Use Bible API ↗</a></strong>
               <span data-key="Access">No key · BSB</span>
               <span data-key="Storage">Allows caching and downloads. Read permitted files offline with a custom provider.</span>
-              <span data-key="Privacy">No SDK telemetry. AO Lab receives request metadata.</span>
+              <span data-key="Privacy">No SDK telemetry. Free Use Bible API receives request metadata.</span>
             </div>
             <div class="grid" data-fit="keyless paid languages offline">
               <strong><a href="https://fetch.bible/legal/terms/">fetch.bible ↗</a></strong>
@@ -281,7 +281,7 @@
             <section>
               <span class="status badge" data-variant="outline">In review</span>
               <h3>Audio</h3>
-              <p>The proposal covers API.Bible chapter audio and AO Lab narrators and verse timings.</p>
+              <p>The proposal covers API.Bible chapter audio and Free Use Bible API narrators and verse timings.</p>
               <a href="https://github.com/cameronapak/bible-sdk/pull/58">Audio proposal ↗</a>
             </section>
           </div>
@@ -294,7 +294,7 @@
           Use @faith-tools/bible-sdk and the examples at https://bible-sdk.com/llms.txt.
           For article links, scope scriptureInline() to the article and call stop() on unmount.
           For data, import createScriptureClient from @faith-tools/bible-sdk/data.
-          Default to AO Lab unless the app specifies another provider. Check edition rights before retrieval,
+          Default to the Free Use Bible API unless the app specifies another provider. Check edition rights before retrieval,
           preserve attribution and keep API.Bible credentials on the server.
         </p>
         <button data-variant="outline" data-copy="guide">Copy guidance</button>

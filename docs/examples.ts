@@ -3,7 +3,7 @@ export const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.17.0/d
 // Only offer editions reviewed for this public demo. Catalog membership alone is not permission.
 export const sources = {
   "ao-lab": {
-    name: "AO Lab",
+    name: "Free Use Bible API",
     editions: [
       ["BSB", "Berean Standard Bible", "https://berean.bible/terms.htm"],
       ["eng_asv", "American Standard Version", "https://ebible.org/Scriptures/details.php?id=eng-asv"],

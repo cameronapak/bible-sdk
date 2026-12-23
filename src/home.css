@@ -85,7 +85,7 @@ small { display: block; color: var(--sub); font-size: 14px; }
 }
 .verse small { font-size: 13px; }
 .verse .choices { margin: 12px auto 10px; background: var(--tint); border-radius: 30px; padding: 3px; min-height: 50px; min-width: min(100%, 265px); }
-.verse .choices button { flex: 1; min-width: 128px; padding-inline: 10px; white-space: nowrap; }
+.verse .choices button { flex: auto; min-width: 128px; padding-inline: 10px; white-space: nowrap; }
 #translations { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 410px; margin: auto; }
 #translations select { min-width: 0; height: 44px; border-radius: 24px; padding-left: 14px; font: inherit; font-size: 16px; }
 #translations button { min-width: 116px; padding-inline: 10px; }

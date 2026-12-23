@@ -77,7 +77,7 @@ export function configureComponents(active: boolean, passageId: string, versionI
     const link = document.createElement("a");
     link.href = "#passage";
     link.textContent = picker ? versionId : `${reference} · ${versionId}`;
-    context.replaceChildren("Using ", link, ". Preview requests go to AO Lab.");
+    context.replaceChildren("Using ", link, ". Preview requests go to the Free Use Bible API.");
     if (!start.hidden) return;
     if (sample !== preview.firstChild) preview.replaceChildren(sample);
     if (card) {
