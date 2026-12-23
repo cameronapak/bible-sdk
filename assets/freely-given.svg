@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="20" viewBox="0 0 108 20">
+  <title>Freely given, no conditions</title>
+  <rect x=".5" y=".5" width="107" height="19" rx="3.5" fill="white" stroke="#0d0d0d"/>
+  <path fill="#0d0d0d" d="M4 0H29V20H4A4 4 0 0 1 0 16V4A4 4 0 0 1 4 0Z"/>
+  <path fill="white" transform="translate(6.5 2) scale(.667)" d="M13 1h2v3h3v2h-3v6h-2V6h-3V4h3zM1 15q4-4 7-3l4 2 3 .5c1.5.3 1.2 2.3-.4 2.3l-5-.8-.2 1.2 5.3.9q1 .1 2-.7l4-4c1.6-1.5 3.6.5 2.1 2.1l-5 5-5 1.8-6-2q-2-.6-4.5 1.7z"/>
+  <text x="68.5" y="14" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" fill="#0d0d0d" stroke="#0d0d0d" stroke-width=".25">Freely given</text>
+</svg>

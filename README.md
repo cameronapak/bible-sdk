@@ -815,7 +815,15 @@ Bible SDK is an independent community project in preview. It isn't affiliated wi
 - References parsed by [grab-bcv](https://github.com/dpshde/grab-bcv), and links open [route.bible](https://route.bible), both by [Dylan Shade](https://github.com/dpshde).
 - Website styled with [Sensible UI](https://sensibleui.com).
 
-<a href="https://freely.giving/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/public/freely-given.png" width="252" height="70" alt="Freely given, no conditions · freely.giving"></a>
+<p>
+  <a href="https://freely.giving/"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/freely-given-dark.svg">
+    <img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/assets/freely-given.svg" width="108" height="20" align="middle" alt="Freely given, no conditions · freely.giving"></picture></a>
+  &nbsp;
+  <a href="https://bible.helloao.org"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://bible.helloao.org/docs/badges/free-use-ecosystem-readme-white.svg">
+    <img src="https://bible.helloao.org/docs/badges/free-use-ecosystem-readme-black.svg" alt="Part of the Free Use Ecosystem" width="146" height="20" align="middle"></picture></a>
+</p>
 
 You can use, modify, share and sell Bible SDK’s original code and accompanying documentation without giving us credit under the [MIT No Attribution License (MIT-0)](https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md). We hope you’ll freely share what you build, too.
 
