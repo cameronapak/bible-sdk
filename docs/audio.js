@@ -1,4 +1,4 @@
-import { createScriptureClient } from "../src/data";
+import { createScriptureClient, ScriptureError } from "../src/data";
 
 const client = createScriptureClient();
 const ref = { versionId: "BSB", passageId: "JHN.3" };
@@ -14,18 +14,24 @@ function retry(message) {
   load.textContent = "Retry loading John 3";
 }
 
+function unavailable(message) {
+  load.hidden = true;
+  credit.textContent = message;
+}
+
 player.onerror = () => retry("The recording failed to play.");
 load.onclick = async () => {
   load.disabled = true;
   credit.textContent = "Finding a recording…";
   try {
     const [reader] = await client.listRecordings(ref);
-    if (!reader) return retry("No recording for this chapter.");
+    if (!reader) return unavailable("No recording for this chapter.");
     const audio = await client.getAudio({ ...ref, recordingId: reader.recordingId });
     const { delivery, scope } = audio;
+    const mime = { mp3: "audio/mpeg", hls: "application/vnd.apple.mpegurl" };
     const source = delivery.kind === "stream" && scope.kind === "chapter"
-      && delivery.sources.find(s => s.format === "mp3");
-    if (!source) return retry("No chapter MP3 available.");
+      && delivery.sources.find(s => player.canPlayType(mime[s.format]));
+    if (!source) return unavailable("No supported chapter stream.");
 
     credit.textContent = audio.copyright || `Narrator: ${reader.title}`;
     player.src = source.url;
@@ -33,6 +39,9 @@ load.onclick = async () => {
     player.hidden = false;
     player.focus();
   } catch (error) {
-    retry(error.code === "unavailable" ? "Recording unavailable." : "Could not load audio.");
+    if (error instanceof ScriptureError && error.code === "unavailable") {
+      return unavailable("Recording unavailable.");
+    }
+    retry("Could not load audio.");
   }
 };

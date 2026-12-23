@@ -237,13 +237,13 @@ console.log(client.capabilities.crossChapter); // true
 console.log(Boolean(search && search.passages)); // false
 ```
 
-| Provider | Notes | Native calendar | Search | Cross-chapter ranges | Display source |
-| --- | --- | --- | --- | --- | --- |
-| Free Use Bible API | Yes | Yes | None | SDK-assembled | Structured data |
-| fetch.bible | Yes | No | None | SDK-assembled | Native HTML |
-| bible-api.com | No | No | None | SDK-assembled | Plain text |
-| YouVersion | Yes | Current year | All kinds | SDK-assembled | Native HTML |
-| API.Bible | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
+| Provider | Audio | Notes | Native calendar | Search | Cross-chapter ranges | Display source |
+| --- | --- | --- | --- | --- | --- | --- |
+| Free Use Bible API | MP3 | Yes | Yes | None | SDK-assembled | Structured data |
+| fetch.bible | No | Yes | No | None | SDK-assembled | Native HTML |
+| bible-api.com | No | No | No | None | SDK-assembled | Plain text |
+| YouVersion | MP3 or HLS | Yes | Current year | All kinds | SDK-assembled | Native HTML |
+| API.Bible | Server only | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
 
 - `notes` means the adapter can extract publisher footnotes. With `includeNotes: true`, `notes: []` can mean either no footnotes in this passage or no adapter support.
 - `verseOfTheDay` checks the provider’s own calendar. Opt into `calendarSource: "ao-lab"` to use the Free Use Bible API reference while keeping your chosen text provider and version.
@@ -272,7 +272,7 @@ Check `client.capabilities.audio` before offering audio. YouVersion needs a publ
 Use the same provider and version ID as the text. `listRecordings` finds matching recordings, then `getAudio` checks the selected recording for this chapter. This example takes the first match. Choose **Load John 3**, then press **Play**.
 
 ```js
-import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { createScriptureClient, ScriptureError } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
 const ref = { versionId: "BSB", passageId: "JHN.3" };
@@ -295,16 +295,21 @@ listen.onclick = async () => {
     if (!source) return listen.replaceWith("No supported chapter stream.");
     player.controls = true;
     player.preload = "none";
+    player.onerror = () => player.replaceWith("Playback failed. Check your connection and reload.");
     player.src = source.url;
     player.setAttribute("aria-label", "Listen to John 3");
     listen.replaceWith(player, `John 3 · Berean Standard Bible · Free Use Bible API · ${copyright || reader.title}`);
   } catch (error) {
-    if (error.code === "unavailable") return listen.replaceWith("Recording unavailable.");
+    if (error instanceof ScriptureError && error.code === "unavailable") {
+      return listen.replaceWith("Recording unavailable.");
+    }
     listen.textContent = "Retry loading audio";
     listen.disabled = false;
   }
 };
 ```
+
+**A verse request can return a whole chapter.** For `JHN.3.16`, the Free Use Bible API currently returns the full chapter in `BSB` and a timed clip in the Accessible Ancients Bible (`AAB`) with the `david` recording. [Copy the plain HTML example](https://bible-sdk.com/docs/audio/#audio-passage) to choose narrators and play the right span, or check the [audio API reference](https://bible-sdk.com/docs/data-reference/#audio-data).
 
 <details>
 <summary>Passage components, verse clips and server delivery</summary>

@@ -296,6 +296,7 @@ table td:not(:first-child) {
 :where(.table-scroll) table td:last-child {
   min-width: 14rem;
 }
+#capabilities :is(th, td) { min-width: 0; white-space: normal; }
 
 /* Keep the plain source readable in the same space as the highlighted example. */
 sensible-code[data-toolbar=copy]:not([language=sh]):not(:has(.sensible-code-toolbar)) { padding-top: 44px; }

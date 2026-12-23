@@ -173,13 +173,13 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         </sensible-code>
         <div class="table-scroll">
           <table>
-            <thead><tr><th scope="col">Provider</th><th scope="col">Notes</th><th scope="col">Native calendar</th><th scope="col">Search</th><th scope="col">Cross-chapter ranges</th><th scope="col">Display source</th></tr></thead>
+            <thead><tr><th scope="col">Provider</th><th scope="col">Audio</th><th scope="col">Notes</th><th scope="col">Native calendar</th><th scope="col">Search</th><th scope="col">Cross-chapter ranges</th><th scope="col">Display source</th></tr></thead>
             <tbody>
-              <tr><td>Free Use Bible API</td><td>Yes</td><td>Yes</td><td>None</td><td>SDK-assembled</td><td>Structured data</td></tr>
-              <tr><td>fetch.bible</td><td>Yes</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Native HTML</td></tr>
-              <tr><td>bible-api.com</td><td>No</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Plain text</td></tr>
-              <tr><td>YouVersion</td><td>Yes</td><td>Current year</td><td>All kinds</td><td>SDK-assembled</td><td>Native HTML</td></tr>
-              <tr><td>API.Bible</td><td>Yes</td><td>No</td><td>Passages if configured</td><td>Native (200 verses max)</td><td>Native HTML on your server</td></tr>
+              <tr><td>Free Use Bible API</td><td>MP3</td><td>Yes</td><td>Yes</td><td>None</td><td>SDK-assembled</td><td>Structured data</td></tr>
+              <tr><td>fetch.bible</td><td>No</td><td>Yes</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Native HTML</td></tr>
+              <tr><td>bible-api.com</td><td>No</td><td>No</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Plain text</td></tr>
+              <tr><td>YouVersion</td><td>MP3 or HLS</td><td>Yes</td><td>Current year</td><td>All kinds</td><td>SDK-assembled</td><td>Native HTML</td></tr>
+              <tr><td>API.Bible</td><td>Server only</td><td>Yes</td><td>No</td><td>Passages if configured</td><td>Native (200 verses max)</td><td>Native HTML on your server</td></tr>
             </tbody>
           </table>
         </div>
@@ -204,32 +204,124 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
           <output id="recording-credit">No audio loaded</output>
         </div>
         <p>Bible SDK finds recordings and returns playback details. Your app provides the player. Loading a passage never starts audio.</p>
-        <h2 id="audio-providers">Which translations have audio?</h2>
-        <p>Use the same provider and version ID as your text. <code>client.capabilities.audio</code> tells you whether you can look for recordings, not whether a particular translation or chapter has one.</p>
-        <ul class="stack">
-          <li><a href="#ao-lab">Free Use Bible API (AO Lab)</a>: no key. Start with <code>BSB</code> and <code>JHN.3</code>. The available narrators and MP3s depend on the chapter.</li>
-          <li><a href="#youversion">YouVersion</a>: use a public app key for discovery and resolution. Confirm browser use with your agreement. Choose MP3 or HLS according to player support.</li>
-          <li><a href="#api-bible">API.Bible</a>: keep the private API key on your server. You need licensed audio access and <a href="#audio-server">server delivery</a>. A text license alone won’t do.</li>
-          <li>Both fetch.bible and bible-api.com lack audio support in Bible SDK.</li>
-        </ul>
-        <p>Use AO Lab and YouVersion stream URLs unchanged, without API headers. Show recording credit alongside translation attribution. Check recording rights separately before streaming, downloading or storing audio offline.</p>
+        <p><a href="#audio-providers">Compare providers</a> · <a href="#audio-passage">Choose a narrator or play a verse</a> · <a href="#audio-data">Audio API reference</a></p>
         <h2>Play a chapter in your app</h2>
         <p>Audio requires Bible SDK <strong>0.18.0 or later</strong>. Install or update the package in your browser app.</p>
         <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
           <textarea readonly>npm install @faith-tools/bible-sdk</textarea>
         </sensible-code>
-        <p>Add this HTML to your page. Run the JavaScript in your browser app’s module entry point after the markup loads.</p>
+        <p>In a project with a bundler like Vite, put this HTML in <code>index.html</code> and the JavaScript below in <code>main.js</code>. For plain HTML, <a href="#audio-passage">use the script tag example</a>.</p>
         <div id="audio-markup"></div>
         <p><code>listRecordings</code> returns narrators for this selection. This example takes the first one and passes its <code>recordingId</code> to <code>getAudio</code>. An empty list means no match. Even a listed recording can lack this chapter (<code>unavailable</code>). Keep the text visible in either case.</p>
         <div id="audio-code"></div>
-        <h2 id="audio-passage">Listen alongside a passage</h2>
-        <p>Both <code>/data</code> and <code>/data/effect</code> support a chapter, verse or range within one chapter. Split longer readings into separate chapter requests.</p>
-        <p>After each <code>scripture-load</code>, use <code>passage.audio?.listRecordings()</code> and <code>passage.audio?.getAudio(recordingId)</code> for the displayed passage. The property is undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Keep the text visible if the list is empty or the chapter is unavailable.</p>
-        <p>A recording’s <code>hasTimings</code> is a catalog hint. On resolved audio it means validated cues exist. If the timing map is unusable, playback falls back to the chapter or section without highlighting.</p>
-        <p>Label the player using <code>audio.scope.kind</code>. For a <code>clip</code>, seek to <code>startMs</code> and stop at <code>endMs</code> (exclusive, or <code>null</code> for end of media). Divide by 1,000 for HTML audio. Use <code>audio.timings</code> for highlighting. Otherwise offer the actual chapter or section.</p>
+        <h2 id="audio-providers">Which providers have audio?</h2>
+        <p>Use the same provider and version ID as your text. <code>client.capabilities.audio</code> tells you whether you can look for recordings. Call <code>listRecordings</code> for each translation and chapter you offer.</p>
+        <ul class="stack">
+          <li><a href="#ao-lab">Free Use Bible API (AO Lab)</a>: no key. For John 3, <code>BSB</code> currently lists three MP3 narrators: david, hays and souer. The same chapter in <code>ENGWEBP</code> returned no recordings when we checked.</li>
+          <li><a href="#youversion">YouVersion</a>: use a public app key for discovery and resolution. Confirm browser use with your agreement. Choose MP3 or HLS according to player support.</li>
+          <li><a href="#api-bible">API.Bible</a>: keep the private API key on your server. You need licensed audio access and <a href="#audio-server">server delivery</a>.</li>
+          <li>The fetch.bible and bible-api.com adapters don’t support audio.</li>
+        </ul>
+        <p>Use AO Lab and YouVersion stream URLs unchanged, without API headers. Show the recording’s copyright alongside translation attribution. AO Lab supplies a reader ID such as <code>david</code>, not a copyright notice. Check <a href="https://bible.helloao.org/docs/terms/">AO Lab’s terms</a> and any recording-specific license before streaming, downloading or storing audio offline.</p>
+        <h2 id="audio-passage">Choose a narrator and listen alongside a passage</h2>
+        <p><strong>A verse request can return a whole chapter.</strong> Try this standalone HTML file with John 3:16. Choose a narrator, then Play. The Accessible Ancients Bible (<code>AAB</code>) currently supplies verse timings for this chapter. With <code>david</code>, the clip lasts about 11 seconds. Change <code>bible-version-id</code> to <code>BSB</code> and reload: the same request offers the full chapter instead.</p>
+        <p>For another reading, change <code>passage-id</code> to <code>ROM.8</code> or <code>JHN.3.16-18</code>. Read <code>passage.audio</code> again after each <code>scripture-load</code>. It’s undefined for cross-chapter passages, providers without audio or a different returned edition.</p>
+        <details><summary>Copy a complete HTML page with a narrator picker</summary>
+        <sensible-code id="passage-audio-code" language="html" data-wrap="true">
+          <textarea readonly>&lt;bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB">&lt;/bible-sdk-passage>
+&lt;label>Narrator &lt;select disabled>&lt;/select>&lt;/label>
+&lt;button disabled>Play&lt;/button>
+&lt;output>&lt;/output>
+&lt;script>
+const passage = document.querySelector("bible-sdk-passage");
+const voices = document.querySelector("select");
+const play = document.querySelector("button");
+const info = document.querySelector("output");
+let player;
+let revision = 0;
+
+function reset() {
+  revision++;
+  player?.pause();
+  player = undefined;
+  play.disabled = true;
+  play.textContent = "Play";
+  info.textContent = "";
+}
+
+passage.addEventListener("scripture-load", async () => {
+  reset();
+  voices.disabled = true;
+  voices.replaceChildren(new Option("Choose a narrator", ""));
+  const audio = passage.audio;
+  if (!audio) return;
+  const request = revision;
+  try {
+    const readers = await audio.listRecordings();
+    if (request !== revision) return;
+    if (!readers.length) return info.textContent = "No recordings available.";
+    for (const reader of readers) {
+      voices.add(new Option(reader.title, reader.recordingId));
+    }
+    voices.disabled = false;
+  } catch {
+    if (request === revision) info.textContent = "Could not load narrators.";
+  }
+});
+
+voices.onchange = async () => {
+  reset();
+  if (!voices.value) return;
+  const request = revision;
+  try {
+    const { scope, delivery, copyright } = await passage.audio.getAudio(voices.value);
+    if (request !== revision) return;
+    const source = delivery.kind === "stream" && delivery.sources.find(s => s.format === "mp3");
+    if (!source) return info.textContent = "No MP3 available.";
+    const track = new Audio();
+    player = track;
+    track.preload = "none";
+    track.src = source.url;
+    const clip = scope.kind === "clip";
+    const label = scope.kind === "section"
+      ? `Section ${scope.firstVerseId} to ${scope.lastVerseId}`
+      : `${clip ? "Clip" : "Chapter"} ${scope.passageId}`;
+    info.textContent = copyright ? `${label} · ${copyright}` : label;
+    if (clip) {
+      track.currentTime = scope.startMs / 1000;
+      track.ontimeupdate = () => {
+        if (scope.endMs !== null && track.currentTime >= scope.endMs / 1000) {
+          track.pause();
+          track.currentTime = scope.startMs / 1000;
+        }
+      };
+    }
+    track.onpause = () => {
+      if (request === revision) play.textContent = "Play";
+    };
+    play.disabled = false;
+    play.onclick = async () => {
+      if (!track.paused) return track.pause();
+      if (clip && track.ended) track.currentTime = scope.startMs / 1000;
+      try {
+        await track.play();
+        if (request === revision) play.textContent = "Pause";
+      } catch {
+        if (request === revision) info.textContent = "Playback failed. Try another narrator.";
+      }
+    };
+  } catch {
+    if (request === revision) info.textContent = "Recording unavailable.";
+  }
+};
+&lt;/script>
+&lt;script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js">&lt;/script></textarea>
+        </sensible-code>
+        </details>
+        <p>This example loads the narrator list when the text appears. If your app changes passages, call <code>reset()</code> and disable the selector before changing the passage or version. The revision check ignores older responses. The browser’s <code>timeupdate</code> event stops playback approximately at the clip boundary, not with sample accuracy.</p>
         <h2 id="audio-server">Deliver API.Bible recordings from your server</h2>
-        <p>The SDK doesn’t fetch media or submit FUMS reports. Never send <code>delivery.resourceUrl()</code> to the browser.</p>
-        <p>For <code>server</code>, keep <a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a> acquisition URLs on your server. Never stream them directly. Check <code>delivery.expiresAt</code> in Unix milliseconds, confirm licensed delivery and handle FUMS with <code>audio.reporting</code>. Only the direct adapter requests timecodes. It falls back to chapter or section playback for <code>null</code> or malformed timecodes. The injected SDK 2.0.2 accepts omitted timecodes but rejects <code>null</code> or malformed entries before fallback, so <code>getAudio</code> can fail with <code>invalid_response</code>.</p>
+        <p>When <code>delivery.kind</code> is <code>server</code>, check <code>delivery.expiresAt</code> against <code>Date.now()</code> before acquisition. Never forward <code>delivery.resourceUrl()</code> to the browser or stream it directly.</p>
+        <p>Confirm delivery and reporting requirements with <a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a>. Your app must fetch the media and use <code>audio.reporting</code> for any required reports to <a href="https://care.api.bible/article/417-understanding-fums">FUMS, API.Bible’s usage tracker</a>. The SDK does neither automatically.</p>
         <p>For a <a href="#api-bible-components">Promise-only browser provider</a>, add <code>audio: { listRecordings, getAudio }</code> with the data client’s options. Your server must authorize the requested edition, recording and chapter. Return matching recordings and your licensed HTTPS stream with copyright and reporting token. Set <code>scope</code> to the requested chapter or the actual section it covers. If you also return <code>section</code>, it must match. The SDK resolves verse clips locally.</p>
       </section>
 
@@ -821,6 +913,7 @@ scriptureInline({ root: document.querySelector("article"), provider });</textare
 # Only for the client option:
 pnpm add @americanbible/api-bible-sdk</textarea>
             </sensible-code>
+            <p><strong>For <a href="#audio-server">chapter audio</a>:</strong> only the direct adapter requests timecodes. It falls back to chapter or section playback for <code>null</code> or malformed timecodes. The injected SDK 2.0.2 accepts omitted timecodes but rejects <code>null</code> or malformed entries, so <code>getAudio</code> can fail with <code>invalid_response</code>.</p>
             <p><strong>Before requesting text:</strong> register your app, review full edition metadata with <code>bibles.get(id)</code> or <code>/bibles</code>, and get the current dashboard citation. Allow only edition IDs approved for your account, use and territory.</p>
             <p>Before web display, add a copyright page and view reporting. Confirm DRM, printing and device restrictions with API.Bible. Your app must enforce them.</p>
             <details>
@@ -1122,13 +1215,29 @@ console.log(daily.passage.attribution.text);</textarea>
 
       <section class="stack" id="data-reference">
         <h2>Data reference</h2>
-        <p>For audio Bibles, <a href="#audio">find narrators with <code>listRecordings</code> and get playback details with <code>getAudio</code></a>.</p>
+        <p>For audio Bibles, see the <a href="#audio-data">recording and playback fields</a> or <a href="#audio">play a chapter</a>.</p>
         <p>Before requesting a passage, call <a href="#permissions"><code>client.getUsage({ versionId })</code></a> for edition guidance. Omit the ID to check the provider’s default. <code>usage.cache.refreshWithinDays</code> describes a contractual refresh interval when known. If <code>followResponseHeaders</code> is true, check each response. Missing limits do not mean unlimited storage.</p>
         <p>Use an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>).</p>
         <p>All five built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
         <p>Free Use Bible API and bible-api.com load each uncached chapter (<code>source.urls</code> lists them in order; <code>source.url</code> points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching <code>verseCount</code> for cross-chapter requests.</p>
         <p>Valid empty verses stay empty. Missing chapters, missing endpoints, conflicting credits or detected truncation fail the entire request. The SDK rejects spans over 150 chapters with <code>unsupported</code> before loading data. The passage input still accepts only single-chapter references.</p>
         <p>The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns <code>rate_limit</code> before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.</p>
+        <details id="audio-data">
+          <summary>Audio API: listRecordings and getAudio</summary>
+          <div class="stack">
+            <p>Both <code>/data</code> and <code>/data/effect</code> export these types. Use a provider-specific <code>versionId</code> (defaults to the client’s edition) and a <code>passageId</code> within one chapter.</p>
+            <p><code>client.listRecordings({ versionId, passageId })</code> returns a list of <code>BibleRecording</code> values. Each has <code>provider</code>, <code>versionId</code>, <code>recordingId</code> and <code>title</code>. The optional <code>copyright</code> is the recording notice. The optional <code>hasTimings</code> is only a hint. An empty list means no match.</p>
+            <p><code>client.getAudio({ versionId, passageId, recordingId })</code> returns <code>BibleAudio</code>. It adds the following fields to the recording. Use <code>scope</code> to label playback, even when it differs from <code>requestedPassageId</code>.</p>
+            <ul class="stack">
+              <li><code>scope.kind === "chapter"</code>: the whole chapter at <code>scope.passageId</code>.</li>
+              <li><code>section</code>: a provider-defined span with <code>id</code>, <code>firstVerseId</code> and <code>lastVerseId</code>. Optional <code>audio.section</code> describes the underlying span even when playing a clip.</li>
+              <li><code>clip</code>: the requested verse or range within the recording. Seek to <code>scope.startMs</code> and stop at <code>scope.endMs</code> (exclusive, or <code>null</code> for the end of the recording). Divide by 1,000 for HTML audio.</li>
+              <li><code>timings</code>: validated <code>AudioCue</code> entries with <code>passageId</code>, <code>startMs</code> and <code>endMs</code> for highlighting. Here <code>hasTimings</code> means the list contains cues, even if they miss the requested verse. Without usable bounds, expect a chapter or section. <code>durationMs</code> is optional.</li>
+              <li><code>delivery.kind === "stream"</code>: choose a supported <code>format</code> (<code>mp3</code> or <code>hls</code>) from <code>delivery.sources</code> and play its <code>url</code> unchanged. For <code>server</code>, keep acquisition details private and preserve optional <code>reporting</code> for <a href="#audio-server">licensed delivery</a>.</li>
+            </ul>
+            <p>Handle <code>unsupported</code> for providers without audio or cross-chapter requests, <code>invalid_reference</code> for malformed IDs and <code>unavailable</code> for a missing recording or chapter. Keep the text visible. See <a href="#request-policy">errors and retries</a> for access, network and response failures.</p>
+          </div>
+        </details>
         <details id="passage-data">
           <summary>Passage data reference</summary>
           <div class="table-scroll">
