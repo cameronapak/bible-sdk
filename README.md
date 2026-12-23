@@ -1,7 +1,7 @@
 <h1 align="center"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/public/favicon.svg" width="36" height="36" align="top" alt=""> Bible SDK</h1>
 
 <p align="center">
-  <strong>Help people read Scripture in a language and translation they know.</strong>
+  <strong>Share Scripture with confidence while honoring the people behind each translation.</strong>
 </p>
 
 <p align="center">
@@ -15,11 +15,11 @@
 
 ## Why Bible SDK exists
 
-“Can I read this in the translation my church uses?” For someone using your app, that’s a simple question. For you, it can mean changing Bible providers, rewriting your reader and working through a new publisher’s terms.
+Finding a Bible translation online doesn’t tell you whether you can share a whole chapter or save it for offline reading. Bible SDK helps you [check the terms](#check-usage-rights) and give credit to the people who translated and published it.
 
-We built **Bible SDK** so you can bring Scripture to your app or website without rebuilding it each time you [change providers](https://bible-sdk.com/docs/switch-providers/). One open source JavaScript API works with five providers. You choose the source and edition. [The SDK never silently substitutes another translation.](https://cameronpak.com/posts/new-project-bible-sdk)
+Use one JavaScript API to list translations and fetch passages with attribution and display instructions. The optional web components show the credit below each passage automatically.
 
-Each passage comes with attribution so you can keep the credit with the text. The SDK helps you [check the publisher’s terms](#check-usage-rights), but it can’t grant permission to use a translation.
+If another provider offers Scripture in your readers’ first language, you can [switch providers](https://bible-sdk.com/docs/switch-providers/) without rebuilding your reader.
 
 [Read the story behind Bible SDK →](https://bible-sdk.com/why/)
 
@@ -144,7 +144,7 @@ Version IDs belong to the provider. When you [switch providers](https://bible-sd
 
 ### Check usage rights
 
-**MIT-0 covers Bible SDK’s original code.** Before fetching Scripture, check the [provider’s terms and translation license](https://bible-sdk.com/docs/permissions/) for your intended use, including commercial use, redistribution, offline storage and AI.
+Bible SDK’s [MIT-0 license](#credits-and-license) covers its original code and documentation. It grants no rights to Scripture text. Before fetching Scripture, check the [provider’s terms and translation license](https://bible-sdk.com/docs/permissions/) for your intended use, including commercial use, redistribution, offline storage and AI.
 
 <details>
 <summary>Check a translation in JavaScript with getUsage</summary>
