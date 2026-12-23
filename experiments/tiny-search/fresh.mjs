@@ -1,0 +1,28 @@
+// Written after choosing both gates, before running either on these prompts.
+// Targets are in the fourteen books excluded from training.
+export const fresh = [
+  ['Let there be light', 'GEN.1.3'],
+  ['be strong and courageous', 'JOS.1.6-9 JOS.1.18 JOS.10.25'],
+  ['the joy of the Lord is your strength', 'NEH.8.10'],
+  ['two are better than one', 'ECC.4.9'],
+  ['love is patient', '1CO.13.4'],
+  ['the hope of glory', 'COL.1.27'],
+  ['new heaven new earth', 'REV.21.1 2PE.3.13'],
+  ['peace be still', 'MRK.4.39'],
+  ['a brother sells his birthright for a meal', 'GEN.25.29-34'],
+  ['spies hidden under stalks on a roof', 'JOS.2.4-6'],
+  ['a discouraged prophet gets food and sleep', '1KI.19.4-8'],
+  ['workers rebuilding a wall while armed', 'NEH.4.16-18'],
+  ['a new heart instead of stone', 'EZK.36.26 EZK.11.19'],
+  ['a blind beggar calls out to Jesus', 'MRK.10.46-52'],
+  ['a church that has lost its first love', 'REV.2.1-5'],
+  ['the hand cannot say it has no need of the foot', '1CO.12.14-22'],
+  ['How do I keep going when my work feels pointless?', 'ECC.2.18-24 1CO.15.58'],
+  ['What should a parent avoid so their child does not give up?', 'COL.3.21'],
+  ['I want to believe but I still have doubts', 'MRK.9.23-24'],
+  ['where does God promise to end sadness and death?', 'REV.21.4'],
+  ['Why does God seem slow to keep his promises?', '2PE.3.8-9'],
+  ['how should I act at work when no one is watching?', 'COL.3.22-24'],
+  ['Does God take pleasure in the death of evil people?', 'EZK.18.23 EZK.18.32 EZK.33.11'],
+  ['Can something meant to hurt me turn out for good?', 'GEN.50.20'],
+]

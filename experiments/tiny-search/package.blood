@@ -1,0 +1,5 @@
+Package {
+    name: "tiny"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["accumulate", "pool", "dot", "fuse", "verse_rank", "merge_links"] }
+}

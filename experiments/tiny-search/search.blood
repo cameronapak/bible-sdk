@@ -1,0 +1,91 @@
+namespace tiny
+
+// Tokens end each verse with zero. Keep only the best ten rows, preferring
+// contiguous phrases over any all-word result, including higher BM25 scores.
+@export("verse_rank")
+pub fn verse_rank(tokens: [u16], starts: [u32], idf: [f64], query: [u16], candidates: [u16], mut hits: [u16]) -> u32 {
+    if starts.len() < 2 || tokens.len() < starts.len() || query.len() == 0 || hits.len() != 10 { return 0 }
+    let count = starts.len() - 1
+    let avg = (tokens.len() - count).to_f64() / count.to_f64()
+    let scores: [f64; 10] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let used: u64 = 0
+    let exact = false
+    for candidate in candidates {
+        let r = candidate.to_u64()
+        if r >= count { return 0 }
+        let start = starts[r].to_u64()
+        let stop = starts[r + 1].to_u64()
+        if stop <= start || stop > tokens.len() { return 0 }
+        let row = tokens[start..stop - 1]
+        let phrase = false
+        let i: u64 = 0
+        while i + query.len() <= row.len() {
+            if row[i] == query[0] && row[i..i + query.len()].eq(query) { phrase = true; break }
+            i += 1
+        }
+        if exact && !phrase { continue }
+        if phrase && !exact { used = 0; exact = true }
+        let penalty = 1.2 * (0.25 + 0.75 * row.len().to_f64() / avg)
+        let score: f64 = 0.0
+        i = 0
+        while i < query.len() {
+            let term = query[i]
+            if term == 0 || term.to_u64() >= idf.len() { return 0 }
+            let duplicate = for prev in query[..i] { if prev == term { break true } } else { false }
+            i += 1
+            if duplicate { continue }
+            let tf: f64 = 0.0
+            for word in row { if word == term { tf += 1.0 } }
+            if tf == 0.0 { score = 0.0; break }
+            score += idf[term.to_u64()] * tf * 2.2 / (tf + penalty)
+        }
+        if score == 0.0 || (used == 10 && score <= scores[9]) { continue }
+        let j = std.num.min(used, 9)
+        while j > 0 && scores[j - 1] < score {
+            scores[j] = scores[j - 1]
+            hits[j] = hits[j - 1]
+            j -= 1
+        }
+        scores[j] = score
+        hits[j] = candidate
+        if used < 10 { used += 1 }
+    }
+    used.to_u32() + (if exact { 16 } else { 0 })
+}
+
+// Each topic contributes its strongest overlapping link once. The host passes
+// triples of (start, end, topic rank), in source order within each topic.
+@export("merge_links")
+pub fn merge_links(links: [u32], mut scores: [f64]) -> u32 {
+    if links.len() != scores.len() * 3 { return 0 }
+    let i: u64 = 0
+    for score in mut scores {
+        let votes: [f64; 3] = [0.0, 0.0, 0.0]
+        let j: u64 = 0
+        let pos: u64 = 0
+        while j < links.len() {
+            let topic = links[j + 2].to_u64()
+            if topic > 2 { return 0 }
+            if j > 0 && links[j - 1] != links[j + 2] { pos = 0 }
+            if votes[topic] == 0.0 && links[i] <= links[j + 1] && links[j] <= links[i + 1] {
+                votes[topic] = 1.0 / ((1.0 + topic.to_f64() * 0.45) * (4.0 + pos.to_f64()))
+            }
+            pos += 1
+            j += 3
+        }
+        score = votes[0] + votes[1] + votes[2]
+        i += 3
+    }
+    1
+}
+
+test "a later phrase displaces an earlier all-word hit" {
+    let tokens: [u16; 7] = [2, 1, 0, 1, 2, 2, 0]
+    let starts: [u32; 3] = [0, 3, 7]
+    let weights: [f64; 3] = [0.0, 1.0, 1.0]
+    let q: [u16; 2] = [1, 2]
+    let rows: [u16; 2] = [0, 1]
+    let hits: [u16; 10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    assert verse_rank(tokens, starts, weights, q, rows, mut hits) == 17
+    assert hits[0] == 1
+}

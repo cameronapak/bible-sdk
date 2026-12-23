@@ -1,0 +1,8 @@
+["pbible",1,"https://example.org/test","test-1","ar","rtl","edition-specific","selection",2,4]
+["rights","https://example.org/test","Bible SDK","https://spdx.org/licenses/MIT-0.html","Synthetic test data, not Scripture","MIT-0. See repository license.","none"]
+["book","TOB","اختبار",3]
+["verse",1,6,7,"مثال"]
+["verse",1,10,10,"  عينة  "]
+["verse",2,1,1,"اختبار"]
+["book","JHN","مثال",1]
+["verse",5,3,3,"مثال"]

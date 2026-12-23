@@ -1,0 +1,9 @@
+Package {
+    name: "portable"
+    version: "0.1.0"
+    entry: "portable.main"
+    ffi: Ffi {
+        symbols: ["archive_*"]
+        common: Link { c_sources: ["archive.c"], libs: ["zip"] }
+    }
+}

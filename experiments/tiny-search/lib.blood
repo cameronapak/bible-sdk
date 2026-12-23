@@ -1,0 +1,87 @@
+namespace tiny
+
+// A posting stores one verse ID and its term frequency. The host computes
+// length penalties and IDF once when opening the snapshot.
+@export("accumulate")
+pub fn accumulate(pairs: [u32], penalty: [f64], weight: f64, mut scores: [f64]) -> u32 {
+    if pairs.len() % 2 != 0 || penalty.len() != scores.len() { return 0 }
+    let i: u64 = 0
+    while i < pairs.len() {
+        let row = pairs[i].to_u64()
+        if row >= scores.len() { return 0 }
+        let tf = pairs[i + 1].to_f64()
+        scores[row] += weight * tf * 2.2 / (tf + penalty[row])
+        i += 2
+    }
+    1
+}
+
+// Each token has one scale byte followed by 32 pairs of signed 4-bit weights.
+@export("pool")
+pub fn pool(table: [u8], tokens: [u32], mut vector: [i32]) -> u32 {
+    if vector.len() != 64 || table.len() % 33 != 0 || tokens.len() > 1000000 { return 0 }
+    for x in mut vector { x = 0 }
+    for token in tokens {
+        let base = token.to_u64() * 33
+        if base >= table.len() { return 0 }
+        let scale = table[base].to_i32()
+        let i: u64 = 0
+        while i < 32 {
+            let pair = table[base + 1 + i].to_i32()
+            vector[2 * i] += (pair % 16 - 8) * scale
+            vector[2 * i + 1] += (pair / 16 - 8) * scale
+            i += 1
+        }
+    }
+    1
+}
+
+@export("dot")
+pub fn dot(docs: [i8], query: [i8], mut scores: [i32]) -> u32 {
+    let dim = query.len()
+    if dim == 0 || dim > 4096 || docs.len() != scores.len() * dim { return 0 }
+    let base: u64 = 0
+    for item in mut scores {
+        let sum: i32 = 0
+        let i: u64 = 0
+        while i < dim {
+            sum += docs[base + i].to_i32() * query[i].to_i32()
+            i += 1
+        }
+        item = sum
+        base += dim
+    }
+    1
+}
+
+@export("fuse")
+pub fn fuse(order: [u32], mut scores: [f64]) -> u32 {
+    let rank: f64 = 61.0
+    for id in order {
+        let i = id.to_u64()
+        if i >= scores.len() { return 0 }
+        scores[i] += 1.0 / rank
+        rank += 1.0
+    }
+    1
+}
+
+test "reject incomplete postings and keep absent verses at zero" {
+    let scores: [f64; 2] = [0.0, 0.0]
+    let penalties: [f64; 2] = [1.2, 1.2]
+    let pairs: [u32; 2] = [1, 1]
+    assert accumulate(pairs[0..1], penalties, 2.0, mut scores) == 0
+    assert accumulate(pairs, penalties, 2.0, mut scores) == 1
+    assert scores[0] == 0.0 && scores[1] == 2.0
+    assert fuse(pairs[0..1], mut scores) == 1
+    assert scores[0] == 0.0 && scores[1] > 2.016 && scores[1] < 2.017
+}
+
+test "negative similarity and incomplete rows" {
+    let docs: [i8; 4] = [-2, 3, 1, 0]
+    let query: [i8; 2] = [4, 1]
+    let scores: [i32; 2] = [0, 0]
+    assert dot(docs[0..3], query, mut scores) == 0
+    assert dot(docs, query, mut scores) == 1
+    assert scores[0] == -5 && scores[1] == 4
+}

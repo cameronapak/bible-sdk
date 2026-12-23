@@ -59,10 +59,15 @@
                 <li><a href="#data-sdk">Get your first passage</a></li>
                 <li><a href="#capabilities">Provider capabilities</a></li>
                 <li><a href="#search">Search Scripture</a></li>
-                <li><a href="#offline-search">Offline search experiment</a></li>
                 <li><a href="#getting-started">Add Scripture to HTML</a></li>
                 <li><a href="#reader">Build a Bible reader</a></li>
                 <li><a href="#switch-providers">Switch providers</a></li>
+              </ul>
+              </details>
+              <details><summary>Experiments</summary>
+              <ul>
+                <li><a href="#offline-search">Offline keyword search</a></li>
+                <li><a href="#portable-search">Portable Bible &amp; topic search</a></li>
               </ul>
               </details>
               <details><summary>Plan your integration</summary>
@@ -233,7 +238,7 @@ listen.onclick = async () => {
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
         <p>Choose an example to see the results and code. Live YouVersion search requires a public app key. <a href="#api-bible">API.Bible searches run on your server</a>.</p>
-        <p>Want to search without an API key? <a href="/offline/">Try the offline BSB demo</a> or read the <a href="#offline-search">experimental whitepaper</a>.</p>
+        <p>Explore two experiments without an API key: <a href="#offline-search">find words in downloaded books</a> or <a href="#portable-search">find passages by topic in a portable Bible</a>.</p>
         <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-mode="example" data-scripture-inline-ignore>
           <div class="search-heading">
             <a href="/playground/#search" data-search-link>Open Explorer →</a>
@@ -321,10 +326,88 @@ listen.onclick = async () => {
         </details>
       </section>
 
+      <section class="stack" id="portable-search">
+        <h2>A searchable Bible you can take offline</h2>
+        <p>What if a reader could type “I feel alone” without sending those words to anyone? This English-language experiment puts the complete Berean Standard Bible (BSB), a subject index and a small AI model on the reader’s device. The data takes 3.51 MB, plus the reader app.</p>
+        <p><a href="/portable-search/">Try the portable Bible</a> · <a href="/offline/">Try keyword search instead</a></p>
+        <p>Thank you to <a href="https://bible.helloao.org/docs/">AO Lab</a> for making Scripture freely available, with headings and notes intact, no API key and <a href="https://bible.helloao.org/docs/terms.html">permission to store it offline</a>. Thank you to the Berean translators and index compilers for giving readers both the text and a way to explore it.</p>
+        <p>AO Lab already offers <a href="https://bible.helloao.org/docs/guide/downloads/">ZIP and SQLite downloads</a> for offline use and search indexing. This independent Bible SDK experiment asks a narrower question: could a small church offer private topic search from an ordinary website without operating a search server?</p>
+
+        <h2>Try the difference in airplane mode</h2>
+        <ol class="stack">
+          <li>Open the <a href="/portable-search/">portable reader</a>. Choose <strong>Load Bible and topics</strong>, then <strong>Install offline</strong>. Wait for confirmation. Bookmark the reader, disconnect and reopen it in the same browser.</li>
+          <li>Type <code>For God so loved</code> to find the words you remember. Then try <code>I feel alone</code>. In our test, the reader suggested “Feeling Alone” and surfaced <a href="https://route.bible/heb.13.5">Hebrews 13:5</a>, even though the verse never uses the word “alone.”</li>
+          <li>Try a question of your own. Check the suggested topic, then choose <strong>Read full chapter</strong> to see the passage in context. If the topic misses your meaning, try different words. The search runs on your device.</li>
+        </ol>
+        <h2>When the reader misses the meaning</h2>
+        <p>“I feel alone” was one of the successes. We chose <a href="https://github.com/cameronapak/bible-sdk/blob/main/experiments/tiny-search/topics/queries.mjs">87 prompts and acceptable topic titles</a>. The reader suggested topics for <strong>16 of 87 prompts</strong>. Fourteen included a title we expected. For the other 71 prompts, the model offered no suggestion. Even a confident match can be wrong: “what happens when we die” opened passages without any of our expected topics.</p>
+        <p><strong>This is a Scripture finder, not counseling or crisis support.</strong> We have not reviewed every association. A ministry should review sensitive topics with local pastoral caregivers and provide routes to immediate help before offering this tool for care. The <a href="/portable-search/?blind=1">blind comparison</a> asks which of two lists you prefer and whether you would share the passages. It cannot measure how often search succeeds.</p>
+
+        <h2>What it costs to share</h2>
+        <p>AO Lab already provides Scripture for free. The question for a ministry adding search is who runs the searches and who maintains the index.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Approach</th><th>Reader downloads</th><th>Who handles updates?</th></tr></thead>
+          <tbody>
+            <tr><td>Hosted search</td><td>Results per query, usually online</td><td>The operator maintains a search service and refreshes its index.</td></tr>
+            <tr><td><a href="#offline-search">Offline keywords</a></td><td>43.2 KB for John or 1.73 MB for all books</td><td>The host replaces changed books. The browser builds the word index.</td></tr>
+            <tr><td>Offline topics and keywords</td><td>3.51 MB of data for the whole BSB</td><td>The host rebuilds the ZIP. Readers choose when to replace their copy.</td></tr>
+          </tbody>
+        </table></div>
+        <p>Imagine 10,000 readers each downloading one copy of the Bible and model from a church website. At 3,514,190 bytes each, that’s 35.14 GB. If each reader searches 100 times, their devices answer a million searches with <strong>zero search API calls</strong>. A million more searches on those copies add no search traffic.</p>
+        <p>At an illustrative $0.10 per GB, the church would pay about $3.51 for those data bytes alone. Actual traffic also depends on the app, caching and retries. Hosting, requests, storage, review and support still cost money or time. Replacing every ZIP would transfer another 32.74 GB. For one lookup on a metered connection, requesting a single passage may be cheaper.</p>
+        <p>Where internet access is intermittent, a church could share the ZIP locally after readers install the compatible app and model over HTTPS. The host can see downloads and update checks. Searches stay local, but a shared device offers no guarantee of privacy.</p>
+
+        <h2>Where the passages come from</h2>
+        <p><a href="https://bible.helloao.org/api/BSB/complete.json">AO Lab supplied the BSB text</a>. We adapted the topic links from the <a href="https://berean.bible/downloads.htm">Berean Bible Index</a>. It credits Torrey, Nave, BibleHub and the <a href="https://www.openbible.info/topics/">OpenBible.info Topical Bible</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), where visitors vote on verses.</p>
+        <p>We matched the “Top” collection’s 3,146 titles to this edition by book, chapter and verse rather than spreadsheet row numbers. We kept gaps separate, checked both ends of each range and merged equivalent spellings. That left 3,144 topics and 24,026 passage links.</p>
+        <p><strong>AI helps find Scripture. It never writes Scripture.</strong> The model compares your words with topic titles. The index supplies the references. The reader opens those verses from the same edition used to build the index.</p>
+
+        <h2>How one search works</h2>
+        <ol class="stack">
+          <li><strong>Check for a reference.</strong> A lookup such as <a href="https://route.bible/jhn.5.3-5">John 5:3–5</a> follows this edition’s numbering. The reader never invents a missing verse or asks AI to fill a gap.</li>
+          <li><strong>Look for words.</strong> A background worker turns 16-bit word IDs into an inverted index, a list of verses for each word. It checks word order against the original sequence. An exact multiword phrase bypasses AI. A single unfamiliar word can get a labeled spelling suggestion.</li>
+          <li><strong>Compare meanings.</strong> We reduced <a href="https://huggingface.co/minishlab/potion-base-8M">MinishLab’s Potion model</a> to 9,442 vocabulary entries, 64 numbers per word and 3 bits per weight. We wrote the scorer in the Blood programming language and compiled it to WebAssembly for browsers. It compares lists of numbers representing the query and titles (vectors) by approximate cosine similarity. The reader considers up to three titles above 0.70 if the leader reaches 0.78.</li>
+          <li><strong>Show the source.</strong> With no word results, a leading score of at least 0.86 and a lead of 0.05 can open passages automatically. Common negations block this shortcut. Each topic votes once per overlapping passage, with less weight for lower ranks. The reader shows original ranges and lets you inspect individual topics. These thresholds are heuristics, not probabilities.</li>
+        </ol>
+        <p>Before filtering, an expected title ranked in the top three for 20 of 25 held-out prompts and 14 of 62 paraphrases. After filtering, those counts fell to 8 and 6. The cutoffs hide many useful matches along with uncertain ones. <a href="https://github.com/cameronapak/bible-sdk/tree/main/experiments/tiny-search/topics">Reproduce the search evaluation</a>.</p>
+
+        <h2>Inside the portable file</h2>
+        <p>The browser downloads a complete ZIP. It decompresses four-chapter blocks on demand and keeps up to eight chapters ready. The archive preserves headings, formatting and notes across 1,189 chapters and 31,086 verses. Search results display numbered plain text. Local access to individual blocks saves memory; it does not reduce the initial download.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>File</th><th>Bytes</th><th>Contents</th></tr></thead>
+          <tbody>
+            <tr><td>Bible ZIP</td><td>3,274,068</td><td>Scripture, credits, dictionary, verse IDs, word sequence, topic links and 64 signed bytes per title</td></tr>
+            <tr><td>Model and vocabulary</td><td>240,122</td><td>Compressed query model paired with the title vectors</td></tr>
+            <tr><td>Blood WebAssembly</td><td>5,808</td><td>Browser scoring code, counted separately from the data</td></tr>
+          </tbody>
+        </table></div>
+        <p>Use <strong>Manage offline Bible</strong> to download the ZIP. You can reopen a recognized copy with <strong>Open Bible file</strong>. The file alone cannot run a search. The reader also needs matching model files and code. The browser caches those separately, and clearing site data can erase the installation.</p>
+
+        <h2>What ran on a small memory budget</h2>
+        <p><strong>We haven’t tested a physical phone.</strong> The ten browser trials used a stripped-down Chrome runtime with startup settings a website cannot request. Full Chrome missed our performance target. These results do not establish minimum hardware requirements.</p>
+        <p>We ran two readers on the same Linux x86-64 virtual machine with half a CPU core, no swap and a 256 MiB memory limit per trial. Each ran ten times with six queries repeated twice. The browser installed the Bible, closed and reopened with the server stopped. The native program used Blood scoring with a C++ host and the same files.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Reader</th><th>Ready, median</th><th>First topic result, median</th><th>All queries, 95th percentile</th></tr></thead>
+          <tbody>
+            <tr><td>Chrome Headless Shell 159</td><td>582 ms</td><td>138 ms</td><td>120.7 ms</td></tr>
+            <tr><td>Native Linux program</td><td>92 ms</td><td>1.37 ms</td><td>2.12 ms</td></tr>
+          </tbody>
+        </table></div>
+        <p>We timed browser startup from navigation in a running browser and searches from input to page update, before paint. Native timing starts inside the program and results go to a pipe. These numbers compare applications, not language speeds. The implementations agreed on 100 first pages and all 31,086 verse texts. Agreement cannot tell us whether a suggestion helps someone.</p>
+        <p>The stripped-down browser passed all ten cycles. Full Chrome took 4.69 seconds to reopen and 1.12 seconds for its first topic result in one trial, above our one-second target. Native passed ten launches under a 17 MiB Linux control group limit and failed at 16 MiB. Peak resident memory reached 22.9 MiB because shared pages count differently. For a pilot we’d allow 32 MiB for the native reader plus the operating system and interface. <a href="https://github.com/cameronapak/bible-sdk/tree/main/experiments/tiny-search/topics/native">See benchmark methods and failures</a>.</p>
+
+        <h2>Keeping a Bible trustworthy over time</h2>
+        <p>When a translation changes, rebuild its text and index together. The reader checks a <a href="/portable-search/releases.json">release manifest</a> on request. It hashes each 256 KiB slice of the ZIP with SHA-256, then hashes the ordered binary digests. It checks the workbook and model identifiers and prepares the new index before replacing the saved copy. A damaged download leaves the old Bible searchable.</p>
+        <p>This trusts the host. Matching hashes cannot prove who published the file or prevent a rollback. A wider rollout needs signed releases and reviewers for each language’s vocabulary, topics and verse numbering. The <a href="https://berean.bible/terms.htm">BSB is public domain</a>. Check <a href="/permissions/">redistribution rights</a> and the <a href="/portable-search/POTION.txt">model and vocabulary licenses</a> before sharing files.</p>
+        <p>AO Lab already publishes a <code>sha256</code> value for the BSB. We use it to identify the Scripture revision and track the topic index and model separately. That existing work made this experiment possible. A useful next step would be a pilot with one ministry, a pastoral reviewer and the phones people actually use.</p>
+        <p><a href="/portable-search/">Try the portable Bible</a> or <a href="#offline-search">compare the smaller book-by-book approach</a>.</p>
+      </section>
+
       <section class="stack" id="offline-search">
         <h2>Offline Bible search</h2>
         <p>Can a Bible API offer search without running a search server? In this experiment, a reader downloads the Berean Standard Bible once. Their browser answers each search from the same books it displays, even in airplane mode.</p>
         <p><a href="/offline/">Open the experimental reader</a> · No account or API key required. This is an independent Bible SDK whitepaper and demo, not an AO Lab service.</p>
+        <p>Remember the idea but not the words? The <a href="#portable-search">portable Bible experiment</a> adds offline topic discovery to a full Bible download.</p>
         <h2>Try it in airplane mode</h2>
         <ol class="stack">
           <li>Choose <strong>Install full Bible</strong> (1.73 MB of compressed books). Wait for <strong>Ready offline</strong>, disconnect and reload the reader.</li>

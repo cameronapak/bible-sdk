@@ -28,7 +28,7 @@ function assert(valid: unknown, message = "Invalid structured AO Lab BSB snapsho
 
 // AO Lab's simple feed can join styled runs without spaces (e.g. “gaveHis”).
 // Use the structured feed and the SDK's English punctuation rules instead.
-function verseText(parts: Part[]) {
+export function verseText(parts: Part[]) {
   let line = "";
   for (const part of parts) {
     const run = (typeof part === "string" ? part : part.text)?.trim();

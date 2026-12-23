@@ -1,0 +1,47 @@
+@import '../../concordance/studio/style.css';
+
+#reader { min-width: 0; }
+#toolbar, #actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+#toolbar { justify-content: space-between; margin: 12px 0 8px; }
+#toolbar small { letter-spacing: .07em; margin: 0; }
+#library { margin-bottom: 16px; }
+#library summary { padding-block: 10px; }
+#library p, #notice, #download { font-size: 14px; line-height: 1.5; margin-bottom: 12px; }
+#notice:empty { display: none; }
+#actions { margin-bottom: 12px; }
+#actions a { margin: 0; }
+#experiments { display: flex; gap: 16px; flex-wrap: wrap; }
+#experiments a { margin: 0; color: var(--foreground); }
+#intro details { border-bottom: 0; }
+#intro details p { font-size: 14px; margin-bottom: 12px; }
+#intro { margin: 6vh 0; }
+#intro h1 { line-height: 1.08; margin: 12px 0 20px; }
+#intro p { font-size: 16px; line-height: 1.6; max-width: 54ch; }
+#load, #raw, #open { margin: 16px 4px 8px 0; padding-inline: 16px; border-radius: 30px; }
+#raw { margin-top: 4px; }
+#intro #status, #count { font-size: 14px; }
+#examples, #choices { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 14px 0; }
+#examples button, #choices button { border-radius: 24px; padding-inline: 16px; min-height: 40px; max-width: 100%; white-space: normal; height: auto; text-align: left; }
+#choices button[aria-pressed=true] { background: var(--foreground); color: var(--background); }
+#choices button[aria-pressed=false], #examples button { background: transparent; border: 1px solid var(--border); }
+#passages .related button { height: auto; white-space: normal; text-align: left; margin-right: 14px; }
+#passages .source { margin: 0 0 8px; }
+#passages .trial { padding: 0 0 20px; }
+#passages .trial h2 { margin-top: 10px; }
+#passages .trial article { padding: 12px 0; }
+#passages .trial article p { font-size: 18px; }
+#passages .trial label { justify-content: space-between; gap: 12px; margin: 6px 0; }
+#passages .trial select { width: 48%; min-height: 42px; color: inherit; background: var(--sheet); border: 1px solid var(--border); border-radius: 10px; padding: 6px; }
+#passages .trial + .trial { border-top: 2px solid var(--foreground); padding-top: 12px; }
+#passages > button { margin: 8px 10px 8px 0; }
+#passages article { padding: 20px 0; border-top: 1px solid var(--border); }
+#passages h2 { margin: 24px 0 8px; text-transform: capitalize; }
+#passages h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+#passages p { font: 21px/1.55 Georgia, serif; color: inherit; }
+#passages sup { font: 550 12px/0 var(--font-sans); color: var(--sub); }
+#passages details { border: none; margin-top: 4px; padding: 0; }
+#passages summary { padding-block: 10px; color: var(--sub); }
+#passages details p { font-size: 18px; }
+#passages small { display: block; margin-bottom: 16px; }
+footer { display: block; padding: 22px 0; margin-top: 24px; border-top: 1px solid var(--border); }
+footer p { line-height: 1.6; margin-bottom: 8px; }

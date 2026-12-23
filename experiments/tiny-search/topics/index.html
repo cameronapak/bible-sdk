@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Explore Scripture · Bible SDK</title>
+<script>document.documentElement.classList.toggle('dark', matchMedia('(prefers-color-scheme: dark)').matches)</script>
+<link rel="stylesheet" href="./style.css">
+<header>
+  <a href="https://bible-sdk.com/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" /></svg>Bible SDK</a>
+  <span>Search experiment</span>
+  <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
+    <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg>
+    <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+  </button>
+</header>
+<main><div id="reader">
+  <section id="intro">
+    <small>RESEARCH PREVIEW · BSB</small>
+    <h1>Search Scripture</h1>
+    <p id="description">Look up words in the Berean Standard Bible or choose a topic to explore related passages.</p>
+    <button id="load">Load Bible and topics</button>
+    <button id="open" data-variant="outline" hidden>Open Bible file</button>
+    <input id="file" type="file" accept=".zip,.gz,application/zip,application/gzip" hidden>
+    <p id="status" role="status">Your searches stay on this device. Works offline in this tab after loading.</p>
+    <details id="tools" hidden><summary>Build your own offline Bible file</summary>
+      <p>Generate a downloadable BSB snapshot from Berean’s text and spreadsheet in this browser.</p>
+      <button id="raw" data-variant="outline">Build from source files · 15.03 MB</button>
+    </details>
+  </section>
+  <section id="lab" hidden>
+    <div id="toolbar"><small id="network">BSB · ON DEVICE</small>
+      <button id="save" hidden data-variant="outline">Install offline</button>
+    </div>
+    <details id="library" hidden><summary>Manage offline Bible</summary>
+      <p id="edition"></p>
+      <div id="actions"><button id="update" data-variant="outline">Check for updates</button>
+        <button id="replace" data-variant="outline">Open Bible file</button>
+        <a id="download" download="berean-bsb.json.gz">Download Bible file</a></div>
+      <p>Files contain the Bible and topic links. This reader stores the search model separately. Clearing site data removes the installation.</p>
+    </details>
+    <p id="notice" role="status"></p>
+    <h1 id="title">Search Scripture</h1>
+    <form autocomplete="off"><input type="search" id="query" aria-labelledby="title" spellcheck="false" autocorrect="off" maxlength="120" placeholder="Reference, words or a question"></form>
+    <div id="examples"></div>
+    <p id="count" role="status"></p>
+    <div id="choices"></div>
+    <div id="passages"></div>
+  </section>
+  <footer>
+    <p id="experiments"><a id="compare" href="?blind=1" hidden>Try the blind comparison</a></p>
+    <p><a href="https://berean.bible/terms.htm">Berean Standard Bible</a> · Public domain · <a id="provider" href="https://bible.helloao.org/docs/">AO Lab Free Use Bible API</a></p>
+    <p id="berean" hidden>Topics adapted from the <a href="https://berean.bible/downloads.htm">Berean Bible Index</a>, which credits Torrey, Nave, BibleHub and <a href="https://www.openbible.info/topics/">OpenBible.info</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). AI suggests topics, never writes Scripture and can miss your meaning. This reader cannot provide counseling or crisis support.</p>
+    <p id="openbible" hidden>Topics and scores from <a href="https://www.openbible.info/topics/">OpenBible.info</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted to BSB references. Community votes reflect opinions, not personal guidance.</p>
+    <details><summary>About this experiment</summary><p id="version"></p><p id="timings"></p><p id="model" hidden>Blood WebAssembly compares your words with topic titles on this device using <a id="model-link">Potion</a>. <a href="./POTION.txt">Model license</a>. A clear match opens related passages automatically. Some topics cover sensitive subjects.</p><p id="sourceInfo" hidden>Source mode reads mirrored copies of Berean’s <a href="https://berean.bible/downloads.htm">text and Excel files</a> instead of the compact AO Lab snapshot and prepared links. The editions can differ.</p><p><a href="./topics.json">Compact index manifest</a> · <a href="./excluded.json">Excluded references</a> · <a href="./BLOOD-LICENSE.txt">Blood license</a> · <a href="./THIRD_PARTY_NOTICES.md">Site licenses</a></p></details>
+  </footer>
+</div></main>
+<script type="module" src="./app.mjs"></script>
+</html>

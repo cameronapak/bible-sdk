@@ -66,6 +66,12 @@
 .docs-content ul.stack > li { list-style: disc; }
 .docs-content li { overflow-wrap: anywhere; }
 .docs-content a { text-underline-offset: 3px; }
+.docs-content section > :is(p, ol, ul) a[href]:not(.button, .item) {
+  display: inline;
+  font: inherit;
+  translate: none;
+  transition-property: color, text-decoration-color;
+}
 #references-demo .scripture-inline-ref { color: inherit; text-decoration: underline dotted 1.5px; }
 #references-demo .scripture-inline-ref:hover { text-decoration-style: solid; }
 #data-sdk h1 + p { font-size: 18px; color: var(--sub); }
