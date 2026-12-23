@@ -85,7 +85,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && vite build --mode lib && tsc -p tsconfig.build.json",
-    "build:site": "vite build --mode site",
+    "build:site": "vite build --mode site && node experiments/concordance/studio/build.mjs",
     "typecheck": "tsc --noEmit",
     "check:data-types": "tsc --ignoreConfig --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM scripts/check-data-types.ts",
     "test": "vitest run",

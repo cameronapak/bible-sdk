@@ -3,9 +3,9 @@ import { fetchCatalog, installBooks, loadSnapshot, removeBooks } from '../../../
 import { snapshotProvider } from '../../../src/offline-reader'
 import { buildBSBIndex } from '../../../src/bsb-snapshot'
 import { createLookup } from '../../../src/local-index'
-import { bloodIndex } from '../offline/engine.mjs'
+import { bloodIndex } from './engine.mjs'
 
-const url = '/catalog.json'
+const url = `${import.meta.env.BASE_URL}catalog.json`
 const changes = new BroadcastChannel('bible-sdk-studio')
 let active, download
 
@@ -19,16 +19,16 @@ function open(snapshot) {
 }
 
 async function compare(source) {
-  const response = await fetch('/reader.wasm')
-  if (!response.ok) throw Error('Build the optional Blood module before comparing.')
+  const response = await fetch(`${import.meta.env.BASE_URL}reader.wasm`)
+  if (!response.ok) throw Error('Could not download the Blood module. Reconnect and try again.')
   const bytes = await response.arrayBuffer()
   const module = await WebAssembly.compile(bytes)
   const start = performance.now()
   const js = buildBSBIndex(source, true)
   const middle = performance.now()
-  const wasm = bloodIndex(source, module, true)
+  const wasm = bloodIndex(source, module)
   const end = performance.now()
-  if (JSON.stringify(js.index.postings) !== JSON.stringify(wasm.index.postings)) throw Error('The indexes disagree.')
+  if (JSON.stringify(js.index.postings) !== JSON.stringify(wasm)) throw Error('The indexes disagree.')
   postMessage({ type: 'compare', typescript: middle - start, blood: end - middle, bytes: bytes.byteLength })
 }
 

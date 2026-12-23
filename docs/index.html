@@ -59,6 +59,7 @@
                 <li><a href="#data-sdk">Get your first passage</a></li>
                 <li><a href="#capabilities">Provider capabilities</a></li>
                 <li><a href="#search">Search Scripture</a></li>
+                <li><a href="#offline-search">Offline search experiment</a></li>
                 <li><a href="#getting-started">Add Scripture to HTML</a></li>
                 <li><a href="#reader">Build a Bible reader</a></li>
                 <li><a href="#switch-providers">Switch providers</a></li>
@@ -231,7 +232,8 @@ listen.onclick = async () => {
 
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
-        <p>Choose an example to see the results and code. Live search requires a YouVersion public app key. <a href="#api-bible">API.Bible searches run on your server</a>.</p>
+        <p>Choose an example to see the results and code. Live YouVersion search requires a public app key. <a href="#api-bible">API.Bible searches run on your server</a>.</p>
+        <p>Want to search without an API key? <a href="/offline/">Try the offline BSB demo</a> or read the <a href="#offline-search">experimental whitepaper</a>.</p>
         <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-mode="example" data-scripture-inline-ignore>
           <div class="search-heading">
             <a href="/playground/#search" data-search-link>Open Explorer →</a>
@@ -315,9 +317,36 @@ listen.onclick = async () => {
             <p>Read <code>page.items</code> for a single result type. Pass <code>page.nextCursor</code> to fetch more when present. TypeScript preserves the item type across pages.</p>
             <p>YouVersion pages passages, images and videos. Choose <strong>All kinds</strong> for a grouped preview that also includes topics. API.Bible pages keyword matches and returns recognized references in one response.</p>
             <p>Check <code>client.capabilities.search</code> first. By default, Free Use Bible API, fetch.bible and bible-api.com return <code>unsupported</code> without a request. For AO Lab’s Berean Standard Bible, you can opt into <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">experimental local search</a> with your own index.</p>
-            <p>For offline reading too, the experimental <code>/offline</code> entry installs selected BSB books or the full edition. It builds the index from the same revision it reads. See the <a href="https://github.com/cameronapak/bible-sdk/tree/main/experiments/concordance/studio">offline playground</a> for the generator and browser setup.</p>
           </div>
         </details>
+      </section>
+
+      <section class="stack" id="offline-search">
+        <h2>Offline Bible search</h2>
+        <p>Can a Bible API offer search without running a search server? In this experiment, a reader downloads the Berean Standard Bible once. Their browser answers each search from the same books it displays, even in airplane mode.</p>
+        <p><a href="/offline/">Open the experimental reader</a> · No account or API key required. This is an independent Bible SDK whitepaper and demo, not an AO Lab service.</p>
+        <h3>Try it in airplane mode</h3>
+        <ol class="stack">
+          <li>Choose <strong>Install full Bible</strong> (1.73 MB of compressed books). Wait for <strong>Ready offline</strong>, disconnect and reload the reader.</li>
+          <li>Type <code>love your enemies</code>. Results should appear as you type. Change the last word to <code>enemeis</code> and turn on <strong>Allow typos</strong> to recover the matches.</li>
+          <li>Under <strong>Passage</strong>, open Genesis 1. Tap or hover over <strong>beginning</strong> and choose <strong>Search “beginning”</strong>. Expect 91 matching verses across all 66 books.</li>
+          <li>Reconnect. Open <strong>Inspect → Downloads</strong> to check for updates or remove the books. Try installing only John. Search results should now come only from John.</li>
+        </ol>
+        <p><a href="https://github.com/cameronapak/bible-sdk/issues/new">Report a problem</a> with your browser, device, installed books, connection state and what happened. Use the example queries above instead of sharing personal searches.</p>
+        <h3>One revision for reading and search</h3>
+        <p>A generator splits <a href="https://bible.helloao.org/api/BSB/complete.json">AO Lab’s structured BSB</a> into compressed books. A <a href="/offline/catalog.json">catalog</a> records the revision, book order, sizes and file hashes. Any static host can serve those files. Downloads still cost bandwidth.</p>
+        <p>The browser checks each file and stores the selected books in IndexedDB. A background worker builds an inverted index: each word points to the verses that contain it. For multiple words, the worker finds verses on every list, in any word order. This matches English words, not Hebrew or Greek roots.</p>
+        <p>If an editor corrects a verse, the reader downloads only changed books and switches revisions in one transaction. A failed update leaves the old copy readable. The index rebuilds from the installed text, so a result cannot point to a different revision. An offline reader can still be behind the publisher.</p>
+        <h3>What the index costs</h3>
+        <p>Across 31,086 verses, preparing the local index took 245 ms versus 198 ms for a scan. The extra work paid off for repeated searches with distinctive words. Sorting results for a common word could erase that gain.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Search</th><th>Scan</th><th>Local index</th></tr></thead>
+          <tbody><tr><td>love your enemies</td><td>7.15 ms</td><td>0.12 ms</td></tr><tr><td>love your enemeis</td><td>7.73 ms</td><td>0.57 ms</td></tr><tr><td>the</td><td>9.7 ms</td><td>10.6 ms</td></tr></tbody>
+        </table></div>
+        <p>These are median warm engine times in Chromium 159 on one Linux machine, excluding downloads, decompression and display. The reader uses TypeScript. <strong>Compare with Blood</strong> optionally downloads WebAssembly and checks that both engines build identical word lists. <a href="https://github.com/cameronapak/bible-sdk/blob/main/experiments/concordance/snapshots.md">See the method and Bun results</a>.</p>
+        <h3>What leaves the device?</h3>
+        <p>The demo sends no searches or passage selections to a server. The host sees downloads, including your IP address and requested books, and update checks. Browser storage is unencrypted and can be cleared. The <a href="https://berean.bible/terms.htm">BSB is public domain</a>. Check <a href="/permissions/#downloads">storage, indexing and redistribution rights</a> before using another edition.</p>
+        <p>For a pilot, a publisher could host the catalog and books alongside its existing API. Developers can <a href="https://github.com/cameronapak/bible-sdk/tree/main/experiments/concordance/studio">run the demo from source</a> or inspect the <a href="https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0005-offline-snapshots.md">experimental snapshot format</a>. Existing provider search stays unchanged by default.</p>
       </section>
 
       <section class="stack" id="getting-started">
@@ -697,6 +726,7 @@ console.log(usage.ai.prompt, usage.ai.training, usage.sources);</textarea>
 
       <section class="stack" id="offline">
         <h2>Caching and offline use</h2>
+        <p><a href="#offline-search">Read the offline search whitepaper</a> and <a href="/offline/">try installing one book or the full BSB</a>.</p>
         <p>Can readers save a whole Bible on their phones? Permission to display a passage online may exclude downloads. <a href="/permissions/#downloads">Check what you can distribute offline</a> before you bundle the files.</p>
         <p>For local reading, pass a trusted HTTP(S) directory as <code>baseUrl</code> without credentials, query or fragment. Use the resulting provider with the data client or components. Keep the server reachable and allow cross-origin reads if needed. For self-hosted collection data, the SDK rejects redirects and never switches hosts for missing files. The <a href="#request-policy">SDK cache</a> alone won’t keep Scripture available offline.</p>
         <ul class="stack">

@@ -212,6 +212,7 @@ Data clients load no CSS. Free Use Bible API displays need no external styleshee
 - [Get your first passage](https://bible-sdk.com/docs/): list versions, books and chapters, then request a passage by ID.
 - [Show the verse of the day](https://bible-sdk.com/docs/verse-of-the-day/): choose a calendar and use the reader’s local date.
 - [Search Scripture](https://bible-sdk.com/docs/search/): find references by keyword with YouVersion or API.Bible.
+- [Try offline Bible search](https://bible-sdk.com/offline/): install one book or the full BSB, disconnect and search. [Whitepaper and testing guide](https://bible-sdk.com/docs/offline-search/)
 - [Set up a provider](https://bible-sdk.com/docs/providers/): check credentials, publisher requirements and display options.
 
 ### Data reference

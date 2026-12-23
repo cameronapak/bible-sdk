@@ -1,12 +1,10 @@
-import { buildBSBIndex, readBSB } from '../../../src/bsb-snapshot.ts'
-import { createLookup, rankWord } from '../../../src/local-index.ts'
-import { openIndex } from '../search.mjs'
+import { readBSB } from '../../../src/bsb-snapshot.ts'
 
 // Both engines share the structured feed parser, tokenizer and reference mapping.
 // Blood builds the posting lists; the host materializes them in the portable format.
-export function bloodIndex(source, module, subset = false) {
+export function bloodIndex(source, module) {
   const lines = []
-  const { index, text } = readBSB(source, words => lines.push(words.join(' ')), subset)
+  const { index } = readBSB(source, words => lines.push(words.join(' ')), true)
   const corpus = lines.join('\n')
   const api = new WebAssembly.Instance(module).exports
   api.__wasm_call_ctors()
@@ -33,16 +31,5 @@ export function bloodIndex(source, module, subset = false) {
     }
     list.push(entries[i + 1])
   }
-  return { index: { ...index, postings }, text }
-}
-
-export function prepare(source, module) {
-  const { index, text } = module ? bloodIndex(source, module) : buildBSBIndex(source)
-  const words = Object.keys(index.postings)
-  const hits = new Uint8Array(words.length)
-  const lookup = module ? openIndex(module, index) : createLookup(index, term => {
-    for (let i = 0; i < words.length; i++) hits[i] = rankWord(words[i], term)
-    return hits
-  })
-  return { ...lookup, index, text }
+  return postings
 }

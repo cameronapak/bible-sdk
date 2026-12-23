@@ -23,7 +23,7 @@ function network() {
 }
 addEventListener('online', network)
 addEventListener('offline', network)
-navigator.serviceWorker?.register('/sw.js').catch(() => { $('network').textContent = 'Offline reload unavailable' })
+navigator.serviceWorker?.register('./sw.js').catch(() => { $('network').textContent = 'Offline reload unavailable' })
 navigator.serviceWorker?.ready.then(() => { shellReady = true; network() })
 network()
 
