@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Why we built Bible SDK | Bible SDK</title>
-    <meta name="description" content="Why Bible SDK exists: Scripture in the translation each reader needs, faithful credit for the people behind it, and code given freely under MIT-0." />
+    <title>Why Bible SDK exists | Bible SDK</title>
+    <meta name="description" content="Cam Pak on making it easier to share Scripture in a reader’s own language, honor publishers and work together across Bible providers." />
     <link rel="canonical" href="https://bible-sdk.com/why/" />
     <link rel="icon" href="/favicon.svg" />
     <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -28,16 +28,21 @@
       </nav>
     </header>
     <script type="module">
+      import { scriptureInline } from "../src/index";
+
+      const theme = () => document.documentElement.classList.contains("dark") ? "dark" : "light";
+      const references = scriptureInline({ root: document.querySelector("article"), theme: theme(), watch: false });
       document.getElementById("theme").onclick = () => {
         const dark = document.documentElement.classList.toggle("dark");
+        references.setTheme(theme());
         try { sessionStorage.setItem("docs-dark", String(dark)); } catch {}
       };
     </script>
     <main>
       <div class="intro">
         <div>
-          <h1>Why we built <span>Bible SDK</span></h1>
-          <p>Hi, I’m Cam Pak. Bible SDK is my independent community project, part of faith.tools. Here’s why it exists and what we hope you’ll build with it.</p>
+          <h1>Why <span>Bible SDK</span> exists</h1>
+          <p>Imagine someone opening your app and asking, “Can I read this in the translation my church uses?”</p>
         </div>
         <!-- A jar pours into widening ripples: “Come to the waters… without price” (Isaiah 55:1). -->
         <svg class="art" viewBox="0 0 500 250" fill="none" stroke="currentColor" aria-hidden="true">
@@ -58,42 +63,57 @@
           <span>On this page</span>
           <a href="#everyone">Scripture for everyone</a>
           <a href="#honor">Honor the work</a>
+          <a href="#unity">Room at God’s table</a>
           <a href="#freely">Freely given</a>
         </nav>
         <article>
-          <p>Bible SDK started with a small wish. I wanted any page of writing to recognize references like Romans 8 or James 1:3, so a reader could hover or tap one and read the passage right there. It took one script tag. <a href="https://cameronpak.com/posts/new-project-bible-sdk">I wrote about it when it began.</a></p>
-          <p>That script grew into a toolkit for bringing Scripture into apps and websites. Three convictions shaped it along the way.</p>
+          <p>You want to say yes. You want them to open the passage on Monday and find the words they heard on Sunday.</p>
+          <p>At <a href="https://faith.tools/">faith.tools</a>, Cam Pak sees the apps people build to help others read Scripture. He’s also had the joy of contributing to the YouVersion Platform SDK as a contractor, one of many people behind it.</p>
+          <p>He <a href="https://cameronpak.com/posts/new-project-bible-sdk">started Bible SDK</a> to make it easier to say yes while honoring the people who made that translation possible.</p>
 
           <h2 id="everyone">Scripture for everyone</h2>
-          <p>Picture someone opening your app and asking, “Can I read this in the translation my church uses?” To them, it’s a simple question. They want the words they hear read aloud on Sunday, in the language they think and pray in.</p>
-          <p>Language and translation matter. A verse someone understands can stay with them for a lifetime. A verse in an unfamiliar translation or language can feel distant, even when it says the same thing.</p>
-          <p>For a developer, that simple question has often meant changing Bible providers and rewriting the reader. With Bible SDK, you keep your passages and components. Once you have permission for the edition your reader asked for, you change the provider and its version ID together.</p>
-          <pre><code>const scripture = createScriptureClient({
-  provider: createYouVersionProvider({
-    yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY",
-  }),
-});
-const passage = await scripture.getPassage({
-  versionId: "YOUR_LICENSED_VERSION_ID",
-  passageId: "JHN.3.16",
-});</code></pre>
-          <p>Each client uses one provider. The SDK never quietly substitutes another translation, so your reader gets the edition they asked for or a clear error. <a href="/docs/switch-providers/">See how to switch providers.</a></p>
+          <p>For some readers, the question is simpler still. Can I read the Bible in the language I speak at home?</p>
+          <p>In December 2026, <a href="https://wycliffe.org.uk/about/faqs">Wycliffe reported</a> that <strong>1 in 5 people</strong> still didn’t have the full Bible in their first language.</p>
+          <figure class="goals">
+            <figcaption><strong>2033 Scripture access goals</strong>How much of the world’s population does <a href="https://illuminations.bible/faq">illumiNations</a> hope to reach in each person’s own language?</figcaption>
+            <dl>
+              <div><dt>Full Bible</dt><dd>95%</dd></div>
+              <div><dt>New Testament or an equivalent portion</dt><dd>99.96%</dd></div>
+              <div><dt>At least some Scripture</dt><dd>100%</dd></div>
+            </dl>
+          </figure>
+          <p>Think of the day a translation team finishes its first Gospel. How long before someone can open it on their phone and read it aloud to their family?</p>
+          <p>In Ephesians 4:12–13, Paul connects equipping others for ministry with growing together in unity.</p>
+          <blockquote>
+            <p>“From Him the whole body, fitted and held together by every supporting ligament, grows and builds itself up in love through the work of each individual part.”</p>
+            <small><a href="https://route.bible/eph.4.16">Ephesians 4:16</a> · <a href="https://berean.bible/">Berean Standard Bible</a> · <a href="https://bible.helloao.org/docs/">AO Lab</a></small>
+          </blockquote>
+          <p>Translators, publishers, churches and Bible providers each have a part. If you write software, you have one too.</p>
 
           <h2 id="honor">Honor the work behind every translation</h2>
-          <p>Every translation carries years of work. Scholars return to the Hebrew, Aramaic and Greek. Reviewers test the wording with readers. Publishers keep the text available, and some use license fees to fund the next translation.</p>
-          <p>We honor that work by presenting Scripture faithfully. Bible SDK shows the text the edition supplies, keeps its headings, poetry and red letters when the provider includes them, and places the translation’s credit below every passage.</p>
-          <p>Permission is part of honoring it too. Some translations are free to share. Others need a license for what you’re making. Before you switch, <a href="/permissions/">find out whether you need permission and who to ask</a>. Bible SDK can help you find a translation’s terms, but it can’t grant rights to the text.</p>
+          <p>If you just found out your app might need a license, take a breath. <a href="/permissions/">You may already have permission.</a> For eligible apps, YouVersion’s <a href="/permissions/#youversion">Fast-Track Bible Licensing</a> gives you instant access to participating translations when you accept the publisher’s terms.</p>
+          <p>There’s joy in knowing you have permission. You can get back to building with a clear conscience, knowing you’re honoring the people who gave years to that translation.</p>
+          <p>Those people are our neighbors. Keeping the line breaks of a psalm and giving credit where it’s due are small ways to love them. Bible SDK helps developers and coding agents <a href="/docs/permissions/">check the terms</a> as they build, and its passage components include the credit automatically.</p>
+
+          <h2 id="unity">There’s room at God’s table</h2>
+          <p>When Jesus prayed for His disciples, He prayed for us, too.</p>
+          <blockquote>
+            <p>“I am not asking on behalf of them alone, but also on behalf of those who will believe in Me through their message, that all of them may be one, as You, Father, are in Me, and I am in You. May they also be in Us, so that the world may believe that You sent Me.”</p>
+            <small><a href="https://route.bible/jhn.17.20-21">John 17:20–21</a> · <a href="https://berean.bible/">Berean Standard Bible</a> · <a href="https://bible.helloao.org/docs/">AO Lab</a></small>
+          </blockquote>
+          <p>What would it look like to make room for one another in the way we build?</p>
+          <p>In 1 Corinthians 3:6, Paul planted, Apollos watered, and God gave the growth. No single Bible provider has to serve everyone.</p>
+          <p>As Cam puts it, “There’s more than enough room at God’s big table, and he provides for his children. He meets our needs.”</p>
+          <p>Maybe another provider offers the translation your reader’s church uses. Once you have permission, you can <a href="/docs/switch-providers/">switch providers</a> and choose that edition without rebuilding your reader.</p>
+          <p>If you serve people through a Bible API, <a href="https://github.com/cameronapak/bible-sdk/issues">we’d love to hear from you</a>. How can we support your editions and help developers honor your terms?</p>
 
           <h2 id="freely">Freely received, freely given</h2>
-          <blockquote>
-            <p>Freely you have received; freely give.</p>
-            <cite>Matthew 10:8</cite>
-          </blockquote>
-          <p>That’s why Bible SDK’s original code uses the <a href="https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md">MIT No Attribution License (MIT-0)</a>. You can use, change, share and even sell it without asking us and without giving us credit. A church volunteer can copy an example into a website, and a ministry can build it into an app, without keeping track of a notice for our code.</p>
-          <p><strong>That gift covers only the software we wrote.</strong> It doesn’t give anyone rights to a Bible translation, because those rights aren’t ours to give. Each translation has its own publisher or public-domain status, and the open source code we build on keeps its own license. Freely giving our part means respecting theirs.</p>
-          <p>We hope you’ll take what helps you. Build a reading plan for your small group. Let sermon notes open each reference in place. Make a reader in a language few apps serve, or a tool that helps the next developer. And if you can, give what you build away freely too.</p>
-          <p><a href="/docs/">Start with the documentation</a> or <a href="https://github.com/cameronapak/bible-sdk">explore the code on GitHub</a>.</p>
-          <footer>Bible SDK is an independent project, not affiliated with YouVersion or any Bible publisher. Translations and <a href="/THIRD_PARTY_NOTICES.md">third-party code</a> have their own terms.</footer>
+          <p>Under <a href="https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md">MIT-0</a>, you can use, change, share or sell Bible SDK’s original code and documentation without crediting us. The rights to Bible translations aren’t ours to give. Provider terms and <a href="/THIRD_PARTY_NOTICES.md">third-party licenses</a> still apply.</p>
+          <p>Why give it away? Here’s Cam’s answer:</p>
+          <blockquote><p>“I think I want to give it away. It’s the Lord’s.”</p></blockquote>
+          <p>If you build something better with this code and open source it, Cam would be happy to help. What matters is that when someone asks, “Can I read it?” the answer is yes.</p>
+          <p>If you’re a builder, <a href="/docs/">build!</a> If you pray, pray for Bible translators and the 2033 goals. And if you need Scripture today, <a href="https://route.bible/eph.4">read Ephesians 4</a>.</p>
+          <footer>Bible SDK is an independent community project. It isn’t affiliated with YouVersion or any Bible publisher.</footer>
         </article>
       </div>
     </main>

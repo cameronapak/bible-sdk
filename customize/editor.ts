@@ -1,7 +1,7 @@
 import "@faith-tools/sensible-ui/code";
 import { Effect } from "effect";
 import { showCode } from "../docs/code";
-import { cdn, sources } from "../docs/examples";
+import { cdn } from "../docs/examples";
 import type { ReferenceLayout, Trigger } from "../src/index";
 import { aoLabEdition, type BibleVersion } from "../src/providers";
 import { defineVersionInput, type VersionInputDetail } from "../src/version-input";
@@ -33,8 +33,9 @@ function addDemo(id: string, name: string, label: string) {
   button.onclick = () => chooseVersion(id);
   document.getElementById("quick-picks")!.append(button);
 }
-const abbreviations = { BSB: "BSB", eng_asv: "ASV", eng_web: "WEBC" };
-for (const [id, name] of sources["ao-lab"].editions) addDemo(id, name, abbreviations[id]);
+addDemo("BSB", "Berean Standard Bible", "BSB");
+addDemo("eng_asv", "American Standard Version", "ASV");
+addDemo("eng_web", "World English Bible Classic", "WEBC");
 
 // Reviewed against the linked eBible editions. Catalog flags alone never add a preview.
 const reviewed = [

@@ -1,6 +1,5 @@
 @import "@faith-tools/sensible-ui/button-group";
 @import "@faith-tools/sensible-ui/badge";
-@import "@faith-tools/sensible-ui/spinner";
 @import "@faith-tools/sensible-ui/accordion";
 @import "@faith-tools/sensible-ui/code/css";
 @import "./site.css";
@@ -14,7 +13,7 @@ a { color: inherit; text-underline-offset: 4px; }
   .compare .grid strong a:hover { text-decoration-color: currentColor; }
 }
 a.button { user-select: none; -webkit-user-select: none; }
-:is(#reading, #privacy, .provider-links) a { text-decoration: underline; text-decoration-color: var(--sub); }
+:is(#reading, .provider-links) a { text-decoration: underline; text-decoration-color: var(--sub); }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   #reading a:not(:hover):not(:focus-visible) { text-decoration: none; }
 }
@@ -81,28 +80,6 @@ small { display: block; color: var(--sub); font-size: 14px; }
   margin: 16px 0 9px;
 }
 .verse small { font-size: 13px; }
-.verse .choices { margin: 12px auto 10px; background: var(--tint); border-radius: 30px; padding: 3px; min-height: 50px; min-width: min(100%, 265px); }
-.verse .choices button { flex: 1; min-width: 128px; padding-inline: 10px; white-space: nowrap; }
-#translations { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 410px; margin: auto; }
-#translations select { min-width: 0; height: 44px; border-radius: 24px; padding-left: 14px; font: inherit; font-size: 16px; }
-#translations button { min-width: 116px; padding-inline: 10px; }
-#translations small { grid-column: 1 / -1; font-size: 12px; }
-#privacy { min-height: 3em; text-wrap: balance; }
-#privacy a { display: block; width: fit-content; margin: auto; }
-#translations [role=status] { min-height: 1.5em; }
-/* bible-api.com BSB includes a blank line, a citation and two credit lines. */
-#reading { display: flow-root; font-size: clamp(21px, 2vw, 26px); min-height: calc(3.96em + 84px); }
-#live-passage > small { padding: 2rem; text-wrap: balance; }
-#reading bible-sdk-passage {
-  --scripture-font-size: clamp(21px, 2vw, 26px);
-  --scripture-line-height: 1.32;
-  --yv-muted-foreground: var(--sub);
-}
-#reading bible-sdk-passage::part(text) { text-align: center; text-wrap: balance; margin: 16px 0 9px; letter-spacing: -0.016em; }
-#reading bible-sdk-passage::part(citation),
-#reading bible-sdk-passage::part(attribution),
-#reading bible-sdk-passage::part(error) { text-align: center; margin: 0; font: 13px/1.5 "Geist Variable", sans-serif; color: var(--sub); }
-#reading bible-sdk-passage::part(error) { padding: 2rem; text-wrap: balance; }
 .choices button { font-size: 14px; }
 .choices button[aria-pressed="false"] { color: var(--sub); }
 .steps {
@@ -250,8 +227,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 
 .hero { padding: 30px 0 54px; }
 .hero .verse { width: 100%; }
-/* The inline illustration can span several packets before the rest of the verse arrives. */
-@media (width > 940px) { .hero .verse { min-height: 36rem; } }
 .intro p { max-width: 43ch; }
 .quick { display: inline-block; font-size: 14px; padding-block: 12px; margin-top: 8px; color: var(--sub); }
 .quick a { display: inline-block; color: var(--foreground); font-weight: 550; }
@@ -313,8 +288,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 }
 
 @media (max-width: 450px) {
-  #translations { grid-template-columns: 1fr; }
-  #translations button { width: 100%; }
   .actions a.button { flex: 1; }
 }
 
@@ -332,8 +305,6 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 
 @media (max-width: 370px) {
   .verse blockquote { font-size: 18px; }
-  #reading { min-height: 192px; }
-  #privacy { min-height: 4.5em; }
   nav a { font-size: 12px; }
   .brand { font-size: 16px; }
   .brand svg { width: 20px; }

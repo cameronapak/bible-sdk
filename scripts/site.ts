@@ -7,17 +7,12 @@ import { highlight } from "sugar-high";
 import { lang } from "sugar-high/lang";
 import { build, type Plugin } from "vite";
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
-import { examples, hope, inputCode, john316, passageCode, psalmCode, sources, versionCode } from "../docs/examples.ts";
+import { examples, hope, inputCode, john316, passageCode, psalmCode, versionCode } from "../docs/examples.ts";
 import { renderAttribution } from "../src/attribution.ts";
 import { starsBadge } from "./docs-worker.ts";
 
 const Group = Html.customElement({ tag: "sensible-button-group" });
 const Code = Html.customElement({ tag: "sensible-code" });
-const providers = (label: string, choices: typeof sources) => (h: Html.H<never>) =>
-  Group(h).class("choices").attr("role", "group").attr("aria-label", label).children(
-    ...Object.entries(choices).map(([id, source]) => h.button.attr("value", id).attr("data-variant", "ghost")
-      .attr("aria-pressed", id === "ao-lab" ? "true" : "false").disabled(true).children(source.name)),
-  );
 
 const views = {
   InputCode: (h: Html.H<never>) => h.textarea.value(inputCode().join("\n")),
@@ -55,10 +50,10 @@ const views = {
     )),
     h.path.attr("fill", "var(--background)").attr("d", "M292 123C160 164 424 140 215 225H305C440 135 200 159 292 123Z"),
   ),
-  PassageProviders: providers("Passage provider", sources),
-  ExampleProviders: providers("Example provider", examples),
-  Editions: (h: Html.H<never>) => h.select.attr("aria-label", "Translation for Psalm 119:105").attr("aria-describedby", "privacy")
-    .disabled(true).children(...sources["ao-lab"].editions.map(([id, name]) => h.option.attr("value", id).children(name))),
+  ExampleProviders: (h: Html.H<never>) => Group(h).class("choices").attr("role", "group").attr("aria-label", "Example provider").children(
+    ...Object.entries(examples).map(([id, source]) => h.button.attr("value", id).attr("data-variant", "ghost")
+      .attr("aria-pressed", id === "ao-lab" ? "true" : "false").disabled(true).children(source.name)),
+  ),
   ExplorerVerse: (h: Html.H<never>) => h.blockquote(john316.join("")),
   ExplorerCode: (h: Html.H<never>) => h.pre(h.code(passageCode("JHN.3.16", "BSB", false).join("\n"))),
   PsalmCode: (h: Html.H<never>) => h.div.id("example-code").children(
@@ -93,11 +88,14 @@ function socialPreview(html: string) {
   const head = JSDOM.fragment(html.slice(0, html.indexOf("</head>")));
   const title = head.querySelector("title")!.textContent;
   const description = head.querySelector<HTMLMetaElement>('meta[name="description"]')!.content;
-  const image = `${origin}/og.png`;
-  const alt = "Bible SDK: Bring Scripture to your app. The sun rises over a winding path through rolling hills.";
+  const url = head.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href;
+  const why = url === `${origin}/why/`;
+  const image = why ? `${origin}/why.png` : `${origin}/og.png`;
+  const alt = why ? "Why Bible SDK exists. A clay jar pours water into widening ripples."
+    : "Bible SDK: Bring Scripture to your app. The sun rises over a winding path through rolling hills.";
   const tags = {
     "og:type": "website",
-    "og:url": head.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href,
+    "og:url": url,
     "og:title": title,
     "og:description": description,
     "og:image": image,
