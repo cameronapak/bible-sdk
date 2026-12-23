@@ -141,6 +141,69 @@
         }
       }
     },
+    "/api/{translation}/{book}/{chapter}.{reader}.audioTimings.json": {
+      "get": {
+        "operationId": "getTranslationBookChapterAudioTimings",
+        "description": "Get the audio timings (per-verse start times, in seconds) for a specific chapter of a specific book for a specific translation and reader.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "translation",
+            "schema": {
+              "type": "string",
+              "description": "The translation ID of the Bible translation to get the books for. For example, \"eng_kjv\" for the King James Version."
+            },
+            "required": true,
+            "description": "The translation ID of the Bible translation to get the books for. For example, \"eng_kjv\" for the King James Version."
+          },
+          {
+            "in": "path",
+            "name": "book",
+            "schema": {
+              "$ref": "#/components/schemas/BookId"
+            },
+            "required": true,
+            "description": "IDs for books. Follows the USFM standard (https://ubsicap.github.io/usfm/identification/books.html)"
+          },
+          {
+            "in": "path",
+            "name": "chapter",
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The chapter number to get the content for. This should be a positive integer."
+            },
+            "required": true,
+            "description": "The chapter number to get the content for. This should be a positive integer."
+          },
+          {
+            "in": "path",
+            "name": "reader",
+            "schema": {
+              "type": "string",
+              "description": "The ID of the reader to get the audio timings for. For example, \"hays\" for the Hays reading of the Berean Standard Bible."
+            },
+            "required": true,
+            "description": "The ID of the reader to get the audio timings for. For example, \"hays\" for the Hays reading of the Berean Standard Bible."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "200 OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTranslationBookChapterAudioTimings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "404 Not Found - The specified translation, book, chapter, or reader was not found."
+          }
+        }
+      }
+    },
     "/api/d/{dataset}/verses.json": {
       "get": {
         "operationId": "getDatasetVerses",
@@ -1111,6 +1174,106 @@
           "type": "string"
         },
         "description": "Defines the schema for the audio links for a book chapter."
+      },
+      "ApiTranslationBookChapterAudioTimings": {
+        "type": "object",
+        "properties": {
+          "translationId": {
+            "type": "string",
+            "description": "The ID of the translation."
+          },
+          "bookId": {
+            "type": "string",
+            "description": "The ID of the book."
+          },
+          "chapterNumber": {
+            "type": "number",
+            "description": "The number of the chapter."
+          },
+          "reader": {
+            "type": "string",
+            "description": "The reader for the chapter."
+          },
+          "audioLink": {
+            "type": "string",
+            "description": "The link to the audio for these timings."
+          },
+          "thisChapterLink": {
+            "type": "string",
+            "description": "The link to the information for this chapter."
+          },
+          "nextChapterLink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The link to the information for the next chapter. Null if this is the last chapter in the translation."
+          },
+          "previousChapterLink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The link to the information for the previous chapter. Null if this is the first chapter in the translation."
+          },
+          "thisChapterAudioTimingsLink": {
+            "type": "string",
+            "description": "The link to this audio timings file."
+          },
+          "nextChapterAudioTimingsLink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The link to the timings for the next chapter. Null if this is the last chapter in the translation."
+          },
+          "previousChapterAudioTimingsLink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The link to the timings for the previous chapter. Null if this is the first chapter in the translation."
+          },
+          "verses": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "The times in seconds at which each verse starts, in order. The first number (index 0) is the time in the recording at which the first verse starts."
+          }
+        },
+        "required": [
+          "translationId",
+          "bookId",
+          "chapterNumber",
+          "reader",
+          "audioLink",
+          "thisChapterLink",
+          "nextChapterLink",
+          "previousChapterLink",
+          "thisChapterAudioTimingsLink",
+          "nextChapterAudioTimingsLink",
+          "previousChapterAudioTimingsLink",
+          "verses"
+        ],
+        "additionalProperties": false,
+        "description": "Defines an interface that contains the audio timings for a book chapter, for a specific reader."
       },
       "ApiDataset": {
         "type": "object",

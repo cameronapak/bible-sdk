@@ -538,6 +538,61 @@ const both = (fetch: typeof globalThis.fetch, options: { copyrightUrl?: string }
   official: createApiBibleProvider({ client: createBibleClient({ apiKey: key, retry: { maxAttempts: 1 }, fetch }), defaultVersionId: "edition", ...options }),
   direct: createApiBibleProvider({ apiKey: key, defaultVersionId: "edition", ...options }),
 });
+it("restricts API.Bible audio to linked and licensed recordings and keeps acquisition server-side", async () => {
+  const recording = { ...bible, id: "reader", type: "audio", updatedAt: "2026-01-01", countries: [], features: { timecodes: true } };
+  const ref = { passageId: "PSA.3.1", recordingId: "reader" };
+  const section = { id: "song", firstVerseId: "PSA.2.1", lastVerseId: "PSA.3.2" };
+  let licensed = true;
+  let token = "report";
+  let nullTimecodes = false;
+  const data = {
+    id: "PSA.3", bookId: "PSA", bibleId: "reader", number: "3", reference: "Psalm 3", copyright: "Recording credit",
+    resourceUrl: "https://example.org/private", expiresAt: "4102444800", section,
+  };
+  const { fetch, seen } = upstreamFetch(url => {
+    if (url.pathname === "/v1/bibles/edition") return Response.json({ data: {
+      ...recording, id: "edition", type: "text", audioBibles: [recording, { ...recording, id: "unlicensed" }],
+    } });
+    if (url.pathname === "/v1/audio-bibles") return Response.json({ data: licensed ? [recording, { ...recording, id: "unrelated" }] : [] });
+    const timecodes = url.searchParams.get("include-timecodes") === "true" ? [{ verseId: ref.passageId, start: "5.360", end: "23.560" }] : undefined;
+    return Response.json({ data: { ...data, timecodes: nullTimecodes ? null : timecodes }, meta: { fumsToken: token } });
+  });
+  const providers = both(fetch);
+  for (const provider of Object.values(providers)) {
+    const client = createScriptureClient({ provider });
+    expect(await client.listRecordings(ref)).toMatchObject([{ recordingId: "reader", hasTimings: provider === providers.direct ? true : undefined }]);
+    const audio = await client.getAudio(ref);
+    expect(seen.at(-1)?.url.pathname).toBe("/v1/audio-bibles/reader/chapters/PSA.3");
+    expect(audio.scope).toEqual(provider === providers.direct ? { kind: "clip", passageId: ref.passageId, startMs: 5360, endMs: 23560 } : { kind: "section", ...section });
+    expect(audio.hasTimings).toBe(provider === providers.direct);
+    expect(audio.reporting).toEqual({ kind: "api-bible-fums", token: "report" });
+    expect(audio.delivery).toMatchObject({ kind: "server", expiresAt: 4102444800000 });
+    expect(audio.delivery.kind === "server" && audio.delivery.resourceUrl()).toBe(data.resourceUrl);
+    expect(JSON.stringify(audio)).not.toContain("private");
+    token = "fresh";
+    expect((await client.getAudio(ref)).reporting?.token).toBe("fresh");
+    token = "report";
+    licensed = false;
+    await expect(client.getAudio(ref)).rejects.toMatchObject({ code: "unavailable" });
+    expect(seen.at(-1)?.url.pathname).toBe("/v1/audio-bibles");
+    licensed = true;
+  }
+  const client = createScriptureClient({ provider: providers.direct });
+  nullTimecodes = true;
+  expect(await client.getAudio(ref)).toMatchObject({ scope: { kind: "section" }, timings: [] });
+  await expect(createScriptureClient({ provider: providers.official }).getAudio(ref)).rejects.toMatchObject({ code: "invalid_response" });
+  nullTimecodes = false;
+  section.firstVerseId = "PSA.3.1";
+  await expect(client.getAudio({ ...ref, passageId: "PSA.3.3" })).rejects.toMatchObject({ code: "unavailable" });
+  section.firstVerseId = "PSA.4.1";
+  await expect(client.getAudio(ref)).rejects.toMatchObject({ code: "invalid_response" });
+  section.firstVerseId = "PSA.3.1";
+  data.expiresAt = "1";
+  await expect(client.getAudio(ref)).rejects.toMatchObject({ code: "unavailable" });
+  expect(seen.every(r => r.url.hostname === "rest.api.bible")).toBe(true);
+  expect(setup().client.capabilities.audio).toBe(false);
+});
+
 it("pages API.Bible keywords and preserves unpaged reference IDs through both transports without exposing content", async () => {
   const { fetch, seen } = upstreamFetch(url => {
     const offset = Number(url.searchParams.get("offset"));

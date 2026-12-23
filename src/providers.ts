@@ -5,6 +5,8 @@ import { attributionLink, bookId, chapterSlices, escapeHtml, matchesVerseOrder, 
 import { decodeResponse, httpGetJson, providerBaseUrl, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { youversionSearch } from "./providers/youversion-search.js";
+import { youversionAudio } from "./providers/youversion-audio.js";
+import { audioUrl, catalogAudio, type AudioOptions, type BibleAudio, type BibleRecording, type RecordingOptions } from "./audio.js";
 import { aoUsage, localUsage, youVersionAssets, youVersionUsage } from "./usage.js";
 
 export type { BibleVersion } from "./data-types.js";
@@ -39,6 +41,14 @@ export interface BibleProvider {
   readonly defaultVersionId: string;
   /** Native Effect operations, supplied by built-ins. Promise-only custom providers remain supported. */
   readonly effects?: BibleDisplayProvider;
+  /** Optional host-owned chapter endpoints for Promise-only browser providers. */
+  readonly audio?: {
+    listRecordings(options: RecordingOptions): Promise<readonly BibleRecording[]>;
+    getAudio(options: AudioOptions): Promise<BibleAudio & {
+      delivery: { kind: "stream" };
+      scope: Exclude<BibleAudio["scope"], { kind: "clip" }>;
+    }>;
+  };
   /** Discovery/display reuse lifetime, including custom server bridges. */
   readonly cacheTimeToLive?: Duration.Input;
   getPassage(versionId: string, passageId: string): Promise<PassageDisplay>;
@@ -91,6 +101,9 @@ const chapterContent = Schema.Array(Schema.Union([
   Schema.Struct({ type: Schema.Literal("line_break") }),
 ]));
 const helloaoChapter = decodeResponse(Schema.Struct({
+  // Only decode media when requested. Broken audio metadata must not break text.
+  thisChapterAudioLinks: Schema.optional(Schema.Unknown),
+  thisChapterAudioTimings: Schema.optional(Schema.Unknown),
   numberOfVerses: Schema.optional(Schema.Int),
   translation: Schema.Struct({
     id: Schema.NonEmptyString, name: Schema.String, licenseUrl: Schema.String, website: Schema.optional(Schema.String),
@@ -100,6 +113,13 @@ const helloaoChapter = decodeResponse(Schema.Struct({
   }),
   book: Schema.Struct({ id: Schema.optional(Schema.String), name: Schema.String }),
   chapter: Schema.Struct({ number: Schema.optional(Schema.Int), content: chapterContent, footnotes: Schema.optional(Schema.Array(Schema.Struct({ noteId: Schema.Number, text: Schema.String }))) }),
+}));
+const readerLinks = decodeResponse(Schema.Record(Schema.NonEmptyString, audioUrl));
+const timingLinks = decodeResponse(Schema.Record(Schema.String, Schema.Unknown));
+const isTimingLink = Schema.is(Schema.NonEmptyString);
+const readerTimings = decodeResponse(Schema.Struct({
+  translationId: Schema.String, bookId: Schema.String, chapterNumber: Schema.Int,
+  reader: Schema.String, audioLink: audioUrl, verses: Schema.Array(Schema.Finite),
 }));
 // The fields AO Lab's daily verse selection reads. The selected verse is checked more strictly below.
 const helloaoCalendar = decodeResponse(Schema.Struct({
@@ -423,9 +443,37 @@ function aoLab({ baseUrl }: AOLabOptions = {}) {
     if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown Free Use Bible API edition." });
     return { version: version(item), rights: yield* catalogRights(item) };
   });
+  const recordings = Effect.fn("helloao.recordings")(function*(versionId: string, chapterId: string) {
+    const { book, parts: [{ payload, number }] } = yield* selection(versionId, chapterId);
+    const links = yield* readerLinks(payload.thisChapterAudioLinks ?? {});
+    const advertised = yield* timingLinks(payload.thisChapterAudioTimings ?? {}).pipe(Effect.catch(() => Effect.succeed(undefined)));
+    return Object.entries(links).map(([reader, url]) => {
+      const hasTimings = advertised && Object.hasOwn(advertised, reader);
+      const hint = hasTimings && !isTimingLink(advertised[reader]) ? undefined : hasTimings;
+      return { recording: { recordingId: reader, title: reader, hasTimings: hint }, url, payload, book, number };
+    });
+  });
   const effects: BibleDisplayProvider & { readonly id: "helloao" } = {
     id: "helloao",
     defaultVersionId: "BSB",
+    audio: catalogAudio(recordings, Effect.fn("helloao.audioTimings")(function*({ recording, url, payload, book, number }, chapterId) {
+      const delivery = { kind: "stream", sources: [{ format: "mp3", url }] } as const;
+      if (!recording.hasTimings) return { delivery, timings: [] };
+      const reader = recording.recordingId;
+      // Build on the configured origin, never follow an upstream-controlled timing URL.
+      const path = payload.url.replace(/\.json$/, () => `.${encodeURIComponent(reader)}.audioTimings.json`);
+      const data = yield* helloaoGet("helloao.audioTimings", path).pipe(Effect.flatMap(readerTimings), Effect.catch(() => Effect.succeed(undefined)));
+      const verses = [...new Set(payload.numbers)];
+      if (!data || data.translationId !== payload.translation.id || data.bookId !== book || data.chapterNumber !== number
+        || data.reader !== reader || data.audioLink !== url || data.verses.length !== verses.length) return { delivery, timings: [] };
+      const starts = data.verses.map(seconds => Math.round(seconds * 1000));
+      return { delivery, timings: starts.map((startMs, i) => {
+        const first = verses[i];
+        const last = payload.bridges.find(([start]) => start === first)?.[1] ?? first;
+        const passageId = Array.from({ length: last - first + 1 }, (_, offset) => `${chapterId}.${first + offset}`).join("+");
+        return { passageId, startMs, endMs: starts[i + 1] ?? null };
+      }) };
+    })),
     crossChapter: true,
     notes: true,
     clearCache: cache.clear,
@@ -660,6 +708,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     defaultVersionId: "3034",
     crossChapter: true,
     search: youversionSearch(connection, get),
+    audio: youversionAudio(connection, get),
     cacheTimeToLive: Duration.zero,
     notes: true,
     clearCache: Effect.void,

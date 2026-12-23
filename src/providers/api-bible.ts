@@ -1,9 +1,10 @@
-import { Clock, Effect, Redacted, Schema, Stream } from "effect";
+import { Clock, Effect, Option, Redacted, Schema, Stream } from "effect";
 import { FetchHttpClient, Headers, HttpClient } from "effect/http";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
 import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request, requestEffect } from "../runtime.js";
+import { audioSection, audioUrl, catalogAudio, invalidAudio, optionalTimings, timingHint } from "../audio.js";
 import { passageHit, unsupportedSearch } from "../search.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 import { apiBibleCacheGuide, apiBibleUsage } from "../usage.js";
@@ -21,6 +22,10 @@ type Rendering = Omit<typeof rendering, "contentType" | "includeVerseNumbers"> &
 
 /** The official createBibleClient result satisfies this structural contract. */
 export interface ApiBibleClient {
+  audioBibles?: {
+    list(params: undefined, signal?: AbortSignal): Promise<unknown>;
+    getChapter(audioBibleId: string, chapterId: string, signal?: AbortSignal): Promise<unknown>;
+  };
   search?: { search(id: string, params: {
     query: string; limit: number; offset: number; sort?: "canonical" | "reverse-canonical" | "relevance";
     fuzziness?: "AUTO" | "0" | "1" | "2"; range?: string;
@@ -42,6 +47,24 @@ const termsUrl = "https://api.bible/terms-and-conditions";
 const ttl = "14 days";
 const ttlMillis = 14 * 24 * 60 * 60 * 1000;
 const nullableText = Schema.optional(Schema.NullOr(Schema.String));
+const audioId = Schema.NonEmptyString.check(Schema.isPattern(/^(?!\.{1,2}$).+$/));
+const audioLinks = Schema.Struct({ data: Schema.Struct({
+  id: Schema.NonEmptyString, audioBibles: Schema.optional(Schema.Array(Schema.Struct({ id: audioId }))),
+}) });
+const audioCatalog = Schema.Struct({ data: Schema.Array(Schema.Struct({
+  id: audioId, name: Schema.NonEmptyString, nameLocal: nullableText,
+  features: Schema.optional(Schema.Struct({ timecodes: timingHint }).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some({}))))),
+})) });
+const seconds = Schema.String.check(Schema.isPattern(/^\d+(?:\.\d+)?$/));
+const audioChapter = Schema.Struct({
+  data: Schema.Struct({
+    id: Schema.NonEmptyString, bibleId: audioId, copyright: Schema.NonEmptyString, resourceUrl: audioUrl,
+    expiresAt: Schema.Union([Schema.Int, Schema.String.check(Schema.isPattern(/^\d+$/))]),
+    section: Schema.optional(Schema.NullOr(audioSection)),
+    timecodes: optionalTimings(Schema.Struct({ verseId: Schema.NonEmptyString, start: seconds, end: seconds })),
+  }),
+  meta: Schema.Struct({ fumsToken: Schema.NonEmptyString }),
+});
 const hits = Schema.Array(Schema.Struct({ id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.optional(Schema.NonEmptyString) }));
 const SearchResponse = Schema.Struct({ data: Schema.Union([
   Schema.Struct({ verses: hits, total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), offset: Schema.Int, limit: Schema.Int, passages: Schema.optional(Schema.Never) }),
@@ -92,8 +115,8 @@ const version = (bible: typeof Bible.Type) => ({
   language: new Intl.Locale(bible.language.id).language, languageName: bible.language.name,
 });
 const invalid = () => new ScriptureError({ code: "invalid_response", message: "API.Bible returned incomplete or inconsistent passage data." });
-const response = <S extends Schema.Constraint & { DecodingServices: never }>(schema: S) => (value: unknown) =>
-  Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(invalid));
+const response = <S extends Schema.Constraint & { DecodingServices: never }>(schema: S, error = invalid) => (value: unknown) =>
+  Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(error));
 
 // API.Bible returns 403 for most refusals; the official SDK's AuthError carries the API's message.
 // Only documented messages are classified. Other 403s keep the status-based authentication code.
@@ -353,8 +376,39 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
     if (data.id !== id || !data.copyright?.trim()) return yield* invalid();
     return { data, expiresAt: fetchedAt + ttlMillis };
   }));
+  const recordings = Effect.fn("apiBible.recordings")(function*(versionId: string) {
+    const { data: edition } = yield* send({
+      operation: "apiBible.audioLinks", path: `/bibles/${segment(versionId)}`, sdk: (c, signal) => c.bibles.get(versionId, signal),
+    }).pipe(Effect.flatMap(response(audioLinks, invalidAudio)));
+    if (edition.id !== versionId) return yield* invalidAudio();
+    const linked = new Set(edition.audioBibles?.map(item => item.id));
+    if (!linked.size) return [];
+    const { data: catalog } = yield* send({
+      operation: "apiBible.audioBibles", path: "/audio-bibles", sdk: (c, signal) => c.audioBibles!.list(undefined, signal),
+    }).pipe(Effect.flatMap(response(audioCatalog, invalidAudio)));
+    return catalog.filter(item => linked.has(item.id)).map(item => ({ recording: {
+      recordingId: item.id, title: item.nameLocal || item.name, hasTimings: client ? undefined : item.features?.timecodes,
+    } }));
+  });
   return {
     id: "api-bible", defaultVersionId, notes: true, crossChapter: true, cacheTimeToLive: ttl, clearCache: cache.clear,
+    audio: client && !client.audioBibles ? undefined : catalogAudio(recordings, Effect.fn("apiBible.audioChapter")(function*({ recording }, chapterId) {
+      const id = recording.recordingId;
+      const { data, meta } = yield* send({
+        operation: "apiBible.audioChapter", path: `/audio-bibles/${segment(id)}/chapters/${segment(chapterId)}`,
+        query: { "include-timecodes": "true" }, sdk: (c, signal) => c.audioBibles!.getChapter(id, chapterId, signal),
+      }).pipe(Effect.flatMap(response(audioChapter, invalidAudio)));
+      const expiresAt = Number(data.expiresAt) * 1000;
+      if (data.bibleId !== id || data.id !== chapterId || !Number.isSafeInteger(expiresAt) || !data.copyright.trim()) return yield* invalidAudio();
+      return {
+        copyright: data.copyright, section: data.section ?? undefined,
+        delivery: { kind: "server" as const, expiresAt, resourceUrl: () => data.resourceUrl },
+        reporting: { kind: "api-bible-fums" as const, token: meta.fumsToken },
+        timings: (data.timecodes ?? []).map(t => ({
+          passageId: t.verseId, startMs: Math.round(Number(t.start) * 1000), endMs: Math.round(Number(t.end) * 1000),
+        })),
+      };
+    })),
     getUsage: Effect.fn("apiBible.getUsage")(function*(id: string) {
       const { data } = yield* details(id);
       const links = new Set<string>();

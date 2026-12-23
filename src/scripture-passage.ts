@@ -1,4 +1,5 @@
 import { Clock, Effect } from "effect";
+import { displayAudio, getAudio, listRecordings } from "./audio";
 import { fetchDisplayEffect, resolveProvider, resolveProviderEffect, providerDefaults as defaults, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
 import { passageRange, providerCache } from "./data-helpers";
 import { ScriptureError } from "./data-types";
@@ -284,7 +285,20 @@ export class ScripturePassage extends LocalizedElement {
   private generation = 0;
   private layoutRevision = 0;
   /** The loaded passage, kept so a layout change re-renders without a request. */
-  private loaded: { display: PassageDisplay; passageId: string; provider: string } | null = null;
+  private loaded: { display: PassageDisplay; passageId: string; provider: BibleProvider; versionId: string } | null = null;
+  /** A snapshot of the loaded passage. No audio requests until the host chooses to listen. */
+  get audio() {
+    if (!this.loaded || this.loaded.display.version.id !== this.loaded.versionId) return;
+    const { provider, versionId, passageId } = this.loaded;
+    const audio = displayAudio(provider);
+    if (!audio) return;
+    if (!Effect.runSync(Effect.isSuccess(passageRange(passageId)))) return;
+    const source = { id: provider.id, defaultVersionId: provider.defaultVersionId, audio };
+    return {
+      listRecordings: () => Effect.runPromise(listRecordings(source, { versionId, passageId })),
+      getAudio: (recordingId: string) => Effect.runPromise(getAudio(source, { versionId, passageId, recordingId })),
+    };
+  }
   private cancelLoad?: () => void;
   private cancelTheme?: () => void;
   private cancelAnimation?: () => void;
@@ -457,7 +471,7 @@ export class ScripturePassage extends LocalizedElement {
     this.layoutRevision++;
     if (!this.loaded || this.getAttribute("aria-busy")) return;
     this.releaseNote();
-    this.root.replaceChildren(...this.compose(this.loaded.display, this.loaded.passageId, this.loaded.provider));
+    this.root.replaceChildren(...this.compose(this.loaded.display, this.loaded.passageId, this.loaded.provider.id));
     this.localizeDisplay(this.root);
     this.applyTheme();
   }
@@ -743,7 +757,7 @@ export class ScripturePassage extends LocalizedElement {
         this.localizeDisplay(this.root);
       }
       this.root.style.minHeight = "";
-      this.loaded = { display, passageId, provider: provider.id };
+      this.loaded = { display, passageId, provider, versionId };
       if (display.cache) this.cancelExpiry = Effect.runCallback(Effect.gen(function*(this: ScripturePassage) {
         for (;;) {
           const remaining = display.cache!.expiresAt - (yield* Clock.currentTimeMillis);

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "API.Bible subset used by Bible SDK",
-    "version": "2026-12-20",
-    "description": "Independently written description of the seven API.Bible v1 HTTP operations that Bible SDK's server-only API.Bible adapter calls directly or through @americanbible/api-bible-sdk 2.0.2. It is not the official API.Bible specification, it covers no other endpoints, and it grants no right to API.Bible content. See README.md for sources, rights, and known drift.",
+    "version": "2026-12-23",
+    "description": "Independently written description of the nine API.Bible v1 HTTP operations that Bible SDK's server-only API.Bible adapter calls directly or through @americanbible/api-bible-sdk 2.0.2. It is not the official API.Bible specification, it covers no other endpoints, and it grants no right to API.Bible content. See README.md for sources, rights, and known drift.",
     "termsOfService": "https://api.bible/terms-and-conditions",
     "license": {
       "name": "MIT-0 (this description only)",
@@ -35,6 +35,62 @@
     }
   ],
   "paths": {
+    "/audio-bibles": {
+      "get": {
+        "operationId": "listAudioBibles",
+        "responses": {
+          "200": {
+            "description": "Audio editions available to the calling account.",
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["data"],
+              "properties": { "data": { "type": "array", "items": {
+                "type": "object", "required": ["id", "name"],
+                "properties": {
+                  "id": { "type": "string" }, "name": { "type": "string" }, "nameLocal": { "type": "string", "nullable": true },
+                  "features": { "type": "object", "properties": { "timecodes": { "type": "boolean" } } }
+                }
+              } } }
+            } } }
+          }
+        }
+      }
+    },
+    "/audio-bibles/{audioBibleId}/chapters/{chapterId}": {
+      "get": {
+        "operationId": "getAudioChapter",
+        "parameters": [
+          { "name": "audioBibleId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "chapterId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "include-timecodes", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Expiring server acquisition URL with Unix expiry in seconds and optional verse timecodes in decimal seconds.",
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["data", "meta"],
+              "properties": {
+                "meta": { "type": "object", "required": ["fumsToken"], "properties": { "fumsToken": { "type": "string" } } },
+                "data": {
+                  "type": "object", "required": ["id", "bibleId", "resourceUrl", "expiresAt", "copyright"],
+                  "properties": {
+                    "id": { "type": "string" }, "bibleId": { "type": "string" }, "copyright": { "type": "string" },
+                    "resourceUrl": { "type": "string", "format": "uri" }, "expiresAt": { "oneOf": [{ "type": "integer" }, { "type": "string" }] },
+                    "section": {
+                      "type": "object", "nullable": true, "required": ["id", "firstVerseId", "lastVerseId"],
+                      "properties": { "id": { "type": "string" }, "firstVerseId": { "type": "string" }, "lastVerseId": { "type": "string" } }
+                    },
+                    "timecodes": { "type": "array", "nullable": true, "items": {
+                      "type": "object", "required": ["verseId", "start", "end"],
+                      "properties": { "verseId": { "type": "string" }, "start": { "type": "string" }, "end": { "type": "string" } }
+                    } }
+                  }
+                }
+              }
+            } } }
+          }
+        }
+      }
+    },
     "/bibles": {
       "get": {
         "tags": [
@@ -698,6 +754,10 @@
             "type": "string",
             "nullable": true,
             "description": "Untrusted publisher HTML. Present on getBible and on listBibles with include-full-details=true."
+          },
+          "audioBibles": {
+            "type": "array",
+            "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }
           },
           "info": {
             "type": "string",

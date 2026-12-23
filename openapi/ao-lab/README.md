@@ -1,6 +1,6 @@
 # Free Use Bible API: OpenAPI subset
 
-**Verdict: AO Lab works for open-source Effect clients.** AO Lab publishes an official OpenAPI 3.1 document, its source is MIT licensed, the API needs no key, and its terms allow caching, storage, and redistribution. `openapi.json` here is a verbatim subset of that document. It covers only the four HTTP operations Bible SDK's AO Lab adapter calls. **Treat it as a guide, not a strict validator:** every live response sampled on 2026-12-22 includes fields the official schemas reject.
+**Verdict: AO Lab works for open-source Effect clients.** AO Lab publishes an official OpenAPI 3.1 document, its source is MIT licensed, the API needs no key, and its terms allow caching, storage, and redistribution. `openapi.json` here is a verbatim subset of that document. It covers only the five HTTP operations Bible SDK's AO Lab adapter calls. **Treat it as a guide, not a strict validator:** every live response sampled on 2026-12-22 includes fields the official schemas reject.
 
 This file records where the spec came from, what the adapter needs from it, and where the spec, the live API, and the adapter disagree. Nothing here is published with the npm package, which ships only `dist`.
 
@@ -20,19 +20,19 @@ AO Lab also maintains MIT clients for JavaScript (`free-use-bible-api`, which th
 | Retrieved | 2026-12-22 04:00 UTC |
 | `Last-Modified` / `ETag` | `Thu, 17 Dec 2026 23:03:08 GMT` / `"1a0d06c4a25ade7ef1bcdb425339197a"` (compressed responses send the weak `W/` form) |
 | Upstream document | OpenAPI 3.1.0, `info.version` 1.0.0, 31 paths, 228,077 bytes, SHA-256 `38df56be0a3a1d99ff59606d8de2e89006f3906638639e5b9c46e001339b5530` |
-| This subset | 4 paths, 23 schemas, SHA-256 `ed0d7dcbac58af07288f85ba61d9ae69ad0ff5550380b902f165ba4e2bef837d`, byte-identical to the subset extracted from the 2026-10-29 document |
+| This subset | 5 paths, 24 schemas, SHA-256 `73e2b42441eea83cfaeaa5a1311eef9f7c58c0e0b0cfe9fec4b5a402019a322c` |
 | Generator source checked | HelloAOLab/bible-api `main` at `fd5acbb62d1e51d6cb3d09782d0c2ac7e971f437` (2026-12-16), still the head on 2026-12-22. Its generator emits the same 31 paths |
 | License notice | HelloAOLab/bible-api `LICENSE` at that commit, SHA-256 `c0c0f34437e984508bfccfd483bbbd98c4398009f753074fe9dde016ffa9b149` |
 | Client the adapter uses | None. Direct calls through the shared `httpGetJson` helper; the daily verse selection is ported from `free-use-bible-api` 1.16.0 (MIT) |
 | Bible SDK revision | `aa5137b5cfdef9544c4f9dc738d0df78376a6883` |
 
-`info.version` has stayed at 1.0.0 while the schemas changed, so compare the SHA-256 and `Last-Modified` values rather than the version to detect a new revision. To refresh the subset, download the upstream document, save this script as `extract.mjs`, and run `node extract.mjs upstream.json openapi.json`. It copies `openapi`, `info`, `servers`, the four paths, and every schema they reference, in upstream order, without editing any text.
+`info.version` has stayed at 1.0.0 while the schemas changed, so compare the SHA-256 and `Last-Modified` values rather than the version to detect a new revision. To refresh the subset, download the upstream document, save this script as `extract.mjs`, and run `node extract.mjs upstream.json openapi.json`. It copies `openapi`, `info`, `servers`, the five paths, and every schema they reference, in upstream order, without editing any text.
 
 ```js
 import { readFileSync, writeFileSync } from "node:fs";
 const [src, out] = process.argv.slice(2);
 const doc = JSON.parse(readFileSync(src, "utf8"));
-const keep = ["/api/available_translations.json", "/api/{translation}/books.json", "/api/{translation}/{book}/{chapter}.json", "/api/d/{dataset}/verses.json"];
+const keep = ["/api/available_translations.json", "/api/{translation}/books.json", "/api/{translation}/{book}/{chapter}.json", "/api/{translation}/{book}/{chapter}.{reader}.audioTimings.json", "/api/d/{dataset}/verses.json"];
 const paths = Object.fromEntries(keep.map((p) => { if (!doc.paths[p]) throw new Error(`missing ${p}`); return [p, doc.paths[p]]; }));
 const needed = new Set();
 const walk = (node) => {
@@ -51,7 +51,9 @@ const schemas = Object.fromEntries(Object.keys(doc.components.schemas).filter((n
 writeFileSync(out, JSON.stringify({ openapi: doc.openapi, info: doc.info, servers: doc.servers, paths, components: { schemas } }, null, 2) + "\n");
 ```
 
-## The adapter uses four GET operations
+## The adapter uses five GET operations
+
+[Chapter audio](https://bible.helloao.org/docs/reference/translations/standard.html#get-the-audio-timings-for-a-chapter), checked 2026-12-23: use the same direct transport for the selected reader's advertised timing file. Match the recording URL and edition before interpreting ordered verse starts in seconds. Verify rights for the recording separately from the translation.
 
 Every operation is a static JSON file served from Amazon S3 through CloudFront. The adapter calls them directly through the shared Effect `httpGetJson` helper on `fetch`, with path segments encoded by `encodeURIComponent` and no trace headers, so browsers send simple GETs without a CORS preflight.
 
@@ -59,10 +61,11 @@ Every operation is a static JSON file served from Amazon S3 through CloudFront. 
 | --- | --- | --- |
 | `getAvailableTranslations` | `/api/available_translations.json` | `listVersions`, the translation picker |
 | `getTranslationBooks` | `/api/{translation}/books.json` | `listBooks`, `listChapters` |
+| `getTranslationBookChapterAudioTimings` | `/api/{translation}/{book}/{chapter}.{reader}.audioTimings.json` | `getAudio` when the selected reader has timings |
 | `getTranslationBookChapter` | `/api/{translation}/{book}/{chapter}.json` | `getPassageData`, `getPassageDisplay`; a verse or range is cut from the whole chapter |
 | `getDatasetVerses` | `/api/d/{dataset}/verses.json` | `getVerseOfTheDay`, always with `dataset` = `verse-of-the-day` |
 
-The other 27 upstream paths (simple formats, complete downloads, words, audio timings, commentaries, and other datasets) are left out because the adapter does not call them. The 2026-12-17 document added two of them, `/api/c/{commentary}/complete.json` and `/api/c/{commentary}/complete.simple.json`, from upstream commit `1f7c122` (2026-11-24). The 2026-10-29 document already had the dataset `categories` paths. Missing resources return `404` with an HTML body, which the spec documents for three of the four paths without a body schema.
+The other 26 upstream paths (simple formats, complete downloads, words, commentaries, and other datasets) are left out because the adapter does not call them. The 2026-12-17 document added two of them, `/api/c/{commentary}/complete.json` and `/api/c/{commentary}/complete.simple.json`, from upstream commit `1f7c122` (2026-11-24). The 2026-10-29 document already had the dataset `categories` paths. Missing resources return `404` with an HTML body, which the spec documents for three of the five paths without a body schema.
 
 **The daily verse is not an HTTP feature.** The endpoint returns the whole calendar dataset (750 verses and 14 holidays). The npm client then picks a verse with its `pickVerseOfTheDay` algorithm in the browser. The spec does not describe that algorithm. Bible SDK ports that algorithm, with AO Lab's MIT notice, in `src/providers/ao-lab-verse-of-the-day.ts`. On the 2026-12-17 calendar it picks the same verse as `free-use-bible-api` 1.16.0 on every day from 1990 through 2060.
 

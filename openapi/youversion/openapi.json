@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "YouVersion Platform HTTP used by the Bible SDK adapter (unofficial)",
-    "version": "2026-12-20",
-    "summary": "Independent description of the thirteen YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
+    "version": "2026-12-23",
+    "summary": "Independent description of the fifteen YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
     "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes directly through httpGetJson (previously through @youversion/platform-core 3.4.0), checked against YouVersion's public developer documentation on 2026-12-17. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
     "license": {
       "name": "MIT-0 (this description only; grants no rights to YouVersion services or Bible content)",
@@ -44,6 +44,66 @@
     }
   ],
   "paths": {
+    "/v1/audio-bibles": {
+      "get": {
+        "operationId": "listAudioBibles",
+        "parameters": [
+          { "$ref": "#/components/parameters/SearchBible" },
+          { "$ref": "#/components/parameters/Size" },
+          { "$ref": "#/components/parameters/Token" }
+        ],
+        "responses": {
+          "204": { "description": "No recordings on this page." },
+          "200": {
+            "description": "Recordings available to this app. Use stable_id for selection and id for the route.",
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["data"],
+              "properties": {
+                "next_page_token": { "type": ["string", "null"] },
+                "data": { "type": "array", "items": {
+                  "type": "object", "required": ["id", "stable_id", "title", "copyright", "bible_ids", "has_timings"],
+                  "properties": {
+                    "id": { "type": "string" }, "stable_id": { "type": "string" }, "title": { "type": "string" },
+                    "copyright": { "type": ["string", "null"] }, "has_timings": { "type": "boolean" },
+                    "bible_ids": { "type": "array", "items": { "type": "integer" } }
+                  }
+                } }
+              }
+            } } }
+          }
+        }
+      }
+    },
+    "/v1/audio-bibles/{audio_bible_id}/books/{book_id}/chapters/{chapter_id}": {
+      "get": {
+        "operationId": "getAudioChapter",
+        "parameters": [
+          { "name": "audio_bible_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/BookId" },
+          { "name": "chapter_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "404": { "description": "Recording or chapter unavailable." },
+          "200": {
+            "description": "Chapter streams and optional verse boundaries in milliseconds, end exclusive.",
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["passage_id", "duration_ms", "playback_sources", "timings"],
+              "properties": {
+                "passage_id": { "type": "string" }, "duration_ms": { "type": "integer" },
+                "playback_sources": { "type": "array", "items": {
+                  "type": "object", "required": ["format", "url"],
+                  "properties": { "format": { "enum": ["mp3", "hls"] }, "url": { "type": "string", "format": "uri" } }
+                } },
+                "timings": { "type": ["array", "null"], "items": {
+                  "type": "object", "required": ["passage_id", "start_ms", "end_ms"],
+                  "properties": { "passage_id": { "type": "string" }, "start_ms": { "type": "integer" }, "end_ms": { "type": "integer" } }
+                } }
+              }
+            } } }
+          }
+        }
+      }
+    },
     "/v1/search-verses": {
       "get": {
         "operationId": "searchVerses",

@@ -219,7 +219,7 @@ Data clients load no CSS. Free Use Bible API displays need no external styleshee
 [Passages and notes](https://bible-sdk.com/docs/data-reference/) · [Errors and caching](https://bible-sdk.com/docs/data-reference/#request-policy) · [Native Effect](https://bible-sdk.com/docs/native-effect/) · [Custom providers](https://bible-sdk.com/docs/data-reference/#advanced-effect)
 
 <details>
-<summary>Provider capabilities: notes, calendars, search and ranges</summary>
+<summary>Provider capabilities: notes, calendars, search, ranges and audio</summary>
 
 Read `client.capabilities` without a network request on either `/data` or `/data/effect`. This example checks the default Free Use Bible API client.
 
@@ -246,10 +246,64 @@ console.log(Boolean(search && search.passages)); // false
 - `verseOfTheDay` checks the provider’s own calendar. Opt into `calendarSource: "ao-lab"` to use the Free Use Bible API reference while keeping your chosen text provider and version.
 - `search` is `false` or a [map of supported kinds](#search-the-selected-provider) with scope and paging limits. API.Bible supports passage search directly or through an injected client that implements search.
 - `crossChapter` is true when one `getPassage` call can read a range within one book, such as `ISA.52.13-53.12`. The SDK either combines chapters or requests one native passage.
+- `audio` supports recording discovery on AO Lab, YouVersion and API.Bible (direct or with an audio-capable client). It does not guarantee a recording for this chapter.
 
-Display source describes how the SDK renders a passage, separate from the four capability fields. API.Bible display requires `copyrightUrl`. YouVersion needs a public app key and, for server-side HTML display, `jsdom`.
+Display source describes how the SDK renders a passage. API.Bible display requires `copyrightUrl`. YouVersion needs a public app key and, for server-side HTML display, `jsdom`.
 
 All five adapters read verses, whole chapters and ranges within or across chapters of one book. `listVersions()`, `listBooks({ versionId })` and `listChapters({ versionId, bookId })` can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.
+
+</details>
+
+<details>
+<summary>Audio Bibles: find a recording and resolve playback</summary>
+
+Use the same client and edition as the text. Both `/data` and `/data/effect` support chapters, verses and ranges within one chapter. The SDK supplies playback details. Your app owns the player.
+
+```js
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const ref = { versionId: "BSB", passageId: "JHN.3" };
+const listen = document.createElement("button");
+listen.textContent = "Listen to John 3";
+document.body.append(listen);
+
+listen.onclick = async () => {
+  listen.disabled = true;
+  try {
+    const [reader] = await client.listRecordings(ref);
+    if (!reader) return listen.replaceWith("No recording for John 3.");
+    const { delivery, scope, copyright } = await client.getAudio({
+      ...ref, recordingId: reader.recordingId,
+    });
+    const player = new Audio();
+    const mime = { mp3: "audio/mpeg", hls: "application/vnd.apple.mpegurl" };
+    const source = delivery.kind === "stream" && scope.kind === "chapter"
+      && delivery.sources.find(s => player.canPlayType(mime[s.format]));
+    if (!source) return listen.replaceWith("No supported chapter stream.");
+    player.controls = true;
+    player.preload = "none";
+    player.src = source.url;
+    player.setAttribute("aria-label", "Listen to John 3");
+    listen.replaceWith(player, copyright || reader.title);
+  } catch (error) {
+    if (error.code === "unavailable") return listen.replaceWith("Recording unavailable.");
+    listen.textContent = "Retry loading audio";
+    listen.disabled = false;
+  }
+};
+```
+
+After `scripture-load`, `passage.audio?.listRecordings()` and `passage.audio?.getAudio(recordingId)` use the displayed provider, version and passage. Read `audio` again after each load. It’s undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Rendering text doesn't request or play audio.
+
+For a Promise-only `BibleProvider`, supply `audio: { listRecordings, getAudio }` using the same options as the data client. The bridge receives a whole chapter ID and explicit version. Return matching recordings and a `BibleAudio` with your authorized HTTPS stream. Set `scope` to the requested chapter or the actual section it covers. If you also return `section`, it must match the section in `scope`. The SDK calculates clips locally. For API.Bible, enforce access on the server, keep acquisition details private and preserve `copyright` and `reporting`.
+
+An empty list means no matching recording. A listed recording may lack this chapter. Handle `unavailable` and keep the text visible. A recording’s `hasTimings` is a hint. On resolved audio it means validated cues exist, even if they don’t cover the requested verse. Invalid timings fall back to chapter or section playback. For `scope.kind === "clip"`, seek to `scope.startMs` and stop at the exclusive `scope.endMs` (`null` means end of media). Divide by 1,000 for HTML audio. Use `timings` for highlighting. Otherwise offer the actual `chapter` or `section`, never label it as a verse.
+
+- `stream`: select a supported `delivery.sources` entry. [YouVersion](https://developers.youversion.com/api/audio-bibles) requires a public app key for discovery and resolution. Use its MP3 or HLS URL unchanged without API headers. [AO Lab](https://bible.helloao.org/docs/reference/translations/standard.html) links readers by chapter and may supply verse starts.
+- `server`: [API.Bible](https://docs.api.bible/guides/audio-bibles/) requires licensed server delivery. Never forward or directly stream `delivery.resourceUrl()`. Check `delivery.expiresAt` (Unix milliseconds) before acquisition. Confirm delivery and FUMS requirements with the provider and use `audio.reporting` for required reporting. Only the direct adapter requests timecodes. It falls back to chapter or section playback for `null` or malformed timecodes. The injected SDK 2.0.2 accepts omitted timecodes but rejects `null` or malformed entries before fallback, so `getAudio` can fail with `invalid_response`.
+
+Show recording credit alongside translation attribution. Check recording rights separately before use. Text permissions do not grant recording, storage or offline rights. The SDK never fetches media or submits FUMS reports.
 
 </details>
 

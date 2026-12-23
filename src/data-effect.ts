@@ -3,6 +3,8 @@ import { createAOLabProvider, aoLabProvider, listBooksEffect, type BibleProvider
 import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, VersionUsage, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
 import { bookId, passageRange, providerCache } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
+import { displayAudio, getAudio, listRecordings, type RecordingOptions, type AudioOptions } from "./audio.js";
+export type { AudioCue, AudioOptions, AudioSource, BibleAudio, BibleRecording, ProviderAudio, RecordingOptions } from "./audio.js";
 import { usableSource } from "./usage.js";
 import { search, type SearchInput, type SearchOptions, type SearchResponse } from "./search.js";
 export type { ImageHit, PassageHit, ProviderSearch, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
@@ -19,6 +21,8 @@ const withoutNotes = ({ notes: _, ...passage }: ScripturePassage): ScripturePass
 
 /** Service-based programs can use a test or application Layer without constructing a client. */
 export const scripture = {
+  listRecordings: (options: RecordingOptions) => Effect.flatMap(BibleSource, source => listRecordings(source, options)),
+  getAudio: (options: AudioOptions) => Effect.flatMap(BibleSource, source => getAudio(source, options)),
   search: Effect.fn("scripture.search")(function*<Q extends SearchOptions>(options: SearchInput<Q>) {
     const source = yield* BibleSource;
     if (!source.search) return yield* new ScriptureError({ code: "unsupported", message: `${source.id} has no native search. Select YouVersion or API.Bible for search.` });
@@ -90,6 +94,7 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
     listVersions: () => provider.listVersions ? request("custom.listVersions", () => provider.listVersions!(), false) : unsupported(),
     listBooks: unsupported, listChapters: unsupported, getPassageData: unsupported, clearCache: Effect.void,
   };
+  const audio = "getPassageData" in provider ? provider.audio : displayAudio(provider);
   const cache = providerCache(provider);
   const layer = Layer.succeed(BibleSource, {
     id: source.id,
@@ -98,6 +103,7 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
     notes: source.notes,
     crossChapter: source.crossChapter,
     search: source.search,
+    audio,
     getUsage: source.getUsage ? (id) => source.getUsage!(id) : undefined,
     listVersions: () => cache.get("versions", () => source.listVersions().pipe(Effect.tap(response(Schema.Array(BibleVersion))))),
     listBooks: (id) => listBooksEffect(source, id),
@@ -112,7 +118,10 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
       verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true,
       crossChapter: source.crossChapter === true,
       search: source.search?.capabilities ?? false as const,
+      audio: !!audio,
     },
+    listRecordings: (options: RecordingOptions) => scripture.listRecordings(options).pipe(Effect.provide(layer)),
+    getAudio: (options: AudioOptions) => scripture.getAudio(options).pipe(Effect.provide(layer)),
     search: <Q extends SearchOptions<Id>>(options: SearchInput<Q>): Effect.Effect<SearchResponse<Q, Id>, ScriptureError> =>
       scripture.search<Q>(options).pipe(Effect.provide(layer)) as Effect.Effect<SearchResponse<Q, Id>, ScriptureError>,
     listVersions: () => scripture.listVersions().pipe(Effect.provide(layer)),

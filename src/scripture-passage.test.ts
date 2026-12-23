@@ -26,6 +26,105 @@ function nextEvent(element: HTMLElement, name = "scripture-load"): Promise<Custo
   return new Promise((resolve) => element.addEventListener(name, (event) => resolve(event as CustomEvent), { once: true }));
 }
 
+it("binds on-demand audio to the displayed edition and reuses its chapter", async () => {
+  const paths = stubAOLab(() => ({
+    translation: { id: "ALT", name: "Edition", language: "eng", textDirection: "ltr", licenseUrl: "https://example.org/" },
+    book: { name: "John" }, chapter: { number: 3, content: [{ type: "verse", number: 16, content: ["Text"] }] },
+    thisChapterAudioLinks: { reader: "https://example.org/chapter.mp3" },
+  }));
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = createAOLabProvider();
+  passage.setAttribute("bible-version-id", "ALT");
+  passage.setAttribute("passage-id", "JHN.3.16");
+  expect(passage.audio).toBeUndefined();
+  const loaded = nextEvent(passage);
+  document.body.append(passage);
+  await loaded;
+  expect(await passage.audio?.listRecordings()).toMatchObject([{ versionId: "ALT", recordingId: "reader" }]);
+  expect(await passage.audio?.getAudio("reader")).toMatchObject({ requestedPassageId: "JHN.3.16", scope: { kind: "chapter", passageId: "JHN.3" } });
+  expect(paths).toEqual(["/ALT/JHN/3.json"]);
+  passage.remove();
+  expect(passage.audio).toBeUndefined();
+});
+
+it("keeps the text but hides audio when a bridge returns another edition", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  const audio = { listRecordings: vi.fn(), getAudio: vi.fn() };
+  passage.bibleProvider = {
+    id: "custom", defaultVersionId: "A", audio,
+    async getPassage() { return { html: "Edition B text", attribution: "Credit", version: { id: "B", title: "B", abbreviation: "B" } }; },
+  };
+  passage.setAttribute("passage-id", "JHN.3.16");
+  const loaded = nextEvent(passage);
+  document.body.append(passage);
+  await loaded;
+  expect(passage.shadowRoot?.textContent).toContain("Edition B text");
+  expect(passage.audio).toBeUndefined();
+  expect(audio.listRecordings).not.toHaveBeenCalled();
+  expect(audio.getAudio).not.toHaveBeenCalled();
+});
+
+it("uses a Promise bridge for licensed streams and hides audio for cross-chapter passages", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  const reader = { provider: "api-bible", versionId: "alt", recordingId: "voice", title: "Reading" };
+  const stream = { ...reader, requestedPassageId: "JHN.3", scope: { kind: "chapter", passageId: "JHN.3" },
+    copyright: "Recording credit", reporting: { kind: "api-bible-fums", token: "report" },
+    delivery: { kind: "stream", sources: [{ format: "mp3", url: "https://example.org/licensed.mp3" }] },
+    hasTimings: true, timings: [{ passageId: "JHN.3.16", startMs: 150, endMs: 700 }] } as const;
+  const audio = { listRecordings: vi.fn(async () => [reader]), getAudio: vi.fn<NonNullable<BibleProvider["audio"]>["getAudio"]>(async () => stream) };
+  const provider: BibleProvider = {
+    id: "api-bible", defaultVersionId: "alt", audio,
+    async getPassage() { return { html: "Text", attribution: "Credit", version: { id: "alt", title: "Edition", abbreviation: "E" } }; },
+  };
+  passage.bibleProvider = provider;
+  passage.setAttribute("passage-id", "JHN.3.16");
+  const loaded = nextEvent(passage);
+  document.body.append(passage);
+  await loaded;
+  expect(audio.listRecordings).not.toHaveBeenCalled();
+  expect(await passage.audio?.listRecordings()).toEqual([reader]);
+  expect(await passage.audio?.getAudio("voice")).toMatchObject({ scope: { kind: "clip", startMs: 150, endMs: 700 }, reporting: stream.reporting });
+  expect(audio.getAudio).toHaveBeenCalledWith({ versionId: "alt", passageId: "JHN.3", recordingId: "voice" });
+  expect(audio.listRecordings).toHaveBeenCalledTimes(1);
+  const client = createScriptureClient({ provider });
+  expect(client.capabilities.audio).toBe(true);
+  await expect(client.getAudio({ passageId: "ROM.8", recordingId: "voice" })).rejects.toMatchObject({ code: "invalid_response" });
+  const section = { id: "reading", firstVerseId: "JHN.3.15", lastVerseId: "JHN.3.17" };
+  const scope = { kind: "section", ...section } as const;
+  audio.getAudio.mockResolvedValueOnce({ ...stream, scope, timings: [] });
+  expect(await passage.audio?.getAudio("voice")).toMatchObject({ scope, section });
+  const open = { ...stream.timings[0], endMs: null };
+  audio.getAudio.mockResolvedValueOnce({ ...stream, scope, timings: [open] });
+  expect(await passage.audio?.getAudio("voice")).toMatchObject({ scope, timings: [], hasTimings: false });
+  audio.getAudio.mockResolvedValueOnce({ ...stream, scope, timings: [{ ...open, passageId: section.lastVerseId }] });
+  expect(await client.getAudio({ passageId: section.lastVerseId, recordingId: "voice" })).toMatchObject({ scope: { kind: "clip", endMs: null } });
+  audio.getAudio.mockResolvedValueOnce({ ...stream, scope });
+  await expect(client.getAudio({ passageId: "JHN.3.18", recordingId: "voice" })).rejects.toMatchObject({ code: "unavailable" });
+  for (const startMs of [700, 701]) {
+    audio.getAudio.mockResolvedValueOnce({ ...stream, durationMs: 700, timings: [{ ...open, startMs }] });
+    expect(await passage.audio?.getAudio("voice")).toMatchObject({ scope: stream.scope, timings: [], hasTimings: false });
+  }
+  for (const invalid of [
+    { scope: { kind: "chapter", passageId: "ROM.8" } }, { scope: { kind: "clip", ...stream.timings[0] } },
+    { scope, section: { ...section, lastVerseId: "JHN.3.18" } }, { section }, { scope: undefined },
+    { reporting: undefined }, { delivery: { kind: "server" } }, { delivery: { kind: "stream", sources: [{ format: "mp3", url: "javascript:bad" }] } },
+  ]) {
+    audio.getAudio.mockResolvedValueOnce(JSON.parse(JSON.stringify({ ...stream, ...invalid })));
+    await expect(passage.audio?.getAudio("voice")).rejects.toMatchObject({ code: "invalid_response" });
+  }
+  for (const passageId of ["TOB.1", "JOL.4"]) {
+    const ready = nextEvent(passage);
+    passage.setAttribute("passage-id", passageId);
+    await ready;
+    expect(await passage.audio?.listRecordings()).toEqual([reader]);
+    expect(audio.listRecordings).toHaveBeenLastCalledWith({ versionId: "alt", passageId });
+  }
+  const changed = nextEvent(passage);
+  passage.setAttribute("passage-id", "JHN.3.16-4.2");
+  await changed;
+  expect(passage.audio).toBeUndefined();
+});
+
 it.each(["heading", "quote"])("isolates publisher classes and language from the %s UI", async (layout) => {
   const passage = document.createElement("bible-sdk-passage");
   passage.lang = "ar";

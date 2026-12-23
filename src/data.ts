@@ -1,4 +1,6 @@
 import { Effect } from "effect";
+import type { AudioOptions, RecordingOptions } from "./audio.js";
+export type { AudioCue, AudioOptions, AudioSource, BibleAudio, BibleRecording, RecordingOptions } from "./audio.js";
 import { createScriptureClient as createEffectClient, type ClientOptions } from "./data-effect.js";
 import type { GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
 import type { SearchInput, SearchOptions, SearchResponse } from "./search.js";
@@ -13,6 +15,8 @@ export function createScriptureClient<Id extends string = "helloao">(options: Cl
   return {
     provider: client.provider,
     capabilities: client.capabilities,
+    listRecordings: (options: RecordingOptions) => Effect.runPromise(client.listRecordings(options)),
+    getAudio: (options: AudioOptions) => Effect.runPromise(client.getAudio(options)),
     search: <Q extends SearchOptions<Id>>(options: SearchInput<Q>): Promise<SearchResponse<Q, Id>> => Effect.runPromise(client.search<Q>(options)),
     listVersions: () => Effect.runPromise(client.listVersions()),
     getUsage: (options: { versionId?: string } = {}) => Effect.runPromise(client.getUsage(options)),

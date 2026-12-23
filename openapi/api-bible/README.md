@@ -1,8 +1,8 @@
 # API.Bible OpenAPI subset
 
-`openapi.json` here is an **independently written** OpenAPI 3.0.3 description of the seven API.Bible v1 `GET` operations that Bible SDK's server-only adapter (`src/providers/api-bible.ts`) calls. It is not the official specification and is not a copy of it. It describes HTTP only and grants no right to any API.Bible content.
+`openapi.json` here is an **independently written** OpenAPI 3.0.3 description of the nine API.Bible v1 `GET` operations that Bible SDK's server-only adapter (`src/providers/api-bible.ts`) calls. It is not the official specification and is not a copy of it. It describes HTTP only and grants no right to any API.Bible content.
 
-Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls these seven operations directly through Effect `HttpClient`, and `createApiBibleProvider({ client })` keeps the host's own official SDK client. The direct path matched the official SDK in every offline check below except `User-Agent`. No open-source Effect client for API.Bible exists. API.Bible's own OpenAPI document generates a working Effect v4 client, but it has no license, so this repository does not vendor it. It also gets three of the shapes the adapter depends on wrong. The subset here exists to document, type-check, and test those seven calls.
+Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls these nine operations directly through Effect `HttpClient`, and `createApiBibleProvider({ client })` keeps the host's own official SDK client. The direct path differs in `User-Agent` and requests audio timecodes. No open-source Effect client for API.Bible exists. API.Bible's own OpenAPI document generates a working Effect v4 client, but it has no license, so this repository does not vendor it. It also gets three of the shapes the adapter depends on wrong. The subset here exists to document, type-check, and test those nine calls.
 
 ## Official sources
 
@@ -19,14 +19,18 @@ Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls t
 - Written on 2026-12-17 (`info.version` `2026-12-17`) against official spec 1.6.3. That spec's SHA-256 at retrieval was `cd448ce4…3bbc7` (69,954 bytes). It sends no `ETag` or `Last-Modified`, so check revisions by `info.version` and hash.
 - SDK 2.0.2 (`api-bible-sdk-js/2.0.2` User-Agent, default base `https://rest.api.bible/v1`). It is pinned exactly in `devDependencies`.
 - Names, descriptions, and structure are original. Only facts are shared: paths, parameter names, defaults, and field names.
-- To revise, compare a fresh `swagger.json` and SDK release against the seven operations below. Rerun the checks at the end, then bump `info.version` to the revision date.
+- To revise, compare a fresh `swagger.json` and SDK release against the nine operations below. Rerun the checks at the end, then bump `info.version` to the revision date.
 
 ## Adapter operations covered
 
-The adapter's `ApiBibleClient` calls only these seven SDK methods, one HTTP operation each:
+The adapter's `ApiBibleClient` calls only these nine SDK methods, one HTTP operation each:
+
+[Audio Bibles](https://docs.api.bible/guides/audio-bibles/), checked 2026-12-23: use the existing server-only transports. Intersect fresh text `audioBibles` with the key's audio catalog. Live REST returned decimal seconds as strings and Unix expiry seconds as a string. The guide advises against direct streaming despite SDK 2.0.2's comment. Keep acquisition URLs on the server, enforce expiry, preserve section coverage, copyright and FUMS context, and confirm delivery and reporting obligations with the licensor. No media fetch or automatic reporting.
 
 | SDK call (adapter use) | HTTP | Query the adapter sends |
 | --- | --- | --- |
+| `audioBibles.list` (recording discovery) | `GET /audio-bibles` | none |
+| `audioBibles.getChapter` (fresh acquisition) | `GET /audio-bibles/{audioBibleId}/chapters/{chapterId}` | Only REST requests `include-timecodes=true` and can discard `null` or malformed timecodes. SDK 2.0.2 accepts omitted timecodes but rejects `null` or invalid cue shapes before the adapter can fall back (`invalid_response`). |
 | `bibles.list` (`listVersions`) | `GET /bibles` | `include-full-details=true` |
 | `bibles.get` (cached details for attribution, language, direction) | `GET /bibles/{bibleId}` | none |
 | `books.list` (`listBooks`) | `GET /bibles/{bibleId}/books` | none |
@@ -43,7 +47,7 @@ In BSB, JSON returned all 16 chapters of `PSA.120.1-PSA.135.21` (122 verses) and
 
 Search revision (2026-12-20): checked SDK 2.0.2 and live BSB keyword and reference shapes. Use the same two transports. Only keyword results page (limit up to 200). Discard text, HTML and tokens without displaying or caching them. Resolve references through the existing passage flow for attribution and reporting.
 
-Left out on purpose: sections, verses, audio Bibles, `parallels`, `use-org-id`, and the `language`/`abbreviation`/`name`/`ids`/`features` filters. The adapter does not use them. The FUMS reporting endpoint is also out of scope: Bible SDK never calls it, because the host reports views.
+Left out on purpose: sections, verses, `parallels`, `use-org-id`, and the `language`/`abbreviation`/`name`/`ids`/`features` filters. The adapter does not use them. The FUMS reporting endpoint is also out of scope: Bible SDK never calls it, because the host reports views.
 
 ## SDK requirements
 

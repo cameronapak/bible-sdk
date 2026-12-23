@@ -1,6 +1,6 @@
 # YouVersion Platform HTTP description
 
-`openapi.json` is an independent OpenAPI 3.1 description of the thirteen YouVersion Platform HTTP requests that Bible SDK's YouVersion adapter makes. YouVersion did not write or endorse it. It describes the interface only. It contains no Scripture, no copyright notices, and no credentials.
+`openapi.json` is an independent OpenAPI 3.1 description of the fifteen YouVersion Platform HTTP requests that Bible SDK's YouVersion adapter makes. YouVersion did not write or endorse it. It describes the interface only. It contains no Scripture, no copyright notices, and no credentials.
 
 **Verdict:** YouVersion publishes no reusable spec, so this description was written from public documentation and the Apache-2.0 SDK. It is good for documentation, drift checks, and response validation in tests. **The adapter calls these requests directly through `httpGetJson` and no longer depends on `@youversion/platform-core`.** The reporting basis is the maintainer's confirmation, recorded under [Reporting](#reporting-bible-sdk-identifies-itself-and-keeps-the-installation-id). It is not a public YouVersion statement or separate written approval from YouVersion.
 
@@ -24,10 +24,14 @@
 
 `info.version` is the date of the latest revision, including search on 2026-12-20. When the SDK or the docs change, check them again and change that date.
 
-## Adapter operations map to thirteen requests
+## Adapter operations map to fifteen requests
+
+[Audio Bibles](https://developers.youversion.com/api/audio-bibles), checked 2026-12-23: keep the same direct transport, public app key and reporting headers. Match `bible_id` and use `stable_id` for selection, never for routing. The app-private chapter carries nullable timings, MP3 and HLS sources. Load playback URLs unchanged without API headers. Preserve the recording copyright. No persistent or offline rights inferred.
 
 | Adapter operation | HTTP request (`operationId`) |
 | --- | --- |
+| `listRecordings` | `GET /v1/audio-bibles` (`listAudioBibles`), paged by version |
+| `getAudio` | Recheck the recording, then `GET /v1/audio-bibles/{audio_bible_id}/books/{book_id}/chapters/{chapter_id}` (`getAudioChapter`) |
 | `listVersions` | `GET /v1/bibles?language_ranges[]=*&page_size=99&fields[]=…` (`listBibles`), repeated until `next_page_token` is empty |
 | `listBooks` | `GET /v1/bibles/{bible_id}/books` (`listBooks`) |
 | `listChapters` | `GET /v1/bibles/{bible_id}/books/{book_id}/chapters` (`listChapters`) |
@@ -45,7 +49,7 @@ BLT (3254) lists Matthew 17:21 but returns 404 for that verse in text format. It
 
 Search revision (2026-12-20): checked the Apache-2.0 platform-core 3.5.0 search methods and authenticated response shapes. Keep direct GETs and reporting headers. Verses, images and videos page by token. Topics and unified results do not page. Videos use Accept-Language rather than a Bible ID. Live video hits can have null passage_ids. Return identifiers and descriptive metadata only, without playback, media display or storage rights. Search queries go to YouVersion.
 
-The file describes no other endpoint. Suggestions, highlights, notes, media detail, audio, languages, licenses, sign-in, and the full-year verse calendar are out of scope because the adapter does not use them. Schemas list only the fields that the adapter reads.
+The file describes no other endpoint. Suggestions, highlights, notes, media detail, languages, licenses, sign-in, and the full-year verse calendar are out of scope because the adapter does not use them. Schemas list only the fields that the adapter reads.
 
 ## The adapter keeps what the SDK added beyond plain HTTP
 

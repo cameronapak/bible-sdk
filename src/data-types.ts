@@ -1,6 +1,7 @@
 import { Context, Duration, Effect, Schema } from "effect";
 import type { PassageDisplay } from "./providers.js";
 import type { ProviderSearch } from "./search.js";
+import type { ProviderAudio } from "./audio.js";
 
 export const BibleVersion = Schema.Struct({
   id: Schema.NonEmptyString,
@@ -148,6 +149,7 @@ export interface BibleDataProvider {
   /** Accepts same-book verse ranges such as ISA.52.13-53.12. */
   readonly crossChapter?: boolean;
   readonly search?: ProviderSearch;
+  readonly audio?: ProviderAudio;
   /** Edition metadata only. Never request a passage to infer permissions. */
   getUsage?(versionId: string): Effect.Effect<VersionUsage, ScriptureError>;
   listVersions(): Effect.Effect<BibleVersion[], ScriptureError>;
