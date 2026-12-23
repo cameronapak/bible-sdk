@@ -1,0 +1,338 @@
+import { Effect } from "effect";
+import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
+import { displayAudio, getAudio, listRecordings, type BibleAudio } from "./audio";
+import { providerCache } from "./data-helpers";
+import { LocalizedElement } from "./i18n";
+import { componentEdition, providerDefaults, type BibleProvider, type ProviderOptions } from "./providers";
+
+export const BIBLE_SDK_AUDIO_TAG = "bible-sdk-audio";
+export const audioAttributes = ["layout", "skip-buttons", "recording-id", "narrator-picker", "show-narrator", "narrator-name"];
+
+const styles = `
+:host { display:block; color-scheme:inherit; }
+:host([theme=dark]) { color-scheme:dark; }
+:host([theme=light]) { color-scheme:light; }
+:host([theme=auto]) { color-scheme:light dark; }
+[hidden] { display:none !important; }
+.root {
+  --ink:light-dark(#20211f,#f1f1ef); --sheet:light-dark(#fff,#282928);
+  --sub:light-dark(#61625e,#bdbeba); --line:light-dark(#dfdfda,#484a47);
+  --accent:var(--scripture-audio-accent,var(--ink)); --track:var(--scripture-audio-track,color-mix(in srgb,var(--ink) 16%,transparent));
+  display:grid; gap:.5rem; padding:.75rem .875rem; background:var(--sheet); color:var(--ink);
+  border:1px solid var(--line); border-radius:var(--scripture-audio-radius,14px);
+  font: .9375rem/1.3 var(--yv-font-sans,system-ui,sans-serif); text-transform:none; overflow-wrap:anywhere;
+}
+.top, .seek, .controls, button { display:flex; align-items:center; gap:.5rem; min-width:0; }
+.top { flex-wrap:wrap; }
+.controls { flex-wrap:wrap; gap:.25rem; max-width:100%; }
+button, select { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+button:disabled, input:disabled { cursor:default; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+button:enabled:active svg { transform:scale(.96); }
+button { border-radius:2rem; }
+.toggle { flex:1 1 8rem; gap:.65rem; text-align:start; font-weight:600; }
+svg { flex:none; width:2.75rem; height:auto; color:var(--accent); }
+.progress { transform:rotate(-90deg); transform-origin:center; }
+.loading .progress { stroke-dasharray:30 70; animation:spin .85s linear infinite; }
+@keyframes spin { to { transform:rotate(270deg); } }
+@media (prefers-reduced-motion:reduce) { .loading .progress { animation-duration:2.4s; } }
+.badge, select, .skip { font-size:.78rem; font-weight:500; padding:.25rem .4rem; border-radius:2rem; }
+.badge { font-size:.7rem; padding:.1rem .42rem; display:inline-block; color:var(--sub); }
+.badge, .skip:enabled:hover, :host([layout=inline]) .toggle { background:light-dark(#efefeb,#353734); }
+select { border:1px solid var(--line); background:var(--sheet); max-width:100%; min-height:1.875rem; }
+.voice { min-width:4.5rem; max-width:min(9rem,100%); }
+.voice:empty { visibility:hidden; }
+.skip { min-height:2rem; }
+.skip:disabled { opacity:.5; }
+small, .seek { color:var(--sub); font-size:.8125rem; font-weight:400; }
+small { display:block; white-space:pre-wrap; }
+small:empty { display:none; }
+.seek { font-size:.75rem; font-variant-numeric:tabular-nums; direction:ltr; }
+input { flex:1; min-width:0; margin:0; height:1.4rem; cursor:pointer; accent-color:var(--accent); background:transparent; appearance:none; }
+input::-webkit-slider-runnable-track { height:4px; border-radius:4px; background:linear-gradient(to right,var(--accent) var(--pct),var(--track) var(--pct)); }
+input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border-radius:50%; background:var(--accent); }
+input::-moz-range-track { height:4px; border-radius:4px; background:var(--track); }
+input::-moz-range-progress { height:4px; background:var(--accent); }
+input::-moz-range-thumb { background:var(--accent); border:0; }
+:host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
+:host([layout=inline]) .root { padding:0; border:none; background:none; font-size:.8125rem; }
+:host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:.125rem .6rem .125rem .15rem; font-weight:500; }
+:host([layout=inline]) svg { width:1.35rem; }
+:host([layout=inline]) .badge { font-size:inherit; padding:0; }
+:host([layout=inline]) .badge::before { content:"· "; }
+:host([layout=inline]) .seek, :host([layout=inline]) .speed, :host([layout=inline]) .skip { display:none; }
+:host([layout=inline]:not([narrator-picker])) .controls { display:none; }
+`;
+
+function reference(id: string) {
+  const parsed = tryParsePassage(id);
+  return parsed.ok ? formatPassageForDisplay(parsed.value) : id;
+}
+
+function time(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
+
+let active: HTMLAudioElement | undefined;
+
+export class ScriptureAudio extends LocalizedElement {
+  static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", ...audioAttributes];
+  private override?: BibleProvider;
+  get bibleProvider() { return this.override; }
+  set bibleProvider(value: BibleProvider | undefined) {
+    this.override = value;
+    if (this.isConnected) this.load();
+  }
+
+  private readonly shadow = this.attachShadow({ mode: "open" });
+  private readonly toggle: HTMLButtonElement;
+  private readonly seek: HTMLInputElement;
+  private readonly voice: HTMLSelectElement;
+  private readonly speed: HTMLSelectElement;
+  private media?: HTMLAudioElement;
+  private recording?: BibleAudio;
+  private cancel?: () => void;
+  private boundary?: number;
+  private state: "loading" | "unavailable" | "retry" | "ready" = "loading";
+
+  constructor() {
+    super();
+    this.shadow.innerHTML = `<style>${styles}</style><div class="root">
+      <div class="top">
+        <button type="button" class="toggle" disabled>
+          <svg viewBox="0 0 44 44" aria-hidden="true">
+            <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
+            <circle class="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
+            <circle cx="22" cy="22" r="18" fill="var(--scripture-audio-face,var(--ink))"/>
+            <path fill="var(--scripture-audio-glyph,var(--sheet))"/>
+          </svg>
+          <span><span class="name"></span> <span class="badge"></span><small id="narrator"></small></span>
+        </button>
+        <div class="controls">
+          <select class="voice"></select>
+          <button type="button" class="skip" dir="ltr">↶ 15</button><button type="button" class="skip" dir="ltr">15 ↷</button>
+          <select class="speed" dir="ltr">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>
+        </div>
+      </div>
+      <div class="seek"><span></span><input type="range" min="0" step="0.1"><span></span></div>
+      <small class="credit"></small>
+    </div>`;
+    this.toggle = this.shadow.querySelector("button")!;
+    this.toggle.setAttribute("aria-describedby", "narrator");
+    this.seek = this.shadow.querySelector("input")!;
+    this.voice = this.shadow.querySelector(".voice")!;
+    this.speed = this.shadow.querySelector(".speed")!;
+    this.speed.value = "1";
+    this.speed.onchange = () => { if (this.media) this.media.playbackRate = Number(this.speed.value); };
+    this.voice.onchange = () => this.load(this.voice.value);
+    this.seek.oninput = () => this.jump(this.seek.valueAsNumber);
+    this.shadow.querySelectorAll<HTMLButtonElement>(".skip").forEach((button, i) => {
+      button.onclick = () => this.jump(this.seek.valueAsNumber + (i ? 15 : -15));
+    });
+    this.toggle.onclick = () => {
+      if (this.state === "retry") return this.load(this.voice.value || undefined);
+      const media = this.media;
+      if (!media) return;
+      if (!media.paused) return media.pause();
+      this.activate(media);
+      if (media.currentTime < this.start || media.currentTime >= this.end) media.currentTime = this.start;
+      void media.play().catch(error => {
+        if (this.media === media && error.name !== "AbortError") this.fail("retry");
+      });
+    };
+  }
+
+  connectedCallback() {
+    this.bindLocale();
+    this.load();
+  }
+
+  private activate(media: HTMLAudioElement) {
+    if (active !== media) active?.pause();
+    active = media;
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.cancel?.();
+    this.release();
+  }
+
+  attributeChangedCallback(name: string, previous: string | null, value: string | null) {
+    if (!this.isConnected || previous === value) return;
+    if (audioAttributes.includes(name) && name !== "recording-id" && name !== "narrator-picker") this.localize();
+    else this.load();
+  }
+
+  private release() {
+    window.clearTimeout(this.boundary);
+    const media = this.media;
+    this.media = undefined;
+    this.recording = undefined;
+    if (!media) return;
+    if (active === media) active = undefined;
+    media.pause();
+    media.removeAttribute("src");
+    media.load();
+    media.remove();
+  }
+
+  private fail(state: "unavailable" | "retry") {
+    this.release();
+    this.state = state;
+    this.localize();
+  }
+
+  private load(selected?: string) {
+    this.cancel?.();
+    this.release();
+    this.state = "loading";
+    if (!selected) this.voice.replaceChildren();
+    this.localize();
+    this.cancel = Effect.runCallback(this.resolve(selected).pipe(
+      Effect.catch(error => Effect.sync(() => this.fail(["unavailable", "unsupported", "invalid_reference"].includes(error.code) ? "unavailable" : "retry"))),
+      Effect.scoped,
+    ));
+  }
+
+  private readonly resolve = Effect.fn("scripture.audio.load")(function*(this: ScriptureAudio, selected?: string) {
+    const { provider, versionId } = yield* componentEdition(this, this.override);
+    yield* providerCache(provider).onClear(() => {
+      this.cancel?.();
+      this.voice.replaceChildren();
+      this.fail("unavailable");
+    });
+    yield* Effect.yieldNow;
+    const source = { id: provider.id, defaultVersionId: provider.defaultVersionId, audio: displayAudio(provider) };
+    const ref = { versionId, passageId: this.getAttribute("passage-id")?.trim() ?? "" };
+    let recordingId = selected ?? this.getAttribute("recording-id");
+    if (!selected && (!recordingId || this.hasAttribute("narrator-picker"))) {
+      const rows = yield* listRecordings(source, ref);
+      if (this.hasAttribute("narrator-picker")) {
+        this.voice.replaceChildren(...rows.map(row => {
+          const option = this.ownerDocument.createElement("option");
+          option.textContent = row.title;
+          option.value = row.recordingId;
+          return option;
+        }));
+        if (recordingId) this.voice.value = recordingId;
+        this.localize();
+      }
+      recordingId ??= rows[0]?.recordingId;
+    }
+    if (!recordingId) return this.fail("unavailable");
+    const audio = yield* getAudio(source, { ...ref, recordingId });
+    const media = this.ownerDocument.createElement("audio");
+    const stream = audio.delivery.kind === "stream" && audio.delivery.sources.find(s => media.canPlayType(s.format === "mp3" ? "audio/mpeg" : "application/vnd.apple.mpegurl"));
+    if (!stream) return this.fail("unavailable");
+    this.recording = audio;
+    this.media = media;
+    this.shadow.append(media);
+    media.preload = "metadata";
+    media.defaultPlaybackRate = Number(this.speed.value);
+    media.src = stream.url;
+    media.onerror = () => { if (this.media === media) this.fail("retry"); };
+    media.onloadedmetadata = () => {
+      if (this.media !== media) return;
+      if (media.duration <= this.start) return this.fail("unavailable");
+      if (this.start) media.currentTime = this.start;
+      this.update();
+    };
+    for (const event of ["play", "pause", "timeupdate", "durationchange", "ratechange", "seeked", "playing", "ended"]) {
+      media.addEventListener(event, () => {
+        if (this.media !== media) return;
+        if (event === "play" && !media.paused) this.activate(media);
+        if (event === "play" || event === "pause") this.localize();
+        else this.update();
+      });
+    }
+    this.state = "ready";
+    this.localize();
+    this.dispatchEvent(new CustomEvent("scripture-audio-load", { detail: audio, bubbles: true, composed: true }));
+    yield* Effect.never;
+  });
+
+  private get start() {
+    const scope = this.recording?.scope;
+    return scope?.kind === "clip" ? scope.startMs / 1000 : 0;
+  }
+
+  private get end() {
+    const scope = this.recording?.scope;
+    const duration = this.media?.duration || (this.recording?.durationMs ?? Infinity) / 1000;
+    return scope?.kind === "clip" && scope.endMs !== null ? Math.min(duration, scope.endMs / 1000) : duration;
+  }
+
+  private jump(offset: number) {
+    if (!this.media) return;
+    this.media.currentTime = Math.min(this.end, this.start + Math.max(0, offset));
+    this.update();
+  }
+
+  private update() {
+    window.clearTimeout(this.boundary);
+    const media = this.media;
+    const end = this.end;
+    const duration = end - this.start;
+    if (media && (media.ended || (!media.paused && media.currentTime >= end))) {
+      media.pause();
+      media.currentTime = this.start;
+    } else if (media && !media.paused && this.recording?.scope.kind === "clip" && Number.isFinite(end)) {
+      // timeupdate can arrive a quarter second late. Recheck the media clock after stalls and speed changes.
+      this.boundary = window.setTimeout(() => this.update(), Math.max(10, (end - media.currentTime) * 1000 / media.playbackRate));
+    }
+    const elapsed = Math.max(0, (media?.currentTime ?? 0) - this.start);
+    const known = Number.isFinite(duration) && duration > 0;
+    const percent = known ? elapsed / duration * 100 : 0;
+    this.seek.disabled = !known || !media?.readyState;
+    this.seek.max = String(known ? duration : 1);
+    this.seek.value = String(elapsed);
+    this.seek.setAttribute("aria-valuetext", time(elapsed));
+    this.seek.style.setProperty("--pct", `${percent}%`);
+    this.seek.previousElementSibling!.textContent = time(elapsed);
+    this.seek.nextElementSibling!.textContent = known ? time(duration) : "–:––";
+    this.toggle.querySelector(".progress")!.setAttribute("stroke-dasharray", `${percent} 100`);
+    for (const button of this.shadow.querySelectorAll<HTMLButtonElement>(".skip")) button.disabled = this.seek.disabled;
+  }
+
+  protected localize() {
+    const m = this.ui.messages;
+    const audio = this.recording;
+    const scope = audio?.scope;
+    const whole = scope?.kind === "chapter" && scope.passageId !== audio?.requestedPassageId;
+    const name = scope?.kind === "section" ? `${reference(scope.firstVerseId)}–${reference(scope.lastVerseId)}`
+      : scope ? reference(scope.passageId) : reference(this.getAttribute("passage-id") ?? "");
+    const playing = this.media && !this.media.paused;
+    const action = this.state === "ready" ? m[playing ? "audio.pause" : "audio.play"] : m[`audio.${this.state}`];
+    this.toggle.disabled = this.state === "loading" || this.state === "unavailable";
+    this.toggle.classList.toggle("loading", this.state === "loading");
+    this.toggle.setAttribute("aria-label", `${action} ${name}${whole ? `, ${m["audio.whole"]}` : ""}`);
+    this.toggle.querySelector("path")!.setAttribute("d", playing ? "M16 15h4v14h-4zM24 15h4v14h-4z" : "M17 14l13 8-13 8z");
+    this.toggle.querySelector(".name")!.textContent = this.state === "ready" || this.state === "loading" ? name : `${name} · ${action}`;
+    const badge = this.toggle.querySelector<HTMLElement>(".badge")!;
+    badge.hidden = !whole;
+    badge.textContent = whole ? m["audio.whole"] : "";
+    this.voice.hidden = !this.hasAttribute("narrator-picker") || (!this.voice.options.length && this.state !== "loading");
+    this.voice.setAttribute("aria-label", m["audio.narrator"]);
+    const label = this.getAttribute("narrator-name");
+    this.toggle.querySelector("small")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
+    this.shadow.querySelector(".credit")!.textContent = audio?.copyright ?? "";
+    this.speed.disabled = this.state === "unavailable";
+    this.speed.setAttribute("aria-label", m["audio.speed"]);
+    this.seek.setAttribute("aria-label", m["audio.seek"]);
+    this.shadow.querySelectorAll<HTMLButtonElement>(".skip").forEach((button, i) => {
+      button.hidden = !this.hasAttribute("skip-buttons");
+      button.setAttribute("aria-label", m[i ? "audio.forward" : "audio.back"]);
+    });
+    this.update();
+  }
+}
+
+export function defineScriptureAudio(options: ProviderOptions = {}) {
+  Object.assign(providerDefaults, options);
+  if (!customElements.get(BIBLE_SDK_AUDIO_TAG)) customElements.define(BIBLE_SDK_AUDIO_TAG, ScriptureAudio);
+}
+
+declare global {
+  interface HTMLElementTagNameMap { "bible-sdk-audio": ScriptureAudio; }
+}

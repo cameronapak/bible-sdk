@@ -43,12 +43,30 @@ it("binds on-demand audio to the displayed edition and reuses its chapter", asyn
   expect(await passage.audio?.listRecordings()).toMatchObject([{ versionId: "ALT", recordingId: "reader" }]);
   expect(await passage.audio?.getAudio("reader")).toMatchObject({ requestedPassageId: "JHN.3.16", scope: { kind: "chapter", passageId: "JHN.3" } });
   expect(paths).toEqual(["/ALT/JHN/3.json"]);
+  expect(passage.shadowRoot!.querySelector("bible-sdk-audio")).toBeNull();
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const ready = nextEvent(passage, "scripture-audio-load");
+  passage.setAttribute("audio", "");
+  expect((await ready).detail).toMatchObject({ versionId: "ALT", recordingId: "reader" });
+  const player = passage.shadowRoot!.querySelector("bible-sdk-audio")!;
+  expect(player.shadowRoot!.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
+  expect(passage.audio?.getAudio).toBeTypeOf("function");
+  passage.setAttribute("reference", "quote");
+  passage.setAttribute("layout", "inline");
+  expect(player.isConnected).toBe(true);
+  expect(player.getAttribute("layout")).toBe("inline");
+  passage.removeAttribute("audio");
+  expect(player.isConnected).toBe(false);
+  expect(paths).toEqual(["/ALT/JHN/3.json"]);
   passage.remove();
   expect(passage.audio).toBeUndefined();
 });
 
 it("keeps the text but hides audio when a bridge returns another edition", async () => {
   const passage = document.createElement("bible-sdk-passage");
+  passage.setAttribute("audio", "");
   const audio = { listRecordings: vi.fn(), getAudio: vi.fn() };
   passage.bibleProvider = {
     id: "custom", defaultVersionId: "A", audio,
@@ -59,9 +77,75 @@ it("keeps the text but hides audio when a bridge returns another edition", async
   document.body.append(passage);
   await loaded;
   expect(passage.shadowRoot?.textContent).toContain("Edition B text");
+  expect(passage.shadowRoot!.querySelector("bible-sdk-audio")).toBeNull();
   expect(passage.audio).toBeUndefined();
   expect(audio.listRecordings).not.toHaveBeenCalled();
   expect(audio.getAudio).not.toHaveBeenCalled();
+});
+
+it("shares playback across elements and keeps seeking and replay relative to the selected voice’s clip", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation(type => type === "audio/mpeg" ? "probably" : "");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  const playing = new Set<HTMLMediaElement>();
+  vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(function(this: HTMLMediaElement) { return !playing.has(this); });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async function(this: HTMLMediaElement) { playing.add(this); });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function(this: HTMLMediaElement) { playing.delete(this); });
+  const voices = ["a", "b"].map(recordingId => ({ provider: "custom", versionId: "E", recordingId, title: `voice ${recordingId}` }));
+  const provider: BibleProvider = {
+    id: "custom", defaultVersionId: "E",
+    async getPassage() { return { html: "Text", attribution: "Credit", version: { id: "E", title: "Edition", abbreviation: "E" } }; },
+    audio: {
+      async listRecordings() { return voices; },
+      async getAudio({ recordingId }) {
+        return { ...voices.find(v => v.recordingId === recordingId)!, requestedPassageId: "JHN.3",
+          scope: { kind: "chapter", passageId: "JHN.3" }, hasTimings: true,
+          delivery: { kind: "stream", sources: [{ format: "mp3", url: `https://example.org/${recordingId}.mp3` }] },
+          timings: recordingId === "a" ? [{ passageId: "JHN.3.16", startMs: 12500, endMs: 16300 }] : [],
+        };
+      },
+    },
+  };
+  const standalone = document.createElement("bible-sdk-audio");
+  standalone.setAttribute("narrator-picker", "");
+  const passage = document.createElement("bible-sdk-passage");
+  passage.setAttribute("audio", "");
+  passage.setAttribute("recording-id", "b");
+  passage.setAttribute("narrator-name", "eXact Name");
+  for (const element of [standalone, passage]) {
+    element.bibleProvider = provider;
+    element.setAttribute("passage-id", "JHN.3.16");
+    const ready = nextEvent(element, "scripture-audio-load");
+    document.body.append(element);
+    await ready;
+  }
+  const clip = standalone.shadowRoot!;
+  const embedded = passage.shadowRoot!.querySelector("bible-sdk-audio")!.shadowRoot!;
+  expect(embedded.querySelector("button")!.textContent).toContain("eXact Name");
+  expect(playing.size).toBe(0);
+  const media = clip.querySelector("audio")!;
+  const seek = clip.querySelector("input")!;
+  expect(Number(seek.max)).toBeCloseTo(3.8);
+  clip.querySelector("button")!.click();
+  expect(media.currentTime).toBe(12.5);
+  seek.value = "2.1";
+  seek.dispatchEvent(new Event("input"));
+  embedded.querySelector("button")!.click();
+  expect(media.paused).toBe(true);
+  clip.querySelector("button")!.click();
+  expect(embedded.querySelector("audio")!.paused).toBe(true);
+  expect(media.currentTime).toBeCloseTo(14.6);
+  media.currentTime = 16.3;
+  media.dispatchEvent(new Event("timeupdate"));
+  expect(media.paused).toBe(true);
+  expect(media.currentTime).toBe(12.5);
+  const picker = clip.querySelector("select")!;
+  expect(picker.options[1].textContent).toBe("voice b");
+  const changed = nextEvent(standalone, "scripture-audio-load");
+  picker.value = "b";
+  picker.dispatchEvent(new Event("change"));
+  await changed;
+  expect(clip.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
+  expect(playing.size).toBe(0);
 });
 
 it("uses a Promise bridge for licensed streams and hides audio for cross-chapter passages", async () => {

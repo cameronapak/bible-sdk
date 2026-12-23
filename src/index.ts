@@ -9,6 +9,7 @@ export type { Messages } from "./locales/en";
 export { findReferences, type FoundReference } from "./find";
 export { unwrapReferences, wrapReferences } from "./scan";
 export { createScriptureCard, type CardTheme } from "./card";
+export { BIBLE_SDK_AUDIO_TAG, ScriptureAudio, defineScriptureAudio } from "./scripture-audio";
 export { BIBLE_SDK_SHARE_TAG, ScriptureShare, defineShare } from "./share";
 export { renderAttribution, type PassageAttribution } from "./attribution";
 export { BIBLE_SDK_PASSAGE_INPUT_TAG, BIBLE_PASSAGE_INPUT_TAG, PASSAGE_INPUT_TAG, ScripturePassageInput, definePassageInput, type PassageInputDetail } from "./passage-input";

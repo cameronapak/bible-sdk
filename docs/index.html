@@ -95,6 +95,7 @@
                 <li><a href="#references">Bible references</a></li>
                 <li><a href="/customize/">Card customizer ↗</a></li>
                 <li><a href="#passage">Passage</a></li>
+                <li><a href="#audio-player">Audio player</a></li>
                 <li><a href="#share">Share a passage</a></li>
                 <li><a href="#passage-input">Passage input</a></li>
                 <li><a href="#version-input">Translation picker</a></li>
@@ -1800,6 +1801,7 @@ scripture-card {
             <tr><td><code>reference</code></td><td><code>heading</code></td><td>Where the reference shows: <code>heading</code>, <code>citation</code>, <code>quote</code>, or <code>none</code>.</td></tr>
             <tr><td><code>reference-link</code></td><td>Errors only</td><td>Use <code>route.bible</code> to link the visible reference in a new tab. Links and sharing require a passage within one chapter. A valid single-chapter passage that fails to load offers a route.bible link by default. Use <code>none</code> to disable both.</td></tr>
             <tr><td><code>share</code></td><td>Off</td><td>Add the <a href="#share">Share</a> button.</td></tr>
+            <tr><td><code>audio</code></td><td>Off</td><td>Add the <a href="#audio-player">audio player</a> above the text. Set its options on the passage.</td></tr>
             <tr><td><code>verse-links</code></td><td>Off</td><td>Link identifiable verse numbers to route.bible. Hidden numbers stay hidden.</td></tr>
             <tr><td><code>lang</code></td><td>Inherited</td><td>Interface language for controls, credits and errors. Use <code>en</code>, <code>es</code>, <code>ar</code> or <code>ja</code>. Scripture and publisher notices stay unchanged.</td></tr>
             <tr><td><code>verse-numbers</code></td><td>Shown</td><td><code>hide</code> removes verse numbers.</td></tr>
@@ -1861,6 +1863,41 @@ scripture-card {
         </div>
           </div>
         </details>
+      </section>
+
+      <section class="stack" id="audio-player">
+        <h2>Audio player</h2>
+        <p>Play the chapter, then start the verse below. The chapter pauses and keeps your place. Nothing plays until you press Play.</p>
+        <div class="demo stack">
+          <bible-sdk-audio passage-id="JHN.3" skip-buttons narrator-picker></bible-sdk-audio>
+          <p>Listen inline to <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio> or follow along with the text.</p>
+          <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage>
+        </div>
+        <sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-audio passage-id="JHN.3" skip-buttons narrator-picker></bible-sdk-audio>
+
+<bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio>
+
+<bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage></textarea></sensible-code>
+        <h2>When a verse plays the whole chapter</h2>
+        <p>The AAB recording above has verse timings. This BSB recording doesn’t, so the player labels the whole chapter before you press Play. A provider section shows its actual verse range.</p>
+        <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio>
+        <sensible-code language="html"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio></textarea></sensible-code>
+        <h2>Set up the player</h2>
+        <p>The browser script registers both elements. With a bundler, call <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code> for both or <code>defineScriptureAudio()</code> for audio alone. The <code>audio</code> attribute leaves the <code>passage.audio</code> JavaScript getter intact.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">Attribute</th><th scope="col">Default</th><th scope="col">Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>passage-id</code></td><td>Required</td><td>One chapter, verse or range within a chapter.</td></tr>
+            <tr><td><code>provider</code>, <code>bible-version-id</code></td><td>Page defaults</td><td>Same as <a href="#passage">Passage</a>, including YouVersion’s <code>yvp-public-app-key</code> and <code>yvp-bible-version-id</code>. Embedded players follow the loaded edition.</td></tr>
+            <tr><td><code>layout</code></td><td><code>block</code></td><td>Use <code>inline</code> for a play button and reference without the timeline or speed controls.</td></tr>
+            <tr><td><code>skip-buttons</code></td><td>Off</td><td>Add 15-second jumps to the block player.</td></tr>
+            <tr><td><code>recording-id</code></td><td>First recording</td><td>Fix a voice, or set the initial choice for the picker.</td></tr>
+            <tr><td><code>narrator-picker</code></td><td>Off</td><td>Let readers switch recordings. Changing voices stops playback.</td></tr>
+            <tr><td><code>show-narrator</code>, <code>narrator-name</code></td><td>Off</td><td>Without a picker, show the recording title or supply an exact name. The player preserves capitalization.</td></tr>
+            <tr><td><code>theme</code></td><td>Inherited</td><td>Set <code>light</code>, <code>dark</code> or <code>auto</code>. Embedded players use the passage theme.</td></tr>
+          </tbody>
+        </table></div>
+        <p>AO Lab needs no key. Availability depends on the translation, recording and browser’s MP3 or HLS support. Check recording permissions separately. Keep API.Bible acquisition on your server. For authorized streams, listen for <code>scripture-audio-load</code> on either element to read the resolved recording and handle required reporting from <code>event.detail.reporting</code>. The SDK doesn’t send reports.</p>
       </section>
 
       <section class="stack" id="share">

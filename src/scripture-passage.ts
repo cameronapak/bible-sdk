@@ -1,6 +1,7 @@
 import { Clock, Effect } from "effect";
 import { displayAudio, getAudio, listRecordings } from "./audio";
-import { fetchDisplayEffect, resolveProvider, resolveProviderEffect, providerDefaults as defaults, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
+import { fetchDisplayEffect, componentEdition, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
+import { audioAttributes, BIBLE_SDK_AUDIO_TAG, defineScriptureAudio } from "./scripture-audio";
 import { passageRange, providerCache } from "./data-helpers";
 import { ScriptureError } from "./data-types";
 import { LocalizedElement } from "./i18n";
@@ -207,11 +208,12 @@ const STYLES = `
   font: calc(var(--scripture-font-size, 20px) * 0.8)/1.5 var(--yv-font-sans, system-ui, sans-serif);
   color: var(--si-card-color, var(--yv-foreground));
 }
-.scripture-root > .scripture-citation:first-child { margin-block: 0 1rem; }
+.scripture-root > .scripture-citation:first-child, .scripture-root > bible-sdk-audio + .scripture-citation { margin-block: 0 1rem; }
 .scripture-citation > .scripture-version { color: var(--si-card-muted, var(--yv-muted-foreground, var(--scripture-muted))); }
 .scripture-citation:has(> bible-sdk-share) { display: flex; align-items: center; gap: 0.35em; overflow-wrap: anywhere; }
 .scripture-citation > bible-sdk-share { flex: none; margin-block: -0.375rem; margin-inline-start: auto; }
 .scripture-root > bible-sdk-share { margin-block-start: 0.75rem; }
+.scripture-root > bible-sdk-audio { max-width: var(--scripture-max-width, 32rem); margin-block-end: 1rem; }
 .scripture-root a.scripture-verse-link { color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 0.15em; }
 @media (hover: hover) and (pointer: fine) { .scripture-root a.scripture-verse-link:hover { text-decoration-style: solid; } }
 .scripture-root a.scripture-verse-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -272,7 +274,7 @@ const LAYOUTS: readonly ReferenceLayout[] = ["heading", "citation", "quote", "no
  */
 export class ScripturePassage extends LocalizedElement {
   // verse-numbers, red-letter, headings, and notes are pure CSS, so they need no callback.
-  static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "reference-link", "direction", "share", "verse-links"];
+  static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "reference-link", "direction", "share", "verse-links", "audio", ...audioAttributes];
 
   private providerOverride?: BibleProvider;
   /** A custom provider for this passage. The provider attribute takes precedence. */
@@ -300,6 +302,28 @@ export class ScripturePassage extends LocalizedElement {
     };
   }
   private cancelLoad?: () => void;
+  private get player() { return this.root.querySelector<HTMLElementTagNameMap["bible-sdk-audio"]>(":scope > bible-sdk-audio"); }
+
+  private updateAudio() {
+    const existing = this.player;
+    if (!this.hasAttribute("audio") || !this.loaded || !this.audio) {
+      existing?.remove();
+      return;
+    }
+    const player = existing ?? this.ownerDocument.createElement(BIBLE_SDK_AUDIO_TAG);
+    for (const name of audioAttributes) {
+      const value = this.getAttribute(name);
+      if (value === null) player.removeAttribute(name);
+      else player.setAttribute(name, value);
+    }
+    if (existing) return;
+    player.bibleProvider = this.loaded.provider;
+    player.setAttribute("bible-version-id", this.loaded.versionId);
+    player.setAttribute("passage-id", this.loaded.passageId);
+    player.setAttribute("theme", this.root.dataset.theme!);
+    player.messages = this.messages;
+    this.root.prepend(player);
+  }
   private cancelTheme?: () => void;
   private cancelAnimation?: () => void;
   private cancelExpiry?: () => void;
@@ -413,6 +437,7 @@ export class ScripturePassage extends LocalizedElement {
     if (oldValue === newValue || !this.isConnected) return;
     if (this.refreshExpired()) return;
     if (name === "theme") this.applyTheme();
+    else if (name === "audio" || audioAttributes.includes(name)) this.updateAudio();
     else if (name === "reference" || name === "direction" || name === "share" || name === "verse-links") this.relayout();
     else if (name === "reference-link") {
       const citation = this.displayLayout(this.root).querySelector(":scope > .scripture-citation");
@@ -455,6 +480,7 @@ export class ScripturePassage extends LocalizedElement {
     const setting = this.getAttribute("theme");
     const theme = setting === "dark" || (setting === "auto" && this.systemDark.matches) ? "dark" : "light";
     this.root.dataset.theme = theme;
+    this.player?.setAttribute("theme", theme);
     this.root.querySelector('bible-sdk-share[part="share"]')?.setAttribute("theme", theme);
     for (const el of this.root.querySelectorAll("[data-yv-sdk]")) el.setAttribute("data-yv-theme", theme);
     for (const el of this.root.querySelectorAll(".api-bible")) el.setAttribute("data-color-mode", theme);
@@ -471,7 +497,9 @@ export class ScripturePassage extends LocalizedElement {
     this.layoutRevision++;
     if (!this.loaded || this.getAttribute("aria-busy")) return;
     this.releaseNote();
-    this.root.replaceChildren(...this.compose(this.loaded.display, this.loaded.passageId, this.loaded.provider.id));
+    const player = this.player;
+    for (const child of Array.from(this.root.childNodes)) if (child !== player) child.remove();
+    this.root.append(...this.compose(this.loaded.display, this.loaded.passageId, this.loaded.provider.id));
     this.localizeDisplay(this.root);
     this.applyTheme();
   }
@@ -479,6 +507,7 @@ export class ScripturePassage extends LocalizedElement {
   private errorKey?: ScriptureError["code"] | "passage.missing" | "passage.cleared";
 
   protected localize(): void {
+    if (this.player) this.player.messages = this.messages;
     const loader = this.root.querySelector(".scripture-loading");
     loader?.setAttribute("aria-label", this.ui.messages["passage.loading"]);
     const alert = this.root.querySelector(':scope > [part="error"]');
@@ -698,12 +727,7 @@ export class ScripturePassage extends LocalizedElement {
     // Cached passages resolve before the loader paints; those swap in without a grow.
     let loaderPainted = false;
 
-      const provider = yield* resolveProviderEffect({
-        ...defaults,
-        provider: (this.getAttribute("provider") as ProviderOptions["provider"]) || this.providerOverride || defaults.provider,
-        yvpPublicAppKey: this.getAttribute("yvp-public-app-key")?.trim() || defaults.yvpPublicAppKey,
-        yvpApiHost: this.getAttribute("yvp-api-host") || defaults.yvpApiHost,
-      });
+      const { provider, versionId } = yield* componentEdition(this, this.providerOverride);
       this.cancelCache = Effect.runCallback(providerCache(provider).onClear(() => {
         this.generation += 1;
         this.cancelLoad?.();
@@ -718,12 +742,6 @@ export class ScripturePassage extends LocalizedElement {
       yield* Effect.promise(() => new Promise<void>((resolve) => queueMicrotask(resolve)));
       if (!this.isConnected || generation !== this.generation) return;
       yield* nextFrame.pipe(Effect.andThen(Effect.sync(() => { loaderPainted = true; })), Effect.forkScoped);
-      const pageVersion = provider === resolveProvider(defaults)
-        ? defaults.bibleVersionId ?? (provider.id === "youversion" ? defaults.yvpBibleVersionId?.toString() : undefined)
-        : undefined;
-      const versionId = this.getAttribute("bible-version-id") ||
-        (provider.id === "youversion" ? this.getAttribute("yvp-bible-version-id") : undefined) ||
-        pageVersion || provider.defaultVersionId;
       const display = yield* fetchDisplayEffect(provider, versionId, passageId);
       if (!this.isConnected || generation !== this.generation) return;
 
@@ -758,6 +776,7 @@ export class ScripturePassage extends LocalizedElement {
       }
       this.root.style.minHeight = "";
       this.loaded = { display, passageId, provider, versionId };
+      if (this.hasAttribute("audio")) this.updateAudio();
       if (display.cache) this.cancelExpiry = Effect.runCallback(Effect.gen(function*(this: ScripturePassage) {
         for (;;) {
           const remaining = display.cache!.expiresAt - (yield* Clock.currentTimeMillis);
@@ -833,7 +852,7 @@ export class ScripturePassage extends LocalizedElement {
 
 /** Registers <bible-sdk-passage>, deprecated <bible-sk-passage>, and compatible <si-passage>. */
 export function defineScripturePassage(options: ProviderOptions = {}): void {
-  Object.assign(defaults, options);
+  defineScriptureAudio(options);
   if (!customElements.get(SCRIPTURE_PASSAGE_TAG)) customElements.define(SCRIPTURE_PASSAGE_TAG, ScripturePassage);
   if (!customElements.get(BIBLE_PASSAGE_TAG)) customElements.define(BIBLE_PASSAGE_TAG, class extends ScripturePassage {});
   if (!customElements.get(BIBLE_SDK_PASSAGE_TAG)) customElements.define(BIBLE_SDK_PASSAGE_TAG, class extends ScripturePassage {});

@@ -569,6 +569,7 @@ Reference links inherit text color and use a dotted underline that turns solid o
 | `reference` | `heading` | Where the reference shows: `heading`, `citation`, `quote`, or `none`. |
 | `reference-link` | Errors only | `route.bible` links the visible reference in a new tab. Links and sharing require a passage within one chapter. Valid single-chapter passages that fail to load offer an alternative link by default. `none` disables both. |
 | `share` | Off | Show the Share button. |
+| `audio` | Off | Add the audio player above the text. Set its options directly on the passage. |
 | `verse-links` | Off | Link identifiable verse numbers to route.bible. Hidden numbers stay hidden. |
 | `lang` | Inherited | Interface language for controls, credits and errors. Does not select a Bible version. |
 | `verse-numbers` | Shown | `hide` removes verse numbers. |
@@ -615,6 +616,34 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 | --- | --- | --- |
 | `scripture-load` | `provider`, `passageId`, `bibleVersionId`, `bibleVersion`, optional `reference` | The passage has rendered, not necessarily become visible. `reference` is the edition’s display text. `bibleVersion` has `id`, `abbreviation`, and `title`. API.Bible also supplies `reporting` and `cache`. YouVersion includes the original `yvpBibleVersionId` and `yvpBibleVersion`. |
 | `scripture-error` | The error | The passage could not load. |
+
+</details>
+
+<details>
+<summary>Audio player: standalone or embedded</summary>
+
+```html
+<bible-sdk-audio passage-id="JHN.3" skip-buttons narrator-picker></bible-sdk-audio>
+<bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio>
+<bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" audio recording-id="david" show-narrator></bible-sdk-passage>
+```
+
+The browser script registers both elements. With a bundler, call `defineScripturePassage()` from `@faith-tools/bible-sdk` for both or `defineScriptureAudio()` for audio alone. The `audio` attribute leaves the `passage.audio` getter intact. [Try both players](https://bible-sdk.com/docs/audio-player/).
+
+Playback starts only on request and pauses other players without losing their place. Time and seeking are relative to the clip. Without exact verse timings the player labels the whole chapter or actual section before playback.
+
+| Attribute | Default | Purpose |
+| --- | --- | --- |
+| `passage-id` | Required | Chapter, verse or range within one chapter. |
+| `provider`, `bible-version-id` | Page defaults | Same as the passage, including `yvp-public-app-key` and `yvp-bible-version-id`. Embedded players follow the loaded edition. |
+| `layout` | `block` | Use `inline` for a play button and reference without the timeline or speed controls. |
+| `skip-buttons` | Off | Add 15-second jumps to the block player. |
+| `recording-id` | First recording | Fix a voice or set the picker’s initial choice. |
+| `narrator-picker` | Off | Let readers switch recordings. Changing voices stops playback. |
+| `show-narrator`, `narrator-name` | Off | Without a picker, show the recording title or supply an exact name. Capitalization is preserved. |
+| `theme` | Inherited | `light`, `dark` or `auto`. Embedded players use the passage theme. |
+
+AO Lab needs no key. Recording availability and native MP3/HLS support vary. Check recording permissions separately. Keep API.Bible acquisition on the server. For authorized streams, listen for `scripture-audio-load` on either element to read the resolved recording and handle required reporting from `event.detail.reporting`. The SDK doesn’t send reports.
 
 </details>
 

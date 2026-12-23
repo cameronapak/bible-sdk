@@ -876,6 +876,24 @@ export function resolveProvider(options: ProviderOptions): BibleProvider {
 
 export const resolveProviderEffect = (options: ProviderOptions) => Effect.try({ try: () => resolveProvider(options), catch: (cause) => cause instanceof ScriptureError ? cause : new ScriptureError({ code: "unsupported", message: "Invalid Bible provider configuration.", cause }) });
 
+/** Page-wide version IDs only apply to the provider that owns them. */
+export const componentEdition = Effect.fnUntraced(function*(element: HTMLElement, override?: BibleProvider) {
+  const defaults = providerDefaults;
+  const provider = yield* resolveProviderEffect({
+    ...defaults,
+    provider: (element.getAttribute("provider") as ProviderOptions["provider"]) || override || defaults.provider,
+    yvpPublicAppKey: element.getAttribute("yvp-public-app-key")?.trim() || defaults.yvpPublicAppKey,
+    yvpApiHost: element.getAttribute("yvp-api-host") || defaults.yvpApiHost,
+  });
+  const pageVersion = provider === resolveProvider(defaults)
+    ? defaults.bibleVersionId ?? (provider.id === "youversion" ? defaults.yvpBibleVersionId?.toString() : undefined)
+    : undefined;
+  const versionId = element.getAttribute("bible-version-id") ||
+    (provider.id === "youversion" ? element.getAttribute("yvp-bible-version-id") : undefined) ||
+    pageVersion || provider.defaultVersionId;
+  return { provider, versionId };
+});
+
 export const listBibleVersionsEffect = Effect.fn("scripture.listBibleVersions")(function*(options: ProviderOptions = {}) {
   const provider = yield* resolveProviderEffect({ ...providerDefaults, ...options });
   if (!provider.listVersions) return yield* new ScriptureError({ code: "unsupported", message: "This Bible provider does not support listing versions." });

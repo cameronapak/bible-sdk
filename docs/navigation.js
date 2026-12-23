@@ -17,7 +17,7 @@ contents.addEventListener("focusout", (event) => {
 });
 const syncTheme = () => {
   const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
-  document.querySelector("#layout-demo, #share-demo")?.setAttribute("theme", theme);
+  for (const demo of document.querySelectorAll("#layout-demo, #share-demo, #audio-player :is(bible-sdk-audio, bible-sdk-passage)")) demo.setAttribute("theme", theme);
 };
 document.getElementById("theme").onclick = () => {
   const dark = document.documentElement.classList.toggle("dark");
@@ -105,6 +105,10 @@ switch (page.id) {
     break;
   case "passage-input": import("./input.js"); break;
   case "version-input": import("./version.js"); break;
+  case "audio-player":
+    syncTheme();
+    import("../src/scripture-passage").then(({ defineScripturePassage }) => defineScripturePassage());
+    break;
   case "share":
     syncTheme();
     import("../src/passage-input").then(({ definePassageInput }) => definePassageInput());
