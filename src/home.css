@@ -1,7 +1,6 @@
 @import "@faith-tools/sensible-ui/button-group";
 @import "@faith-tools/sensible-ui/badge";
 @import "@faith-tools/sensible-ui/spinner";
-@import "@faith-tools/sensible-ui/accordion";
 @import "@faith-tools/sensible-ui/code/css";
 @import "./site.css";
 
@@ -182,8 +181,6 @@ sensible-code {
 .panel pre code { line-height: 21px; }
 .panel pre code { font-size: 13px; }
 
-details { border: 0; cursor: default; }
-details p { max-width: 72ch; line-height: 1.6; overflow-wrap: anywhere; }
 footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 28px; padding: 28px 0 38px; font-size: 14px; overflow-wrap: anywhere; }
 footer .brand { display: inline-flex; min-height: 44px; text-decoration: none; }
 footer p { max-width: 34ch; margin-top: 8px; }
@@ -197,9 +194,7 @@ footer p a,
 .license > a { max-width: 100%; }
 .license img { display: block; max-width: 100%; height: auto; }
 .license small { font-size: 13px; }
-#agents { margin: 12px 0; }
-output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); }
-.demo output { text-align: right; max-width: 425px; }
+.demo output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); text-align: right; max-width: 425px; }
 
 @media (max-width: 940px) {
   .split,
@@ -272,12 +267,20 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .explore h3 { font-size: 18px; }
 .status { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
 .explore p { font-size: 14px; }
-#agents { border-block: 1px solid var(--border); border-radius: 0; }
-#agents summary { min-height: 52px; align-items: center; }
-#agents code { font: 0.92em var(--font-mono); color: var(--foreground); }
-#agents .actions { gap: 16px; }
-#agents a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
-#agents output { min-height: 1lh; margin-top: 6px; }
+#agents { margin: 12px 0; padding: 28px 0; border-block: 1px solid var(--border); font-size: 14px; }
+#agents h2 { font-size: 22px; letter-spacing: -0.035em; }
+#agents .guide-head p { margin-top: 6px; }
+#agents button { padding-inline: 14px; }
+#agents svg { width: 17px; height: 17px; }
+#agents [aria-expanded="true"] svg { rotate: 180deg; }
+#agents [data-copy] { display: inline-grid; }
+#agents :is(span, output) { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#agents span:has(+ output:not(:empty)) { visibility: hidden; }
+#agent-preview { margin-top: 20px; padding: 20px; background: var(--sheet); border: 1px solid var(--border); border-radius: 16px; }
+#guide { max-width: 80ch; line-height: 1.6; overflow-wrap: anywhere; }
+#guide p + p { margin-top: 10px; }
+#guide code { font: 0.92em var(--font-mono); color: var(--foreground); }
+#guide a { text-decoration: underline; }
 .steps a, .setup-guides a { display: flex; align-items: center; min-height: 44px; }
 .verse blockquote { min-height: 2.65em; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
@@ -353,5 +356,3 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 footer small,
 .install code { min-width: 0; max-width: 100%; flex-shrink: 1; }
 .install code { white-space: pre-wrap; }
-#agents[open]::details-content { height: auto; }
-#agents::details-content { transition: none; }

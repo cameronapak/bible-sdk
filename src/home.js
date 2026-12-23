@@ -7,11 +7,16 @@ function followHash() {
   if (id && !document.getElementById(id) && id !== "top") {
     location.replace(`/docs/${location.search}${location.hash}`);
   }
-  if (id === "agents") document.querySelector("#agents").open = true;
 }
 followHash();
 window.addEventListener("hashchange", followHash);
-document.querySelector('a[href="#agents"]').onclick = () => (document.querySelector("#agents").open = true);
+
+const agentPreview = document.getElementById("agent-preview");
+const previewButton = document.querySelector('[aria-controls="agent-preview"]');
+previewButton.onclick = () => {
+  agentPreview.hidden = !agentPreview.hidden;
+  previewButton.setAttribute("aria-expanded", String(!agentPreview.hidden));
+};
 
 const scheme = matchMedia("(prefers-color-scheme: dark)");
 scheme.onchange = () => document.documentElement.classList.toggle("dark", scheme.matches);
@@ -197,11 +202,12 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   button.onclick = async () => {
     const source = document.getElementById(button.dataset.copy);
     try {
-      await navigator.clipboard.writeText(source.innerText);
+      await navigator.clipboard.writeText(source.textContent.trim().replace(/\s+/g, " "));
       message.textContent = "Copied";
     } catch {
+      if (source.id === "guide" && agentPreview.hidden) previewButton.click();
       window.getSelection().selectAllChildren(source);
-      message.textContent = "Selected. Copy manually.";
+      message.textContent = source.id === "guide" ? "Copy manually" : "Selected. Copy manually.";
     }
     clearTimeout(timer);
     timer = setTimeout(() => (message.textContent = ""), 2000);
