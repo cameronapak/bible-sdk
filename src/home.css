@@ -267,17 +267,17 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .explore h3 { font-size: 18px; }
 .status { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
 .explore p { font-size: 14px; }
-#agents { margin: 12px 0; padding: 28px 0; border-block: 1px solid var(--border); font-size: 14px; }
+#agents { margin: 12px 0; padding: 28px 0; border-block: 1px solid var(--border); font-size: 14px; overflow-wrap: anywhere; }
 #agents h2 { font-size: 22px; letter-spacing: -0.035em; }
 #agents .guide-head p { margin-top: 6px; }
-#agents button { padding-inline: 14px; }
+#agents button { padding-inline: 14px; max-inline-size: 100%; white-space: normal; text-wrap: balance; }
 #agents svg { width: 17px; height: 17px; }
 #agents [aria-expanded="true"] svg { rotate: 180deg; }
 #agents [data-copy] { display: inline-grid; }
 #agents :is(span, output) { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: 8px; }
 #agents span:has(+ output:not(:empty)) { visibility: hidden; }
 #agent-preview { margin-top: 20px; padding: 20px; background: var(--sheet); border: 1px solid var(--border); border-radius: 16px; }
-#guide { max-width: 80ch; line-height: 1.6; overflow-wrap: anywhere; }
+#guide { max-width: 80ch; line-height: 1.6; }
 #guide p + p { margin-top: 10px; }
 #guide code { font: 0.92em var(--font-mono); color: var(--foreground); }
 #guide a { text-decoration: underline; }
@@ -345,6 +345,7 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
   .brand { font-size: 16px; }
   .brand svg { width: 20px; }
   .actions { gap: 6px; }
+  #agents button { padding-inline: 10px; }
   .actions a.button { padding-inline: 10px; font-size: 13px; }
 }
 

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Break: Coding agent setup</title>
+  <style>
+    body { margin: 0; }
+    iframe { display: block; width: 100%; height: calc(100dvh - 64px); border: 0; }
+    aside { position: fixed; bottom: 10px; left: 50%; translate: -50% 0; background: #ddd; padding: 4px; border-radius: 24px; font: 14px system-ui; white-space: nowrap; }
+    a { display: inline-block; padding: 9px 12px; text-decoration: none; color: #222; }
+    a[aria-current] { background: white; border-radius: 20px; }
+  </style>
+  <iframe title="Bible SDK homepage"></iframe>
+  <aside><a href="?data=demo">Demo data</a><a href="?data=worst">Worst case</a></aside>
+  <script type="module">
+    const frame = document.querySelector("iframe");
+    const worst = new URLSearchParams(location.search).get("data") === "worst";
+    document.querySelectorAll("aside a")[Number(worst)].setAttribute("aria-current", "page");
+    frame.onload = () => {
+      const panel = frame.contentDocument.querySelector("#agents");
+      const preview = panel.querySelector("[aria-controls]");
+      if (worst) {
+        panel.querySelector("h2").textContent = "Entwicklungsumgebung für Programmierassistenten";
+        panel.querySelector(".guide-head p").textContent = "انسخ تعليمات الإعداد إلى مساعد البرمجة الخاص بك.";
+        preview.firstChild.textContent = "Vorschau der Einrichtungsanweisungen";
+        panel.querySelector("button span").lastChild.textContent = "Copier les instructions de configuration dans le presse-papiers";
+        panel.querySelector("#guide code").textContent = "@faith-tools/bible-sdk/providers/fetch-bible";
+        panel.querySelector("#guide a").textContent = "https://bible-sdk.com/docs/data-reference/#passage-data";
+      }
+      preview.click();
+      panel.scrollIntoView();
+    };
+    frame.src = "/";
+  </script>
+</html>
