@@ -8,6 +8,12 @@ Let people read a passage, try a control and copy a working example. Keep the **
 - [Bible references](https://bible-sdk.com/docs/references/) shows how to teach a feature. Put a short instruction next to a working example, group its controls on one surface and follow it with copyable code. Use the docs sidebar for navigation. [Markup](docs/index.html) · [Styles](src/demo.css)
 - [Explorer](https://bible-sdk.com/playground/#components) shows how to fit more controls beside a preview. Its compact header and separate Inspect pane keep the example in reach. Use that density for tools, not as the default for reading. [Markup](playground/index.html) · [Styles](playground/style.css) · [Preview and exported HTML](playground/components.ts)
 
+## Use Hugeicons Free for interface icons
+
+- Use [Hugeicons Free](https://github.com/hugeicons/hugeicons) for new interface icons. Keep the Bible SDK book mark and original editorial illustrations distinct from UI icons.
+- Reuse `arrow-up-right-01` for links that open in a new tab. Follow the [homepage footer](index.html): use inline SVG with `currentColor`, hide the icon from assistive technology and announce the new tab in the link’s accessible name.
+- Keep the Hugeicons MIT notice in [third-party notices](THIRD_PARTY_NOTICES.md).
+
 ## Editorial illustrations look like one-color engravings
 
 Give each story its own subject. On [Home](index.html), the winding path echoes Psalm 119:105. In the [translation permissions guide](permissions/index.html), a branch grows from an open book. The hills and the pages use the same sweeping lines. Save this treatment for a page opening where the picture helps tell the story. In docs and tools, give that space to the working example.
