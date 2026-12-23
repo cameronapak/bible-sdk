@@ -1,5 +1,11 @@
 # @faith-tools/bible-sdk
 
+## 0.17.2
+
+### Patch Changes
+
+- a89688b: Show Free Use Bible API in passage credits and provider messages. Existing provider IDs, imports and publisher notices stay the same.
+
 ## 0.17.1
 
 ### Patch Changes
