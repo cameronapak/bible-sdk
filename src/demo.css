@@ -83,7 +83,7 @@
   border-block: 1px solid var(--border);
 }
 .search-figures dt { font-weight: 550; }
-.search-figures svg {
+.compare-search svg, .search-figures svg {
   display: block;
   width: 72px;
   margin-bottom: 0.6rem;
@@ -92,6 +92,37 @@
   stroke-width: 1.7;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+.compare-search {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.compare-search caption { caption-side: top; margin: 0; text-align: left; color: inherit; font-size: 18px; font-weight: 600; letter-spacing: -0.03em; padding-block: 0.75rem; }
+.compare-search :is(th, td) {
+  padding: 0.6rem;
+  text-align: center;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+}
+.compare-search th { font-weight: 550; }
+.compare-search thead th { height: auto; vertical-align: bottom; }
+.compare-search th:first-child { width: 20%; text-align: left; padding-left: 0; }
+.compare-search svg { margin-inline: auto; max-width: 100%; }
+.compare-search a[href] { font: inherit; color: inherit; display: inline; translate: none; text-decoration: underline; }
+.compare-search .current { background: var(--tint); }
+.compare-search thead .current { border-radius: 12px 12px 0 0; border-bottom: 2px solid; }
+@media (width < 42rem) {
+  .compare-search, .compare-search :is(caption, thead, tbody) { display: block; }
+  .compare-search tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .compare-search thead th:first-child { display: none; }
+  .compare-search tbody th:first-child { grid-column: 1 / -1; width: auto; text-align: center; padding: 6px 0 0; border: none; }
+  .compare-search :is(th, td) { min-width: 0; padding: 5px 4px 8px; font-size: 13px; }
+  .compare-search tbody td { color: var(--sub); }
 }
 .search-figures dd { margin: 0; font-size: 14px; line-height: 1.5; color: var(--sub); }
 .search-figures strong {
@@ -260,7 +291,7 @@ table td:not(:first-child) {
   overflow-wrap: anywhere;
 }
 /* A description narrower than this is hard to read; the table scrolls instead. */
-table td:last-child {
+:where(.table-scroll) table td:last-child {
   min-width: 14rem;
 }
 

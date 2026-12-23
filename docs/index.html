@@ -68,6 +68,7 @@
               <ul>
                 <li><a href="#offline-search">Offline keyword search</a></li>
                 <li><a href="#portable-search">Portable Bible &amp; topic search</a></li>
+                <li><a href="#worker-search">Hosted search for AO Lab</a></li>
               </ul>
               </details>
               <details><summary>Plan your integration</summary>
@@ -238,7 +239,7 @@ listen.onclick = async () => {
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
         <p>Choose an example to see the results and code. Live YouVersion search requires a public app key. <a href="#api-bible">API.Bible searches run on your server</a>.</p>
-        <p>Explore two experiments without an API key: <a href="#offline-search">find words in downloaded books</a> or <a href="#portable-search">find passages by topic in a portable Bible</a>.</p>
+        <p>Try <a href="#offline-search">offline keyword search</a> or <a href="#portable-search">topic discovery in a portable Bible</a> without an API key. For apps that need to search before downloading a Bible, see the <a href="#worker-search">hosted search proposal for AO Lab</a>.</p>
         <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-mode="example" data-scripture-inline-ignore>
           <div class="search-heading">
             <a href="/playground/#search" data-search-link>Open Explorer →</a>
@@ -325,6 +326,54 @@ listen.onclick = async () => {
           </div>
         </details>
       </section>
+
+      <template id="compare-search">
+        <table class="compare-search">
+          <caption>Three ways to search Scripture</caption>
+          <thead><tr>
+            <th scope="col">Experiment</th>
+            <th scope="col">
+              <svg viewBox="0 0 96 64" aria-hidden="true">
+                <path d="M8 15Q25 9 42 18Q59 9 76 15V53Q59 47 42 56Q25 47 8 53Z" fill="currentColor"/>
+                <path d="M11 11Q26 6 42 14Q58 6 73 11V50Q58 45 42 53Q26 45 11 50Z"/>
+                <path d="M15 8Q29 4 42 12Q55 4 69 8V46Q55 42 42 50Q29 42 15 46ZM42 12V50"/>
+                <path stroke-width="1" d="M20 16Q28 14 37 18M20 21Q28 19 37 23M20 26Q28 24 37 28M20 31Q28 29 37 33M20 36Q28 34 37 38M47 18Q55 14 64 16"/>
+                <path d="M73 43L87 57" stroke-width="6"/><circle cx="64" cy="34" r="15"/><circle cx="64" cy="34" r="12"/>
+                <path d="M57 31H69M57 36H66"/>
+              </svg>
+              <a href="#offline-search">1. Keywords</a>
+            </th>
+            <th scope="col">
+              <svg viewBox="0 0 96 64" aria-hidden="true">
+                <path d="M20 6H61L74 19V58H20ZM61 6V19H74M25 6V58M29 6V58"/>
+                <path stroke-width="1" d="M62 10L69 17M62 14L65 17M35 15H53M35 19H48"/>
+                <path d="M38 42L51 30L64 42L51 48ZM51 30V48"/>
+                <circle cx="51" cy="30" r="4" fill="currentColor"/><circle cx="38" cy="42" r="3"/><circle cx="64" cy="42" r="3"/><circle cx="51" cy="48" r="3"/>
+              </svg>
+              <a href="#portable-search">2. Portable</a>
+            </th>
+            <th scope="col">
+              <svg viewBox="0 0 96 64" aria-hidden="true">
+                <path d="M8 22L24 9H74V36L58 49H8ZM8 22H58L74 9M58 22V49M8 35H58L74 22"/>
+                <path stroke-width="1" d="M61 24L71 16M61 27L71 19M61 37L71 29M61 40L71 32M26 13H61M22 16H57"/>
+                <path d="M14 28H31M14 42H31"/><circle cx="50" cy="28" r="1.6" fill="currentColor"/><circle cx="50" cy="42" r="1.6" fill="currentColor"/>
+                <rect x="68" y="26" width="21" height="34" rx="4"/><path d="M75 30H82M76 56H81M42 55H63L59 51M63 55L59 59"/>
+              </svg>
+              <a href="#worker-search">3. Hosted</a>
+            </th>
+          </tr></thead>
+          <tbody>
+            <tr><th scope="row">Best for</th><td>Words you remember</td><td>Words or topics</td><td>A first visit, no install</td></tr>
+            <tr><th scope="row">AO Lab’s role</th><td>No new work</td><td>Optional: publish the file</td><td>Operate the proposed API</td></tr>
+            <tr><th scope="row">App setup</th><td>Host books and a catalog</td><td>Bundle a Bible, index and model</td><td>Call the proposed API</td></tr>
+            <tr><th scope="row">Upkeep</th><td>Replace changed books</td><td>Rebuild the Bible archive</td><td>Update the index and monitor traffic</td></tr>
+            <tr><th scope="row">Host costs</th><td>Deliver books (1.73 MB for all)</td><td>Deliver 3.51 MB of data</td><td>Pay for requests and CPU time</td></tr>
+            <tr><th scope="row">Speed</th><td>Index on open, then local</td><td>Load files, then local</td><td>Network wait per search</td></tr>
+            <tr><th scope="row">Reader control</th><td>Keep chosen books offline</td><td>Save or move the Bible file</td><td>Needs a live service</td></tr>
+            <tr><th scope="row">Search privacy</th><td>Stays on device</td><td>Stays on device</td><td>Sent to the service</td></tr>
+          </tbody>
+        </table>
+      </template>
 
       <section class="stack" id="portable-search">
         <h2>A searchable Bible you can take offline</h2>
@@ -515,7 +564,78 @@ listen.onclick = async () => {
         <p>When a translation changes, rebuild its text and index together. The reader checks a <a href="/portable-search/releases.json">release manifest</a> on request. It hashes each 256 KiB slice of the ZIP with SHA-256, then hashes the ordered binary digests. It checks the workbook and model identifiers and prepares the new index before replacing the saved copy. A damaged download leaves the old Bible searchable.</p>
         <p>This trusts the host. Matching hashes cannot prove who published the file or prevent a rollback. A wider rollout needs signed releases and reviewers for each language’s vocabulary, topics and verse numbering. The <a href="https://berean.bible/terms.htm">BSB is public domain</a>. Check <a href="/permissions/">redistribution rights</a> and the <a href="/portable-search/POTION.txt">model and vocabulary licenses</a> before sharing files.</p>
         <p>AO Lab already publishes a <code>sha256</code> value for the BSB. We use it to identify the Scripture revision and track the topic index and model separately. That existing work made this experiment possible. A useful next step would be a pilot with one ministry, a pastoral reviewer and the phones people actually use.</p>
-        <p><a href="/portable-search/">Try the portable Bible</a> or <a href="#offline-search">compare the smaller book-by-book approach</a>.</p>
+        <p><a href="/portable-search/">Try the portable Bible</a>, <a href="#offline-search">compare the smaller book-by-book approach</a> or see <a href="#worker-search">how a Cloudflare Worker could search the same edition</a>.</p>
+      </section>
+
+      <section class="stack" id="worker-search">
+        <h2>Hosted Bible search for AO Lab</h2>
+        <p><strong>Experiment 3 · A proposal from Bible SDK.</strong> A church website could help someone find “love your enemies” without downloading a whole Bible or running its own search server.</p>
+        <p>We propose a small pilot for <a href="https://github.com/HelloAOLab/bible-api/issues/180">AO Lab’s search discussion</a>. Publish a search index alongside the Berean Standard Bible (BSB). A Cloudflare Worker can use it to return references. The church website then opens the chapter through AO Lab’s existing <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>.</p>
+        <p><strong>The search worked locally.</strong> We tested the Workers runtime with outbound requests blocked. At 10 million requests a month and an assumed 5 milliseconds of CPU time each, the Worker would cost about <strong>$5.40 per month</strong>. We haven’t measured CPU time on Cloudflare’s network. AO Lab hasn’t launched or endorsed this service.</p>
+
+        <h2>One Bible edition, two ways to find a passage</h2>
+        <figure class="search-flow">
+          <div><strong>AO Lab publishes a Bible revision</strong>The build checks verse numbers and records the edition’s revision ID alongside the search data.</div>
+          <svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M300 0V34m-5-6 5 6 5-6"/>
+          </svg>
+          <div class="flow-files"><strong>Build the index once</strong>Each word points to the verses where it occurs. Word order lets the reader check phrases.</div>
+          <svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M300 0V17M150 34V25Q150 17 158 17H442Q450 17 450 25V34M145 28l5 6 5-6M445 28l5 6 5-6"/>
+          </svg>
+          <div class="flow-readers">
+            <div><strong>Hosted search</strong>The app sends “love your enemies” to the Worker. It gets references back and requests the chapter the reader chooses.</div>
+            <div><strong>Offline search</strong>The app downloads the Bible and search data. It finds the words and opens the chapter without sending the query anywhere.</div>
+          </div>
+          <svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M150 0V9Q150 17 158 17H442Q450 17 450 9V0M300 17V34m-5-6 5 6 5-6"/>
+          </svg>
+          <figcaption><strong>Matthew 5:44 · Luke 6:27 · Luke 6:35</strong>Both paths point to the published Scripture. The reader chooses which passage to open.</figcaption>
+        </figure>
+        <p>Hosted search suits a first visit or an app that can only make HTTP requests. For repeated searches, unreliable connections or sensitive questions, we’d offer <a href="#offline-search">offline keyword search</a> or the <a href="#portable-search">portable Bible with topics</a>. A local search should never silently fall back to the network.</p>
+
+        <h2>What ran in the local Worker</h2>
+        <p>We used Miniflare 4.20260730.0 to run Cloudflare’s <a href="https://github.com/cloudflare/workerd">workerd</a> locally. We extracted the dictionary, verse IDs, word sequence, topic links and title vectors from the <a href="/portable-search/">portable reader’s</a> BSB archive. We bundled those with the model, vocabulary, JavaScript and precompiled Blood WebAssembly. Together the modules weighed <strong>3,415,020 bytes uncompressed</strong>. That’s the Worker’s input, not the visitor’s download or a measure of memory use.</p>
+        <p>The prototype built an <a href="https://github.com/cameronapak/bible-sdk/blob/main/experiments/tiny-search/topics/compact.mjs">inverted index</a> in memory at startup from 16-bit word IDs across 31,086 verses. JavaScript ranked word matches with BM25, which gives less weight to common words, and checked phrase order. For topic suggestions, Blood WebAssembly compared the query with 3,144 existing topic titles. No database or external AI service answered the requests.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Test input</th><th>Observed result</th></tr></thead>
+          <tbody>
+            <tr><td>love your enemies</td><td>Matthew 5:44, Luke 6:27 and Luke 6:35. The exact phrase bypassed topic scoring.</td></tr>
+            <tr><td>forgivness</td><td>Suggested “forgiveness” and returned matches including Colossians 1:14.</td></tr>
+            <tr><td>I feel alone</td><td>No word matches. “Feeling Alone” led the suggested topics. The combined links included Hebrews 13:5.</td></tr>
+            <tr><td>John 5:3–5</td><td>Returned the requested range. A separate lookup for John 5:4 returned nothing, preserving this edition’s gap.</td></tr>
+            <tr><td>the / zzzzqqqq</td><td>The common word returned ten ranked references. The unknown string returned none.</td></tr>
+          </tbody>
+        </table></div>
+        <p>We sent all seven inputs concurrently, then repeated that test nine more times. All 70 responses matched their individual runs. This checks consistency for those inputs. It doesn’t measure sustained throughput, cold starts on the network or how often a suggestion helps a reader.</p>
+        <p><strong>Start with words and phrases.</strong> In the <a href="#portable-search">separate topic evaluation</a>, the model suggested topics for only 16 of 87 prompts. Keep suggestions optional and labeled. AI helps find Scripture. It never writes Scripture.</p>
+
+        <h2>What a month of search could cost</h2>
+        <p>These scenarios use <a href="https://developers.cloudflare.com/workers/platform/pricing/">Cloudflare Workers Standard pricing</a> as of December 2026. Each column assumes an average amount of processor time per request. A reader’s wait also includes network time. None of these columns represents a deployed benchmark.</p>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Requests per month</th><th>1 ms CPU</th><th>5 ms CPU</th><th>25 ms CPU</th></tr></thead>
+          <tbody>
+            <tr><td>1 million</td><td>$5.00</td><td>$5.00</td><td>$5.00</td></tr>
+            <tr><td>10 million</td><td>$5.00</td><td>$5.40</td><td>$9.40</td></tr>
+            <tr><td>100 million</td><td>$33.40</td><td>$41.40</td><td>$81.40</td></tr>
+          </tbody>
+        </table></div>
+        <p>For example, 100 million requests at 5 ms use 500 million CPU milliseconds. The $5 subscription includes 10 million requests and 30 million CPU milliseconds. The remaining 90 million requests cost $27 at $0.30 per million. The remaining 470 million CPU milliseconds cost $9.40 at $0.02 per million. <strong>Total: $41.40 for the Worker.</strong></p>
+        <p>We assume the full account allowance is available. This excludes chapter delivery, storage outside the bundle, monitoring, abuse prevention and staff time. A search box that sends ten requests as someone types can turn one million searches into ten million requests. Wait for a pause in typing and cap requests per client.</p>
+
+        <h2>What would change for a public API?</h2>
+        <ol class="stack">
+          <li><strong>Prepare the index before deployment.</strong> Compare the current startup build with a file that already lists verse positions for each word. Bundle one read-only BSB revision with the Worker. Keep each request’s scores separate and measure the extra file size against startup savings.</li>
+          <li><strong>Return references first.</strong> A proposed <code>POST /api/BSB/search</code> would accept a query in the body and a bounded page size. Return passage IDs, match type, total count, pagination and the translation revision. The pilot still needs counts and pagination. The app should fetch only the selected chapter and show its attribution.</li>
+          <li><strong>Keep text and search in sync.</strong> Build from the same source as the chapter files. Check ranges and gaps before switching revisions. If the chapter revision differs from the search result, refresh or flag the mismatch before showing a match. Keep the last verified release for rollback.</li>
+          <li><strong>Protect personal searches.</strong> The hosted Worker receives the words. Keep them out of URLs, logs, traces and shared caches. Bound query length, spelling work and result counts. Test those controls before accepting public traffic.</li>
+        </ol>
+
+        <h2>A pilot AO Lab could decide on</h2>
+        <p>Thank you to AO Lab for making Scripture freely available. We’d start with one question: <strong>Can a BSB-only Worker serve public searches within a budget AO Lab chooses, without adding traffic to Seed Bible’s search cluster?</strong></p>
+        <p>Compare the bundled index with <a href="https://developers.cloudflare.com/d1/sql-api/sql-statements/#supported-sqlite-extensions">Cloudflare D1’s SQLite full-text search</a>. If <a href="https://github.com/HelloAOLab/bible-api/issues/180">Seed Bible’s existing Typesense service</a> has spare capacity, compare the cost of reusing it too. Include engineering time, database reads and the cost of updating an edition.</p>
+        <p>Measure first and repeat requests, average billed CPU, peak memory, errors and the wait for the slowest 5% of searches. Test common words, misspellings, large ranges and a revision change under load. The <a href="https://developers.cloudflare.com/workers/platform/limits/">free plan</a> allows 100,000 requests a day and 10 ms of CPU per invocation. An average below 10 ms doesn’t prove every request fits.</p>
+        <p>Expand only after verifying search results, privacy controls and cost against the pilot budget. Each new translation needs a <a href="/permissions/">rights check</a>, language-specific word handling and tests against its own verse numbering.</p>
       </section>
 
       <section class="stack" id="offline-search">

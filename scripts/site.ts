@@ -168,6 +168,19 @@ export async function docsPages(html: string, requested?: string) {
   renderAttribution(document.getElementById("credits")!, {
     text: "Berean Standard Bible · Free Use Bible API", urls: ["https://berean.bible/terms.htm", "https://bible.helloao.org/docs/"],
   });
+  const comparison = document.querySelector<HTMLTemplateElement>("#compare-search")!;
+  const table = comparison.content.querySelector("table")!;
+  for (const link of table.querySelectorAll("a")) {
+    const section = document.querySelector(link.hash)!;
+    const copy = table.cloneNode(true) as HTMLTableElement;
+    const column = link.closest("th")!.cellIndex;
+    for (const row of copy.rows) row.cells[column].classList.add("current");
+    const current = copy.querySelector(".current a")!;
+    current.removeAttribute("href");
+    current.setAttribute("aria-current", "page");
+    section.querySelector("p")!.after(copy);
+  }
+  comparison.remove();
   const sections = [...document.querySelectorAll<HTMLElement>("main > section")];
   const routes = new Map<string, string>();
   for (const section of sections) {
