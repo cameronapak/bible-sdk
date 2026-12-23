@@ -6,8 +6,8 @@
     "summary": "Independent description of the thirteen YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
     "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes directly through httpGetJson (previously through @youversion/platform-core 3.4.0), checked against YouVersion's public developer documentation on 2026-12-17. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
     "license": {
-      "name": "MIT (this description only; grants no rights to YouVersion services or Bible content)",
-      "identifier": "MIT"
+      "name": "MIT-0 (this description only; grants no rights to YouVersion services or Bible content)",
+      "identifier": "MIT-0"
     }
   },
   "externalDocs": {

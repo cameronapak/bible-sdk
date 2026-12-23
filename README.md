@@ -142,7 +142,7 @@ Version IDs belong to the provider. When you [switch providers](https://bible-sd
 
 ### Check usage rights
 
-**The SDK’s MIT license covers the code.** Before fetching Scripture, check the [provider’s terms and translation license](https://bible-sdk.com/docs/permissions/) for your intended use, including commercial use, redistribution, offline storage and AI.
+**MIT-0 covers Bible SDK’s original code.** Before fetching Scripture, check the [provider’s terms and translation license](https://bible-sdk.com/docs/permissions/) for your intended use, including commercial use, redistribution, offline storage and AI.
 
 <details>
 <summary>Check a translation in JavaScript with getUsage</summary>
@@ -700,4 +700,10 @@ Bible SDK is an independent community project in preview. It isn't affiliated wi
 - References parsed by [grab-bcv](https://github.com/dpshde/grab-bcv), and links open [route.bible](https://route.bible), both by [Dylan Shade](https://github.com/dpshde).
 - Website styled with [Sensible UI](https://sensibleui.com).
 
-The SDK uses the [MIT license](https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md). Bible translations have [separate usage terms](#check-usage-rights).
+<a href="https://freely.giving/"><img src="https://raw.githubusercontent.com/cameronapak/bible-sdk/main/public/freely-given.png" width="252" height="70" alt="Freely given, no conditions · freely.giving"></a>
+
+You can use, modify, share and sell Bible SDK’s original code and accompanying documentation without giving us credit under the [MIT No Attribution License (MIT-0)](https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md). We hope you’ll freely share what you build, too.
+
+When redistributing the browser script, keep its embedded [third-party notices](https://github.com/cameronapak/bible-sdk/blob/main/THIRD_PARTY_NOTICES.md). If you build your own bundle, preserve the notices required by the code and assets you include. Bible translations and provider services have [separate usage terms](#check-usage-rights).
+
+By contributing, you agree to license your original contributions under MIT-0. Only submit work you have the right to share, and identify any third-party material and its license.

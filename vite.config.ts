@@ -17,7 +17,7 @@ export default defineConfig(({ mode, command }) => ({
       if (mode === "lib") return; // npm includes the notices alongside LICENSE.md.
       const notices = await this.fs.readFile("THIRD_PARTY_NOTICES.md", { encoding: "utf8" });
       if (mode === "site") {
-        this.emitFile({ type: "asset", fileName: "THIRD_PARTY_NOTICES.md", source: notices });
+        this.emitFile({ type: "asset", fileName: "THIRD_PARTY_NOTICES.md", source: `${notices}\n[Site dependency licenses](./DEPENDENCY_LICENSES.md)\n` });
         return;
       }
       const embed = bundle["bible-sdk.js"];
@@ -30,7 +30,7 @@ export default defineConfig(({ mode, command }) => ({
   }],
   build:
     mode === "site"
-      ? { outDir: "dist-site", rolldownOptions: { input: ["index.html", "docs/index.html", "permissions/index.html", "playground/index.html", "customize/index.html", "customize/sermon.html"] } }
+      ? { outDir: "dist-site", license: { fileName: "DEPENDENCY_LICENSES.md" }, rolldownOptions: { input: ["index.html", "docs/index.html", "permissions/index.html", "playground/index.html", "customize/index.html", "customize/sermon.html"] } }
       : mode === "lib"
         ? {
             emptyOutDir: false,

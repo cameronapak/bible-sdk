@@ -6,8 +6,8 @@
     "summary": "Unofficial description of the four documented /data GET routes that the Bible SDK bible-api.com adapter calls.",
     "description": "Independently written by the Bible SDK project from the public documentation at https://bible-api.com/ and the MIT-licensed service source at https://github.com/seven1m/bible_api/blob/86d091ee9a0df09ec0b938e941e9467a2552071d/app.rb. bible-api.com publishes no official OpenAPI document. This file is not endorsed by the service owner. It covers only the routes the adapter uses; see README.md in this folder for omitted routes, licensing, and drift.",
     "license": {
-      "name": "MIT (this description only; grants no rights to Bible text)",
-      "identifier": "MIT"
+      "name": "MIT-0 (this description only; grants no rights to Bible text)",
+      "identifier": "MIT-0"
     }
   },
   "externalDocs": {

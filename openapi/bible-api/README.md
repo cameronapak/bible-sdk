@@ -16,7 +16,7 @@ No official spec existed to retrieve. `openapi.json` was written from the public
 
 ## Licensing of this description
 
-The service code is MIT licensed (© 2014 Tim Morgan). `openapi.json` paraphrases documented behavior and copies no code, so it carries Bible SDK's MIT license, for the description only. That license grants no rights to Bible text or to the service. The service owner has not reviewed or endorsed it.
+The service code is MIT licensed (© 2014 Tim Morgan). `openapi.json` paraphrases documented behavior and copies no code, so it carries Bible SDK's MIT-0 license, for the description only. That license grants no rights to Bible text or to the service. The service owner has not reviewed or endorsed it.
 
 Bible text has separate rights per edition. The only Scripture in this folder is one World English Bible verse, John 3:16, used as a response example. The live catalog marks WEB `Public Domain`, and the upstream README prints the same verse. Examples otherwise contain only catalog metadata.
 

@@ -187,6 +187,10 @@ sensible-code {
 
 details { border: 0; cursor: default; }
 details p { max-width: 72ch; margin-bottom: 12px; }
+.license { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-top: 20px; }
+.license img { display: block; }
+.license small { max-width: 100%; text-wrap: balance; }
+.license small a { text-decoration: underline; text-underline-offset: 3px; }
 footer { padding: 20px 0 38px; }
 footer small { font-size: 13px; }
 #agents { margin: 12px 0; }

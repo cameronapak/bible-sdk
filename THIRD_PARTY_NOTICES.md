@@ -1,14 +1,18 @@
 # Third-party notices
 
-Bible SDK remains under the [MIT license](LICENSE.md).
+Bible SDK's original code and accompanying documentation use MIT-0. Third-party material retains its own terms. The MIT-0 license grants no rights to Scripture or provider content.
 
-## Hugeicons Free, Feather and uqr
+## Effect, grab-bcv, Hugeicons Free, Feather and uqr
+
+The browser script includes [Effect](https://github.com/Effect-TS/effect) for the shared runtime and [grab-bcv](https://github.com/dpshde/grab-bcv) for Bible references. The first two copyright lines below follow those packages' license files in that order. The AO Lab daily verse selection carries its own MIT notice inline.
 
 The external link icon is from [Hugeicons Free](https://github.com/hugeicons/hugeicons). Some Lucide icons used for sharing derive from [Feather](https://github.com/feathericons/feather). The browser script includes [uqr](https://github.com/unjs/uqr) for local QR generation.
 
 ```text
 MIT License
 
+Copyright (c) 2023 Effectful Technologies Inc
+Copyright (c) 2026
 Copyright (c) 2025 Hugeicons
 Copyright (c) 2013-present Cole Bemis
 Copyright (c) Project Nayuki

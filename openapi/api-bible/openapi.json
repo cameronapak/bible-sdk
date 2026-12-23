@@ -6,7 +6,7 @@
     "description": "Independently written description of the seven API.Bible v1 HTTP operations that Bible SDK's server-only API.Bible adapter calls directly or through @americanbible/api-bible-sdk 2.0.2. It is not the official API.Bible specification, it covers no other endpoints, and it grants no right to API.Bible content. See README.md for sources, rights, and known drift.",
     "termsOfService": "https://api.bible/terms-and-conditions",
     "license": {
-      "name": "MIT (this description only)",
+      "name": "MIT-0 (this description only)",
       "url": "https://github.com/cameronapak/bible-sdk/blob/main/LICENSE.md"
     }
   },
