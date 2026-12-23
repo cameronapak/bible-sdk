@@ -328,7 +328,49 @@ listen.onclick = async () => {
 
       <section class="stack" id="portable-search">
         <h2>A searchable Bible you can take offline</h2>
-        <p>What if a reader could type “I feel alone” without sending those words to anyone? This English-language experiment puts the complete Berean Standard Bible (BSB), a subject index and a small AI model on the reader’s device. The data takes 3.51 MB, plus the reader app.</p>
+        <p>What if a reader could type “I feel alone” without sending those words to anyone? Download the Berean Standard Bible (BSB) once. Every search runs on the reader’s device, even in airplane mode. A church can offer it without running a search server or paying per query.</p>
+        <dl class="search-figures">
+          <div>
+            <dt>
+              <svg viewBox="0 0 80 60" aria-hidden="true">
+                <path d="M4 16Q21 10 40 20Q59 10 76 16V49Q59 44 43 52H37Q21 44 4 49Z" fill="currentColor"/>
+                <path d="M7 12Q24 8 40 17Q56 8 73 12V46Q57 42 40 50Q23 42 7 46Z"/>
+                <path d="M10 9Q26 6 40 16Q54 6 70 9V43Q54 40 40 49Q26 40 10 43ZM40 16V49"/>
+                <path stroke-width="1" d="M14 15Q25 14 36 20M14 19Q25 18 36 24M14 23Q25 22 36 28M14 27Q25 26 31 30M14 34Q25 33 36 39M14 38Q25 37 36 43M44 20Q55 14 66 15M44 24Q55 18 66 19M44 28Q55 22 66 23M44 32Q55 26 61 27M44 39Q55 33 66 34M44 43Q55 37 66 38"/>
+                <path d="M54 10L60 9V28L57 25L54 30Z" fill="currentColor"/>
+              </svg>
+              Download
+            </dt>
+            <dd><strong>3.51 MB</strong>Full English Bible, index and AI model, plus a separate reader app.</dd>
+          </div>
+          <div>
+            <dt>
+              <svg viewBox="0 0 80 60" aria-hidden="true">
+                <path d="M39 12V7H36V3H46V7H43V12M56 18L61 12L65 16L60 21M10 22H23M4 29H18M10 36H16M7 43H19"/>
+                <circle cx="41" cy="33" r="22"/><circle cx="41" cy="33" r="19"/>
+                <path d="M41 17V20M57 33H54M41 49V46M25 33H28M33 19L34 21M27 25L29 26M27 41L29 40M33 47L34 45M49 47L48 45M55 41L53 40M49 19L48 21"/>
+                <path d="M39 32L54 23L43 35Z" fill="currentColor"/><circle cx="41" cy="33" r="2"/>
+              </svg>
+              Search
+            </dt>
+            <dd><strong>12 ms</strong>Median search in our Chrome Headless Shell test. The first topic search took 138 ms.</dd>
+          </div>
+          <div>
+            <dt>
+              <svg viewBox="0 0 80 60" aria-hidden="true">
+                <path d="M8 15V39C8 48 46 48 46 39V15Z"/>
+                <ellipse cx="27" cy="15" rx="19" ry="7"/><ellipse cx="27" cy="15" rx="14" ry="4" stroke-width="1"/>
+                <path d="M8 21C8 30 46 30 46 21M8 27C8 36 46 36 46 27M8 33C8 42 46 42 46 33"/>
+                <path stroke-width="1" d="M12 20V43M15 21V44M19 22V45M23 22V45M27 22V45"/>
+                <path d="M34 36V47C34 56 72 56 72 47V36Z"/>
+                <ellipse cx="53" cy="36" rx="19" ry="7"/><ellipse cx="53" cy="36" rx="14" ry="4" stroke-width="1"/>
+                <path d="M34 42C34 51 72 51 72 42"/><path stroke-width="1" d="M38 41V51M41 42V52M45 43V53M49 43V53M53 43V53"/>
+              </svg>
+              Share
+            </dt>
+            <dd><strong>$3.51</strong>Estimated data transfer for 10,000 downloads at $0.10 per GB, excluding the app.</dd>
+          </div>
+        </dl>
         <p><a href="/portable-search/">Try the portable Bible</a> · <a href="/offline/">Try keyword search instead</a></p>
         <p>Thank you to <a href="https://bible.helloao.org/docs/">AO Lab</a> for making Scripture freely available, with headings and notes intact, no API key and <a href="https://bible.helloao.org/docs/terms.html">permission to store it offline</a>. Thank you to the Berean translators and index compilers for giving readers both the text and a way to explore it.</p>
         <p>AO Lab already offers <a href="https://bible.helloao.org/docs/guide/downloads/">ZIP and SQLite downloads</a> for offline use and search indexing. This independent Bible SDK experiment asks a narrower question: could a small church offer private topic search from an ordinary website without operating a search server?</p>
@@ -363,6 +405,42 @@ listen.onclick = async () => {
         <p><strong>AI helps find Scripture. It never writes Scripture.</strong> The model compares your words with topic titles. The index supplies the references. The reader opens those verses from the same edition used to build the index.</p>
 
         <h2>How one search works</h2>
+        <figure class="search-device">
+          <svg viewBox="0 0 360 476" fill="none" stroke="currentColor" role="img" aria-label="Your website sends the Bible, topics and AI model to the phone once, and checks for updates only when you ask. A search for I feel alone runs four steps on the phone: check for a reference, look for words, compare meanings and show the source. It finds the topic Feeling Alone and Hebrews 13:5. Your words never leave the phone.">
+            <defs><marker id="search-device-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4 0 8" fill="currentColor" stroke="none"/></marker></defs>
+            <rect x="96" y="6" width="168" height="44" rx="8"/>
+            <text x="180" y="25" text-anchor="middle">Your website</text>
+            <text x="180" y="40" text-anchor="middle" class="sub">Bible, topics and AI model</text>
+            <path d="M124 52V100" stroke-width="2.2" marker-end="url(#search-device-arrow)"/>
+            <text x="118" y="76" text-anchor="end">Download once</text>
+            <text x="118" y="90" text-anchor="end" class="sub">3.51 MB</text>
+            <path d="M168 100V52" stroke-dasharray="3 3" marker-end="url(#search-device-arrow)"/>
+            <text x="174" y="76" class="sub">Update check,</text>
+            <text x="174" y="90" class="sub">when you ask</text>
+            <path d="M270 100V66" stroke-dasharray="1 3"/>
+            <path d="M263 62h14" stroke-width="2.2"/>
+            <text x="282" y="76">Your words</text>
+            <text x="282" y="90">stay here</text>
+            <rect x="52" y="104" width="256" height="368" rx="30" stroke-width="2.4"/>
+            <path d="M152 116h56" stroke-width="3" stroke-linecap="round"/>
+            <rect x="72" y="132" width="216" height="32" rx="16"/>
+            <text x="88" y="153">I feel alone</text>
+            <path d="M156 141v15" stroke-width="1.2"/>
+            <path d="M96 176V376" opacity=".55"/>
+            <circle cx="96" cy="196" r="11" class="cutout" stroke-width="1.2"/><text x="96" y="200" text-anchor="middle" class="sub">1</text>
+            <text x="116" y="195">Check for a reference</text><text x="116" y="210" class="sub">Such as John 5:3–5</text>
+            <circle cx="96" cy="244" r="11" class="cutout" stroke-width="1.2"/><text x="96" y="248" text-anchor="middle" class="sub">2</text>
+            <text x="116" y="243">Look for words</text><text x="116" y="258" class="sub">Exact words and phrases</text>
+            <circle cx="96" cy="292" r="11" fill="currentColor" stroke-width="1.2"/><text x="96" y="296" text-anchor="middle" class="sub cutout">3</text>
+            <text x="116" y="291">Compare meanings</text><text x="116" y="306" class="sub">AI model ranks 3,144 topics</text>
+            <circle cx="96" cy="340" r="11" class="cutout" stroke-width="1.2"/><text x="96" y="344" text-anchor="middle" class="sub">4</text>
+            <text x="116" y="339">Show the source</text><text x="116" y="354" class="sub">The index opens the passages</text>
+            <rect x="72" y="388" width="216" height="64" rx="10" stroke-width="1.6"/>
+            <text x="86" y="410">Feeling Alone</text>
+            <text x="86" y="427" class="sub">Hebrews 13:5 · BSB</text>
+            <text x="86" y="443" class="sub">Passages chosen by people</text>
+          </svg>
+        </figure>
         <ol class="stack">
           <li><strong>Check for a reference.</strong> A lookup such as <a href="https://route.bible/jhn.5.3-5">John 5:3–5</a> follows this edition’s numbering. The reader never invents a missing verse or asks AI to fill a gap.</li>
           <li><strong>Look for words.</strong> A background worker turns 16-bit word IDs into an inverted index, a list of verses for each word. It checks word order against the original sequence. An exact multiword phrase bypasses AI. A single unfamiliar word can get a labeled spelling suggestion.</li>
@@ -372,6 +450,15 @@ listen.onclick = async () => {
         <p>Before filtering, an expected title ranked in the top three for 20 of 25 held-out prompts and 14 of 62 paraphrases. After filtering, those counts fell to 8 and 6. The cutoffs hide many useful matches along with uncertain ones. <a href="https://github.com/cameronapak/bible-sdk/tree/main/experiments/tiny-search/topics">Reproduce the search evaluation</a>.</p>
 
         <h2>Inside the portable file</h2>
+        <figure class="search-size">
+          <figcaption><span>Bible and index <strong>93.2%</strong></span><span>AI model and vocabulary <strong>6.8%</strong></span></figcaption>
+          <!-- Widths follow the file table: 3,274,068 and 240,122 bytes. -->
+          <svg viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 1H400M0 39H400" stroke-width="1.4"/>
+            <path d="M0 8H370M0 14H370M0 20H370M0 26H370M0 32H370"/>
+            <rect x="372.7" y="4" width="27.3" height="32"/>
+          </svg>
+        </figure>
         <p>The browser downloads a complete ZIP. It decompresses four-chapter blocks on demand and keeps up to eight chapters ready. The archive preserves headings, formatting and notes across 1,189 chapters and 31,086 verses. Search results display numbered plain text. Local access to individual blocks saves memory; it does not reduce the initial download.</p>
         <div class="table-scroll"><table>
           <thead><tr><th>File</th><th>Bytes</th><th>Contents</th></tr></thead>
@@ -382,6 +469,34 @@ listen.onclick = async () => {
           </tbody>
         </table></div>
         <p>Use <strong>Manage offline Bible</strong> to download the ZIP. You can reopen a recognized copy with <strong>Open Bible file</strong>. The file alone cannot run a search. The reader also needs matching model files and code. The browser caches those separately, and clearing site data can erase the installation.</p>
+
+        <h2>Two offline readers share the same files</h2>
+        <figure class="search-flow">
+          <div class="flow-sources">
+            <div><strong>AO Lab</strong>BSB text and notes</div>
+            <div><strong>Berean Bible Index</strong>Topics and references</div>
+            <div><strong>Potion</strong>Word vectors</div>
+          </div>
+          <svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M100 0V9Q100 17 108 17H492Q500 17 500 9V0M300 0V34m-5-6 5 6 5-6"/>
+          </svg>
+          <div><strong>Build once per edition</strong>Python compresses the model. Node.js uses grab-bcv to match references to verses and zip.js to pack the Bible and index.</div>
+          <svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M300 0V34m-5-6 5 6 5-6"/>
+          </svg>
+          <div class="flow-files"><strong>3.51 MB of shared data</strong>A static website serves the ZIP and matching model files over HTTPS.</div>
+          <svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M300 0V17M150 34V25Q150 17 158 17H442Q450 17 450 25V34M145 28l5 6 5-6M445 28l5 6 5-6"/>
+          </svg>
+          <div class="flow-readers">
+            <div><strong>Browser</strong>A service worker keeps the app offline. A Web Worker searches words in JavaScript and ranks topics with Blood compiled to WebAssembly.</div>
+            <div><strong>Native Linux</strong>A C++ program verifies the files and indexes words. Native Blood libraries rank verses, spelling suggestions and topics.</div>
+          </div>
+          <svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M150 0V9Q150 17 158 17H442Q450 17 450 9V0M300 17V34m-5-6 5 6 5-6"/>
+          </svg>
+          <figcaption><strong>Both readers open the original passage.</strong>Search returns verse IDs. Each reader uses those IDs to read the text from the local ZIP.</figcaption>
+        </figure>
 
         <h2>What ran on a small memory budget</h2>
         <p><strong>We haven’t tested a physical phone.</strong> The ten browser trials used a stripped-down Chrome runtime with startup settings a website cannot request. Full Chrome missed our performance target. These results do not establish minimum hardware requirements.</p>
