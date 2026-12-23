@@ -24,11 +24,25 @@ const views = {
       return `M${80 - row * 3} ${106 + row * 4}C${143 - row * 3} ${78 + row * 4} 192 ${126 + row * 3} 248 ${176 + row * 2.8}`;
     }).join("")).attr("stroke-width", String(.8 + layer * .5)).attr("opacity", String(.55 + layer * .22)),
   )),
-  // Each ripple is two arcs: a faint far edge and a heavier near edge.
-  Ripples: (h: Html.H<never>) => h.g(...[false, true].map(near => h.path.attr("d", Array.from({ length: 14 }, (_, i) => {
-    const rx = 10 + i * 13 + i * i * .25, ry = rx * .22;
-    return `M${230 - rx} 198a${rx} ${ry.toFixed(2)} 0 0 ${near ? 0 : 1} ${rx * 2} 0`;
-  }).join("")).attr("stroke-width", near ? "1.5" : ".6").attr("opacity", near ? ".9" : ".45"))),
+  // “Come to the waters… without price” (Isaiah 55:1).
+  Jar: (h: Html.H<never>) => h.svg.attr("class", "art").attr("viewBox", "0 0 500 250")
+    .attr("fill", "none").attr("stroke", "currentColor").attr("aria-hidden", "true").children(
+      // Each ripple is two arcs: a faint far edge and a heavier near edge.
+      h.g(...[false, true].map(near => h.path.attr("d", Array.from({ length: 14 }, (_, i) => {
+        const rx = 10 + i * 13 + i * i * .25, ry = rx * .22;
+        return `M${230 - rx} 198a${rx} ${ry.toFixed(2)} 0 0 ${near ? 0 : 1} ${rx * 2} 0`;
+      }).join("")).attr("stroke-width", near ? "1.5" : ".6").attr("opacity", near ? ".9" : ".45"))),
+      h.path.attr("stroke-width", "1.2").attr("d", "M254 99C239 112 230 142 227 197M258 101C243 115 234 145 230 198M262 104C247 118 238 148 233 197"),
+      h.g.attr("fill", "currentColor").attr("stroke", "none").children(
+        ...[[208, 180, 2.8], [253, 177, 2.4], [196, 168, 1.8], [266, 164, 1.6], [221, 160, 1.3]].map(([x, y, r]) =>
+          h.circle.attr("cx", String(x)).attr("cy", String(y)).attr("r", String(r))),
+      ),
+      h.g.attr("transform", "translate(260 95) rotate(-125) scale(1.1)").children(
+        h.path.attr("stroke-width", "3.2").attr("d", "M9 12q22 0 21 26M-9 12q-22 0-21 26"),
+        h.path.attr("fill", "currentColor").attr("stroke", "none").attr("d", "M-18-1Q0-6 18-1L13 6Q9 10 9 20Q36 30 37 52Q37 84 16 106L19 114H-19L-16 106Q-37 84-37 52Q-36 30-9 20Q-9 10-13 6Z"),
+        h.path.attr("stroke", "var(--background)").attr("stroke-width", "1.2").attr("d", "M-9 15Q0 17 9 15M-35 42Q0 50 35 42M-37 49Q0 57 37 49M-37 56Q0 64 37 56M-27 90Q0 97 27 90"),
+      ),
+    ),
   Hills: (h: Html.H<never>) => h.g.attr("clip-path", "url(#cut)").children(
     h.circle.attr("cx", "310").attr("cy", "80").attr("r", "33").attr("fill", "currentColor"),
     // Draw the rays as one path instead of styling 72 rotated elements on first paint.

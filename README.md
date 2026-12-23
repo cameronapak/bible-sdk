@@ -21,6 +21,8 @@ We built **Bible SDK** so you can bring Scripture to your app or website without
 
 Each passage comes with attribution so you can keep the credit with the text. The SDK helps you [check the publisher’s terms](#check-usage-rights), but it can’t grant permission to use a translation.
 
+[Read the story behind Bible SDK →](https://bible-sdk.com/why/)
+
 ## What are you building?
 
 - [Build a reader](#let-readers-explore) with passage lookup and a translation picker.
@@ -695,7 +697,7 @@ Releases use [Changesets](https://github.com/changesets/changesets). Run `pnpm c
 
 Bible SDK is an independent community project in preview. It isn't affiliated with YouVersion or Life.Church. The API may change before 1.0.
 
-- From [Cameron Pak](https://cameronpak.com), part of [Faith Tools Software Solutions, LLC](https://faith.tools).
+- From [Cam Pak](https://cameronpak.com), part of [Faith Tools Software Solutions, LLC](https://faith.tools).
 - Default Bible text from [AO Lab's Free Use Bible API](https://bible.helloao.org/docs/), with optional [YouVersion Platform](https://developers.youversion.com/), [fetch.bible](https://fetch.bible/), [bible-api.com](https://bible-api.com/), and server-only [API.Bible](https://api.bible/) support.
 - References parsed by [grab-bcv](https://github.com/dpshde/grab-bcv), and links open [route.bible](https://route.bible), both by [Dylan Shade](https://github.com/dpshde).
 - Website styled with [Sensible UI](https://sensibleui.com).
