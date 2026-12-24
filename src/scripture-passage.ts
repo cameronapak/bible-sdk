@@ -231,8 +231,13 @@ const STYLES = `
 .scripture-root .scripture-attribution a { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 60%, transparent); text-underline-offset: 0.2em; }
 .scripture-root .scripture-attribution a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .scripture-provider { display: inline-block; max-width: 100%; font-weight: 500; }
-.scripture-edition[data-notice] { display: block; }
+.scripture-edition[data-notice] { display: block; margin-block-end: .25rem; }
 .scripture-attribution > [part="audio-credit"] { display: block; font: inherit; white-space: pre-wrap; color: var(--bible-sdk-audio-muted, var(--scripture-audio-muted, inherit)); }
+.scripture-attribution > :not(:empty) + [part="audio-credit"] {
+  margin-block-start: .75rem;
+  padding-block-start: .75rem;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
 .scripture-attribution > [part="audio-credit"]:empty { display: none; }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .scripture-root .scripture-attribution a:not(:hover):not(:focus-visible) { text-decoration: none; }

@@ -107,6 +107,7 @@ svg { flex:none; width:var(--button-size,2.75rem); height:auto; color:var(--acce
 .skip:disabled { opacity:.5; }
 small, .seek { color:var(--sub); font-size:.8125rem; font-weight:400; }
 small { display:block; white-space:pre-wrap; }
+.credit { line-height:1.5; max-width:100%; }
 small:empty { display:none; }
 .seek { font-size:.75rem; font-variant-numeric:tabular-nums; direction:ltr; }
 .seek:has(+ .credit:empty) { margin-block-end:-.25rem; }
@@ -134,7 +135,6 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
 }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
 :host([layout=inline]) .root { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; padding:0; box-shadow:none; background:none; font-size:.8125rem; }
-:host([layout=inline]) .credit { max-width:100%; line-height:1.5; }
 :host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); }
 :host([layout=inline]) .toggle svg { width:var(--button-size,1.35rem); }
 :host([layout=inline]) .toggle:not(.loading:disabled) circle[stroke] { r:20.75px; stroke-width:2.25; }
@@ -440,15 +440,30 @@ export class ScriptureAudio extends LocalizedElement {
     for (const button of this.shadow.querySelectorAll<HTMLButtonElement>(".skip")) button.disabled = this.seek.disabled;
   }
 
-  private placeCredit(notice: string) {
+  private placeCredit(notice: string, heading: string) {
     const credit = this[audioCredit];
     const url = this.usage?.copyrightUrl;
     const title = this.usage?.recordingTitle;
-    const publisher = title && notice.includes(title);
+    const publisher = title && !heading && notice.includes(title);
     const label = publisher ? title : this.ui.messages["attribution.copyright"];
     const existing = credit.querySelector("a");
-    if (existing?.getAttribute("href") !== url || credit.textContent !== (url && !publisher ? `${notice} · ${label}` : notice)) {
-      credit.textContent = notice;
+    const expected = heading + notice + (url && !publisher ? (heading ? label : ` · ${label}`) : "");
+    if (existing?.getAttribute("href") !== url || credit.textContent !== expected) {
+      credit.replaceChildren();
+      if (heading) {
+        // Inline credits can move outside either shadow root, into the host page.
+        const name = this.ownerDocument.createElement("strong");
+        name.style.cssText = "display:block; font-weight:600; margin-block-end:.25rem";
+        name.textContent = heading;
+        credit.append(name);
+        for (const line of notice.matchAll(/[^\n]*\n|[^\n]+$/g)) {
+          const paragraph = this.ownerDocument.createElement("span");
+          paragraph.style.display = "block";
+          if (line.index) paragraph.style.marginBlockStart = ".5rem";
+          paragraph.textContent = line[0];
+          credit.append(paragraph);
+        }
+      } else credit.textContent = notice;
       if (url) {
         const link = this.ownerDocument.createElement("a");
         link.href = url;
@@ -457,7 +472,8 @@ export class ScriptureAudio extends LocalizedElement {
         if (publisher) {
           const start = notice.indexOf(label);
           credit.replaceChildren(notice.slice(0, start), link, notice.slice(start + label.length));
-        } else credit.append(" · ", link);
+        } else if (heading) credit.append(link);
+        else credit.append(" · ", link);
       }
     }
     if (!this.isConnected || credit.closest(".scripture-attribution")) return;
@@ -513,8 +529,9 @@ export class ScriptureAudio extends LocalizedElement {
     this.toggle.querySelector("#narrator")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
     const source = audio?.provider === "helloao" && !this[audioCredit].closest(".scripture-attribution") ? " · Free Use Bible API" : "";
     const title = this.usage?.recordingTitle ? `${this.usage.recordingTitle} · ${audio?.title}` : audio?.title;
-    this.placeCredit(!audio ? "" : audio.copyright?.trim() ? audio.copyright
-      : m["audio.credit"].replace("{title}", () => title!) + source);
+    const notice = audio?.copyright?.trim() ? audio.copyright : "";
+    const recording = audio ? m["audio.credit"].replace("{title}", () => title!) + source : "";
+    this.placeCredit(notice || recording, notice.includes("\n") ? recording : "");
     this.speed.disabled = this.state !== "ready";
     this.speed.setAttribute("aria-label", m["audio.speed"]);
     this.seek.setAttribute("aria-label", m["audio.seek"]);

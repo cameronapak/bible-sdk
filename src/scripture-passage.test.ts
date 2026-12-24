@@ -133,7 +133,8 @@ it("shares playback across elements and keeps seeking and replay relative to the
   vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(function(this: HTMLMediaElement) { return !playing.has(this); });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async function(this: HTMLMediaElement) { playing.add(this); });
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function(this: HTMLMediaElement) { playing.delete(this); });
-  const voices = ["a", "b"].map(recordingId => ({ provider: "custom", versionId: "E", recordingId, title: `voice ${recordingId}` }));
+  const voices = ["a", "b", "c"].map(recordingId => ({ provider: "custom", versionId: "E", recordingId, title: `voice ${recordingId}` }));
+  const fullNotice = "℗ Studio C\n© Publisher <original> & partners";
   const provider: BibleProvider = {
     id: "custom", defaultVersionId: "E",
     streamingPermission: async resource => ({ ...resource, status: "allowed", expiresAt: Date.now() + 60_000 }),
@@ -142,7 +143,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
       async listRecordings() { return voices; },
       async getAudio({ recordingId }) {
         return { ...voices.find(v => v.recordingId === recordingId)!, requestedPassageId: "JHN.3",
-          copyright: recordingId === "b" ? "℗ Studio B" : undefined,
+          copyright: recordingId === "c" ? fullNotice : recordingId === "b" ? "℗ Studio B" : undefined,
           scope: { kind: "chapter", passageId: "JHN.3" }, hasTimings: true,
           delivery: { kind: "stream", sources: [{ format: "mp3", url: `https://example.org/${recordingId}.mp3` }] },
           timings: recordingId === "a" ? [{ passageId: "JHN.3.16", startMs: 12500, endMs: 16300 }] : [],
@@ -227,6 +228,11 @@ it("shares playback across elements and keeps seeking and replay relative to the
   expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
   standalone.setAttribute("layout", "inline");
   expect(clip.querySelector("audio")).toBe(playingMedia);
+  const withNotice = nextEvent(standalone, "scripture-audio-load");
+  picker.value = "c";
+  picker.dispatchEvent(new Event("change"));
+  await withNotice;
+  expect(paragraph.nextElementSibling?.textContent).toBe(`Audio: voice c${fullNotice}`);
   const withoutNotice = nextEvent(standalone, "scripture-audio-load");
   picker.value = "a";
   picker.dispatchEvent(new Event("change"));
