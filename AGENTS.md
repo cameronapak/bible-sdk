@@ -13,6 +13,10 @@ Apply [ADR 0006](docs/decisions/0006-scripture-stewardship.md) to Scripture text
 - Preserve the publisher’s intent through formatting, attribution, reporting, expiry and distribution. Record evidence and unresolved obligations in the provider contract before expanding use.
 - Explain what the SDK handles and what the app must do in plain language next to the example. Before finishing, test supplied and missing notices, changes of resource and any applicable restrictions. Check the rendered credit and the copied example.
 
+## The complexity belongs in Bible SDK, not in every developer’s application
+
+Handle shared work once in the SDK. Keep the simplest example complete and responsible. Ask the app only for facts or actions the SDK cannot supply, such as its private license scope or a required copyright page. When something is missing, tell the developer what to do and keep technical diagnostics out of the reader’s experience.
+
 ## Commands
 - `amp orb services ensure` - Start the docs and demo page and print its portal. AO Lab cards and passages need no API key.
 - `pnpm dev` - The same page at http://localhost:5173, outside an orb.
