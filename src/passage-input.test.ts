@@ -5,7 +5,7 @@ import { BrowserHost, Html } from "effect/ui/html";
 import { afterEach, expect, expectTypeOf, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { definePassageInput, type PassageInputDetail } from "./passage-input";
-import { Passage, PassageInput } from "./ui-effect";
+import { Audio, Passage, PassageInput } from "./ui-effect";
 
 // Form submission is checked in a real browser; jsdom has no form-associated internals.
 HTMLElement.prototype.attachInternals = () => ({ labels: [], setFormValue() {}, setValidity() {} }) as unknown as ElementInternals;
@@ -96,7 +96,7 @@ it("updates open suggestions in place and falls back to English for unsupported 
   expect(input.getAttribute("aria-expanded")).toBe("true");
 });
 
-it.effect("updates the Effect UI passage from the input's decoded change detail", () => Effect.gen(function*() {
+it.effect("updates the Effect UI passage and audio from the input's decoded change detail", () => Effect.gen(function*() {
   const Message = UiSchema.TaggedEnum({ Selected: { passageId: Schema.String, label: Schema.String } });
   const Reader = Html.component({ name: "Reader", model: Schema.String, message: Message }).make({
     init: () => "JHN.3.16",
@@ -106,11 +106,15 @@ it.effect("updates the Effect UI passage from the input's decoded change detail"
         expectTypeOf(detail).toEqualTypeOf<Readonly<PassageInputDetail>>();
         return Message.Selected(detail);
       }),
+      Audio(h).attr("passage-id", passageId).attr("layout", "inline"),
       Passage(h).attr("passage-id", passageId),
     ),
   });
 
   yield* BrowserHost.mountEffect(Reader, {}, document.body);
+  const audio = document.querySelector("bible-sdk-audio")!;
+  expect(audio.getAttribute("layout")).toBe("inline");
+  expect(audio.getAttribute("passage-id")).toBe("JHN.3.16");
   const passage = document.querySelector("bible-sdk-passage")!;
   expect(passage.getAttribute("passage-id")).toBe("JHN.3.16");
   const input = document.querySelector("bible-sdk-passage-input")!.shadowRoot!.querySelector("input")!;
@@ -118,4 +122,5 @@ it.effect("updates the Effect UI passage from the input's decoded change detail"
   input.dispatchEvent(new Event("input"));
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   yield* Effect.promise(() => vi.waitFor(() => expect(passage.getAttribute("passage-id")).toBe("ROM.8.28")));
+  expect(audio.getAttribute("passage-id")).toBe("ROM.8.28");
 }));

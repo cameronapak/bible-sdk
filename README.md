@@ -811,7 +811,7 @@ import { Effect, Layer, Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { BrowserHost, Html } from "effect/ui/html";
 import { definePassageInput, defineScripturePassage } from "@faith-tools/bible-sdk";
-import { Passage, PassageInput } from "@faith-tools/bible-sdk/ui/effect";
+import { Audio, Passage, PassageInput } from "@faith-tools/bible-sdk/ui/effect";
 
 definePassageInput();
 defineScripturePassage();
@@ -823,6 +823,7 @@ const Reader = Html.component({ name: "Reader", model: Schema.String, message: M
   view: (h, passageId) => h.section(
     PassageInput(h).attr("aria-label", "Bible passage").attr("value", passageId)
       .on("change", ({ passageId }) => Message.Selected({ passageId })),
+    passageId ? Audio(h).attr("passage-id", passageId).attr("bible-version-id", "BSB") : null,
     passageId ? Passage(h).attr("passage-id", passageId).attr("bible-version-id", "BSB") : null,
   ),
 });
@@ -830,7 +831,9 @@ const Reader = Html.component({ name: "Reader", model: Schema.String, message: M
 BrowserHost.mount(Reader, {}, document.getElementById("app")!).pipe(Layer.launch, Effect.runFork);
 ```
 
-Type `Romans 8:28` and press Enter. The `change` handler receives the decoded detail `{ passageId: "ROM.8.28", label: "Romans 8:28" }` directly. Clearing the field commits two empty strings. Use `.attr()` for the attributes in the component tables above. The web components still handle autocomplete, loading, errors and attribution.
+Type `Romans 8:28` and press Enter. The `change` handler receives the decoded detail `{ passageId: "ROM.8.28", label: "Romans 8:28" }` and updates both elements. Clearing the field commits two empty strings. The player checks streaming access, shows the recording credit and labels whole-chapter playback when verse timings are missing. Playback starts only when the reader presses Play.
+
+`defineScripturePassage()` registers both the passage and the player. For audio alone, call `defineScriptureAudio()` instead. To embed the player with the text, omit `Audio(h)` and add `.attr("audio", "")` to `Passage(h)`. Use `.attr()` for the other attributes in the component tables above.
 
 </details>
 
