@@ -1,5 +1,28 @@
 # @faith-tools/bible-sdk
 
+## 0.19.0
+
+### Minor Changes
+
+- 1ceb978: Style passages, reference links and cards with `--bible-sdk-passage-*`, `--bible-sdk-link-*` and `--bible-sdk-card-*`. Existing `--scripture-*` names remain available as fallbacks.
+- c9e2716: Play Scripture with `<bible-sdk-audio>` or add `audio` to `<bible-sdk-passage>`. Choose block or inline controls, offer narrator selection, and see when a verse request plays the whole chapter.
+  
+  Effect UI apps can render the same player with `Audio(h)` from `@faith-tools/bible-sdk/ui/effect`.
+  
+  Style either player with `--bible-sdk-audio-accent`, other `--bible-sdk-audio-*` custom properties or `::part()` selectors.
+  
+  Recording notices follow the paragraph, sit beside compact controls or appear separately below the passage’s text credit. Multi-paragraph notices stay visible in full under the recording title. All passage credit links underline on hover and keyboard focus and stay underlined on touchscreens.
+  
+  Credit recordings by title when a notice is missing. Keep the edition name visible when AO Lab or fetch.bible supplies a blank text credit.
+  
+  Both players check the provider’s authorization before loading media. Custom players can read `usage.canPlay` on the `getAudio()` result. Use `checkUsage` for inspection and `scripture-audio-blocked` for diagnostics. Custom providers supply the decision with each recording.
+
+### Patch Changes
+
+- 50f1ca1: Show how to find and credit audio recordings in the README and update the third-party notices for the audio guide icons.
+- 6b7e21c: Use Effect UI inside the player, passage, Scripture card, sharing controls and both inputs. Existing tags, events and forms work without any new setup. Use `linkReferences()` to keep linking new content without bundling Scripture cards or providers.
+- 3871827: Clear stale passage suggestions on reset, ignore delayed hovers on removed references, and preserve the QR code's accessible name after a retry. Keep late clip seeks muted outside the requested range. Browser stalls can still delay the end of playback on chapter streams.
+
 ## 0.18.0
 
 ### Minor Changes
