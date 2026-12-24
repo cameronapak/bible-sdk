@@ -1,7 +1,7 @@
 import "@fontsource-variable/geist-mono/index.css";
 import { Effect } from "effect";
 import { contrast } from "../customize/contrast";
-import { createScriptureClient, type StreamingRequest } from "../src/data";
+import { createScriptureClient } from "../src/data";
 import { ScriptureError } from "../src/data-types";
 import { aoLabProvider } from "../src/providers";
 import { defineScripturePassage } from "../src/scripture-passage";
@@ -37,7 +37,7 @@ function selectState(value: string) {
   for (const button of states) button.setAttribute("aria-pressed", String(button.value === value));
 }
 
-// Exercise the real player with a simulated app decision. The exported example stays live.
+// Exercise the real player with a simulated provider response. The exported example stays live.
 function previewProvider() {
   if (state === "live") return aoLabProvider;
   const audio = aoLabProvider.effects.audio!;
@@ -45,11 +45,10 @@ function previewProvider() {
     const expired = state === "expired";
     const listRecordings: typeof audio.listRecordings = (version, chapter) =>
       audio.listRecordings(version, chapter).pipe(Effect.map(rows => rows.slice(0, 1)));
-    return {
-      ...aoLabProvider, effects: { ...aoLabProvider.effects, audio: { ...audio, listRecordings } },
-      streamingPermission: async (resource: StreamingRequest) => expired
-        ? { ...resource, status: "allowed" as const, expiresAt: 0 } : { status: "unknown" as const },
-    };
+    const getAudio: typeof audio.getAudio = (...args) => audio.getAudio(...args).pipe(Effect.map(resource => ({
+      ...resource, playback: expired ? { status: "allowed" as const, expiresAt: 0 } : undefined,
+    })));
+    return { ...aoLabProvider, effects: { ...aoLabProvider.effects, audio: { listRecordings, getAudio } } };
   }
   let failed = false;
   const listRecordings: typeof audio.listRecordings = (version, chapter) => {
@@ -96,8 +95,8 @@ function render() {
     ...Object.entries(properties).map(([name, value]) => `  --bible-sdk-audio-${name}: ${value};`),
     "}",
   ];
-  // The embedded credit sits on the passage background, outside the themed player.
-  if (embedded) css.push(".reading-audio::part(audio-credit) { color: inherit; }");
+  // Credits outside the painted player surface use the surrounding text color.
+  if (embedded || inline) css.push(".reading-audio::part(audio-credit) { color: inherit; }");
   if (field("bold").checked) css.push(".reading-audio::part(title) { font-weight: 700; }");
   style.textContent = css.join("\n");
 
@@ -129,7 +128,7 @@ function render() {
   if (fontsource) {
     snippet.unshift(`<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/${fontsource}@5.3.1/index.css">`);
   }
-  showCode("audio-code", "html", snippet);
+  showCode("audio-customizer-code", "html", snippet);
 }
 
 function resetSize() {

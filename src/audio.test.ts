@@ -42,22 +42,14 @@ it("rechecks the YouVersion stable ID and uses the latest route ID with reportin
   expect(requests.every(r => r.headers.has("X-YVP-Sdk") && r.headers.get("X-YVP-App-Key") === "test")).toBe(true);
 });
 
-it("applies one agreement only to the app’s covered and currently available audio", async () => {
+it("rechecks the app’s current catalog before authorizing playback", async () => {
   let accessible = true;
   stubYouVersion(path => path === "/audio-bibles" ? { data: accessible ? [item] : [] } : chapter);
   const use = { ...selection, use: "stream" } as const;
-  const agreement = { provider: provider.id, use: "stream", versions: ["3034"] } as const;
-  const client = createScriptureClient({ provider: { ...provider, streamingPermission: agreement } });
   const automatic = createScriptureClient({ provider });
   expect(await automatic.checkUsage(use)).toMatchObject({ canPlay: true, basis: "provider" });
-  expect(await client.checkUsage(use)).toMatchObject({ canPlay: true, basis: "agreement" });
-  for (const change of [{ versions: ["303"] }, { provider: "helloao" }, { expiresAt: 0 }, { withdrawal: AbortSignal.abort() }]) {
-    const other = createEffectClient({ provider: { ...provider, streamingPermission: { ...agreement, ...change } } });
-    expect((await Effect.runPromise(other.checkUsage(use))).canPlay).toBe(false);
-  }
   accessible = false;
   await expect(automatic.checkUsage(use)).rejects.toMatchObject({ code: "unavailable" });
-  await expect(client.checkUsage(use)).rejects.toMatchObject({ code: "unavailable" });
 });
 
 it("requires an app-specific playable chapter on the official API, even without a notice", async () => {
@@ -72,8 +64,6 @@ it("requires an app-specific playable chapter on the official API, even without 
   expect(requests).toHaveLength(4);
   const mirror = createYouVersionProvider({ yvpPublicAppKey: "test", yvpApiHost: "api.example.test" });
   expect(await createScriptureClient({ provider: mirror }).checkUsage(use)).toMatchObject({ canPlay: false, basis: "unverified" });
-  const restricted = { ...provider, streamingPermission: async () => ({ status: "prohibited" as const }) };
-  expect(await createScriptureClient({ provider: restricted }).checkUsage(use)).toMatchObject({ canPlay: false, status: "prohibited" });
 });
 
 it("uses AO Lab’s hosted BSB mapping across chapters without extending it to other recordings", async () => {
@@ -92,8 +82,22 @@ it("uses AO Lab’s hosted BSB mapping across chapters without extending it to o
   }
   expect((await client.checkUsage({ ...use, versionId: "OTHER" })).canPlay).toBe(false);
   expect((await client.checkUsage({ ...use, recordingId: "david" })).canPlay).toBe(false);
-  const denied = createScriptureClient({ provider: { ...createAOLabProvider(), streamingPermission: async () => ({ status: "prohibited" as const }) } });
-  expect(await denied.checkUsage(use)).toMatchObject({ canPlay: false, status: "prohibited" });
+});
+
+it("requires reporting and full credits for native API.Bible streams too", async () => {
+  const resource = {
+    recordingId: "reader", title: "Reading", copyright: "Studio", timings: [],
+    reporting: { kind: "api-bible-fums", token: "report" },
+    delivery: { kind: "stream", sources: [{ format: "mp3", url }] },
+    playback: { status: "allowed", copyrightUrl: "https://example.org/rights", reportingHandled: true },
+  } as const;
+  for (const change of [{}, { reporting: undefined }, { copyright: " " }, { playback: { ...resource.playback, reportingHandled: false } }]) {
+    const client = createEffectClient({ provider: { ...provider.effects, id: "api-bible", audio: {
+      listRecordings: () => Effect.succeed([]), getAudio: () => Effect.succeed({ ...resource, ...change }),
+    } } });
+    const usage = await Effect.runPromise(client.checkUsage({ ...selection, use: "stream" }));
+    expect(usage.canPlay).toBe(Object.keys(change).length === 0);
+  }
 });
 
 it("distinguishes unsupported, empty, stale, and mismatched catalogs", async () => {

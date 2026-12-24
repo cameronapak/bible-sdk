@@ -24,7 +24,17 @@ type Delivery = { kind: "stream"; sources: readonly AudioSource[] } | {
   expiresAt: number;
 };
 type Section = { id: string; firstVerseId: string; lastVerseId: string };
+/** Supplied by the adapter for this exact delivery, never inferred from the URL. */
+const playback = Schema.Struct({
+  status: Schema.Literals(["allowed", "prohibited", "unknown", "conflicting"]),
+  expiresAt: Schema.optional(Schema.Int),
+  withdrawal: Schema.optional(Schema.instanceOf(AbortSignal)),
+  copyrightUrl: Schema.optional(Schema.String),
+  recordingTitle: Schema.optional(Schema.NonEmptyString),
+  reportingHandled: Schema.optional(Schema.Boolean),
+});
 type Resource = {
+  playback?: typeof playback.Type;
   delivery: Delivery; timings: readonly AudioCue[]; durationMs?: number; section?: Section; copyright?: string;
   reporting?: ScripturePassage["reporting"];
 };
@@ -35,7 +45,6 @@ export type BibleAudio = BibleRecording & Resource & {
 };
 type Recording = Omit<BibleRecording, "provider" | "versionId">;
 export type ProviderAudio = {
-  readonly streamingTerms?: (audio: BibleAudio, chapterId: string) => { reason: string; title?: string; url?: string } | undefined;
   listRecordings(versionId: string, chapterId: string): Effect.Effect<readonly Recording[], ScriptureError>;
   getAudio(versionId: string, chapterId: string, recordingId: string): Effect.Effect<Recording & Resource, ScriptureError>;
 };
@@ -52,7 +61,6 @@ function duplicates(items: readonly Recording[]) {
 export function catalogAudio<Row extends { recording: Recording }>(
   catalog: (versionId: string, chapterId: string, target?: string) => Effect.Effect<readonly Row[], ScriptureError>,
   resolve: (row: Row, chapterId: string) => Effect.Effect<Resource, ScriptureError>,
-  streamingTerms?: ProviderAudio["streamingTerms"],
 ): ProviderAudio {
   const chapterCatalog = Effect.fnUntraced(function*(versionId: string, chapterId: string, target?: string) {
     const { first } = yield* passageRange(chapterId);
@@ -60,7 +68,6 @@ export function catalogAudio<Row extends { recording: Recording }>(
     return yield* catalog(versionId, chapterId, target);
   });
   return {
-    streamingTerms,
     listRecordings: (versionId, chapterId) => chapterCatalog(versionId, chapterId).pipe(Effect.map(rows => rows.map(row => row.recording))),
     getAudio: Effect.fnUntraced(function*(versionId, chapterId, recordingId) {
       const rows = yield* chapterCatalog(versionId, chapterId, recordingId);
@@ -84,6 +91,7 @@ const recording = Schema.Struct({
 });
 export const audioSection = Schema.Struct({ id: Schema.NonEmptyString, firstVerseId: Schema.NonEmptyString, lastVerseId: Schema.NonEmptyString });
 const stream = Schema.Struct({
+  playback: Schema.optional(playback),
   ...recording.fields, requestedPassageId: Schema.NonEmptyString,
   scope: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("chapter"), passageId: Schema.NonEmptyString }),
@@ -132,7 +140,7 @@ function verse(id: string, book: string) {
 type Verse = NonNullable<ReturnType<typeof verse>>;
 const before = (a: Verse, b: Verse) => a.chapter < b.chapter || (a.chapter === b.chapter && a.number < b.number);
 
-type AudioProvider = Pick<BibleDataProvider, "id" | "defaultVersionId" | "audio" | "streamingPermission">;
+type AudioProvider = Pick<BibleDataProvider, "id" | "defaultVersionId" | "audio">;
 const selectionFor = Effect.fnUntraced(function*(source: AudioProvider, { versionId = source.defaultVersionId, passageId }: RecordingOptions) {
   if (!source.audio) return yield* new ScriptureError({ code: "unsupported", message: "This provider does not support audio Bibles." });
   const { book, chapter, first, last } = yield* passageRange(passageId);
@@ -148,7 +156,7 @@ export const listRecordings = Effect.fn("scripture.listRecordings")(function*(so
   return items.map((item): BibleRecording => ({ ...item, provider, versionId }));
 });
 
-export const getAudio = Effect.fn("scripture.getAudio")(function*(source: AudioProvider, { recordingId, passageId, versionId: version }: AudioOptions): Effect.fn.Return<BibleAudio, ScriptureError> {
+export const getAudio = Effect.fn("scripture.getAudio")(function*(source: AudioProvider, { recordingId, passageId, versionId: version }: AudioOptions): Effect.fn.Return<BibleAudio & { usage: AudioUsage }, ScriptureError> {
   if (typeof recordingId !== "string" || !recordingId.trim()) return yield* unavailable();
   const selection = yield* selectionFor(source, { versionId: version, passageId });
   const { book, chapter, chapterId, first, last, audio, provider, versionId } = selection;
@@ -164,78 +172,42 @@ export const getAudio = Effect.fn("scripture.getAudio")(function*(source: AudioP
   const { timings, bounds } = validateTimings(resource, selection, low, high) ?? { timings: [] };
   const scope: BibleAudio["scope"] = bounds ? { kind: "clip", passageId, ...bounds }
     : section ? { kind: "section", ...section } : { kind: "chapter", passageId: chapterId };
-  return { ...resource, provider, versionId, requestedPassageId: passageId, scope, timings, hasTimings: timings.length > 0 };
+  const { playback: grant, ...data } = resource;
+  const usage = streamUsage({ provider, versionId, recordingId, chapterId, section, use: "stream" }, resource, yield* Clock.currentTimeMillis);
+  return { ...data, provider, versionId, requestedPassageId: passageId, scope, timings, hasTimings: timings.length > 0, usage };
 });
 
-export type StreamingRequest = {
+type StreamingRequest = {
   provider: string; versionId: string; recordingId: string; chapterId: string; section?: Section; use: "stream";
 };
-type StreamingConditions = {
-  withdrawal?: AbortSignal; copyrightUrl?: string; reportingHandled?: boolean;
-};
-/** The app declares the scope once on its provider. Narrower or changing rights use the callback. */
-export type StreamingAgreement = StreamingConditions & {
-  provider: string; use: "stream"; versions: "catalog" | readonly string[]; expiresAt?: number;
-};
-export type StreamingPermission = (resource: StreamingRequest) => Promise<{
-  status: "prohibited" | "conflicting" | "unknown";
-} | (StreamingRequest & StreamingConditions & { status: "allowed"; expiresAt: number })>;
 export type AudioUsage = StreamingRequest & VersionUsage["commercial"] & {
-  canPlay: boolean; basis: "provider" | "agreement" | "app" | "unverified";
+  canPlay: boolean; basis: "provider" | "unverified";
   expiresAt?: number; withdrawal?: AbortSignal; copyrightUrl?: string; recordingTitle?: string;
 };
 
-/** Resolve the same resource we check. A timed clip still uses the entire chapter or section stream. */
-export const resolvePlayback = Effect.fn("scripture.checkUsage")(function*(source: AudioProvider, options: AudioOptions & { use: "stream" }) {
-  if (options.use !== "stream") return yield* new ScriptureError({ code: "unsupported", message: "Only streaming checks are supported." });
-  const audio = yield* getAudio(source, options);
-  const { provider, versionId, recordingId, section, delivery } = audio;
-  const { book, chapter } = yield* passageRange(audio.requestedPassageId);
-  const chapterId = `${book}.${chapter}`;
-  const resource: StreamingRequest = { provider, versionId, recordingId, chapterId, section, use: "stream" };
+/** A timed clip still uses the entire chapter or section stream. */
+function streamUsage(resource: StreamingRequest, audio: Resource, now: number): AudioUsage {
+  const { provider } = resource;
   const blocked = (status: AudioUsage["status"], reason: string): AudioUsage => ({
     ...resource, status, reason, canPlay: false, basis: "unverified",
   });
-  const check = Effect.fnUntraced(function*(): Effect.fn.Return<AudioUsage, ScriptureError> {
-    if (delivery.kind !== "stream") return blocked("conditional", "Keep acquisition links on the server. Provide a licensed stream through your app.");
-    const terms = source.audio?.streamingTerms?.(audio, chapterId);
-    const confirm = source.streamingPermission;
-    const unknown = blocked("unknown", "Confirm streaming coverage in your provider agreement. Set streamingPermission on the provider for the covered editions.");
-    let grant: StreamingConditions & { expiresAt?: number };
-    let basis: AudioUsage["basis"];
-    if (typeof confirm === "function") {
-      const result = yield* request("audio.streamingPermission", () => confirm({ ...resource, section: section && { ...section } }), false);
-      if (result?.status === "prohibited") return blocked("prohibited", "This agreement excludes streaming. Choose a different recording.");
-      if (result?.status === "conflicting") return blocked("conflicting", "Resolve the conflicting streaming terms with the provider and publisher.");
-      if (result?.status !== "allowed" || result.use !== "stream" || result.provider !== provider || result.versionId !== versionId
-        || result.recordingId !== recordingId || result.chapterId !== chapterId || result.section?.id !== section?.id
-        || result.section?.firstVerseId !== section?.firstVerseId || result.section?.lastVerseId !== section?.lastVerseId
-        || result.expiresAt === undefined) return unknown;
-      grant = result;
-      basis = "app";
-    } else if (confirm !== undefined) {
-      if (confirm?.provider !== provider || confirm.use !== "stream" || (confirm.versions !== "catalog"
-        && !(Array.isArray(confirm.versions) && confirm.versions.includes(versionId)))) return unknown;
-      grant = confirm;
-      basis = "agreement";
-    } else {
-      if (!terms) return unknown;
-      grant = {};
-      basis = "provider";
-    }
-    const { copyrightUrl = terms?.url, expiresAt, withdrawal } = grant;
-    if ((expiresAt !== undefined && !Number.isSafeInteger(expiresAt)) || (withdrawal !== undefined && !(withdrawal instanceof AbortSignal))) return unknown;
-    if (withdrawal?.aborted || (expiresAt !== undefined && expiresAt <= (yield* Clock.currentTimeMillis))) return blocked("unknown", expiredPermission);
-    if ((provider === "api-bible" || copyrightUrl !== undefined) && (typeof copyrightUrl !== "string" || !usableSource(copyrightUrl) || !copyrightUrl.startsWith("https://"))) {
-      return blocked("conditional", "Supply an HTTPS link to your full recording copyright page.");
-    }
-    if (audio.reporting && grant.reportingHandled !== true) return blocked("conditional", "Set up the provider’s required reporting before streaming.");
-    return { ...resource, status: basis === "provider" ? "allowed" : "conditional", basis, canPlay: true,
-      expiresAt, withdrawal, copyrightUrl, recordingTitle: terms?.title,
-      reason: basis === "provider" && terms ? terms.reason : "Your app confirmed its streaming agreement for this recording." };
-  });
-  return { audio, usage: yield* check() };
-});
+  if (audio.delivery.kind !== "stream") return blocked("conditional", "Keep acquisition links on the server. Provide a licensed stream through your app.");
+  const grant = audio.playback;
+  if (grant?.status === "prohibited") return blocked("prohibited", "The provider excludes streaming. Choose a different recording.");
+  if (grant?.status === "conflicting") return blocked("conflicting", "Resolve the conflicting streaming terms with the provider and publisher.");
+  if (grant?.status !== "allowed" || !Schema.is(playback)(grant)) return blocked("unknown", "The provider did not confirm streaming access. Check the provider integration or choose another recording.");
+  const { copyrightUrl, expiresAt, withdrawal, recordingTitle } = grant;
+  if (withdrawal?.aborted || (expiresAt !== undefined && expiresAt <= now)) return blocked("unknown", expiredPermission);
+  if (provider === "api-bible" && !audio.copyright?.trim()) return blocked("conditional", "Include the publisher’s recording copyright notice.");
+  if ((provider === "api-bible" || copyrightUrl !== undefined) && (typeof copyrightUrl !== "string" || !usableSource(copyrightUrl) || !copyrightUrl.startsWith("https://"))) {
+    return blocked("conditional", "Supply an HTTPS link to your full recording copyright page.");
+  }
+  if ((provider === "api-bible" || audio.reporting) && (!audio.reporting || !Schema.is(ScripturePassage.fields.reporting)(audio.reporting) || grant.reportingHandled !== true)) {
+    return blocked("conditional", "Set up the provider’s required reporting before streaming.");
+  }
+  return { ...resource, status: "allowed", basis: "provider", canPlay: true,
+    expiresAt, withdrawal, copyrightUrl, recordingTitle, reason: "The provider authorized streaming this recording." };
+}
 
 export const expiredPermission = "Streaming permission expired or was withdrawn. Confirm current access before loading this recording again.";
 

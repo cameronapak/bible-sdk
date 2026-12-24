@@ -48,11 +48,11 @@ export function youversionAudio(connection: (id: string) => Effect.Effect<string
     const data = yield* get("youversion.audioChapter", path).pipe(Effect.flatMap(chapter));
     if (data.passage_id !== chapterId) return yield* invalidAudio();
     return {
+      playback: api === "https://api.youversion.com/v1" || api === "https://api-dev.youversion.com/v1"
+        ? { status: "allowed" as const } : undefined,
       delivery: { kind: "stream" as const, sources: data.playback_sources.filter((s): s is AudioSource => s.format === "mp3" || s.format === "hls") },
       durationMs: data.duration_ms,
       timings: (data.timings ?? []).map(t => ({ passageId: t.passage_id, startMs: t.start_ms, endMs: t.end_ms })),
     };
-  }), api === "https://api.youversion.com/v1" || api === "https://api-dev.youversion.com/v1"
-    ? () => ({ reason: "YouVersion returned this playable chapter for the current app. Honor the applicable content license." })
-    : undefined);
+  }));
 }

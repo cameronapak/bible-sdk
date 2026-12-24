@@ -2,9 +2,11 @@ import { createScriptureCard, type CardOptions, type CardTheme } from "./card";
 import { Effect } from "effect";
 import { REF_CLASS, unwrapReferences, wrapReferences } from "./scan";
 import type { ReferenceLayout } from "./scripture-passage";
+import type { Messages as Catalog } from "./locales/en";
 
 export type { LocalizationOptions } from "./i18n";
-export type { Messages } from "./locales/en";
+type AudioKey = Extract<keyof Catalog, `audio.${string}`>;
+export type Messages = Omit<Catalog, AudioKey> & Partial<Pick<Catalog, AudioKey>>;
 
 export { findReferences, type FoundReference } from "./find";
 export { unwrapReferences, wrapReferences } from "./scan";

@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { AudioOptions, RecordingOptions } from "./audio.js";
-export type { AudioCue, AudioOptions, AudioSource, AudioUsage, BibleAudio, BibleRecording, RecordingOptions, StreamingAgreement, StreamingPermission, StreamingRequest } from "./audio.js";
+export type { AudioCue, AudioOptions, AudioSource, AudioUsage, BibleAudio, BibleRecording, RecordingOptions } from "./audio.js";
 import { createScriptureClient as createEffectClient, type ClientOptions } from "./data-effect.js";
 import type { GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
 import type { ClientSearchOptions, SearchInput, SearchResponse } from "./search.js";

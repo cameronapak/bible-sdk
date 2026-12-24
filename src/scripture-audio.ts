@@ -1,7 +1,8 @@
 import { Effect } from "effect";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
-import { displayAudio, expiredPermission, listRecordings, resolvePlayback, type AudioUsage, type BibleAudio } from "./audio";
+import { displayAudio, expiredPermission, getAudio, listRecordings, type AudioUsage, type BibleAudio } from "./audio";
 import { providerCache } from "./data-helpers";
+import { listen } from "./dom-runtime";
 import { LocalizedElement } from "./i18n";
 import { componentEdition, providerDefaults, type BibleProvider, type ProviderOptions } from "./providers";
 
@@ -134,7 +135,8 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
   .speed { width:100%; }
 }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
-:host([layout=inline]) .root { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; padding:0; box-shadow:none; background:none; font-size:.8125rem; }
+:host([layout=inline]) .root { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; padding:0; box-shadow:none; background:none; color:inherit; font-size:.8125rem; }
+:host([layout=inline]) .top { color:var(--ink); }
 :host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); }
 :host([layout=inline]) .toggle svg { width:var(--button-size,1.35rem); }
 :host([layout=inline]) .toggle:not(.loading:disabled) circle[stroke] { r:20.75px; stroke-width:2.25; }
@@ -187,12 +189,19 @@ export class ScriptureAudio extends LocalizedElement {
   private usage?: AudioUsage;
   private expiry?: number;
   private cancel?: () => void;
+  private cancelVoices?: () => void;
+  private catalog?: ReturnType<typeof listRecordings>;
+  private seekTarget?: number;
   private boundary?: number;
   private state: "loading" | "unavailable" | "retry" | "ready" = "loading";
 
   constructor() {
     super();
-    this.shadow.innerHTML = `<style>${styles}</style><div class="root" part="player">
+    if (Object.hasOwn(this, "bibleProvider")) {
+      this.override = this.bibleProvider;
+      Reflect.deleteProperty(this, "bibleProvider");
+    }
+    this.shadow.innerHTML = `<style>${styles}</style><div class="root" role="group" part="player">
       <div class="top">
         <div class="identity">
           <button type="button" class="toggle" part="toggle" disabled>
@@ -247,9 +256,11 @@ export class ScriptureAudio extends LocalizedElement {
       const media = this.media;
       if (!media) return;
       if (!media.paused) return media.pause();
-      if (this.usage?.expiresAt !== undefined && Date.now() >= this.usage.expiresAt) return this.withdraw();
+      if (!this.checkAccess()) return;
+      if (media.currentTime < this.start || media.currentTime >= this.end) {
+        if (!this.seekTo(this.start)) return;
+      }
       this.activate(media);
-      if (media.currentTime < this.start || media.currentTime >= this.end) media.currentTime = this.start;
       void media.play().catch(error => {
         if (this.media === media && error.name !== "AbortError") this.fail("retry");
       });
@@ -275,11 +286,23 @@ export class ScriptureAudio extends LocalizedElement {
 
   attributeChangedCallback(name: string, previous: string | null, value: string | null) {
     if (!this.isConnected || previous === value) return;
-    if (audioAttributes.includes(name) && name !== "recording-id" && name !== "narrator-picker") this.localize();
-    else this.load();
+    if (!audioAttributes.includes(name) || name === "recording-id") return this.load();
+    if (name === "narrator-picker" && value !== null && (!this.voice.options.length || this.hasAttribute("data-permission-blocked"))) {
+      if (!this.recording || !this.catalog) return this.load();
+      const { recordingId } = this.recording;
+      this.cancelVoices?.();
+      this.cancelVoices = Effect.runCallback(this.catalog.pipe(
+        Effect.tap(rows => Effect.sync(() => this.setVoices(rows, recordingId))),
+        Effect.catch(() => Effect.sync(() => console.warn("[Bible SDK] Could not load alternate recordings. Keeping the current voice."))),
+      ));
+    }
+    this.localize();
   }
 
   private release() {
+    this.cancelVoices?.();
+    this.catalog = undefined;
+    this.seekTarget = undefined;
     window.clearTimeout(this.boundary);
     window.clearTimeout(this.expiry);
     this.usage?.withdrawal?.removeEventListener("abort", this.withdraw);
@@ -304,7 +327,7 @@ export class ScriptureAudio extends LocalizedElement {
   private block(usage: AudioUsage) {
     const option = Array.from(this.voice.options).find(item => item.value === usage.recordingId);
     if (option) option.disabled = true;
-    this.toggleAttribute("data-permission-blocked", !Array.from(this.voice.options).some(item => !item.disabled));
+    this.toggleAttribute("data-permission-blocked", !this.hasAttribute("narrator-picker") || !Array.from(this.voice.options).some(item => !item.disabled));
     this.fail("unavailable");
     const event = new CustomEvent("scripture-audio-blocked", { detail: usage, bubbles: true, composed: true, cancelable: true });
     if (this.dispatchEvent(event)) console.warn(`[Bible SDK] ${usage.reason}`);
@@ -314,10 +337,17 @@ export class ScriptureAudio extends LocalizedElement {
     if (this.usage) this.block({ ...this.usage, status: "unknown", reason: expiredPermission, canPlay: false });
   };
 
+  private readonly checkAccess = () => {
+    if (this.usage?.withdrawal?.aborted || (this.usage?.expiresAt !== undefined && Date.now() >= this.usage.expiresAt)) {
+      this.withdraw();
+      return false;
+    }
+    return !!this.usage;
+  };
+
   private readonly watchExpiry = () => {
-    if (this.usage?.expiresAt === undefined) return;
+    if (!this.checkAccess() || this.usage?.expiresAt === undefined) return;
     const remaining = this.usage.expiresAt - Date.now();
-    if (remaining <= 0 || this.usage.withdrawal?.aborted) return this.withdraw();
     this.expiry = window.setTimeout(this.watchExpiry, Math.min(remaining, 2_147_483_647));
   };
 
@@ -334,44 +364,54 @@ export class ScriptureAudio extends LocalizedElement {
     ));
   }
 
+  private setVoices(rows: readonly { title: string; recordingId: string }[], selected?: string | null) {
+    this.voice.replaceChildren(...rows.map(row => {
+      const option = this.ownerDocument.createElement("option");
+      option.textContent = row.title;
+      option.value = row.recordingId;
+      return option;
+    }));
+    if (selected) this.voice.value = selected;
+    this.localize();
+  }
+
   private readonly resolve = Effect.fn("scripture.audio.load")(function*(this: ScriptureAudio, selected?: string) {
-    const { provider, versionId } = yield* componentEdition(this, this.override);
+    const { provider, versionId, audioConflict } = yield* componentEdition(this, this.override);
+    if (audioConflict) return this.fail("unavailable");
     yield* providerCache(provider).onClear(() => {
       this.cancel?.();
       this.voice.replaceChildren();
       this.fail("unavailable");
     });
     yield* Effect.yieldNow;
-    const source = { id: provider.id, defaultVersionId: provider.defaultVersionId, audio: displayAudio(provider),
-      streamingPermission: provider.streamingPermission ?? provider.effects?.streamingPermission };
+    const source = { id: provider.id, defaultVersionId: provider.defaultVersionId, audio: displayAudio(provider) };
     const ref = { versionId, passageId: this.getAttribute("passage-id")?.trim() ?? "" };
+    this.catalog = listRecordings(source, ref);
     let recordingId = selected ?? this.getAttribute("recording-id");
     if (!selected && (!recordingId || this.hasAttribute("narrator-picker"))) {
-      const rows = yield* listRecordings(source, ref);
-      if (this.hasAttribute("narrator-picker")) {
-        this.voice.replaceChildren(...rows.map(row => {
-          const option = this.ownerDocument.createElement("option");
-          option.textContent = row.title;
-          option.value = row.recordingId;
-          return option;
-        }));
-        if (recordingId) this.voice.value = recordingId;
-        this.localize();
-      }
+      const rows = yield* this.catalog;
+      this.setVoices(rows, recordingId);
       recordingId ??= rows[0]?.recordingId;
     }
     if (!recordingId) return this.fail("unavailable");
-    const { audio, usage } = yield* resolvePlayback(source, { ...ref, recordingId, use: "stream" });
+    const audio = yield* getAudio(source, { ...ref, recordingId });
+    const { usage } = audio;
     if (!usage.canPlay) return this.block(usage);
     const media = this.ownerDocument.createElement("audio");
     const stream = audio.delivery.kind === "stream" && audio.delivery.sources.find(s => media.canPlayType(s.format === "mp3" ? "audio/mpeg" : "application/vnd.apple.mpegurl"));
     if (!stream) return this.fail("unavailable");
     this.usage = usage;
+    if (usage.expiresAt !== undefined) {
+      yield* listen(this.ownerDocument, "visibilitychange", this.checkAccess);
+      yield* listen(this.ownerDocument.defaultView!, "pageshow", this.checkAccess);
+    }
     usage.withdrawal?.addEventListener("abort", this.withdraw, { once: true });
     this.watchExpiry();
     if (!this.usage) return;
     this.recording = audio;
     this.media = media;
+    // A click may arrive before metadata. Keep the gesture, but never play the lead-in aloud.
+    media.muted = this.start > 0;
     this.shadow.append(media);
     media.preload = "metadata";
     media.defaultPlaybackRate = Number(this.speed.value);
@@ -379,13 +419,17 @@ export class ScriptureAudio extends LocalizedElement {
     media.onerror = () => { if (this.media === media) this.fail("retry"); };
     media.onloadedmetadata = () => {
       if (this.media !== media) return;
-      if (media.duration <= this.start) return this.fail("unavailable");
-      if (this.start) media.currentTime = this.start;
+      if (!this.validDuration(media)) return this.fail("unavailable");
+      if (this.start && !this.seekTo(this.start)) return;
       this.update();
     };
     for (const event of ["play", "pause", "timeupdate", "durationchange", "ratechange", "seeked", "playing", "waiting", "ended"]) {
       media.addEventListener(event, () => {
-        if (this.media !== media) return;
+        if (this.media !== media || !this.checkAccess()) return;
+        if (event === "durationchange" && !this.validDuration(media)) return this.fail("unavailable");
+        if (this.start && !media.seeking && (event === "seeked" || event === "playing" || (event === "timeupdate" && !media.paused))) {
+          if (!this.verifyPosition(media)) return;
+        }
         if (event === "play" && !media.paused) this.activate(media);
         if (event === "play" || event === "pause" || event === "waiting" || event === "playing") this.localize();
         else this.update();
@@ -408,9 +452,36 @@ export class ScriptureAudio extends LocalizedElement {
     return scope?.kind === "clip" && scope.endMs !== null ? Math.min(duration, scope.endMs / 1000) : duration;
   }
 
+  private validDuration(media: HTMLAudioElement) {
+    const scope = this.recording?.scope;
+    return Number.isNaN(media.duration) || (media.duration > this.start &&
+      (scope?.kind !== "clip" || scope.endMs === null || media.duration + .001 >= scope.endMs / 1000));
+  }
+
+  private seekTo(target: number) {
+    const media = this.media!;
+    if (this.start) {
+      media.muted = true;
+      this.seekTarget = target;
+    }
+    media.currentTime = target;
+    return !this.start || !media.readyState || media.seeking || this.verifyPosition(media);
+  }
+
+  private verifyPosition(media: HTMLAudioElement) {
+    // A playing media clock can advance between completing a seek and dispatching seeked.
+    if (media.currentTime < this.start - .001 || (this.seekTarget !== undefined && Math.abs(media.currentTime - this.seekTarget) > .1)) {
+      this.fail("unavailable");
+      return false;
+    }
+    this.seekTarget = undefined;
+    media.muted = false;
+    return true;
+  }
+
   private jump(offset: number) {
     if (!this.media) return;
-    this.media.currentTime = Math.min(this.end, this.start + Math.max(0, offset));
+    if (!this.checkAccess() || !this.seekTo(Math.min(this.end, this.start + Math.max(0, offset)))) return;
     this.update();
   }
 
@@ -421,7 +492,7 @@ export class ScriptureAudio extends LocalizedElement {
     const duration = end - this.start;
     if (media && (media.ended || (!media.paused && media.currentTime >= end))) {
       media.pause();
-      media.currentTime = this.start;
+      this.seekTo(this.start);
     } else if (media && !media.paused && this.recording?.scope.kind === "clip" && Number.isFinite(end)) {
       // timeupdate can arrive a quarter second late. Recheck the media clock after stalls and speed changes.
       this.boundary = window.setTimeout(() => this.update(), Math.max(10, (end - media.currentTime) * 1000 / media.playbackRate));
@@ -527,10 +598,12 @@ export class ScriptureAudio extends LocalizedElement {
     const label = this.getAttribute("narrator-name");
     this.toggle.querySelector(".requested")!.textContent = requested;
     this.toggle.querySelector("#narrator")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
-    const source = audio?.provider === "helloao" && !this[audioCredit].closest(".scripture-attribution") ? " · Free Use Bible API" : "";
+    this.shadow.querySelector(".root")!.setAttribute("aria-label", m["audio.credit"].replace("{title}", () => [name, audio?.versionId, label ?? audio?.title].filter(Boolean).join(" · ")));
+    const source = audio?.provider === "youversion" ? " · YouVersion"
+      : audio?.provider === "helloao" && !this[audioCredit].closest(".scripture-attribution") ? " · Free Use Bible API" : "";
     const title = this.usage?.recordingTitle ? `${this.usage.recordingTitle} · ${audio?.title}` : audio?.title;
     const notice = audio?.copyright?.trim() ? audio.copyright : "";
-    const recording = audio ? m["audio.credit"].replace("{title}", () => title!) + source : "";
+    const recording = audio ? m["audio.credit"].replace("{title}", () => title!) + (notice ? "" : source) : "";
     this.placeCredit(notice || recording, notice.includes("\n") ? recording : "");
     this.speed.disabled = this.state !== "ready";
     this.speed.setAttribute("aria-label", m["audio.speed"]);

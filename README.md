@@ -648,30 +648,15 @@ bible-sdk-audio, bible-sdk-passage[audio] {
 bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700; }
 ```
 
-Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
+Both elements expose `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`. Inside a paragraph the credit moves outside the player, so use `p + [part="audio-credit"]` instead of `::part(audio-credit)`.
 
-**Streaming permission trial.** Permission can come from a provider or through it. AO Lab’s hosted BSB readings by `david`, `hays` and `souer` work across available chapters for BSB and AAB. Both players check before preloading media. Listen for `scripture-audio-blocked` on either element for `event.detail.reason`. Calling `event.preventDefault()` suppresses the console warning only. A blocked recording leaves the text readable.
+**Configure the provider once.** Both players check the recording before loading media. AO Lab’s hosted BSB readings by `david`, `hays` and `souer` work for BSB and AAB. With your public app key, [YouVersion’s official API](https://developers.youversion.com/api/audio-bibles) identifies playable recordings for your app and supplies the chapter. No separate declaration is needed. Your licenses still apply. If access ends, playback stops and the passage stays readable.
 
-Use `client.checkUsage({ use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david" })` on `/data` or `/data/effect`. Check `canPlay`, not just `status`. `basis` identifies provider terms (`provider`), a declared agreement (`agreement`), a per-request decision (`app`) or unresolved rights (`unverified`). `getAudio()` remains a data operation, so custom players must enforce the decision, expiry and withdrawal themselves.
+For diagnostics, listen for `scripture-audio-blocked` and read `event.detail.reason`. For your own player, use `usage.canPlay` from the same `getAudio()` result as the stream and enforce expiry and withdrawal. `client.checkUsage({ use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david" })` inspects access without returning a media URL.
 
-[YouVersion’s official API](https://developers.youversion.com/api/audio-bibles) returns the recordings the calling app can play. When the app’s catalog includes the recording and the chapter returns a supported stream, no `streamingPermission` declaration is needed. Keep the public app key configured and follow your content licenses. Custom hosts do not inherit this decision.
+**Custom provider authors:** enforce app, territory and license limits in `audio.getAudio()` for the actual recording and entire chapter or section. Return `playback.status` with the delivery: `allowed`, `prohibited`, `conflicting` or `unknown`. Missing authorization never permits playback. Include `playback.expiresAt` (Unix milliseconds), `playback.withdrawal` (local AbortSignal), `playback.recordingTitle` and `playback.copyrightUrl` when applicable. API.Bible needs a licensed server bridge, the publisher notice, HTTPS copyright link, FUMS context and `playback.reportingHandled: true` only after implementing reporting. Keep private keys and acquisition URLs on the server. Assign the configured instance to `bibleProvider` and omit the `provider` attribute. A conflicting name disables playback.
 
-If the provider doesn’t communicate playback permission or your app needs narrower limits, you can declare coverage once for specific editions. For example, given a configured `provider` and the `versionIds` covered by your license:
-
-```js
-const licensed = {
-  ...provider,
-  streamingPermission: { provider: provider.id, use: "stream", versions: versionIds },
-};
-player.bibleProvider = licensed;
-const client = createScriptureClient({ provider: licensed });
-```
-
-Use `versions: "catalog"` only when the agreement covers the app’s entire current audio catalog. Include `expiresAt` for a deadline and `withdrawal` for revocation. The declaration takes precedence over defaults and cannot grant provider access. Keep it scoped to one app. An API key alone doesn't establish licensing.
-
-For narrower or changing rights, use an async `streamingPermission` function instead. Have your server verify the app and territory for the request’s `provider`, `versionId`, `recordingId`, `use`, `chapterId` and optional `section`. Even timed clips can load a chapter. Return `{ status: "unknown" }`, `{ status: "prohibited" }` or `{ status: "conflicting" }` when applicable. For authorized streams return the matching request fields with `status: "allowed"`, `expiresAt` (Unix milliseconds), optional `withdrawal` (AbortSignal) and any required HTTPS `copyrightUrl`. In either form API.Bible requires that link and `reportingHandled: true` after your app implements reporting. Reassign `bibleProvider` to recheck a renewed agreement. [Try the permission states](https://bible-sdk.com/docs/audio-player/#audio-customizer).
-
-Both players show the selected recording’s `copyright` when supplied. Otherwise they credit the recording by title and name the Free Use Bible API for AO Lab recordings. Read the original notice from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. **Check permission before adding a player.** It can preload media metadata and cannot verify your agreement. Neither a notice nor the translation’s `getUsage()` result grants recording rights.
+Both players show the selected recording’s `copyright` when supplied. Otherwise they credit the recording by title and identify the source for AO Lab and YouVersion. Read the original notice from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. Neither a notice nor the translation’s `getUsage()` result grants recording rights.
 
 The John 3 examples use [public-domain BSB audio](https://berean.bible/terms.htm) via [AO Lab](https://bible.helloao.org/docs/terms.html), including the timed AAB example. A null [YouVersion recording notice](https://developers.youversion.com/api/audio-bibles) does not waive [third-party rights](https://platform.youversion.com/terms). [API.Bible audio](https://docs.api.bible/guides/audio-bibles/) needs special licensing. For protected content, your app must identify the edition, link to the full copyright information and meet [Section 7](https://api.bible/terms-and-conditions) and your license terms. The player alone cannot fulfill those obligations.
 

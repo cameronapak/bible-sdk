@@ -39,8 +39,6 @@ export type PassageDisplay = {
 export interface BibleProvider {
   readonly id: string;
   readonly defaultVersionId: string;
-  /** Declare an agreement once or resolve narrower rights before loading media. */
-  readonly streamingPermission?: BibleDataProvider["streamingPermission"];
   /** Native Effect operations, supplied by built-ins. Promise-only custom providers remain supported. */
   readonly effects?: BibleDisplayProvider;
   /** Optional host-owned chapter endpoints for Promise-only browser providers. */
@@ -463,29 +461,26 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
     defaultVersionId: "BSB",
     audio: catalogAudio(recordings, Effect.fn("helloao.audioTimings")(function*({ recording, url, payload, book, number }, chapterId) {
       const delivery = { kind: "stream", sources: [{ format: "mp3", url }] } as const;
-      if (!recording.hasTimings) return { delivery, timings: [] };
       const reader = recording.recordingId;
+      const covered = !storedChapter && endpoint === "https://bible.helloao.org/api"
+        && ["BSB", "AAB"].includes(payload.translation.id) && ["david", "hays", "souer"].includes(reader)
+        && url === `https://audio.bible.helloao.org/api/BSB/${chapterId.replace(".", "/")}/audio/${reader}.mp3`;
+      const playback = covered ? { status: "allowed" as const, recordingTitle: "Berean Standard Bible", copyrightUrl: "https://berean.bible/terms.htm" } : undefined;
+      if (!recording.hasTimings) return { delivery, playback, timings: [] };
       // Build on the configured origin, never follow an upstream-controlled timing URL.
       const path = payload.url.replace(/\.json$/, () => `.${encodeURIComponent(reader)}.audioTimings.json`);
       const data = yield* helloaoGet("helloao.audioTimings", path).pipe(Effect.flatMap(readerTimings), Effect.catch(() => Effect.succeed(undefined)));
       const verses = [...new Set(payload.numbers)];
       if (!data || data.translationId !== payload.translation.id || data.bookId !== book || data.chapterNumber !== number
-        || data.reader !== reader || data.audioLink !== url || data.verses.length !== verses.length) return { delivery, timings: [] };
+        || data.reader !== reader || data.audioLink !== url || data.verses.length !== verses.length) return { delivery, playback, timings: [] };
       const starts = data.verses.map(seconds => Math.round(seconds * 1000));
-      return { delivery, timings: starts.map((startMs, i) => {
+      return { delivery, playback, timings: starts.map((startMs, i) => {
         const first = verses[i];
         const last = payload.bridges.find(([start]) => start === first)?.[1] ?? first;
         const passageId = Array.from({ length: last - first + 1 }, (_, offset) => `${chapterId}.${first + offset}`).join("+");
         return { passageId, startMs, endMs: starts[i + 1] ?? null };
       }) };
-    }), ({ versionId, recordingId, delivery, section }, chapterId) => {
-      if (storedChapter || endpoint !== "https://bible.helloao.org/api" || section || delivery.kind !== "stream"
-        || !["BSB", "AAB"].includes(versionId) || !["david", "hays", "souer"].includes(recordingId)) return;
-      const url = `https://audio.bible.helloao.org/api/BSB/${chapterId.replace(".", "/")}/audio/${recordingId}.mp3`;
-      if (delivery.sources.length === 1 && delivery.sources[0].url === url) {
-        return { title: "Berean Standard Bible", url: "https://berean.bible/terms.htm", reason: "AO Lab’s terms cover streaming this BSB recording." };
-      }
-    }),
+    })),
     crossChapter: true,
     notes: true,
     clearCache: cache.clear,
@@ -889,9 +884,12 @@ export const resolveProviderEffect = (options: ProviderOptions) => Effect.try({ 
 /** Page-wide version IDs only apply to the provider that owns them. */
 export const componentEdition = Effect.fnUntraced(function*(element: HTMLElement, override?: BibleProvider) {
   const defaults = providerDefaults;
+  const name = element.getAttribute("provider") as ProviderOptions["provider"];
+  const configured = override ?? (typeof defaults.provider === "object" ? defaults.provider : undefined);
+  const matches = configured && (name === configured.id || (name === "ao-lab" && configured.id === "helloao"));
   const provider = yield* resolveProviderEffect({
     ...defaults,
-    provider: (element.getAttribute("provider") as ProviderOptions["provider"]) || override || defaults.provider,
+    provider: matches ? configured : name || override || defaults.provider,
     yvpPublicAppKey: element.getAttribute("yvp-public-app-key")?.trim() || defaults.yvpPublicAppKey,
     yvpApiHost: element.getAttribute("yvp-api-host") || defaults.yvpApiHost,
   });
@@ -901,7 +899,7 @@ export const componentEdition = Effect.fnUntraced(function*(element: HTMLElement
   const versionId = element.getAttribute("bible-version-id") ||
     (provider.id === "youversion" ? element.getAttribute("yvp-bible-version-id") : undefined) ||
     pageVersion || provider.defaultVersionId;
-  return { provider, versionId };
+  return { provider, versionId, audioConflict: !!configured && configured !== provider };
 });
 
 export const listBibleVersionsEffect = Effect.fn("scripture.listBibleVersions")(function*(options: ProviderOptions = {}) {

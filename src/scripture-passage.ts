@@ -285,7 +285,7 @@ export class ScripturePassage extends LocalizedElement {
   static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "reference-link", "direction", "share", "verse-links", "audio", ...audioAttributes];
 
   private providerOverride?: BibleProvider;
-  /** A custom provider for this passage. The provider attribute takes precedence. */
+  /** A matching provider attribute retains this configured instance. */
   get bibleProvider(): BibleProvider | undefined { return this.providerOverride; }
   set bibleProvider(provider: BibleProvider | undefined) {
     this.providerOverride = provider;
@@ -295,7 +295,7 @@ export class ScripturePassage extends LocalizedElement {
   private generation = 0;
   private layoutRevision = 0;
   /** The loaded passage, kept so a layout change re-renders without a request. */
-  private loaded: { display: PassageDisplay; passageId: string; provider: BibleProvider; versionId: string } | null = null;
+  private loaded: { display: PassageDisplay; passageId: string; provider: BibleProvider; versionId: string; audioConflict: boolean } | null = null;
   /** A snapshot of the loaded passage. No audio requests until the host chooses to listen. */
   get audio() {
     if (!this.loaded || this.loaded.display.version.id !== this.loaded.versionId) return;
@@ -314,7 +314,7 @@ export class ScripturePassage extends LocalizedElement {
 
   private updateAudio() {
     const existing = this.player;
-    if (!this.hasAttribute("audio") || !this.loaded || !this.audio) {
+    if (!this.hasAttribute("audio") || !this.loaded || this.loaded.audioConflict || !this.audio) {
       existing?.remove();
       return;
     }
@@ -345,6 +345,10 @@ export class ScripturePassage extends LocalizedElement {
 
   constructor() {
     super();
+    if (Object.hasOwn(this, "bibleProvider")) {
+      this.providerOverride = this.bibleProvider;
+      Reflect.deleteProperty(this, "bibleProvider");
+    }
     const shadow = this.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = STYLES;
@@ -738,7 +742,7 @@ export class ScripturePassage extends LocalizedElement {
     // Cached passages resolve before the loader paints; those swap in without a grow.
     let loaderPainted = false;
 
-      const { provider, versionId } = yield* componentEdition(this, this.providerOverride);
+      const { provider, versionId, audioConflict } = yield* componentEdition(this, this.providerOverride);
       this.cancelCache = Effect.runCallback(providerCache(provider).onClear(() => {
         this.generation += 1;
         this.cancelLoad?.();
@@ -786,7 +790,7 @@ export class ScripturePassage extends LocalizedElement {
         this.localizeDisplay(this.root);
       }
       this.root.style.minHeight = "";
-      this.loaded = { display, passageId, provider, versionId };
+      this.loaded = { display, passageId, provider, versionId, audioConflict };
       if (this.hasAttribute("audio")) this.updateAudio();
       if (display.cache) this.cancelExpiry = Effect.runCallback(Effect.gen(function*(this: ScripturePassage) {
         for (;;) {
