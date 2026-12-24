@@ -1937,9 +1937,11 @@ scripture-card {
   font-weight: 700;
 }</textarea></sensible-code>
         <h2 id="audio-credits">Credit the text and recording</h2>
-        <p><strong>A missing notice doesn’t mean a recording is free to use.</strong> Check the recording license before enabling playback. The player displays the notice it receives. It can’t verify your agreement or supply a missing license.</p>
+        <p><strong>Check permission before adding a player.</strong> It can preload media metadata and can’t verify your agreement. Neither a copyright notice nor the translation’s <code>getUsage()</code> result grants recording rights. Missing terms mean permission is unknown.</p>
+        <p>The player shows the supplied notice. If it’s missing, the player credits the recording by title and names the Free Use Bible API for AO Lab recordings.</p>
         <ul class="stack">
           <li><a href="https://bible.helloao.org/docs/terms.html">AO Lab</a> keeps each resource’s terms. The three John 3 recordings in this demo match the <a href="https://berean.bible/terms.htm">public-domain downloads</a> on OpenBible.com. Attribution is optional for those files.</li>
+          <li><a href="https://bible.helloao.org/api/AAB/JHN/3.json">AO Lab’s AAB metadata</a> labels the text public domain, but its license link returned 404 during review. Confirm the text terms with AO Lab before reusing that edition.</li>
           <li><a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a> can return a recording notice or no notice. Keep supplied credits and confirm the rights holder’s terms and your <a href="https://platform.youversion.com/terms">platform agreement</a>.</li>
           <li><a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a> requires special audio licensing. For protected recordings, identify the edition on the page and link to the full copyright information. Follow <a href="https://api.bible/terms-and-conditions">Section 7</a> and your agreement for publisher links, plan credits and reporting.</li>
         </ul>

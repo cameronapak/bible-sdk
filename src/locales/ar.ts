@@ -14,6 +14,7 @@ export default {
   "audio.pause": "إيقاف مؤقت",
   "audio.whole": "الأصحاح كاملًا",
   "audio.requested": "المقطع المطلوب: {reference}",
+  "audio.credit": "الصوت: {title}",
   "audio.loading": "جارٍ تحميل الصوت",
   "audio.unavailable": "الصوت غير متاح",
   "audio.retry": "إعادة تحميل الصوت",

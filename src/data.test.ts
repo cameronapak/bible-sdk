@@ -787,6 +787,16 @@ it("anchors fetch.bible notes in trimmed text without adding Markdown or fetchin
   expect([...counts.values()]).toEqual([1, 1, 1]);
 });
 
+it("credits the fetch.bible edition without inventing an owner link when the notice is blank", async () => {
+  const { manifest } = fetchResources();
+  manifest.bibles.eng_bsb.copyright.attribution = "  ";
+  manifest.bibles.eng_bsb.copyright.attribution_url = "";
+  const display = await createFetchBibleProvider({ usage: { commercial: true } }).getPassage("eng_bsb", "3JN.1.2");
+  expect(display.attribution).toBe("[Public domain - Test Bible] · Source: fetch.bible");
+  expect(display.attributionHtml).toContain("Test Bible");
+  expect(display.attributionHtml).not.toContain('href=""');
+});
+
 it("sanitizes native fetch.bible HTML, replaces notes and keeps attribution separate", async () => {
   fetchResources();
   const provider = createFetchBibleProvider({ usage: { commercial: true } });

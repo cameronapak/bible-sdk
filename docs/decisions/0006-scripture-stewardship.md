@@ -1,0 +1,21 @@
+# 0006. Make responsible Scripture usage the easiest path
+
+Status: accepted principle for text, audio and future Scripture resources.
+
+## Credit and permission answer different questions
+
+Readers should know who made a resource available. Developers should know what use the evidence supports, what remains unknown and which responsibilities belong to their app.
+
+1. Always give credit, even when optional. Keep the publisher’s notice and links intact. When the notice is absent, credit the known resource and source without claiming ownership.
+2. Never assume permission. Record the resource, use and terms reviewed. Treat missing, conflicting or expired evidence as unresolved. An explicit prohibition still applies.
+3. Preserve the publisher’s intent. Keep formatting, notes, attribution, reporting and distribution conditions together through the data client, components and any offline copy.
+4. Make permissions understandable. Explain the remaining steps and link to the controlling terms. A translation’s `getUsage()` result cannot authorize a recording, and streaming permission cannot authorize downloads.
+5. Practice what we teach. Use examples whose use we can substantiate. Exercise the copied example, including credit changes when readers switch resources. Use synthetic fixtures for restricted cases.
+
+## What the audio audit established
+
+On 2026-12-24 the three [AO Lab John 3 streams](https://bible.helloao.org/api/BSB/JHN/3.json) shared by BSB and AAB matched the publisher’s original [david](https://openbible.com/audio/david/BSB_43_Jhn_003_D.mp3), [hays](https://openbible.com/audio/hays/BSB_43_Jhn_003_H.mp3) and [souer](https://openbible.com/audio/souer/BSB_43_Jhn_003.mp3) downloads byte for byte. [Berean’s terms](https://berean.bible/terms.htm) put those recordings in the public domain. [AO Lab](https://bible.helloao.org/docs/terms.html) retains individual resource terms. Recheck replacements and other chapters independently.
+
+[YouVersion](https://developers.youversion.com/api/audio-bibles) can omit a recording notice. The app must still check [third-party rights](https://platform.youversion.com/terms). [API.Bible audio](https://docs.api.bible/guides/audio-bibles/) requires special licensing. The host must handle [Section 7](https://api.bible/terms-and-conditions), including applicable copyright pages, publisher links and reporting. A component cannot verify a private agreement.
+
+The current player displays credits and can preload metadata. It does not check playback permission. Whether to withhold unverified streams before loading media remains an open decision.

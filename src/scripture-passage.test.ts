@@ -155,7 +155,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
   passage.setAttribute("reference", "quote");
   expect(passage.shadowRoot!.querySelector('blockquote [part="attribution"]')!.lastElementChild).toBe(credit);
   expect(passage.shadowRoot!.textContent).toContain("Credit");
-  expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("");
+  expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("Audio: voice a");
   expect(playing.size).toBe(0);
   const media = clip.querySelector("audio")!;
   const seek = clip.querySelector("input")!;
@@ -210,11 +210,11 @@ it("shares playback across elements and keeps seeking and replay relative to the
   expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
   standalone.setAttribute("layout", "inline");
   expect(clip.querySelector("audio")).toBe(playingMedia);
-  const uncredited = nextEvent(standalone, "scripture-audio-load");
+  const withoutNotice = nextEvent(standalone, "scripture-audio-load");
   picker.value = "a";
   picker.dispatchEvent(new Event("change"));
-  await uncredited;
-  expect(paragraph.nextElementSibling).toBeNull();
+  await withoutNotice;
+  expect(paragraph.nextElementSibling?.textContent).toBe("Audio: voice a");
   standalone.remove();
   expect(paragraph.nextElementSibling).toBeNull();
 });

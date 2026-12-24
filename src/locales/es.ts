@@ -14,6 +14,7 @@ export default {
   "audio.pause": "Pausar",
   "audio.whole": "Capítulo completo",
   "audio.requested": "Pasaje solicitado: {reference}",
+  "audio.credit": "Audio: {title}",
   "audio.loading": "Cargando audio",
   "audio.unavailable": "Audio no disponible",
   "audio.retry": "Reintentar audio",

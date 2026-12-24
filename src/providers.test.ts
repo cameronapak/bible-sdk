@@ -11,9 +11,9 @@ import { stubYouVersion } from "./test/youversion-fetch";
 afterEach(async () => { vi.restoreAllMocks(); localStorage.clear(); await Effect.runPromise(helloaoProvider.effects.clearCache); });
 
 // Small chapter with distinct boundary verses and formatting, not a second renderer.
-function chapter() {
+function chapter(licenseNotice = "Required copyright notice") {
   stubAOLab(() => ({
-    translation: { id: "test", name: "Test Bible", shortName: "TB", language: "heb", textDirection: "rtl", licenseNotice: "Required copyright notice", licenseUrl: "https://example.com/license", website: "https://example.com/owner" },
+    translation: { id: "test", name: "Test Bible", shortName: "TB", language: "heb", textDirection: "rtl", licenseNotice, licenseUrl: "https://example.com/license", website: "https://example.com/owner" },
     book: { name: "John" },
     numberOfVerses: 4,
     chapter: { number: 3, content: [
@@ -29,6 +29,13 @@ function chapter() {
     ], footnotes: [{ noteId: 1, text: "<b>Or</b> unique" }] },
   }));
 }
+
+it("keeps the AO Lab edition and license link when the notice contains only spaces", async () => {
+  chapter("  ");
+  const display = await aoLabProvider.getPassage("test", "JHN.3.2");
+  expect(display.attribution).toContain("Test Bible. https://example.com/license");
+  expect(display.credit?.editionHtml).toContain('href="https://example.com/license">Test Bible</a>');
+});
 
 it("renders only the inclusive range, escaping text and preserving formatting, spacing, and attribution", async () => {
   chapter();

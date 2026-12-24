@@ -7,3 +7,5 @@ Play Scripture with `<bible-sdk-audio>` or add `audio` to `<bible-sdk-passage>`.
 Style either player with `--bible-sdk-audio-accent`, other `--bible-sdk-audio-*` custom properties or `::part()` selectors.
 
 Recording notices follow the paragraph, sit beside compact controls or join the passage attribution. All passage credit links underline on hover and keyboard focus and stay underlined on touchscreens.
+
+Credit recordings by title when a notice is missing. Keep the edition name visible when AO Lab or fetch.bible supplies a blank text credit.

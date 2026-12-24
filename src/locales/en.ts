@@ -7,6 +7,7 @@ export const english = {
   "audio.pause": "Pause",
   "audio.whole": "Whole chapter",
   "audio.requested": "Requested: {reference}",
+  "audio.credit": "Audio: {title}",
   "audio.loading": "Loading audio",
   "audio.unavailable": "Audio unavailable",
   "audio.retry": "Retry audio",

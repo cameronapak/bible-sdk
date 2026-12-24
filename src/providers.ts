@@ -183,19 +183,20 @@ function youversionInstallationId(): string | undefined {
 }
 
 function helloaoAttribution(translation: { name: string; licenseNotice?: string | null; licenseUrl: string; website?: string }) {
-  const edition = translation.licenseNotice
-    ? attributionLink(translation.licenseNotice, translation.licenseUrl)
+  const notice = translation.licenseNotice?.trim() ? translation.licenseNotice : undefined;
+  const edition = notice
+    ? attributionLink(notice, translation.licenseUrl)
     : attributionLink(translation.name, translation.licenseUrl, "translation");
   const website = translation.website ? ` · ${attributionLink("Translation website", translation.website)}` : "";
   const distinct = translation.website && translation.website !== translation.licenseUrl;
   const source = "https://bible.helloao.org/docs/";
   return {
-    text: `${translation.licenseNotice || `${translation.name}. ${translation.licenseUrl}`}${translation.website ? " · Translation website" : ""} · Source: Free Use Bible API`,
-    attributionHtml: `${edition}${translation.licenseNotice ? "" : "."}${website} · Source: ${attributionLink("Free Use Bible API", source)}`,
+    text: `${notice || `${translation.name}. ${translation.licenseUrl}`}${translation.website ? " · Translation website" : ""} · Source: Free Use Bible API`,
+    attributionHtml: `${edition}${notice ? "" : "."}${website} · Source: ${attributionLink("Free Use Bible API", source)}`,
     credit: {
       editionHtml: edition + (distinct ? `<span data-credit="website">${website}</span>` : ""),
       providerHtml: attributionLink("Free Use Bible API", source, "provider"),
-      inline: !translation.licenseNotice && !distinct,
+      inline: !notice && !distinct,
     },
   };
 }

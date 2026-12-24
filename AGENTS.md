@@ -4,6 +4,15 @@ Unified Bible data SDK with optional drop-in Scripture components. Package: `@fa
 
 Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messages.
 
+## Make responsible Scripture usage the easiest path
+
+Apply [ADR 0006](docs/decisions/0006-scripture-stewardship.md) to Scripture text, audio and every future resource, including defaults, demos and copyable examples.
+
+- Always give credit, even when optional. Preserve supplied notices and links. When a notice is missing, identify the resource and known source without inventing a copyright.
+- Never assume permission. Check the publisher and provider terms for the specific resource and use. Missing or conflicting evidence means unknown. A working URL, a copyright notice or a license for another resource proves nothing about permission.
+- Preserve the publisher’s intent through formatting, attribution, reporting, expiry and distribution. Record evidence and unresolved obligations in the provider contract before expanding use.
+- Explain what the SDK handles and what the app must do in plain language next to the example. Before finishing, test supplied and missing notices, changes of resource and any applicable restrictions. Check the rendered credit and the copied example.
+
 ## Commands
 - `amp orb services ensure` - Start the docs and demo page and print its portal. AO Lab cards and passages need no API key.
 - `pnpm dev` - The same page at http://localhost:5173, outside an orb.

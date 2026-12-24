@@ -15,6 +15,8 @@
 
 ## Why Bible SDK exists
 
+**Make responsible Scripture usage the easiest path.** Give credit even when it’s optional. Check permission separately for each translation, recording and intended use. Missing terms mean permission is unknown.
+
 Finding a Bible translation online doesn’t tell you whether you can share a whole chapter or save it for offline reading. Bible SDK helps you [check the terms](#check-usage-rights) and give credit to the people who translated and published it.
 
 Use one JavaScript API to list translations and fetch passages with attribution and display instructions. The optional web components show the credit below each passage automatically.
@@ -294,6 +296,8 @@ npm install @faith-tools/bible-sdk
 ```
 
 Save this example as `audio.mjs`. It calls `listRecordings` to find narrators, then passes the first `recordingId` to `getAudio`.
+
+This example uses [public-domain BSB audio](https://berean.bible/terms.htm) from AO Lab. Before switching recordings, check streaming permission and update the source credit.
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -646,9 +650,11 @@ bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700;
 
 Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
 
-Both players show the selected recording’s `copyright` when supplied. Read it from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. If it’s missing, check with the recording publisher. Translation rights do not establish recording rights.
+Both players show the selected recording’s `copyright` when supplied. Otherwise they credit the recording by title and name the Free Use Bible API for AO Lab recordings. Read the original notice from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. **Check permission before adding a player.** It can preload media metadata and cannot verify your agreement. Neither a notice nor the translation’s `getUsage()` result grants recording rights.
 
 The John 3 examples use [public-domain BSB audio](https://berean.bible/terms.htm) via [AO Lab](https://bible.helloao.org/docs/terms.html), including the timed AAB example. Check each recording separately. A null [YouVersion recording notice](https://developers.youversion.com/api/audio-bibles) does not waive [third-party rights](https://platform.youversion.com/terms). [API.Bible audio](https://docs.api.bible/guides/audio-bibles/) needs special licensing. For protected content, your app must identify the edition, link to the full copyright information and meet [Section 7](https://api.bible/terms-and-conditions) and your license terms. The player alone cannot fulfill those obligations.
+
+[AO Lab’s AAB metadata](https://bible.helloao.org/api/AAB/JHN/3.json) labels the text public domain, but its license link returned 404 during review. Confirm the text terms with AO Lab before reusing that edition. The BSB audio terms cover the recordings only.
 
 An inline player inside a `<p>` places its notice immediately after that paragraph. Set `--bible-sdk-audio-muted` on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.
 

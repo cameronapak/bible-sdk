@@ -4,6 +4,10 @@ Bible SDK provides a unified, DOM-free Bible data SDK with optional browser UI. 
 
 Bible SDK is the new name for Scripture Inline. The package is `@faith-tools/bible-sdk`. New markup uses `bible-sdk-passage`, `bible-sdk-passage-input`, and `bible-sdk-version-input`. During the 0.6.0 rebrand, a typo in the request was carried into the published `bible-sk-*` names without confirming the intended spelling. Those names are deprecated but remain registered alongside the original `si-*` compatibility names, with no removal scheduled. The `BIBLE_SDK_*_TAG` constants return the canonical names; all existing tag constants retain their values. `scriptureInline()` and other JavaScript exports, attributes, `scripture-*` events, CSS names, and Effect service keys remain compatible. The old browser-script filename is included alongside `bible-sdk.js`.
 
+## Make responsible Scripture usage the easiest path
+
+[Scripture stewardship](docs/decisions/0006-scripture-stewardship.md) applies to every resource. Credit tells readers where it came from. Permission tells developers what they may do with it. Check the text and each recording separately.
+
 ## Terms
 
 - **Bible reference** - Text in a page that names a passage, such as "Rom 8:28-30". The reference finder parses these with grab-bcv.
@@ -18,7 +22,7 @@ Bible SDK is the new name for Scripture Inline. The package is `@faith-tools/bib
 - **Display provider** - Returns a `PassageDisplay` with safe HTML, attribution and provider-specific display requirements. The source can supply HTML directly or the adapter can render structured data or plain text. `BibleDisplayProvider` exposes Effect operations; `BibleProvider` is the compatible Promise interface for browser components. Data-only providers need no renderer.
 - **Bible version** - A translation chosen by `bible-version-id`. IDs are provider-specific. AO Lab defaults to `BSB`, the Berean Standard Bible. YouVersion defaults to `3034` and also accepts `yvp-bible-version-id`.
 - **Reference layout** - Where a passage shows its reference: `heading`, `citation`, `quote`, or `none`.
-- **Attribution** - The edition notice and any provider credit. It always sits below the Bible text.
+- **Attribution** - The credit for a resource. A passage groups the edition, provider and any recording credit below the Bible text. Standalone audio carries its own credit.
 - **Public app key** - The optional browser-intended YouVersion Platform key. Official browser examples expose it, but general terms require confidential credentials. Confirm the account/Tool policy before exposure; never put private credentials in markup. The script tag's key is the page-wide default. AO Lab needs no key.
 - **Passage input** - `<bible-sdk-passage-input>`, a form field that autocompletes books, chapters, and verses into a passage ID.
 - **Translation picker** - `<bible-sdk-version-input>`, a form field that searches the selected provider's versions by name and language. It submits a provider-specific version ID, not a cross-provider mapping.

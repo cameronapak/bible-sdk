@@ -458,7 +458,9 @@ export class ScriptureAudio extends LocalizedElement {
     const label = this.getAttribute("narrator-name");
     this.toggle.querySelector(".requested")!.textContent = requested;
     this.toggle.querySelector("#narrator")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
-    this.placeCredit(audio?.copyright ?? "");
+    const source = audio?.provider === "helloao" ? " · Free Use Bible API" : "";
+    this.placeCredit(!audio ? "" : audio.copyright?.trim() ? audio.copyright
+      : m["audio.credit"].replace("{title}", () => audio.title) + source);
     this.speed.disabled = this.state !== "ready";
     this.speed.setAttribute("aria-label", m["audio.speed"]);
     this.seek.setAttribute("aria-label", m["audio.seek"]);

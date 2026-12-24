@@ -75,9 +75,11 @@ function readBible(id: string, value: unknown, standard: ReadonlyMap<string, Omi
     return custom ? [{ name: "Custom license", url, restrictions: custom }] : [];
   });
   if ((!name.local && !name.english) || !available.size || !licenses.length) return undefined;
+  const attribution = stringOr(copyright.attribution);
   return {
     id, language: id.slice(0, 3), direction: value.direction === "rtl" ? "rtl" : "ltr", name, books: available,
-    attribution: stringOr(copyright.attribution), attributionUrl: stringOr(copyright.attribution_url), licenses,
+    attribution: attribution.trim() ? attribution : name.local || name.english,
+    attributionUrl: stringOr(copyright.attribution_url), licenses,
   };
 }
 
@@ -163,7 +165,7 @@ function htmlPassage(
 }
 const htmlAttribution = (bible: Bible, license: License) => `
             <div class="fb-attribution">
-                <a href="${escapeHtml(bible.attributionUrl)}" target="_blank">${escapeHtml(bible.attribution)}</a>
+                ${bible.attributionUrl.trim() ? `<a href="${escapeHtml(bible.attributionUrl)}" target="_blank">${escapeHtml(bible.attribution)}</a>` : escapeHtml(bible.attribution)}
                 (<a href="${escapeHtml(license.url)}" target="_blank">${escapeHtml(license.name)}</a>)
             </div>
         `;
