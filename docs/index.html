@@ -221,9 +221,26 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
           <p>Choose a provider to see its Node.js example and output for John 3. Your app plays the recording. Check the recording license separately from the translation license.</p>
           <div id="audio-choices" hidden>
             <div class="audio-options" role="group" aria-label="Audio provider">
-              <button type="button" value="ao" aria-pressed="true">Free Use Bible API<small>No key · MP3</small></button>
-              <button type="button" value="yv" aria-pressed="false">YouVersion<small>Public app key · MP3 or HLS</small></button>
-              <button type="button" value="api" aria-pressed="false">API.Bible<small>Private key · Server only</small></button>
+              <button type="button" value="ao" aria-pressed="true">Free Use Bible API
+                <small><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <g id="audio-lock-body">
+                    <rect x="4" y="9" width="16" height="13" rx="4" />
+                    <path d="M12 14.5V17.5M13 14.5a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z" />
+                  </g>
+                  <path d="M7.5 9V6.5C7.5 4.01472 9.51472 2 12 2C13.9593 2 15.8664 3.25221 16.5 5" />
+                </svg>No key · MP3</small>
+              </button>
+              <button type="button" value="yv" aria-pressed="false">YouVersion
+                <small><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M15.5 14.5C18.8137 14.5 21.5 11.8137 21.5 8.5C21.5 5.18629 18.8137 2.5 15.5 2.5C12.1863 2.5 9.5 5.18629 9.5 8.5C9.5 9.38041 9.68962 10.2165 10.0303 10.9697L2.5 18.5V21.5H5.5V19.5H7.5V17.5H9.5L13.0303 13.9697C13.7835 14.3104 14.6196 14.5 15.5 14.5ZM17.5 6.5L16.5 7.5" />
+                </svg>Public app key · MP3 or HLS</small>
+              </button>
+              <button type="button" value="api" aria-pressed="false">API.Bible
+                <small><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <use href="#audio-lock-body" />
+                  <path d="M16.5 9V6.5C16.5 4.01472 14.4853 2 12 2C9.51471 2 7.49999 4.01472 7.49999 6.5V9" />
+                </svg>Private key · Server only</small>
+              </button>
             </div>
           </div>
           <p><strong>No audio:</strong> The fetch.bible and bible-api.com adapters return <code>false</code> for <code>client.capabilities.audio</code>.</p>
@@ -232,7 +249,16 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
             <h3 id="audio-setup">1. Set up your provider</h3>
             <p data-provider="ao">The <a href="#ao-lab">Free Use Bible API</a> is the default. You don’t need an account or API key. Use <code>BSB</code> for the Berean Standard Bible.</p>
             <p data-provider="yv">Get a public app key from <a href="https://platform.youversion.com/">YouVersion Platform</a>. Set <code>YVP_PUBLIC_APP_KEY</code> in your Node.js environment. Both API calls require the key. Before using it in a browser, check your <a href="#youversion-requirements">YouVersion agreement</a>.</p>
-            <p data-provider="api"><strong>Run this example only on your server.</strong> Confirm <a href="#api-bible">API.Bible audio access</a> for your translation. Set <code>API_DOT_BIBLE_API_KEY</code> to your private key and <code>API_BIBLE_VERSION_ID</code> to your licensed text edition ID. Never put the key in browser code.</p>
+            <div data-provider="api" class="stack">
+              <sensible-alert variant="warning" role="note">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 8v4m0 3.75h.125M20.9922 11.1835V8.28041C20.9922 6.64041 20.9922 5.82041 20.5881 5.28541C20.184 4.75042 19.2703 4.49068 17.4429 3.97122C16.1944 3.61632 15.0938 3.18875 14.2145 2.79841C13.0156 2.26622 12.4161 2.00012 11.9922 2.00012C11.5682 2.00012 10.9688 2.26622 9.7699 2.79841C8.89057 3.18875 7.79002 3.61632 6.54152 3.97122C4.71411 4.49068 3.80041 4.75042 3.3963 5.28541C2.99219 5.82041 2.99219 6.64041 2.99219 8.28041V11.1835C2.99219 16.8086 8.05496 20.1836 10.5861 21.5195C11.1932 21.8399 11.4968 22.0001 11.9922 22.0001C12.4876 22.0001 12.7911 21.8399 13.3982 21.5195C15.9294 20.1836 20.9922 16.8086 20.9922 11.1835Z" />
+                </svg>
+                <strong>Server only</strong>
+                <p>Never expose your private API.Bible key in browser code. Store it in an environment variable on your server.</p>
+              </sensible-alert>
+              <p>Confirm <a href="#api-bible">API.Bible audio access</a> for your translation. Set <code>API_DOT_BIBLE_API_KEY</code> to your private key and <code>API_BIBLE_VERSION_ID</code> to your licensed text edition ID.</p>
+            </div>
             <p>Install Bible SDK 0.18.0 or later in your project:</p>
             <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
               <textarea readonly>npm install @faith-tools/bible-sdk</textarea>

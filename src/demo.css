@@ -1,4 +1,5 @@
 @import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/alert";
 @import "@faith-tools/sensible-ui/navigation";
 @import "@faith-tools/sensible-ui/button-group";
 @import "@faith-tools/sensible-ui/table";
@@ -262,11 +263,23 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
   white-space: normal;
   text-align: left;
 }
-.audio-options small { font-size: .8125rem; font-weight: 400; color: var(--sub); }
+.audio-options small { display: flex; flex-shrink: 1; align-items: center; gap: .3rem; font-size: .8125rem; font-weight: 400; color: var(--sub); }
+.audio-options svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .audio-options button:hover, .audio-options button[aria-pressed=true] { background: var(--muted); border-color: currentColor; }
 .audio-options button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
 @media (width < 46rem) {
   .audio-options { grid-template-columns: 1fr; }
+}
+@media (22rem <= width < 46rem) {
   .audio-options button { flex-direction: row; justify-content: space-between; align-items: center; padding: .75rem; min-height: 44px; }
   .audio-options small { text-align: right; }
 }

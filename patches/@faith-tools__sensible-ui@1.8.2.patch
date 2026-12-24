@@ -8,6 +8,94 @@ index 5cc5caf3ee5a4b439b605b8338bb1dafe81b918a..d4ba25dec7864242603778fd2d193354
  `,t-1)+1;if(n.slice(s,t).trim())return 0;let o=n.indexOf(`
 -`,t+2);return(o===-1?n.length:o)-t}function u(e){return{...e,jsx:!1,regex:!1,templateStrings:!1}}function js(){return{javascript:pe,typescript:ze,css:u(re),python:u(_e),c:u(ne),go:u(le),java:u(de),rust:u(Ce),json:u(he),diff:u(ie),shell:u(ve),cpp:u(se),csharp:u(oe),sql:u(Te),html:me,vue:Le,svelte:Ne,yaml:u(Ie),markdown:u(ye),plaintext:u(Se),ruby:u(ke),kotlin:u(ge),swift:u(Ee),php:u(we),toml:u($e),powershell:u(be),dockerfile:u(ae),graphql:u(ce),hcl:u(fe),zig:u(je),lua:u(xe)}}var As=js();function It(e){return As[e||"javascript"]}function jt(e,t){let{lang:n,cx:s,mark:o,markLine:l}=t||{},i=bt(e,It(n));return Ye(i,{cx:s,mark:o,markLine:l})}var qs=[{id:"javascript",extension:"js",aliases:["js","jsx","node"],config:pe},{id:"typescript",extension:"ts",aliases:["ts","tsx"],config:ze},{id:"css",extension:"css",aliases:["scss"],config:u(re)},{id:"python",extension:"py",aliases:["py","python3"],config:u(_e)},{id:"c",extension:"c",aliases:[],config:u(ne)},{id:"go",extension:"go",aliases:["golang"],config:u(le)},{id:"java",extension:"java",aliases:[],config:u(de)},{id:"rust",extension:"rs",aliases:["rs"],config:u(Ce)},{id:"json",extension:"json",aliases:["jsonc"],config:u(he)},{id:"diff",extension:"diff",aliases:["patch"],config:u(ie)},{id:"shell",extension:"sh",aliases:["sh","bash","zsh"],config:u(ve)},{id:"cpp",extension:"cpp",aliases:["c++","cc","cxx"],config:u(se)},{id:"csharp",extension:"cs",aliases:["c#","cs","dotnet"],config:u(oe)},{id:"sql",extension:"sql",aliases:[],config:u(Te)},{id:"html",extension:"html",aliases:["htm","xml"],config:me},{id:"vue",extension:"vue",aliases:[],config:Le},{id:"svelte",extension:"svelte",aliases:[],config:Ne},{id:"yaml",extension:"yaml",aliases:["yml"],config:u(Ie)},{id:"markdown",extension:"md",aliases:["md","mdx"],config:u(ye)},{id:"plaintext",extension:"txt",aliases:["text","plain"],config:u(Se)},{id:"ruby",extension:"rb",aliases:[],config:u(ke)},{id:"kotlin",extension:"kt",aliases:["kts"],config:u(ge)},{id:"swift",extension:"swift",aliases:[],config:u(Ee)},{id:"php",extension:"php",aliases:[],config:u(we)},{id:"toml",extension:"toml",aliases:[],config:u($e)},{id:"powershell",extension:"ps1",aliases:["pwsh"],config:u(be)},{id:"dockerfile",extension:"dockerfile",aliases:["docker"],config:u(ae)},{id:"graphql",extension:"graphql",aliases:["gql"],config:u(ce)},{id:"hcl",extension:"hcl",aliases:["terraform","tf"],config:u(fe)},{id:"zig",extension:"zig",aliases:[],config:u(je)},{id:"lua",extension:"lua",aliases:[],config:u(xe)}];function At(e){return e.trim().toLowerCase().replace(/^\./,"")}var ft=new Map;for(let e of qs){let t=new Set([e.id,e.extension,...e.aliases]);for(let n of t){let s=At(n),o=ft.get(s);if(o&&o!==e)throw Error(`Language name "${s}" is shared by "${o.id}" and "${e.id}"`);ft.set(s,e)}}function Ks(e){if(typeof e!=="string")return;return ft.get(At(e))}function qt(e){return Ks(e)?.id}class Kt extends HTMLElement{static observedAttributes=["data-wrap"];#e;#t;attributeChangedCallback(e,t,n){if(t==="true"===(n==="true"))return;let s=this.querySelector(":scope > .sensible-code-toolbar .sensible-code-wrap");if(s)s.setAttribute("aria-pressed",String(n==="true")),s.dataset.variant=n==="true"?"primary":"outline";let o=this.querySelector(":scope > pre");if(o)o.scrollLeft=0,o.scrollTop=0}connectedCallback(){if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",()=>{if(this.isConnected)this.#n()},{once:!0});return}this.#n()}disconnectedCallback(){this.#t?.disconnect()}#n(){if(this.#s(),this.#e!==void 0)return;this.#t??=new MutationObserver(()=>this.#s()),this.#t.observe(this,{childList:!0,subtree:!0,characterData:!0})}#s(){let e=this.querySelector(":scope > textarea");if(!e||!e.textContent)return;this.#e??=e.textContent,this.#t?.disconnect();let t=qt(this.getAttribute("language")??"plaintext")??"plaintext",n=document.createElement("pre"),s=document.createElement("code");if(s.innerHTML=jt(this.#e,{lang:t}).replaceAll("\r","&#13;"),n.append(s),e.replaceWith(n),this.querySelector(":scope > .sensible-code-toolbar"))return;let o=document.createElement("div");o.className="sensible-code-toolbar";let l=document.createElement("span");l.textContent=t.toUpperCase();let i=document.createElement("div");i.className="sensible-code-actions";let c=document.createElement("button");c.type="button",c.dataset.size="sm",c.dataset.variant=this.dataset.wrap==="true"?"primary":"outline",c.className="sensible-code-wrap",c.textContent="Wrap lines",c.setAttribute("aria-pressed",String(this.dataset.wrap==="true")),c.addEventListener("click",()=>{if(this.dataset.wrap==="true")this.removeAttribute("data-wrap");else this.dataset.wrap="true"});let m=document.createElement("button");m.type="button",m.dataset.size="sm",m.dataset.variant="outline",m.textContent="Copy",m.setAttribute("aria-label","Copy code"),m.setAttribute("aria-live","polite"),m.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(this.#e??""),m.textContent="Copied"}catch{let d=document.createElement("textarea");d.value=this.#e??"",d.style.position="fixed",d.style.opacity="0",document.body.append(d),d.select(),m.textContent=document.execCommand("copy")?"Copied":"Copy failed",d.remove()}setTimeout(()=>{m.textContent="Copy"},1500)}),i.append(c,m),o.append(l,i),this.prepend(o)}}customElements.define("sensible-code",Kt);
 +`,t+2);return(o===-1?n.length:o)-t}function u(e){return{...e,jsx:!1,regex:!1,templateStrings:!1}}function js(){return{javascript:pe,typescript:ze,css:u(re),python:u(_e),c:u(ne),go:u(le),java:u(de),rust:u(Ce),json:u(he),diff:u(ie),shell:u(ve),cpp:u(se),csharp:u(oe),sql:u(Te),html:me,vue:Le,svelte:Ne,yaml:u(Ie),markdown:u(ye),plaintext:u(Se),ruby:u(ke),kotlin:u(ge),swift:u(Ee),php:u(we),toml:u($e),powershell:u(be),dockerfile:u(ae),graphql:u(ce),hcl:u(fe),zig:u(je),lua:u(xe)}}var As=js();function It(e){return As[e||"javascript"]}function jt(e,t){let{lang:n,cx:s,mark:o,markLine:l}=t||{},i=bt(e,It(n));return Ye(i,{cx:s,mark:o,markLine:l})}var qs=[{id:"javascript",extension:"js",aliases:["js","jsx","node"],config:pe},{id:"typescript",extension:"ts",aliases:["ts","tsx"],config:ze},{id:"css",extension:"css",aliases:["scss"],config:u(re)},{id:"python",extension:"py",aliases:["py","python3"],config:u(_e)},{id:"c",extension:"c",aliases:[],config:u(ne)},{id:"go",extension:"go",aliases:["golang"],config:u(le)},{id:"java",extension:"java",aliases:[],config:u(de)},{id:"rust",extension:"rs",aliases:["rs"],config:u(Ce)},{id:"json",extension:"json",aliases:["jsonc"],config:u(he)},{id:"diff",extension:"diff",aliases:["patch"],config:u(ie)},{id:"shell",extension:"sh",aliases:["sh","bash","zsh"],config:u(ve)},{id:"cpp",extension:"cpp",aliases:["c++","cc","cxx"],config:u(se)},{id:"csharp",extension:"cs",aliases:["c#","cs","dotnet"],config:u(oe)},{id:"sql",extension:"sql",aliases:[],config:u(Te)},{id:"html",extension:"html",aliases:["htm","xml"],config:me},{id:"vue",extension:"vue",aliases:[],config:Le},{id:"svelte",extension:"svelte",aliases:[],config:Ne},{id:"yaml",extension:"yaml",aliases:["yml"],config:u(Ie)},{id:"markdown",extension:"md",aliases:["md","mdx"],config:u(ye)},{id:"plaintext",extension:"txt",aliases:["text","plain"],config:u(Se)},{id:"ruby",extension:"rb",aliases:[],config:u(ke)},{id:"kotlin",extension:"kt",aliases:["kts"],config:u(ge)},{id:"swift",extension:"swift",aliases:[],config:u(Ee)},{id:"php",extension:"php",aliases:[],config:u(we)},{id:"toml",extension:"toml",aliases:[],config:u($e)},{id:"powershell",extension:"ps1",aliases:["pwsh"],config:u(be)},{id:"dockerfile",extension:"dockerfile",aliases:["docker"],config:u(ae)},{id:"graphql",extension:"graphql",aliases:["gql"],config:u(ce)},{id:"hcl",extension:"hcl",aliases:["terraform","tf"],config:u(fe)},{id:"zig",extension:"zig",aliases:[],config:u(je)},{id:"lua",extension:"lua",aliases:[],config:u(xe)}];function At(e){return e.trim().toLowerCase().replace(/^\./,"")}var ft=new Map;for(let e of qs){let t=new Set([e.id,e.extension,...e.aliases]);for(let n of t){let s=At(n),o=ft.get(s);if(o&&o!==e)throw Error(`Language name "${s}" is shared by "${o.id}" and "${e.id}"`);ft.set(s,e)}}function Ks(e){if(typeof e!=="string")return;return ft.get(At(e))}function qt(e){return Ks(e)?.id}class Kt extends HTMLElement{static observedAttributes=["data-wrap"];#e;#t;attributeChangedCallback(e,t,n){if(this.#e===void 0||t==="true"===(n==="true"))return;let s=this.querySelector(":scope > .sensible-code-toolbar .sensible-code-wrap");if(s)s.setAttribute("aria-pressed",String(n==="true")),s.dataset.variant=n==="true"?"primary":"outline";let o=this.querySelector(":scope > pre");if(o)o.scrollLeft=0,o.scrollTop=0}connectedCallback(){if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",()=>{if(this.isConnected)this.#n()},{once:!0});return}this.#n()}disconnectedCallback(){this.#t?.disconnect()}#n(){if(this.#s(),this.#e!==void 0)return;this.#t??=new MutationObserver(()=>this.#s()),this.#t.observe(this,{childList:!0,subtree:!0,characterData:!0})}#s(){if(this.#e!==void 0)return;let e=this.querySelector(":scope > pre > code, :scope > textarea");if(!e?.textContent)return;this.#e=e.textContent,this.#t?.disconnect();let t=qt(this.getAttribute("language")??"plaintext")??"plaintext",n=e instanceof HTMLTextAreaElement?document.createElement("code"):e;if(!n.firstElementChild)n.innerHTML=jt(this.#e,{lang:t}).replaceAll("\r","&#13;");if(n!==e){let d=document.createElement("pre");d.append(n),e.replaceWith(d)}if(this.querySelector(":scope > .sensible-code-toolbar"))return;let o=document.createElement("div");o.className="sensible-code-toolbar";let l=document.createElement("span");l.textContent=t.toUpperCase();let i=document.createElement("div");i.className="sensible-code-actions";let c=document.createElement("button");c.type="button",c.dataset.size="sm",c.dataset.variant=this.dataset.wrap==="true"?"primary":"outline",c.className="sensible-code-wrap",c.textContent="Wrap lines",c.setAttribute("aria-pressed",String(this.dataset.wrap==="true")),c.addEventListener("click",()=>{if(this.dataset.wrap==="true")this.removeAttribute("data-wrap");else this.dataset.wrap="true"});let m=document.createElement("button");m.type="button",m.dataset.size="sm",m.dataset.variant="outline",m.textContent="Copy",m.setAttribute("aria-label","Copy code"),m.setAttribute("aria-live","polite"),m.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(this.#e??""),m.textContent="Copied"}catch{let d=document.createElement("textarea");d.value=this.#e??"",d.style.position="fixed",d.style.opacity="0",document.body.append(d),d.select(),m.textContent=document.execCommand("copy")?"Copied":"Copy failed",d.remove()}setTimeout(()=>{m.textContent="Copy"},1500)}),i.append(c,m),o.append(l,i),this.prepend(o)}}customElements.define("sensible-code",Kt);
+diff --git a/package.json b/package.json
+index 48eeb77143ed506db5f768f163a647de9e9f246e..fbd7a747910f453bde1c40ca1a7a3d9f4a0111f6 100644
+--- a/package.json
++++ b/package.json
+@@ -22,6 +22,7 @@
+   "exports": {
+     ".": "./dist/sensible-ui.css",
+     "./accordion": "./src/css/entries/accordion.css",
++    "./alert": "./src/css/entries/alert.css",
+     "./badge": "./src/css/entries/badge.css",
+     "./base": "./src/css/entries/base.css",
+     "./button": "./src/css/entries/button.css",
+diff --git a/src/css/alert.css b/src/css/alert.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ae296cefe7c731a29ca73c652bc743ab55dead6
+--- /dev/null
++++ b/src/css/alert.css
+@@ -0,0 +1,70 @@
++@layer components {
++  sensible-alert {
++    --alert-accent: oklch(0.62 0.16 254);
++    display: grid;
++    grid-template-columns: auto minmax(0, 1fr) auto;
++    container: sensible-alert / inline-size;
++    padding: 0.875rem 1rem;
++    border: 1px solid
++      color-mix(in oklab, var(--alert-accent) 32%, var(--border));
++    border-radius: var(--radius);
++    background: color-mix(in oklab, var(--alert-accent) 9%, var(--background));
++    color: var(--foreground);
++    font-size: 0.875rem;
++    line-height: 1.5;
++    overflow-wrap: anywhere;
++
++    &[variant="tip"] {
++      --alert-accent: oklch(0.62 0.14 158);
++    }
++
++    &[variant="warning"] {
++      --alert-accent: oklch(0.78 0.16 78);
++    }
++
++    &[variant="danger"] {
++      --alert-accent: var(--destructive);
++    }
++
++    > svg {
++      grid-column: 1;
++      grid-row: 1;
++      width: 1.125rem;
++      height: 1.125rem;
++      margin-block-start: 0.1rem;
++      margin-inline-end: 0.625rem;
++      color: color-mix(in oklab, var(--alert-accent) 65%, var(--foreground));
++    }
++
++    > :is(h1, h2, h3, h4, h5, h6, strong) {
++      grid-column: 2;
++      margin: 0;
++      font: inherit;
++      font-weight: 600;
++    }
++
++    > :is(p, section) {
++      grid-column: 2;
++      margin: 0.25rem 0 0;
++      color: color-mix(in oklab, var(--foreground) 80%, var(--background));
++    }
++
++    > footer {
++      grid-column: 3;
++      grid-row: 1 / span 2;
++      margin-inline-start: 1rem;
++      align-self: start;
++
++      @container sensible-alert (width < 25rem) {
++        grid-column: 2;
++        grid-row: auto;
++        margin: 0.625rem 0 0;
++      }
++    }
++
++    & a:not(.button) {
++      text-decoration: underline;
++      text-underline-offset: 0.2em;
++    }
++  }
++}
 diff --git a/src/css/code.css b/src/css/code.css
 index 112b3590fce9151cbb83ddab3f9e0834e9bc0602..64eda8a1311dde858b553b927ca7bb60f470b01b 100644
 --- a/src/css/code.css
@@ -78,6 +166,15 @@ index 112b3590fce9151cbb83ddab3f9e0834e9bc0602..64eda8a1311dde858b553b927ca7bb60
    sensible-code > :is(pre, textarea) {
      overflow: auto;
      margin: 0;
+diff --git a/src/css/entries/alert.css b/src/css/entries/alert.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..549ab40dcfc78a5864a27394cda0b3ed07ed7146
+--- /dev/null
++++ b/src/css/entries/alert.css
+@@ -0,0 +1,3 @@
++@import "../theme.css";
++@import "../base.css";
++@import "../alert.css";
 diff --git a/src/css/input.css b/src/css/input.css
 index 9cc699e331bd9b2f16dd38ea05f6c1d10021a2a9..ad73635491271eb62aaa803037998925166163d6 100644
 --- a/src/css/input.css
