@@ -1874,13 +1874,15 @@ scripture-card {
           <p>Listen inline to <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio> or follow along with the text.</p>
           <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage>
         </div>
+        <p>Audio: <a href="https://berean.bible/terms.htm">Berean Standard Bible, public domain</a>. AO Lab supplies the same John 3 recordings for BSB and AAB. <a href="#audio-credits">Check rights for other recordings</a>.</p>
+        <p>Tab to the headphones or playback speed. Press Space or Enter to open the menu, then use the arrow keys and Enter to choose. Escape cancels.</p>
         <sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-audio passage-id="JHN.3" skip-buttons narrator-picker></bible-sdk-audio>
 
 <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio>
 
 <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage></textarea></sensible-code>
-        <h2>When a verse plays the whole chapter</h2>
-        <p>The AAB recording above has verse timings. This BSB recording doesn’t, so the player labels the whole chapter before you press Play. A provider section shows its actual verse range.</p>
+        <h2 id="audio-fallback">When a verse plays the whole chapter</h2>
+        <p>You asked for John 3:16. AO Lab supplies verse timings for AAB but not for BSB here, so this player starts at the beginning of John 3. The title shows what will play and the line below shows what you requested.</p>
         <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio>
         <sensible-code language="html"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio></textarea></sensible-code>
         <h2 id="audio-customizer">Customize the player</h2>
@@ -1935,6 +1937,12 @@ scripture-card {
   font-weight: 700;
 }</textarea></sensible-code>
         <h2 id="audio-credits">Credit the text and recording</h2>
+        <p><strong>A missing notice doesn’t mean a recording is free to use.</strong> Check the recording license before enabling playback. The player displays the notice it receives. It can’t verify your agreement or supply a missing license.</p>
+        <ul class="stack">
+          <li><a href="https://bible.helloao.org/docs/terms.html">AO Lab</a> keeps each resource’s terms. The three John 3 recordings in this demo match the <a href="https://berean.bible/terms.htm">public-domain downloads</a> on OpenBible.com. Attribution is optional for those files.</li>
+          <li><a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a> can return a recording notice or no notice. Keep supplied credits and confirm the rights holder’s terms and your <a href="https://platform.youversion.com/terms">platform agreement</a>.</li>
+          <li><a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a> requires special audio licensing. For protected recordings, identify the edition on the page and link to the full copyright information. Follow <a href="https://api.bible/terms-and-conditions">Section 7</a> and your agreement for publisher links, plan credits and reporting.</li>
+        </ul>
         <p>Use <code>&lt;bible-sdk-passage audio&gt;</code> to group the recording notice with the translation credit below the passage in both layouts. Changing voices updates only the recording credit.</p>
         <p>An inline player inside a <code>&lt;p&gt;</code> places its notice immediately after that paragraph. Set <code>--bible-sdk-audio-muted</code> on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.</p>
         <p>For a standalone player, read <code>event.detail.copyright</code> on <code>scripture-audio-load</code>. A custom provider can supply it in <code>getAudio()</code>. If it’s missing, check with the recording publisher. The translation license doesn’t grant recording rights.</p>

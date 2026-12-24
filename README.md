@@ -632,7 +632,7 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 
 The browser script registers both elements. With a bundler, call `defineScripturePassage()` from `@faith-tools/bible-sdk` for both or `defineScriptureAudio()` for audio alone. The `audio` attribute leaves the `passage.audio` getter intact. [Try both players](https://bible-sdk.com/docs/audio-player/).
 
-Playback starts only on request and pauses other players without losing their place. Time and seeking are relative to the clip. Without exact verse timings the player labels the whole chapter or actual section before playback.
+Playback starts only on request and pauses other players without losing their place. Time and seeking are relative to the clip. Without exact verse timings the player shows the available chapter or section above the requested reference. Tab to a narrator or speed menu, press Space or Enter to open it, then use the arrow keys and Enter to choose or Escape to cancel.
 
 [Customize the player](https://bible-sdk.com/docs/audio-player/#audio-customizer) and copy the HTML and CSS. Set `--bible-sdk-audio-accent` on either element to color the play button, progress ring, seek bar and focus outline. For finer control, use the same `--bible-sdk-audio-` prefix with `background`, `color`, `muted`, `stroke`, `track`, `face`, `glyph`, `radius`, `padding`, `font-family` or `button-size`. Set `stroke` to `transparent` for a borderless player. The older `--scripture-audio-*` names still work when the corresponding `--bible-sdk-audio-*` property is unset.
 
@@ -647,6 +647,8 @@ bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700;
 Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
 
 Both players show the selected recording’s `copyright` when supplied. Read it from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. If it’s missing, check with the recording publisher. Translation rights do not establish recording rights.
+
+The John 3 examples use [public-domain BSB audio](https://berean.bible/terms.htm) via [AO Lab](https://bible.helloao.org/docs/terms.html), including the timed AAB example. Check each recording separately. A null [YouVersion recording notice](https://developers.youversion.com/api/audio-bibles) does not waive [third-party rights](https://platform.youversion.com/terms). [API.Bible audio](https://docs.api.bible/guides/audio-bibles/) needs special licensing. For protected content, your app must identify the edition, link to the full copyright information and meet [Section 7](https://api.bible/terms-and-conditions) and your license terms. The player alone cannot fulfill those obligations.
 
 An inline player inside a `<p>` places its notice immediately after that paragraph. Set `--bible-sdk-audio-muted` on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.
 

@@ -136,11 +136,10 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) .toggle svg { width:var(--button-size,1.35rem); }
 :host([layout=inline]) .toggle:not(.loading:disabled) circle[stroke] { r:20.75px; stroke-width:2.25; }
 :host([layout=inline]) .toggle circle:last-of-type { r:16.25px; }
-:host([layout=inline]) .toggle > span:has(#narrator:empty) { text-box:trim-both cap alphabetic; }
-:host([layout=inline]) .toggle:has(#narrator:not(:empty)) { flex:auto; gap:.45rem; padding:var(--padding,.375rem); }
-:host([layout=inline]) .toggle > span:has(#narrator:not(:empty)) { margin-inline-end:.5rem; }
+:host([layout=inline]) .toggle > span:has(#narrator:empty):has(.requested:empty) { text-box:trim-both cap alphabetic; }
+:host([layout=inline]) .toggle:has(small:not(:empty)) { gap:.45rem; padding:var(--padding,.375rem .875rem .375rem .375rem); }
 :host([layout=inline]) #narrator:not(:empty) { display:inline-block; max-width:100%; line-height:1.55; unicode-bidi:isolate; }
-:host([layout=inline]) #narrator:not(:empty)::before { content:"·"; margin-inline:.4rem; }
+:host([layout=inline]) .requested:empty + #narrator:not(:empty)::before { content:"·"; margin-inline:.4rem; }
 :host([layout=inline]) .badge { font-size:inherit; padding:0; background:none; }
 :host([layout=inline]) .badge::before { content:"· "; }
 :host([layout=inline]) .seek, :host([layout=inline]) .playback { display:none; }
@@ -198,7 +197,7 @@ export class ScriptureAudio extends LocalizedElement {
               <circle cx="22" cy="22" r="18" fill="var(--face)"/>
               <path fill="var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))"/>
             </svg>
-            <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small id="narrator" part="narrator"></small></span>
+            <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small class="requested"></small><small id="narrator" part="narrator"></small></span>
           </button>
           <span class="picker voices" part="voice">${HEADPHONES}<select class="voice"></select>${CHEVRON}</span>
         </div>
@@ -217,6 +216,20 @@ export class ScriptureAudio extends LocalizedElement {
     this.seek = this.shadow.querySelector("input")!;
     this.voice = this.shadow.querySelector(".voice")!;
     this.speed = this.shadow.querySelector(".speed")!;
+    for (const picker of [this.voice, this.speed]) {
+      picker.onkeydown = event => {
+        if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (!["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key) || !picker.showPicker || picker.disabled) return;
+        if (CSS.supports("selector(:open)") && picker.matches(":open")) return;
+        try {
+          picker.showPicker();
+          event.preventDefault();
+        } catch (error) {
+          // In a cross-origin frame the browser can allow native opening but forbid showPicker().
+          if (!(error instanceof DOMException)) throw error;
+        }
+      };
+    }
     this.speed.value = "1";
     this.speed.onchange = () => { if (this.media) this.media.playbackRate = Number(this.speed.value); };
     this.voice.onchange = () => this.load(this.voice.value);
@@ -414,6 +427,8 @@ export class ScriptureAudio extends LocalizedElement {
     const audio = this.recording;
     const scope = audio?.scope;
     const whole = scope?.kind === "chapter" && scope.passageId !== audio?.requestedPassageId;
+    const requested = audio && (whole || scope?.kind === "section")
+      ? m["audio.requested"].replace("{reference}", () => reference(audio.requestedPassageId)) : "";
     const name = scope?.kind === "section" ? `${reference(scope.firstVerseId)}–${reference(scope.lastVerseId)}`
       : scope ? reference(scope.passageId) : reference(this.getAttribute("passage-id") ?? "");
     const media = this.media;
@@ -426,7 +441,7 @@ export class ScriptureAudio extends LocalizedElement {
     const status = this.shadow.querySelector('[role="status"]')!;
     const message = loading ? `${m["audio.loading"]} ${name}` : failed ? `${name} · ${action}` : "";
     if (status.textContent !== message) status.textContent = message;
-    this.toggle.setAttribute("aria-label", `${action} ${name}${whole ? `, ${m["audio.whole"]}` : ""}`);
+    this.toggle.setAttribute("aria-label", [`${action} ${name}`, whole && m["audio.whole"], requested].filter(Boolean).join(", "));
     const glyph = this.toggle.querySelector("path")!;
     glyph.classList.toggle("outline", failed);
     glyph.setAttribute("d", this.state === "retry" ? RETRY : this.state === "unavailable" ? UNAVAILABLE : playing ? PAUSE : PLAY);
@@ -441,7 +456,8 @@ export class ScriptureAudio extends LocalizedElement {
     const narrator = this.voice.selectedOptions[0]?.textContent;
     this.voice.title = narrator ? `${m["audio.narrator"]}: ${narrator}` : m["audio.narrator"];
     const label = this.getAttribute("narrator-name");
-    this.toggle.querySelector("small")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
+    this.toggle.querySelector(".requested")!.textContent = requested;
+    this.toggle.querySelector("#narrator")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
     this.placeCredit(audio?.copyright ?? "");
     this.speed.disabled = this.state !== "ready";
     this.speed.setAttribute("aria-label", m["audio.speed"]);

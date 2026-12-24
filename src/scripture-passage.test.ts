@@ -54,7 +54,8 @@ it("binds on-demand audio to the displayed edition and reuses its chapter", asyn
   const parts = Array.from(player.shadowRoot!.querySelectorAll("[part]"), node => node.getAttribute("part"));
   expect(parts).toEqual(expect.arrayContaining(["player", "title", "speed", "seek", "toggle"]));
   expect(player.getAttribute("exportparts")!.split(",").sort()).toEqual(parts.sort());
-  expect(player.shadowRoot!.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
+  expect(player.shadowRoot!.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter, Requested: John 3:16");
+  expect(player.shadowRoot!.querySelector("button")!.textContent).toContain("Requested: John 3:16");
   expect(passage.audio?.getAudio).toBeTypeOf("function");
   passage.setAttribute("reference", "quote");
   passage.setAttribute("layout", "inline");
@@ -188,7 +189,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
   await changed;
   expect(picker.title).toBe("Narrator: voice b");
   expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
-  expect(clip.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
+  expect(clip.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter, Requested: John 3:16");
   expect(playing.size).toBe(0);
   passage.removeAttribute("audio");
   expect(credit.isConnected).toBe(false);

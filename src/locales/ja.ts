@@ -13,6 +13,7 @@ export default {
   "audio.play": "再生",
   "audio.pause": "一時停止",
   "audio.whole": "章全体",
+  "audio.requested": "指定箇所：{reference}",
   "audio.loading": "音声を読み込み中",
   "audio.unavailable": "音声は利用できません",
   "audio.retry": "音声を再読み込み",

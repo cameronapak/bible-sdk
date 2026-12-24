@@ -13,6 +13,7 @@ export default {
   "audio.play": "Reproducir",
   "audio.pause": "Pausar",
   "audio.whole": "Capítulo completo",
+  "audio.requested": "Pasaje solicitado: {reference}",
   "audio.loading": "Cargando audio",
   "audio.unavailable": "Audio no disponible",
   "audio.retry": "Reintentar audio",

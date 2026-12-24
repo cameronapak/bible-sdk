@@ -13,6 +13,7 @@ export default {
   "audio.play": "تشغيل",
   "audio.pause": "إيقاف مؤقت",
   "audio.whole": "الأصحاح كاملًا",
+  "audio.requested": "المقطع المطلوب: {reference}",
   "audio.loading": "جارٍ تحميل الصوت",
   "audio.unavailable": "الصوت غير متاح",
   "audio.retry": "إعادة تحميل الصوت",
