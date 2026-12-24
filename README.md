@@ -43,7 +43,7 @@ Combine a translation picker, a passage input and a passage. Each picker reports
 <bible-sdk-passage-input id="reading" value="JHN.3.16"></bible-sdk-passage-input>
 <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-passage>
 
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js"></script>
 <script>
   const passage = document.querySelector("bible-sdk-passage");
   document.getElementById("edition").addEventListener("change", (event) => {
@@ -96,7 +96,7 @@ Try it on your site by pasting this just before `</body>`. **No API key required
 
 ```html
 <p>Read John 3:16 and Rom 8:28-30 together.</p>
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js"></script>
 ```
 
 Already have references on the page? Copy just the script, once. It also finds references in content you add later. Add `data-trigger="hover"` to the script for mouse hover, or `data-scripture-inline-ignore` to a section you want to skip.
@@ -113,7 +113,7 @@ For a devotional, you might want everyone to see the verse right away. Put `<bib
   reference="citation"
   verse-numbers="hide"
 ></bible-sdk-passage>
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js"></script>
 ```
 
 The component shows Psalm 119:105 with the citation and credit below it. The sunrise at the top of this README is artwork we added on [bible-sdk.com](https://bible-sdk.com/).
