@@ -109,7 +109,7 @@
     "@americanbible/api-bible-sdk": "2.0.2",
     "@changesets/cli": "3.2.0",
     "@effect/vitest": "4.2.1",
-    "@faith-tools/sensible-ui": "1.8.2",
+    "@faith-tools/sensible-ui": "1.11.0",
     "@fontsource-variable/geist": "5.3.1",
     "@types/jsdom": "^30.0.0",
     "@types/sanitize-html": "^2.16.2",

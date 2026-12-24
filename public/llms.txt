@@ -31,6 +31,7 @@ Use IDs from the selected provider's catalog. Never substitute a different editi
 
 ## Request rules
 
+- For [audio Bibles](https://bible-sdk.com/docs/audio/), check `client.capabilities.audio`, then call `client.listRecordings({ versionId, passageId })` and pass a returned `recordingId` with the same IDs to `client.getAudio`. Start with `BSB` and `JHN.3` on the Free Use Bible API. Keep text visible if no recording matches. Your player must honor `scope.kind` (chapter, section or timed clip), show recording credit and check recording rights separately. Play stream URLs unchanged without API headers. Keep API.Bible acquisition URLs on the server and follow licensed delivery and reporting requirements.
 - For plain text use `textContent`, `white-space: pre-wrap`, `passage.display.direction` and `passage.display.language`. For publisher formatting use `<bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage>` after `defineScripturePassage()` from the root package. Sanitize any publisher HTML before rendering it yourself.
 - For keyword search check `client.capabilities.search` and the requested kind. Only YouVersion (approved public app key) and API.Bible (server only) support passage search. Fetch a hit with `getPassage` using the returned version and passage IDs. Never scan a downloaded Bible as a fallback.
 - For native Effect import `createScriptureClient` from `@faith-tools/bible-sdk/data/effect` and run the returned Effect with `yield*` inside `Effect.gen` or `Effect.runPromise`. Promise callers need only `/data`.

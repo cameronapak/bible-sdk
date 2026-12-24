@@ -29,14 +29,28 @@ const page = document.querySelector("main > section");
 const showTarget = () => {
   const target = document.getElementById(location.hash.slice(1));
   if (!page.contains(target)) return;
+  const provider = target.closest("#audio-providers [data-provider]");
+  if (provider) page.querySelector(`.audio-options button[value="${provider.dataset.provider}"]`).click();
   for (let parent = target.closest("details"); parent; parent = parent.parentElement.closest("details")) parent.open = true;
   target.scrollIntoView({ block: "start" });
   target.querySelector(":scope > summary")?.focus({ preventScroll: true });
 };
 window.addEventListener("hashchange", showTarget);
-showTarget();
 
 switch (page.id) {
+  case "audio": {
+    const guide = document.getElementById("audio-providers");
+    const providers = guide.querySelectorAll(".audio-options button");
+    function selectProvider(button) {
+      for (const option of providers) option.setAttribute("aria-pressed", String(option === button));
+      for (const panel of guide.querySelectorAll("[data-provider]")) panel.hidden = panel.dataset.provider !== button.value;
+    }
+    providers.forEach(button => button.onclick = () => selectProvider(button));
+    selectProvider(providers[0]);
+    document.getElementById("audio-choices").hidden = false;
+    import("./audio.js");
+    break;
+  }
   case "data-sdk":
     document.getElementById("load-credit").onclick = async function () {
       this.disabled = true;
@@ -97,3 +111,4 @@ switch (page.id) {
     import("../src/share").then(({ defineShare }) => defineShare());
     break;
 }
+showTarget();

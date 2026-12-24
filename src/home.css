@@ -63,6 +63,7 @@ h3 { font-size: 21px; letter-spacing: -0.03em; }
 p { color: var(--sub); text-wrap: pretty; }
 small { display: block; color: var(--sub); font-size: 14px; }
 .intro p { font-size: 17px; margin: 21px 0 6px; }
+.intro p a { text-decoration: underline; }
 .provider-links { display: flex; flex-wrap: wrap; column-gap: 14px; margin-bottom: 22px; }
 .provider-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 550; white-space: nowrap; }
 .split { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6%; padding: 52px 0 72px; }
@@ -127,7 +128,6 @@ small { display: block; color: var(--sub); font-size: 14px; }
 /* Stack examples so the longest snippet sets the row size. */
 #example-code { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 386px; }
 #example-code > * { grid-area: 1 / 1; }
-#example-code sensible-code:not(:defined) { padding-top: 44px; }
 .panel > [data-sample] { grid-area: 3 / 1; }
 .panel [inert] { visibility: hidden; }
 .panel small { padding: 14px 18px; min-height: 70px; }

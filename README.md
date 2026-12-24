@@ -26,12 +26,36 @@ If another provider offers Scripture in your readers’ first language, you can 
 ## What are you building?
 
 - [Build a reader](#let-readers-explore) with passage lookup and a translation picker.
+- [Play an audio Bible](#play-an-audio-bible) starting with John 3, no API key required.
 - [Work with Bible data](#build-with-bible-data) in your app or on your server.
 - [Embed a passage](#add-scripture-to-your-website) or [tag Bible references](#tag-bible-references) with [custom Scripture cards](https://bible-sdk.com/customize/).
 
 ## Let readers explore
 
-In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with the Free Use Bible API**. Type `Romans 8:28` in **Passage** and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
+Combine a translation picker, a passage input and a passage. Each picker reports an ID in its `change` event, and the passage shows that ID’s text with its credit. [Check permission for a full Bible reader](https://bible-sdk.com/permissions/#publishers) before offering a translation.
+
+```html
+<label for="edition">Translation</label>
+<bible-sdk-version-input id="edition" passage-input-id="reading" value="BSB"></bible-sdk-version-input>
+<label for="reading">Passage</label>
+<bible-sdk-passage-input id="reading" value="JHN.3.16"></bible-sdk-passage-input>
+<bible-sdk-passage passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-passage>
+
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js"></script>
+<script>
+  const passage = document.querySelector("bible-sdk-passage");
+  document.getElementById("edition").addEventListener("change", (event) => {
+    passage.setAttribute("bible-version-id", event.detail.bibleVersionId);
+  });
+  document.getElementById("reading").addEventListener("change", (event) => {
+    if (event.detail.passageId) passage.setAttribute("passage-id", event.detail.passageId);
+  });
+</script>
+```
+
+Replacing `John 3:16` with `Romans 8:28` and pressing Enter reports `passageId: "ROM.8.28"`. Choosing the World English Bible reports `bibleVersionId: "ENGWEBP"`.
+
+In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with the Free Use Bible API**. In **Passage**, replace `John 3:16` with `Romans 8:28` and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
 
 The [passage input](https://bible-sdk.com/docs/passage-input/) turns a reference into a passage ID. The [translation picker](https://bible-sdk.com/docs/version-input/) supplies the edition’s book names. [Copy the complete reader](https://bible-sdk.com/docs/reader/) to connect both fields to an embedded passage.
 
@@ -107,9 +131,13 @@ import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
 const passage = await client.getPassage({ passageId: "JHN.3.16-18" });
-console.log(passage.reference, passage.text);
+console.log(passage.reference); // "John 3:16-18"
+console.log(passage.text);      // "For God so loved the world that He gave …"
 console.log(passage.attribution.text);
+// "Berean Standard Bible. https://berean.bible/ · Translation website · Source: Free Use Bible API"
 ```
+
+`getPassage` returns plain text, the credit you must show with it in `attribution`, and the edition’s `instructions`.
 
 HTML and JavaScript share the same passage IDs. Try `JHN.3.16` for one verse, `JHN.3` for the whole chapter or `PSA.119.105` for the verse above.
 
@@ -156,12 +184,11 @@ import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
 const usage = await client.getUsage({ versionId: "BSB" });
-console.log(usage.commercial, usage.offline, usage.cache);
-console.log(usage.ai.prompt, usage.ai.training);
-console.log(usage.attribution, usage.reporting, usage.privacy, usage.sources);
+console.log(usage.commercial);
+// { status: "allowed", reason: "The publisher dedicated BSB to the public domain." }
 ```
 
-Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
+`getUsage` reads catalog or edition metadata without retrieving Scripture. The result has one decision each for `commercial`, `offline`, `cache`, `ai.prompt` and `ai.training`, plus `attribution`, `reporting`, `privacy`, `sources` and `reviewedAt`. For BSB, every decision is `allowed`. Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
 
 </details>
 
@@ -210,6 +237,7 @@ Data clients load no CSS. Free Use Bible API displays need no external styleshee
 ## Documentation
 
 - [Get your first passage](https://bible-sdk.com/docs/): list versions, books and chapters, then request a passage by ID.
+- [Audio Bibles](https://bible-sdk.com/docs/audio/): play John 3 and check which providers offer recordings.
 - [Show the verse of the day](https://bible-sdk.com/docs/verse-of-the-day/): choose a calendar and use the reader’s local date.
 - [Search Scripture](https://bible-sdk.com/docs/search/): find references by keyword with YouVersion or API.Bible.
 - [Try offline Bible search](https://bible-sdk.com/offline/): install one book or the full BSB, disconnect and search. [Whitepaper and testing guide](https://bible-sdk.com/docs/offline-search/)
@@ -235,13 +263,13 @@ console.log(client.capabilities.crossChapter); // true
 console.log(Boolean(search && search.passages)); // false
 ```
 
-| Provider | Notes | Native calendar | Search | Cross-chapter ranges | Display source |
-| --- | --- | --- | --- | --- | --- |
-| Free Use Bible API | Yes | Yes | None | SDK-assembled | Structured data |
-| fetch.bible | Yes | No | None | SDK-assembled | Native HTML |
-| bible-api.com | No | No | None | SDK-assembled | Plain text |
-| YouVersion | Yes | Current year | All kinds | SDK-assembled | Native HTML |
-| API.Bible | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
+| Provider | Audio | Notes | Native calendar | Search | Cross-chapter ranges | Display source |
+| --- | --- | --- | --- | --- | --- | --- |
+| Free Use Bible API | MP3 | Yes | Yes | None | SDK-assembled | Structured data |
+| fetch.bible | No | Yes | No | None | SDK-assembled | Native HTML |
+| bible-api.com | No | No | No | None | SDK-assembled | Plain text |
+| YouVersion | MP3 or HLS | Yes | Current year | All kinds | SDK-assembled | Native HTML |
+| API.Bible | Server only | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
 
 - `notes` means the adapter can extract publisher footnotes. With `includeNotes: true`, `notes: []` can mean either no footnotes in this passage or no adapter support.
 - `verseOfTheDay` checks the provider’s own calendar. Opt into `calendarSource: "ao-lab"` to use the Free Use Bible API reference while keeping your chosen text provider and version.
@@ -255,47 +283,50 @@ All five adapters read verses, whole chapters and ranges within or across chapte
 
 </details>
 
-<details>
-<summary>Audio Bibles: find a recording and resolve playback</summary>
+### Play an audio Bible
 
-Use the same client and edition as the text. Both `/data` and `/data/effect` support chapters, verses and ranges within one chapter. The SDK supplies playback details. Your app owns the player.
+Get the MP3 URL for John 3 in the Berean Standard Bible (`BSB`). This Node.js example uses the Free Use Bible API. You don’t need an API key.
+
+Install Bible SDK **0.18.0 or later** in your project:
+
+```sh
+npm install @faith-tools/bible-sdk
+```
+
+Save this example as `audio.mjs`. It calls `listRecordings` to find narrators, then passes the first `recordingId` to `getAudio`.
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
 const ref = { versionId: "BSB", passageId: "JHN.3" };
-const listen = document.createElement("button");
-listen.textContent = "Listen to John 3";
-document.body.append(listen);
 
-listen.onclick = async () => {
-  listen.disabled = true;
-  try {
-    const [reader] = await client.listRecordings(ref);
-    if (!reader) return listen.replaceWith("No recording for John 3.");
-    const { delivery, scope, copyright } = await client.getAudio({
-      ...ref, recordingId: reader.recordingId,
-    });
-    const player = new Audio();
-    const mime = { mp3: "audio/mpeg", hls: "application/vnd.apple.mpegurl" };
-    const source = delivery.kind === "stream" && scope.kind === "chapter"
-      && delivery.sources.find(s => player.canPlayType(mime[s.format]));
-    if (!source) return listen.replaceWith("No supported chapter stream.");
-    player.controls = true;
-    player.preload = "none";
-    player.src = source.url;
-    player.setAttribute("aria-label", "Listen to John 3");
-    listen.replaceWith(player, copyright || reader.title);
-  } catch (error) {
-    if (error.code === "unavailable") return listen.replaceWith("Recording unavailable.");
-    listen.textContent = "Retry loading audio";
-    listen.disabled = false;
-  }
-};
+const [first] = await client.listRecordings(ref);
+if (first) {
+  const audio = await client.getAudio({
+    ...ref, recordingId: first.recordingId,
+  });
+  const { title, copyright, scope, delivery } = audio;
+  console.log(JSON.stringify({
+    title, copyright: copyright ?? null, scope, delivery,
+  }, null, 2));
+} else {
+  console.log("No recording available.");
+}
 ```
 
-After `scripture-load`, `passage.audio?.listRecordings()` and `passage.audio?.getAudio(recordingId)` use the displayed provider, version and passage. Read `audio` again after each load. It’s undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Rendering text doesn't request or play audio.
+Run `node audio.mjs`. Look for `JHN.3` in `scope.passageId` and the MP3 URL in `delivery.sources`. Your app plays the audio. [Listen to John 3 and copy the browser demo](https://bible-sdk.com/docs/audio/#audio-player).
+
+**Credit the recording and the translation.** Display the full `audio.copyright` notice beside the player and keep the translation attribution and links with the passage. The example prints `null` if the recording has no notice. A narrator ID doesn’t replace a copyright notice, and a missing notice doesn’t grant permission.
+
+[Compare setup, recording discovery and playback by provider](https://bible-sdk.com/docs/audio/#audio-providers). Check `client.capabilities.audio` before offering audio. YouVersion needs a public app key and permission for browser use. API.Bible needs licensed delivery and a private key on your server. The fetch.bible and bible-api.com adapters don’t support audio. Check recording rights separately, including streaming and offline use.
+
+**A verse request can return a whole chapter.** Recordings and verse timings vary. Check `scope.kind` before you label the player. [Compare John 3:16 in two translations](https://bible-sdk.com/docs/audio/#audio-passage) or see the [audio API reference](https://bible-sdk.com/docs/data-reference/#audio-data).
+
+<details>
+<summary>Passage components, verse clips and server delivery</summary>
+
+Both `/data` and `/data/effect` support chapters, verses and ranges within one chapter. After `scripture-load`, `passage.audio?.listRecordings()` and `passage.audio?.getAudio(recordingId)` use the displayed provider, version and passage. Read `audio` again after each load. It’s undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Rendering text doesn't request or play audio.
 
 For a Promise-only `BibleProvider`, supply `audio: { listRecordings, getAudio }` using the same options as the data client. The bridge receives a whole chapter ID and explicit version. Return matching recordings and a `BibleAudio` with your authorized HTTPS stream. Set `scope` to the requested chapter or the actual section it covers. If you also return `section`, it must match the section in `scope`. The SDK calculates clips locally. For API.Bible, enforce access on the server, keep acquisition details private and preserve `copyright` and `reporting`.
 
@@ -315,9 +346,11 @@ Show recording credit alongside translation attribution. Check recording rights 
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const daily = await createScriptureClient().getVerseOfTheDay();
-console.log(daily.date, daily.passage.reference, daily.passage.text);
-console.log(daily.passage.attribution.text);
+console.log(daily.date, daily.passage.reference); // "2026-12-25" "Isaiah 9:6"
+console.log(daily.passage.text);                  // "For unto us a child is born, …"
 ```
+
+The comments show what it returned for December 25, 2026. `daily.passage` holds the same fields as `getPassage`, including `attribution`.
 
 The date defaults to the runtime's local date. On a server, pass the reader's `date` as `YYYY-MM-DD`. Free Use Bible API and YouVersion have native calendars; YouVersion supports the current year only. For any provider, `calendarSource: "ao-lab"` uses [Free Use Bible API's daily reference](https://bible-sdk.com/docs/verse-of-the-day/) while keeping your chosen translation.
 
@@ -396,11 +429,13 @@ import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youve
 
 const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });
 const client = createScriptureClient({ provider });
-const page = await client.search({ query: "hope", pageSize: 10 });
+const page = await client.search({ query: "hope", pageSize: 3 });
 console.log(page.items);
+// Example only: [{ sourceId: "ROM.15.13", passageId: "ROM.15.13" }, …]
+console.log(page.feedback); // Optional, for example { resolvedIntent: "topical" }
 ```
 
-Search returns references, not Scripture text. For a hit with a `passageId`, call `client.getPassage({ versionId: page.versionId, passageId: hit.passageId })`. Each request counts toward the provider's quota.
+The comment shows the shape of a page. Live results vary. `page` also has `versionId` and `nextCursor`. Search returns references, not Scripture text. For a hit with a `passageId`, call `client.getPassage({ versionId: page.versionId, passageId: hit.passageId })`. Each request counts toward the provider's quota.
 
 </details>
 
@@ -615,7 +650,7 @@ Readers can copy the link or reference, download an SVG QR code or use the syste
 </form>
 ```
 
-Use the field to choose a book, chapter, verse, or range. Focus the empty field to browse every book. Type "Roman 8" to find Romans 8. The field stores a USFM ID such as `ROM.8` or `ROM.8.1`.
+Use the field to choose a book, chapter, verse, or range. Focus the empty field to browse every book. Type `Romans 8:28` and press Enter. The form submits `passage=ROM.8.28`, and the element fires `change` with `{ passageId: "ROM.8.28", label: "Romans 8:28" }`. Clearing the field fires `change` with an empty `passageId`.
 
 Passages and cards use the reference returned by the selected Bible source. Custom display providers can return `PassageDisplay.reference` as plain text. Providers that omit it keep the original reference formatting.
 
@@ -658,15 +693,7 @@ Type `Juan 3:16` or choose it from the suggestions. The form still submits `JHN.
 
 The field renders in a shadow root. It reads the page's `--input`, `--ring`, `--radius`, `--popover`, `--accent`, and `--font-sans` tokens when they exist. To restyle it further, use its parts: `input`, `listbox`, `option`, and `count`, such as `bible-sdk-passage-input::part(input) { height: 2.5rem; }`.
 
-To show the picked passage:
-
-```js
-const input = document.querySelector("bible-sdk-passage-input");
-const passage = document.querySelector("bible-sdk-passage");
-input.addEventListener("change", (event) => {
-  if (event.detail.passageId) passage.setAttribute("passage-id", event.detail.passageId);
-});
-```
+To show the picked passage, set a passage’s `passage-id` to `event.detail.passageId`, as in the [reader example](https://bible-sdk.com/docs/reader/).
 
 </details>
 
@@ -677,6 +704,8 @@ input.addEventListener("change", (event) => {
 <label for="translation">Translation</label>
 <bible-sdk-version-input id="translation" name="translation" value="BSB"></bible-sdk-version-input>
 ```
+
+Choose the World English Bible, and the form submits `translation=ENGWEBP`. The element fires `change` with `{ provider: "helloao", bibleVersionId: "ENGWEBP", bibleVersion: { id: "ENGWEBP", abbreviation: "WEB", title: "World English Bible", … } }`.
 
 Search translations by name or abbreviation and filter by language. The field starts with the selected translation's language, or the browser's language. Typing does not change the selection until you choose a translation.
 
@@ -703,13 +732,7 @@ Use the arrow keys and Enter to choose a translation, or Escape to close the lis
 
 The `value` property reads or sets the selected ID. `bibleVersion` has `id`, `abbreviation`, `title`, and optional `language` and `languageName`. An ID unavailable from the selected provider clears the field and marks it invalid. IDs are unique within a provider, not across providers. Free Use Bible API's `BSB` and YouVersion's `3034` both name the Berean Standard Bible, but matching names or abbreviations do not guarantee identical editions.
 
-To connect the picker to a passage using the same provider:
-
-```js
-document.querySelector("bible-sdk-version-input").addEventListener("change", (event) => {
-  document.querySelector("bible-sdk-passage").setAttribute("bible-version-id", event.detail.bibleVersionId);
-});
-```
+To show the chosen translation, set a passage’s `bible-version-id` to `event.detail.bibleVersionId` with the same provider, as in the [reader example](https://bible-sdk.com/docs/reader/).
 
 The field uses the same page style tokens as the passage input. Its parts are `language`, `input`, `listbox`, `option`, `status`, and `retry`.
 

@@ -1,4 +1,5 @@
 @import "@faith-tools/sensible-ui/typography";
+@import "@faith-tools/sensible-ui/alert";
 @import "@faith-tools/sensible-ui/navigation";
 @import "@faith-tools/sensible-ui/button-group";
 @import "@faith-tools/sensible-ui/table";
@@ -245,6 +246,43 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
   padding: 2.75rem clamp(1rem,3vw,1.5rem) 1.5rem;
   box-shadow: var(--shade);
 }
+#load-audio, #chapter-audio { width: min(100%, 24rem); height: 54px; }
+#recording-credit { color: var(--sub); font-size: 0.875rem; }
+#audio-providers [hidden] { display: none; }
+.audio-options { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.audio-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: .25rem;
+  padding: .875rem;
+  height: auto;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  white-space: normal;
+  text-align: left;
+}
+.audio-options small { display: flex; flex-shrink: 1; align-items: center; gap: .3rem; font-size: .8125rem; font-weight: 400; color: var(--sub); }
+.audio-options svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.audio-options button:hover, .audio-options button[aria-pressed=true] { background: var(--muted); border-color: currentColor; }
+.audio-options button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
+@media (width < 46rem) {
+  .audio-options { grid-template-columns: 1fr; }
+}
+@media (22rem <= width < 46rem) {
+  .audio-options button { flex-direction: row; justify-content: space-between; align-items: center; padding: .75rem; min-height: 44px; }
+  .audio-options small { text-align: right; }
+}
 #custom-passage {
   --scripture-muted: var(--muted-foreground);
   min-height: 17rem;
@@ -294,10 +332,9 @@ table td:not(:first-child) {
 :where(.table-scroll) table td:last-child {
   min-width: 14rem;
 }
+#capabilities :is(th, td) { min-width: 0; white-space: normal; }
 
 /* Keep the plain source readable in the same space as the highlighted example. */
-sensible-code[data-toolbar=copy]:not([language=sh]):not(:has(.sensible-code-toolbar)) { padding-top: 44px; }
-sensible-code[language=sh]:not(:has(.sensible-code-toolbar)) { padding-right: 7em; }
 sensible-code > pre, sensible-code > textarea { font: 14px/20px monospace; }
 
 /* Names never break mid-word and descriptions keep a readable width, so a wide table scrolls. */

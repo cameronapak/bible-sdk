@@ -153,6 +153,45 @@ export async function docsPages(html: string, requested?: string) {
     document.getElementById(id)!.append(block);
   }
   const reader = document.querySelector("#reader-form")!.innerHTML.trim().replace(/^ {10}/gm, "");
+  function audioSample(id: string, setup: string, version: string, output: string) {
+    sample(id, "js", `import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+${setup}
+const ref = { versionId: ${version}, passageId: "JHN.3" };
+
+const [first] = await client.listRecordings(ref);
+if (first) {
+  const audio = await client.getAudio({
+    ...ref, recordingId: first.recordingId,
+  });
+  const { title, copyright, scope, delivery } = audio;
+  console.log(JSON.stringify({
+    title, copyright: copyright ?? null, scope, ${output}
+  }, null, 2));
+} else {
+  console.log("No recording available.");
+}`);
+  }
+  audioSample("ao-call", "\nconst client = createScriptureClient();", '"BSB"', "delivery,");
+  audioSample("yv-call", `import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
+
+const provider = createYouVersionProvider({
+  yvpPublicAppKey: process.env.YVP_PUBLIC_APP_KEY,
+});
+const client = createScriptureClient({ provider });`, '"3034"', `kind: delivery.kind,
+    formats: delivery.sources.map(source => source.format),`);
+  audioSample("private-call", `import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";
+
+const edition = process.env.API_BIBLE_VERSION_ID;
+if (!edition) throw new Error("Set API_BIBLE_VERSION_ID");
+const provider = createApiBibleProvider({
+  apiKey: process.env.API_DOT_BIBLE_API_KEY,
+  defaultVersionId: edition,
+});
+const client = createScriptureClient({ provider });`, "edition", `kind: delivery.kind,
+    expiresAt: delivery.expiresAt,
+    reportingKind: audio.reporting.kind,`);
+  sample("audio-markup", "html", document.getElementById("audio-demo")!.innerHTML.trim().replace(/^ {10}/gm, ""));
+  sample("audio-code", "js", readFileSync("docs/audio.js", "utf8").trim().replace("../src/data", "@faith-tools/bible-sdk/data"));
   const script = document.querySelector("#getting-started textarea")!.textContent.split("\n")[0];
   sample("reader-code", "html", [
     reader, "", script, "<script>", readFileSync("docs/reader.js", "utf8").trim().replace(/^export /, ""),
