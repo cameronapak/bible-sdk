@@ -17,6 +17,9 @@ const SKIP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
   <path d="M8 10.9997C8.528 10.5797 9.008 9.8871 9.308 10.0157C9.608 10.1442 9.512 10.5677 9.512 11.2277C9.512 11.8877 9.512 14.6804 9.512 16.0037M16 10H13.3595C13.1212 10 12.916 10.1682 12.8692 10.4019L12.504 12.504C13.14 12.24 13.4607 12.1429 14.1766 12.1429C15.2126 12.1429 16.104 12.78 16.002 14.1C16.02 15.66 14.76 16.02 14.1766 16C13.5931 15.98 12.66 16.2 12.5 15"/>
 </svg>`;
 
+// Hugeicons Free: ArrowDown01. Keep the native select underneath for keyboard and touch input.
+const CHEVRON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"/></svg>`;
+
 const styles = `
 :host { display:block; color-scheme:inherit; }
 :host([theme=dark]) { color-scheme:dark; }
@@ -33,13 +36,14 @@ const styles = `
 }
 .top, .seek, .controls, button { display:flex; align-items:center; gap:.5rem; min-width:0; }
 .top { flex-wrap:wrap; }
-.controls { flex-wrap:wrap; gap:.25rem; max-width:100%; }
+/* Keep controls together beside the title, then spread them across their own row when wrapped. */
+.controls { flex:auto; flex-wrap:wrap; gap:.25rem; max-width:100%; }
 button, select { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
 button:disabled, input:disabled { cursor:default; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 button:enabled:active svg { transform:scale(.96); }
 button { border-radius:2rem; }
-.toggle { flex:1 1 8rem; gap:.65rem; text-align:start; font-weight:600; }
+.toggle { flex:999 1 8rem; gap:.65rem; text-align:start; font-weight:600; }
 svg { flex:none; width:2.75rem; height:auto; color:var(--accent); }
 .progress { transform:rotate(-90deg); transform-origin:center; }
 .loading .progress { stroke-dasharray:30 70; animation:spin .85s linear infinite; }
@@ -48,9 +52,20 @@ svg { flex:none; width:2.75rem; height:auto; color:var(--accent); }
 .badge, select, .skip { font-size:.78rem; font-weight:500; padding:.25rem .4rem; border-radius:2rem; }
 .badge { font-size:.7rem; padding:.1rem .42rem; display:inline-block; color:var(--sub); }
 .badge, .skip:enabled:hover, :host([layout=inline]) .toggle { background:light-dark(#efefeb,#353734); }
-select { border:1px solid var(--line); background:var(--sheet); max-width:100%; min-height:1.875rem; }
-.voice { min-width:4.5rem; max-width:min(9rem,100%); }
-.voice:empty { visibility:hidden; }
+.picker { position:relative; max-width:100%; }
+.picker:has([hidden]) { display:none; }
+.picker:has(.voice:empty) { visibility:hidden; }
+.controls > .picker { flex:1 1 6rem; min-width:0; max-width:max-content; }
+.playback { display:flex; align-items:center; flex:none; margin-inline-start:auto; }
+.playback .picker { margin-inline-start:.25rem; }
+select { appearance:none; line-height:normal; padding-inline:.625rem 1.625rem; border:1px solid var(--line); background:var(--sheet); max-width:100%; min-height:2rem; }
+.voice { width:100%; min-width:4.5rem; max-width:9rem; text-overflow:ellipsis; }
+.speed { text-align:center; font-variant-numeric:tabular-nums; }
+.picker svg { position:absolute; inset-inline-end:.5rem; top:50%; transform:translateY(-50%); width:1rem; color:inherit; pointer-events:none; }
+@media (forced-colors:active) {
+  select { appearance:auto; padding-inline:.5rem; }
+  .picker svg { display:none; }
+}
 .skip { width:2.25rem; height:2.25rem; padding:0; justify-content:center; }
 .skip svg { width:1.5rem; color:inherit; }
 .forward path:first-child { transform-origin:center; transform:scaleX(-1); }
@@ -59,6 +74,7 @@ small, .seek { color:var(--sub); font-size:.8125rem; font-weight:400; }
 small { display:block; white-space:pre-wrap; }
 small:empty { display:none; }
 .seek { font-size:.75rem; font-variant-numeric:tabular-nums; direction:ltr; }
+.seek:has(+ .credit:empty) { margin-block-end:-.25rem; }
 input { flex:1; min-width:0; margin:0; height:1.4rem; cursor:pointer; accent-color:var(--accent); background:transparent; appearance:none; }
 input::-webkit-slider-runnable-track { height:4px; border-radius:4px; background:linear-gradient(to right,var(--accent) var(--pct),var(--track) var(--pct)); }
 input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border-radius:50%; background:var(--accent); }
@@ -68,10 +84,11 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
 :host([layout=inline]) .root { padding:0; border:none; background:none; font-size:.8125rem; }
 :host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:.125rem .6rem .125rem .15rem; font-weight:500; }
-:host([layout=inline]) svg { width:1.35rem; }
+:host([layout=inline]) .toggle svg { width:1.35rem; }
+:host([layout=inline]) .toggle > span { text-box:trim-both cap alphabetic; }
 :host([layout=inline]) .badge { font-size:inherit; padding:0; }
 :host([layout=inline]) .badge::before { content:"· "; }
-:host([layout=inline]) .seek, :host([layout=inline]) .speed, :host([layout=inline]) .skip { display:none; }
+:host([layout=inline]) .seek, :host([layout=inline]) .playback { display:none; }
 :host([layout=inline]:not([narrator-picker])) .controls { display:none; }
 `;
 
@@ -115,15 +132,17 @@ export class ScriptureAudio extends LocalizedElement {
             <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
             <circle class="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
             <circle cx="22" cy="22" r="18" fill="var(--scripture-audio-face,var(--ink))"/>
-            <path transform="translate(10 10)" fill="var(--scripture-audio-glyph,var(--sheet))"/>
+            <path fill="var(--scripture-audio-glyph,var(--sheet))"/>
           </svg>
           <span><span class="name"></span> <span class="badge"></span><small id="narrator"></small></span>
         </button>
         <div class="controls">
-          <select class="voice"></select>
-          <button type="button" class="skip">${SKIP}</button>
-          <button type="button" class="skip forward">${SKIP}</button>
-          <select class="speed" dir="ltr">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>
+          <span class="picker"><select class="voice"></select>${CHEVRON}</span>
+          <div class="playback">
+            <button type="button" class="skip">${SKIP}</button>
+            <button type="button" class="skip forward">${SKIP}</button>
+            <span class="picker" dir="ltr"><select class="speed">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>${CHEVRON}</span>
+          </div>
         </div>
       </div>
       <div class="seek"><span></span><input type="range" min="0" step="0.1"><span></span></div>
@@ -319,7 +338,10 @@ export class ScriptureAudio extends LocalizedElement {
     this.toggle.disabled = this.state === "loading" || this.state === "unavailable";
     this.toggle.classList.toggle("loading", this.state === "loading");
     this.toggle.setAttribute("aria-label", `${action} ${name}${whole ? `, ${m["audio.whole"]}` : ""}`);
-    this.toggle.querySelector("path")!.setAttribute("d", playing ? PAUSE : PLAY);
+    const glyph = this.toggle.querySelector("path")!;
+    glyph.setAttribute("d", playing ? PAUSE : PLAY);
+    // The triangle carries more weight on the left than the symmetric pause bars.
+    glyph.setAttribute("transform", playing ? "translate(10 10)" : "translate(11.25 10)");
     this.toggle.querySelector(".name")!.textContent = this.state === "ready" || this.state === "loading" ? name : `${name} · ${action}`;
     const badge = this.toggle.querySelector<HTMLElement>(".badge")!;
     badge.hidden = !whole;
