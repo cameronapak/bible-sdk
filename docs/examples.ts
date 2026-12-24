@@ -4,25 +4,11 @@ export const john316 = ["For God so loved the world that He gave", " His one and
 export const hope = ["ROM.15.13", "HEB.11.1", "ROM.12.12"];
 
 export function inputCode(alphabetical = false) {
-  return [
-    `<bible-sdk-passage-input name="passage"${alphabetical ? ' book-order="alphabetical"' : ""}></bible-sdk-passage-input>`,
-    "<script>",
-    '  document.querySelector("bible-sdk-passage-input").addEventListener("change", (event) => {',
-    "    console.log(event.detail.passageId);",
-    "  });",
-    "</script>",
-  ];
+  return [`<bible-sdk-passage-input name="passage"${alphabetical ? ' book-order="alphabetical"' : ""}></bible-sdk-passage-input>`];
 }
 
 export function versionCode(id = "BSB") {
-  return [
-    `<bible-sdk-version-input name="translation" value="${id}"></bible-sdk-version-input>`,
-    "<script>",
-    '  document.querySelector("bible-sdk-version-input").addEventListener("change", (event) => {',
-    "    console.log(event.detail.bibleVersionId);",
-    "  });",
-    "</script>",
-  ];
+  return [`<bible-sdk-version-input name="translation" value="${id}"></bible-sdk-version-input>`];
 }
 
 export function passageCode(passageId: string, versionId: string, effect: boolean) {

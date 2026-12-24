@@ -124,8 +124,16 @@
 
 const scripture = createScriptureClient();
 const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
-console.log(passage.text);
+console.log(passage.reference); // "John 3:16-18"
+console.log(passage.text);      // "For God so loved the world that He gave …"
 console.log(passage.attribution.text);</textarea>
+        </sensible-code>
+        <p><code>getPassage</code> returns plain text and the credit you must show with it. For this request, <code>passage.attribution</code> contains:</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{
+  "text": "Berean Standard Bible. https://berean.bible/ · Translation website · Source: Free Use Bible API",
+  "urls": ["https://berean.bible/", "https://berean.bible/", "https://bible.helloao.org/docs/"]
+}</textarea>
         </sensible-code>
         <p><a href="#attribution">Keep the credit with the text</a>. Before publishing, review <code>passage.instructions</code> and <a href="#permissions">the translation’s terms</a>. Unsure whether you need a license? <a href="/permissions/#publishers">Find your translation</a>.</p>
         <details><summary>List versions, books and chapters</summary>
@@ -133,23 +141,33 @@ console.log(passage.attribution.text);</textarea>
         <p>Choose a version first. Its catalog determines which books and chapters you can read.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>const versions = await scripture.listVersions();
+// [{ id: "AAB", … }, …, { id: "BSB", abbreviation: "BSB", title: "Berean Standard Bible", language: "en", languageName: "English" }, …]
 const books = await scripture.listBooks({ versionId: "BSB" });
-const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" });</textarea>
+// [{ id: "GEN", title: "Genesis" }, …, { id: "JHN", title: "John" }, …]
+const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" });
+// [{ passageId: "JHN.1", number: 1 }, …, { passageId: "JHN.21", number: 21 }]</textarea>
         </sensible-code>
+        <p>Pass a chapter’s <code>passageId</code> to <code>getPassage</code>. Version IDs belong to the provider.</p>
         </div></details>
         <p>Working in HTML? <a href="#getting-started">Add a passage without a build step</a>.</p>
 
         <h2 id="attribution">Credit the translation</h2>
-        <p>Ready-made passages and Scripture cards already show the credit. If you design your own verse layout, <code>renderAttribution</code> adds the credit line, like a photographer’s name below a photo.</p>
+        <p>Ready-made passages and Scripture cards already show the credit. If you design your own verse layout, pass <code>passage.attribution</code> to <code>renderAttribution</code> with the element below the text.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { renderAttribution } from "@faith-tools/bible-sdk";
+
+renderAttribution(creditElement, passage.attribution);</textarea>
+        </sensible-code>
+        <p>It fills <code>creditElement</code> with a <code>&lt;small class="scripture-attribution"&gt;</code> line that links the translation and the provider. For John 3:16 it reads “Berean Standard Bible. https://berean.bible/ · Translation website · Source: Free Use Bible API” above a link to bible.helloao.org/docs. Show the Scripture with <code>textContent</code>, not as HTML.</p>
         <div class="demo stack" id="custom-passage" data-scripture-inline-ignore>
           <strong id="reference" role="status" aria-busy="true">Loading John 3:16…</strong>
           <p id="verse" style="white-space: pre-wrap"></p>
           <div id="credits"></div>
         </div>
         <button type="button" id="load-credit" data-variant="outline">Load from the Free Use Bible API</button>
-        <details><summary>Copy the verse and credit example</summary>
+        <details><summary>Copy the verse and credit demo with loading and error states</summary>
           <div class="stack">
-            <p>Add this markup, then run the JavaScript in your browser app. One request supplies the verse and the credit.</p>
+            <p>Add this markup, then run the JavaScript in your browser app. One request supplies the verse and the credit. The element lookups, loading status and error message are this demo’s wiring.</p>
             <div id="custom-markup"></div>
             <div id="custom-code"></div>
             <p>Pass <code>null</code> instead of <code>passage.attribution</code> to clear the credit. Your app still handles expiry, reporting and any required copyright page.</p>
@@ -405,8 +423,35 @@ voices.onchange = async () => {
 
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
-        <p>Choose an example to see the results and code. Live YouVersion search requires a public app key. <a href="#api-bible">API.Bible searches run on your server</a>.</p>
-        <p>Try <a href="#offline-search">offline keyword search</a> or <a href="#portable-search">topic discovery in a portable Bible</a> without an API key. For apps that need to search before downloading a Bible, see the <a href="#worker-search">hosted search proposal for AO Lab</a>.</p>
+        <p>Call <code>client.search</code> with a query to get matching references. Search needs a provider with native search: YouVersion with a public app key, or <a href="#api-bible">API.Bible on your server</a>.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
+
+const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });
+const client = createScriptureClient({ provider });
+const page = await client.search({ query: "hope", pageSize: 3 });
+console.log(page.items.map(hit => hit.passageId)); // ["ROM.15.13", "HEB.11.1", "ROM.12.12"]</textarea>
+        </sensible-code>
+        <p>Replace <code>YOUR_PUBLIC_APP_KEY</code> with a key approved for your site, and confirm the <a href="#youversion-requirements">YouVersion requirements</a> first. A page has this shape. Live results vary.</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{
+  "provider": "youversion",
+  "query": "hope",
+  "kind": "passages",
+  "versionId": "3034",
+  "items": [
+    { "sourceId": "ROM.15.13", "passageId": "ROM.15.13" },
+    { "sourceId": "HEB.11.1", "passageId": "HEB.11.1" },
+    { "sourceId": "ROM.12.12", "passageId": "ROM.12.12" }
+  ],
+  "nextCursor": "…"
+}</textarea>
+        </sensible-code>
+        <p>Search returns references, not Scripture. Pass a hit’s <code>passageId</code> and the page’s <code>versionId</code> to <a href="#data-sdk"><code>getPassage</code></a> for the text and attribution. Pass <code>{ cursor: page.nextCursor }</code> to get the next page until <code>nextCursor</code> is <code>null</code>. Each request counts toward the provider’s quota.</p>
+        <p>Free Use Bible API, fetch.bible and bible-api.com return <code>unsupported</code> without sending a request. Try <a href="#offline-search">offline keyword search</a> or <a href="#portable-search">topic discovery in a portable Bible</a> without an API key. For apps that need to search before downloading a Bible, see the <a href="#worker-search">hosted search proposal for AO Lab</a>.</p>
+        <h2 id="search-try">Try other result kinds and providers</h2>
+        <p>Choose an example to see results, JSON and matching code. Turn on <strong>Live search</strong> to send your own query to YouVersion with your public app key.</p>
         <form id="search-playground" class="demo stack" aria-label="Search playground" autocomplete="off" data-mode="example" data-scripture-inline-ignore>
           <div class="search-heading">
             <a href="/playground/#search" data-search-link>Open Explorer →</a>
@@ -470,7 +515,7 @@ voices.onchange = async () => {
           </div>
         </form>
         <div class="search-heading">
-          <h2>SDK code</h2>
+          <h2>Example code</h2>
           <div id="search-style" class="segmented" role="group" aria-label="SDK interface">
             <button type="button" data-variant="outline" aria-pressed="true">Promise</button>
             <button type="button" data-variant="outline" aria-pressed="false">Effect</button>
@@ -478,16 +523,9 @@ voices.onchange = async () => {
         </div>
         <div id="search-code"></div>
         <details>
-          <summary>Read a passage from a search result</summary>
-          <div class="stack">
-            <p>Call <a href="#data-sdk">getPassage</a> with the page’s <code>versionId</code> and the result’s <code>passageId</code> to get the text and attribution.</p>
-            <p>Results that span chapters have a <code>sourceId</code> and any available reference, but no passage ID.</p>
-          </div>
-        </details>
-        <details>
           <summary>Result types, pagination and provider support</summary>
           <div class="stack">
-            <p>Read <code>page.items</code> for a single result type. Pass <code>page.nextCursor</code> to fetch more when present. TypeScript preserves the item type across pages.</p>
+            <p>Read <code>page.items</code> for a single result type. Pass <code>page.nextCursor</code> to fetch more when present. TypeScript preserves the item type across pages. Results that span chapters have a <code>sourceId</code> and any available reference, but no passage ID.</p>
             <p>YouVersion pages passages, images and videos. Choose <strong>All kinds</strong> for a grouped preview that also includes topics. API.Bible pages keyword matches and returns recognized references in one response.</p>
             <p>Check <code>client.capabilities.search</code> first. By default, Free Use Bible API, fetch.bible and bible-api.com return <code>unsupported</code> without a request. For AO Lab’s Berean Standard Bible, you can opt into <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">experimental local search</a> with your own index.</p>
           </div>
@@ -850,7 +888,7 @@ voices.onchange = async () => {
           <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js">&lt;/script>
 <bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
         </sensible-code>
-        <p>Change <code>passage-id</code> to show another verse, range or chapter. <a href="#passage">Try different layouts</a>.</p>
+        <p>The element loads John 3:16 in the Berean Standard Bible from the Free Use Bible API. It shows the reference, the verse and the translation credit, with a spinner while the text loads. Change <code>passage-id</code> to show another verse, range or chapter. <a href="#passage">Try different layouts</a>.</p>
         <p>This example uses the <a href="/permissions/?translation=bsb#publishers">public-domain Berean Standard Bible</a>. If you switch translations, check what you can publish on your site.</p>
         <p>The script also turns <a href="#references">Bible references</a> into links. To show only the passage, use <a href="#javascript">JavaScript setup</a>.</p>
         <details id="setup">
@@ -866,6 +904,29 @@ voices.onchange = async () => {
 
       <section class="stack" id="reader">
         <h2>Build a Bible reader</h2>
+        <p>Combine a translation picker, a passage input and a passage. Each picker reports an ID, and the passage shows that ID’s text with its credit.</p>
+        <p>Will readers be able to open any chapter? <a href="/permissions/#publishers">Check permission for a full Bible reader</a> before offering a translation. A publisher’s quotation allowance may cover only excerpts.</p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><label for="edition">Translation</label>
+<bible-sdk-version-input id="edition" passage-input-id="reading" value="BSB"></bible-sdk-version-input>
+<label for="reading">Passage</label>
+<bible-sdk-passage-input id="reading" value="JHN.3.16"></bible-sdk-passage-input>
+<bible-sdk-passage passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-passage>
+
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js">&lt;/script>
+<script>
+  const passage = document.querySelector("bible-sdk-passage");
+  document.getElementById("edition").addEventListener("change", (event) => {
+    passage.setAttribute("bible-version-id", event.detail.bibleVersionId);
+  });
+  document.getElementById("reading").addEventListener("change", (event) => {
+    if (event.detail.passageId) passage.setAttribute("passage-id", event.detail.passageId);
+  });
+&lt;/script></textarea>
+        </sensible-code>
+        <p>Type <code>Romans 8:28</code> and press Enter. The passage input’s <code>change</code> event reports <code>{ passageId: "ROM.8.28", label: "Romans 8:28" }</code>. Choose the World English Bible, and the translation picker reports <code>bibleVersionId: "ENGWEBP"</code> with its <code>bibleVersion</code> details. The passage reloads with each new ID.</p>
+        <p><code>passage-input-id</code> lets the <a href="#version-input">translation picker</a> supply the edition’s book names to the <a href="#passage-input">passage input</a>. Scripts without that feature (including 0.15.0) still switch translations, but the input uses English book names.</p>
+        <h2 id="reader-demo">Try the reader</h2>
         <p>Choose a translation or type <strong>Romans 8:28</strong> in Passage and press Enter. Clear the field and press Enter to hide the text. Reset brings back John 3:16 in the Berean Standard Bible.</p>
         <div class="demo">
           <div id="reader-preview" class="stack">
@@ -887,13 +948,15 @@ voices.onchange = async () => {
           </form>
           </template>
         </div>
-        <h2>Copy the whole reader</h2>
-        <p>Will readers be able to open any chapter? <a href="/permissions/#publishers">Check permission for a full Bible reader</a> before offering a translation. A publisher’s quotation allowance may cover only excerpts.</p>
+        <details>
+          <summary>Copy this reader with reset, clearing and screen reader announcements</summary>
+          <div class="stack">
         <p>Paste this into the <code>&lt;body&gt;</code> of an HTML page. It uses the Free Use Bible API and needs no API key or build step. If you already load <code>bible-sdk.js</code>, include it only once, before the setup code.</p>
         <div id="reader-code"></div>
         <p>The form listens for changes to either field. When both have a selection, it shows the <a href="#passage">passage</a> and announces the reference and translation to screen readers. If a translation lacks that passage, the reader keeps your reference and shows an error so you can try another translation.</p>
-        <p>In this demo, <code>passage-input-id</code> lets the <a href="#version-input">translation picker</a> supply book names to the <a href="#passage-input">passage input</a>. Scripts without that feature (including 0.15.0) still switch translations, but the input uses English book names.</p>
         <p><strong>Want two readers?</strong> Duplicate just the form above the scripts. Give the second form a distinct accessible name and unique input IDs. Update its <code>for</code> and <code>passage-input-id</code> attributes to match. Keep both <code>name</code> values unchanged. Each form reads and resets its own fields.</p>
+          </div>
+        </details>
       </section>
 
       <section class="stack" id="switch-providers">
@@ -907,8 +970,12 @@ const scripture = createScriptureClient({ provider: createBibleApiProvider() });
 const passage = await scripture.getPassage({
   versionId: "web", passageId: "JHN.3.16-18",
 });
-console.log(passage.text, passage.attribution, passage.instructions);</textarea>
+console.log(passage.text);
+// "For God so loved the world, that he gave his one and only Son, …"
+console.log(passage.attribution.text);
+// "World English Bible. Public Domain · Source: Bible API"</textarea>
         </sensible-code>
+        <p>The passage has the same fields as one from the Free Use Bible API. The text, credit and <code>instructions</code> now come from the new provider. bible-api.com returns one line per verse and adds instructions such as <code>plain-text-limits</code> and <code>bible-api-hosted-limits</code>. Read them before you display the text.</p>
         <p>Call <code>scripture.listVersions()</code> to find other IDs. Confirm the edition and <a href="#permissions">its permissions</a> before requesting the text.</p>
       </section>
 
@@ -1169,7 +1236,36 @@ scriptureInline({ provider });</textarea>
 
       <section class="stack" id="permissions">
         <h2>Translation usage</h2>
-        <p>Check a translation before fetching Scripture. The same text can have different rules on different services. <a href="/permissions/">Learn when and how to ask for permission.</a></p>
+        <p>Call <code>getUsage</code> to check a translation before fetching Scripture. The same text can have different rules on different services. <a href="/permissions/">Learn when and how to ask for permission.</a></p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const usage = await client.getUsage({ versionId: "BSB" });
+console.log(usage.commercial);
+// { status: "allowed", reason: "The publisher dedicated BSB to the public domain." }</textarea>
+        </sensible-code>
+        <p><code>getUsage</code> reads catalog or edition metadata only. It never retrieves Scripture or checks your private agreements. Use the provider’s own version ID. For the Free Use Bible API’s <code>BSB</code>, it returns a decision for each use, plus credit, reporting and privacy notes:</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{
+  "commercial": { "status": "allowed", "reason": "The publisher dedicated BSB to the public domain." },
+  "offline": { "status": "allowed", "reason": "Download or self-host the translation." },
+  "cache": { "status": "allowed", "reason": "No provider expiry. …" },
+  "ai": {
+    "prompt": { "status": "allowed", "reason": "Use BSB in model context. Rename any altered translation." },
+    "training": { "status": "allowed", "reason": "Free Use Bible API permits model development with this public-domain text." }
+  },
+  "attribution": "Publisher credit is optional. Bible SDK shows the edition and Free Use Bible API source.",
+  "reporting": { "kind": "none", "text": "No view reports required." },
+  "privacy": "Direct requests reveal IP, edition and chapter to the host infrastructure. …",
+  "sources": [{ "label": "Provider terms", "url": "https://bible.helloao.org/docs/terms.html" }, …],
+  "reviewedAt": "2026-12-22"
+}</textarea>
+        </sensible-code>
+        <p>The result also names the <code>provider</code> and <code>version</code>. Read each decision’s <code>reason</code> with its <code>status</code>. Respect the scope of <code>allowed</code>, meet all <code>conditional</code> requirements and stop for <code>prohibited</code>. Both <code>unknown</code> and <code>conflicting</code> require review. Missing information never grants permission.</p>
+        <p>The <a href="#advanced-effect">Effect client</a> returns the same <code>VersionUsage</code> lazily. Custom providers without guidance return <code>unsupported</code>. A capability means the SDK can perform an operation. A passage’s <code>cache.expiresAt</code> tells you when to refresh it. Neither grants rights.</p>
+        <h2 id="usage-compare">Compare translations and providers</h2>
+        <p>Choose a provider and translation to see the same guidance without writing code.</p>
         <div class="stack" id="usage-check" data-scripture-inline-ignore>
           <div id="usage-fields">
             <div><label for="usage-provider">Provider</label>
@@ -1184,19 +1280,6 @@ scriptureInline({ provider });</textarea>
           <p role="status" id="usage-status"></p>
           <div id="usage-result" class="stack"></div>
         </div>
-        <h2>Check in code</h2>
-        <p>Use the selected provider’s version ID. This example uses the Free Use Bible API. <code>getUsage</code> reads catalog or edition metadata only. It never checks your private agreements.</p>
-        <sensible-code language="js" data-wrap="true">
-          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
-
-const client = createScriptureClient();
-const usage = await client.getUsage({ versionId: "BSB" });
-console.log(usage.commercial, usage.offline, usage.cache);
-console.log(usage.attribution, usage.reporting, usage.privacy);
-console.log(usage.ai.prompt, usage.ai.training, usage.sources);</textarea>
-        </sensible-code>
-        <p>Each decision has a <code>status</code> and <code>reason</code>. Read the scope of <code>allowed</code>, meet all <code>conditional</code> requirements and stop for <code>prohibited</code>. Both <code>unknown</code> and <code>conflicting</code> require review. Missing information never grants permission.</p>
-        <p>The <a href="#advanced-effect">Effect client</a> returns the same <code>VersionUsage</code> lazily. Custom providers without guidance return <code>unsupported</code>. A capability means the SDK can perform an operation. A passage’s <code>cache.expiresAt</code> tells you when to refresh it. Neither grants rights.</p>
         <h2>Before you publish</h2>
         <ol class="stack">
           <li>Before fetching text, check the <a href="#providers">provider’s terms</a> and edition license for your audience, countries, commercial use and redistribution. Service limits can apply even to public-domain text. If your use falls outside the terms, <a href="/permissions/#ask">see a sample permission request</a>.</li>
@@ -1261,10 +1344,11 @@ console.log(usage.cache, usage.commercial, usage.sources);</textarea>
 
 const scripture = createScriptureClient();
 const daily = await scripture.getVerseOfTheDay();
-console.log(daily.date, daily.passage.reference);
-console.log(daily.passage.text);
+console.log(daily.date, daily.passage.reference); // "2026-12-25" "Isaiah 9:6"
+console.log(daily.passage.text);                  // "For unto us a child is born, …"
 console.log(daily.passage.attribution.text);</textarea>
         </sensible-code>
+        <p>The comments show what it returned for December 25, 2026. <code>daily.passage</code> is the same <a href="#passage-data">passage data</a> that <code>getPassage</code> returns, with its credit. <code>daily.calendarSource</code> names the calendar, here <code>{ provider: "helloao", sourceUrl: "https://bible.helloao.org/api/d/verse-of-the-day/verses.json" }</code>.</p>
         <p>Today means the local date where the code runs. On a server, pass the reader’s date as <code>YYYY-MM-DD</code>. Invalid dates return <code>invalid_reference</code>.</p>
         <p>Free Use Bible API and YouVersion have their own calendars. For fetch.bible, bible-api.com or API.Bible, choose the Free Use Bible API calendar explicitly.</p>
         <details>
@@ -1285,7 +1369,7 @@ console.log(daily.passage.attribution.text);</textarea>
           <summary>Check calendar support and display the passage</summary>
           <div class="stack">
             <p>Check <code>scripture.capabilities.verseOfTheDay</code>. If false, the default <code>calendarSource: "provider"</code> returns <code>unsupported</code> without a request. <a href="https://developers.youversion.com/api/verse-of-the-days">YouVersion</a> accepts only dates in the current year.</p>
-            <p><code>daily.calendarSource</code> gives the calendar’s provider and source URL. <code>daily.passage</code> holds the <a href="#passage-data">passage data</a>. Set the <a href="#passage">passage component’s</a> <code>passage-id</code> to <code>daily.passage.passageId</code> with the same provider and version.</p>
+            <p>Set the <a href="#passage">passage component’s</a> <code>passage-id</code> to <code>daily.passage.passageId</code> with the same provider and version.</p>
             <p>Custom providers can implement <code>getVerseOfTheDay(date)</code> as an Effect returning <code>{ passageId, sourceUrl }</code>. See <a href="#advanced-effect">custom data providers</a>.</p>
           </div>
         </details>
@@ -1293,9 +1377,9 @@ console.log(daily.passage.attribution.text);</textarea>
 
       <section class="stack" id="data-reference">
         <h2>Data reference</h2>
+        <p>Pass <code>getPassage</code> an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>). The returned <a href="#passage-data">passage fields</a> are listed below.</p>
         <p>For audio Bibles, see the <a href="#audio-data">recording and playback fields</a> or <a href="#audio">play a chapter</a>.</p>
         <p>Before requesting a passage, call <a href="#permissions"><code>client.getUsage({ versionId })</code></a> for edition guidance. Omit the ID to check the provider’s default. <code>usage.cache.refreshWithinDays</code> describes a contractual refresh interval when known. If <code>followResponseHeaders</code> is true, check each response. Missing limits do not mean unlimited storage.</p>
-        <p>Use an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>).</p>
         <p>All five built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
         <p>Free Use Bible API and bible-api.com load each uncached chapter (<code>source.urls</code> lists them in order; <code>source.url</code> points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching <code>verseCount</code> for cross-chapter requests.</p>
         <p>Valid empty verses stay empty. Missing chapters, missing endpoints, conflicting credits or detected truncation fail the entire request. The SDK rejects spans over 150 chapters with <code>unsupported</code> before loading data. The passage input still accepts only single-chapter references.</p>
@@ -1440,8 +1524,14 @@ const passage = await Effect.runPromise(program);</textarea>
 
       <section class="stack" id="references">
         <h2>Bible references</h2>
-        <p>Try a reference below. In a Scripture card, open the heading on route.bible or use <a href="#share">Share</a> to copy a link or make a QR code.</p>
-        <p><a href="/customize/">Customize Scripture cards →</a> Try colors, type and layouts in a sample sermon, then copy the embed.</p>
+        <p>Load the script once. It finds Bible references in your page text and turns each one into a link that opens a Scripture card. No API key required.</p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><p>Read John 3:16 and Rom 8:28-30 together.</p>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js">&lt;/script></textarea>
+        </sensible-code>
+        <p>“John 3:16” and “Rom 8:28-30” become links. Selecting one opens a card with the passage and its credit from the Free Use Bible API. The script skips links, form fields and code, and also links references in content you add later.</p>
+        <h2 id="references-try">Try click, hover and link modes</h2>
+        <p>Select a reference below. In a Scripture card, open the heading on route.bible or use <a href="#share">Share</a> to copy a link or make a QR code. <a href="/customize/">Customize Scripture cards →</a> to try colors, type and layouts in a sample sermon, then copy the embed.</p>
         <div class="demo stack">
           <div id="references-demo">
           <p>
@@ -1471,7 +1561,7 @@ const passage = await Effect.runPromise(program);</textarea>
 &gt;&lt;/script&gt;</textarea>
         </sensible-code></div>
         <details id="reference-links">
-          <summary>Control which references get linked</summary>
+          <summary>Control which references get linked, or find them in a string</summary>
           <div class="stack">
             <h3>Skip a section</h3>
             <p>The embed scans the whole page. Add <code>data-scripture-inline-ignore</code> to a sidebar or any other element to leave its contents alone, including text added later.</p>
@@ -1480,7 +1570,16 @@ const passage = await Effect.runPromise(program);</textarea>
 &lt;/aside&gt;</textarea></sensible-code>
             <p>The reference finder already skips links, form fields, <code>code</code>, <code>pre</code> and notes inside <a href="#interleaf"><code>interleaf-passage</code></a>.</p>
             <h3>Scan only selected areas</h3>
-            <p>If you use the npm package, run this instead of the embed script after the page loads. Replace the selectors with the areas you want to scan.</p>
+            <p>If you use the npm package, call <code>scriptureInline</code> instead of loading the embed script. Pass the element to scan as <code>root</code>.</p>
+            <sensible-code language="js" data-wrap="true"><textarea readonly>import { scriptureInline } from "@faith-tools/bible-sdk";
+
+const finder = scriptureInline({ root: document.querySelector(".post-body") });
+// { links, setTheme, stop }</textarea></sensible-code>
+            <p>The finder also scans content added inside <code>root</code> later. <code>finder.links</code> holds the links it created, <code>finder.setTheme("dark")</code> changes the card palette and <code>finder.stop()</code> closes any open card, removes its listeners and restores the plain text.</p>
+            <details>
+              <summary>Start and replace finders for several areas</summary>
+              <div class="stack">
+            <p>Replace the selectors with the areas you want to scan. Only the outermost matching area needs a finder. For a new, separate area, call <code>startArea</code> after inserting it.</p>
             <sensible-code language="js" data-wrap="true"><textarea readonly>import { scriptureInline } from "@faith-tools/bible-sdk";
 
 const areas = ".post-body, .sermon-notes";
@@ -1492,13 +1591,22 @@ function startArea(root) {
 }
 
 document.querySelectorAll(areas).forEach(startArea);</textarea></sensible-code>
-            <p>Only the outermost matching area needs a finder. It also scans content added inside it, including nested sermon notes. For a new, separate area, call <code>startArea</code> after inserting it.</p>
-            <p>If you replace an entire area, stop its finder first to close any open card and remove its listeners. Use this function with the old element and its replacement:</p>
+            <p>If you replace an entire area, stop its finder first. Use this function with the old element and its replacement:</p>
             <sensible-code language="js" data-wrap="true"><textarea readonly>function replaceArea(oldArea, newArea) {
   finders.get(oldArea)?.stop();
   oldArea.replaceWith(newArea);
   startArea(newArea);
 }</textarea></sensible-code>
+              </div>
+            </details>
+            <h3>Find references without changing the page</h3>
+            <p><code>findReferences</code> returns each reference in a string with its position and passage ID. It doesn’t touch the DOM or request Scripture.</p>
+            <sensible-code language="js" data-wrap="true"><textarea readonly>import { findReferences } from "@faith-tools/bible-sdk";
+
+const found = findReferences("Read John 3:16 and Rom 8:28-30 together.");
+console.log(found.map(({ text, passage }) => [text, passage.canonical]));
+// [["John 3:16", "JHN.3.16"], ["Rom 8:28-30", "ROM.8.28-30"]]</textarea></sensible-code>
+            <p>Each result also has <code>start</code> and <code>end</code> offsets in the string and a parsed <code>passage</code> with its start, end and <code>rangeType</code>. Pass <code>passage.canonical</code> to <a href="#data-sdk"><code>getPassage</code></a> or a passage’s <code>passage-id</code>.</p>
             <h3>Style reference links in one area</h3>
             <p>Every reference link gets the <code>scripture-inline-ref</code> class. This CSS changes the color only inside posts. References elsewhere still get linked.</p>
             <sensible-code language="css" data-wrap="true"><textarea readonly>.post-body a.scripture-inline-ref {
@@ -1569,6 +1677,22 @@ scripture-card {
 
       <section class="stack" id="passage">
         <h2>Passage</h2>
+        <p>Set <code>passage-id</code> to show a verse, range or chapter with its translation credit. Load <code>bible-sdk.js</code> or call <code>defineScripturePassage()</code> once first.</p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
+        </sensible-code>
+        <p>The element shows John 3:16 in the Berean Standard Bible with the Free Use Bible API credit below it. When the text renders, it fires <code>scripture-load</code> with this <code>detail</code>:</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{
+  "provider": "helloao",
+  "bibleVersionId": "BSB",
+  "passageId": "JHN.3.16",
+  "bibleVersion": { "id": "BSB", "abbreviation": "BSB", "title": "Berean Standard Bible" },
+  "reference": "John 3:16"
+}</textarea>
+        </sensible-code>
+        <p>If the text can’t load, it fires <code>scripture-error</code> and shows a message in place of the text. Use <code>bible-version-id</code> for another translation and the attributes below for layout.</p>
+        <h2 id="passage-layouts">Try layouts and typography</h2>
         <p>Choose a passage and translation, then adjust the layout. The code updates as you go and the attribution stays with the text.</p>
         <p>Want a Listen button? <a href="#audio-passage">Connect your own audio player</a> after the passage loads.</p>
         <div class="demo stack">
@@ -1708,7 +1832,13 @@ scripture-card {
 
       <section class="stack" id="share">
         <h2>Share a passage</h2>
-        <p>Choose a passage, then open Share to copy the reference, copy a link or download a QR code for a slide. On supported devices you can also use the system share sheet.</p>
+        <p>Add a Share button for a passage. Readers can copy the reference or a route.bible link, download a QR code or use the system share sheet where available.</p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><bible-sdk-share passage-id="JHN.3.16"></bible-sdk-share></textarea>
+        </sensible-code>
+        <p>For John 3:16 the link is <code>https://route.bible/jhn.3.16</code>. The SDK builds links and QR codes locally. No Bible provider or API key is required. The browser script registers the element. With a bundler, call <code>defineShare()</code> from <code>@faith-tools/bible-sdk</code>.</p>
+        <h2 id="share-input">Share what the reader picks</h2>
+        <p>Set <code>passage-input-id</code> to follow a <a href="#passage-input">passage input</a>. Choose a passage, then open Share. With a bundler, also call <code>definePassageInput()</code>.</p>
         <div class="demo stack">
           <div>
             <label for="share-passage">Passage</label>
@@ -1716,12 +1846,11 @@ scripture-card {
           </div>
           <bible-sdk-share id="share-demo" passage-input-id="share-passage"><!--ssg:Share--></bible-sdk-share>
         </div>
-        <p>The SDK builds links and QR codes locally. No Bible provider or API key is required. Opening <a href="https://route.bible/rom.8.28-30" rel="noreferrer" target="_blank">route.bible/rom.8.28-30</a> sends the passage to route.bible. The link leaves the translation up to the reader and includes no Scripture text or credentials.</p>
         <sensible-code language="html" data-wrap="true">
           <textarea readonly><bible-sdk-passage-input id="pick" value="ROM.8.28-30"></bible-sdk-passage-input>
 <bible-sdk-share passage-input-id="pick"></bible-sdk-share></textarea>
         </sensible-code>
-        <p>For a fixed passage, use <code>&lt;bible-sdk-share passage-id="JHN.3.16"&gt;&lt;/bible-sdk-share&gt;</code>. The browser script registers both components. With a bundler, call <code>defineShare()</code> and, for the linked field, <code>definePassageInput()</code> from <code>@faith-tools/bible-sdk</code>.</p>
+        <p>Opening <a href="https://route.bible/rom.8.28-30" rel="noreferrer" target="_blank">route.bible/rom.8.28-30</a> sends the passage to route.bible. The link leaves the translation up to the reader and includes no Scripture text or credentials.</p>
         <div class="table-scroll">
           <table>
             <thead><tr><th scope="col">Attribute</th><th scope="col">Default</th><th scope="col">Purpose</th></tr></thead>
@@ -1738,7 +1867,20 @@ scripture-card {
 
       <section class="stack" id="passage-input">
         <h2>Passage input</h2>
-        <p>Type “Romans 8” to find a chapter or “Ps 119:” to browse verses. The form submits the passage ID.</p>
+        <p>Add the field to a form. It turns a typed reference into a USFM passage ID, with suggestions for books, chapters and verses.</p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><form>
+  <label for="passage">Passage</label>
+  <bible-sdk-passage-input id="passage" name="passage"></bible-sdk-passage-input>
+</form></textarea>
+        </sensible-code>
+        <p>Type <code>Romans 8:28</code> and press Enter. The form submits <code>passage=ROM.8.28</code>, <code>input.value</code> becomes <code>"ROM.8.28"</code>, and the element fires <code>change</code> with this <code>detail</code>:</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{ "passageId": "ROM.8.28", "label": "Romans 8:28" }</textarea>
+        </sensible-code>
+        <p>Clearing the field fires <code>change</code> with an empty <code>passageId</code>. Load <code>bible-sdk.js</code> or call <code>definePassageInput()</code> once first. To show the chosen passage, <a href="#reader">connect it to a passage</a>.</p>
+        <h2 id="passage-input-try">Try the passage input</h2>
+        <p>Type “Romans 8” to find a chapter or “Ps 119:” to browse verses.</p>
         <div class="demo stack">
           <div>
             <label for="input-demo">Passage</label>
@@ -1789,7 +1931,22 @@ scripture-card {
 
       <section class="stack" id="version-input">
         <h2>Translation picker</h2>
-        <p>Search by name or abbreviation, or filter by language. Choose a translation to update the version ID. <a href="/permissions/#publishers">Can I use this translation in my app?</a></p>
+        <p>Add the field to let readers choose from the provider’s translations. It reports the selected version ID. <a href="/permissions/#publishers">Can I use this translation in my app?</a></p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><label for="translation">Translation</label>
+<bible-sdk-version-input id="translation" name="translation" value="BSB"></bible-sdk-version-input></textarea>
+        </sensible-code>
+        <p>The field loads the Free Use Bible API catalog and starts on the Berean Standard Bible. Choose the World English Bible, and the form submits <code>translation=ENGWEBP</code>. The element fires <code>change</code> with this <code>detail</code>:</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{
+  "provider": "helloao",
+  "bibleVersionId": "ENGWEBP",
+  "bibleVersion": { "id": "ENGWEBP", "abbreviation": "WEB", "title": "World English Bible", "language": "en", "languageName": "English" }
+}</textarea>
+        </sensible-code>
+        <p>Load <code>bible-sdk.js</code> or call <code>defineVersionInput()</code> once first. Pass <code>bibleVersionId</code> to a passage’s <code>bible-version-id</code> or to <a href="#data-sdk"><code>getPassage</code></a> with the same provider. <a href="#reader">See the reader example</a>.</p>
+        <h2 id="version-input-try">Try the translation picker</h2>
+        <p>Search by name or abbreviation, or filter by language.</p>
         <div class="demo stack">
           <div>
             <label for="version-demo">Translation</label>
@@ -1830,12 +1987,6 @@ scripture-card {
         </table>
         </div>
         <p>The <code>value</code> property reads or sets the selected ID. <code>bibleVersion</code> has <code>id</code>, <code>abbreviation</code>, <code>title</code>, and optional <code>language</code> and <code>languageName</code>. An unavailable ID clears the field and marks it invalid. IDs belong to one provider, not a universal catalog. Free Use Bible API's <code>BSB</code> and YouVersion's <code>3034</code> both name the Berean Standard Bible, but matching names or abbreviations do not guarantee identical editions.</p>
-        <sensible-code language="js" data-wrap="true">
-          <textarea readonly>// Connect a picker and passage using the same provider.
-document.querySelector("bible-sdk-version-input").addEventListener("change", (event) => {
-  document.querySelector("bible-sdk-passage").setAttribute("bible-version-id", event.detail.bibleVersionId);
-});</textarea>
-        </sensible-code>
         <p>The field uses the same page style tokens as the passage input. Its parts are <code>language</code>, <code>input</code>, <code>listbox</code>, <code>option</code>, <code>status</code>, and <code>retry</code>.</p>
           </div>
         </details>
@@ -1849,6 +2000,7 @@ document.querySelector("bible-sdk-version-input").addEventListener("change", (ev
 
 defineScripturePassage();</textarea>
         </sensible-code>
+        <p>After this call, every <code>&lt;bible-sdk-passage passage-id="JHN.3.16"&gt;</code> on the page loads and shows its passage. Unlike the browser script, it leaves references in your text as plain text.</p>
         <details>
           <summary>Add both inputs and find references in an article</summary>
           <div class="stack">
@@ -1898,6 +2050,7 @@ scriptureInline({
 import { listBibleVersions } from "@faith-tools/bible-sdk";
 
 const versions = await listBibleVersions(); // Uses the page's provider, or the Free Use Bible API
+// [{ id: "AAB", … }, …, { id: "BSB", abbreviation: "BSB", title: "Berean Standard Bible", language: "en", languageName: "English" }, …]
 const english = versions.filter((version) => version.language === "en");</textarea>
         </sensible-code>
           </div>
@@ -1914,9 +2067,10 @@ import { createScriptureClient } from "@faith-tools/bible-sdk/data/effect";
 const scripture = createScriptureClient();
 const reading = scripture.getPassage({ passageId: "JHN.3.16-18" });
 const passage = await Effect.runPromise(reading);
-console.log(passage.text, passage.attribution.text);</textarea>
+console.log(passage.reference); // "John 3:16-18"
+console.log(passage.attribution.text);</textarea>
         </sensible-code>
-        <p>The request starts when you run the Effect. Handle expected failures with <code>Effect.catchTag("ScriptureError", ...)</code> before running it.</p>
+        <p><code>reading</code> is a lazy Effect. Running it returns the same passage data as the <a href="#data-sdk">Promise client</a>, with text and attribution. The request starts when you run the Effect. Handle expected failures with <code>Effect.catchTag("ScriptureError", ...)</code> before running it.</p>
         <p>See <a href="#advanced-effect">Layers and custom providers</a> or <a href="#request-policy">errors and retries</a>.</p>
       </section>
 
