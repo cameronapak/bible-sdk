@@ -265,13 +265,10 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
 .audio-options small { font-size: .8125rem; font-weight: 400; color: var(--sub); }
 .audio-options button:hover, .audio-options button[aria-pressed=true] { background: var(--muted); border-color: currentColor; }
 .audio-options button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
-.audio-actions { display: flex; gap: .75rem; }
-.audio-actions button { min-height: 44px; }
 @media (width < 46rem) {
   .audio-options { grid-template-columns: 1fr; }
   .audio-options button { flex-direction: row; justify-content: space-between; align-items: center; padding: .75rem; min-height: 44px; }
   .audio-options small { text-align: right; }
-  #audio-providers .segmented button { padding-inline: .5rem; }
 }
 #custom-passage {
   --scripture-muted: var(--muted-foreground);

@@ -29,10 +29,8 @@ const page = document.querySelector("main > section");
 const showTarget = () => {
   const target = document.getElementById(location.hash.slice(1));
   if (!page.contains(target)) return;
-  if (target.matches("[data-provider]")) {
-    page.querySelector(`.audio-options button[value="${target.dataset.provider}"]`).click();
-    page.querySelector('.segmented button[value="recordings"]').click();
-  }
+  const provider = target.closest("#audio-providers [data-provider]");
+  if (provider) page.querySelector(`.audio-options button[value="${provider.dataset.provider}"]`).click();
   for (let parent = target.closest("details"); parent; parent = parent.parentElement.closest("details")) parent.open = true;
   target.scrollIntoView({ block: "start" });
   target.querySelector(":scope > summary")?.focus({ preventScroll: true });
@@ -43,31 +41,13 @@ switch (page.id) {
   case "audio": {
     const guide = document.getElementById("audio-providers");
     const providers = guide.querySelectorAll(".audio-options button");
-    const steps = guide.querySelectorAll(".segmented button");
-    const [back, next] = guide.querySelectorAll(".audio-actions button");
     function selectProvider(button) {
       for (const option of providers) option.setAttribute("aria-pressed", String(option === button));
       for (const panel of guide.querySelectorAll("[data-provider]")) panel.hidden = panel.dataset.provider !== button.value;
     }
-    function selectStep(index, focus = true) {
-      const step = steps[index];
-      for (const option of steps) option.setAttribute("aria-pressed", String(option === step));
-      for (const panel of guide.querySelectorAll("[data-step]")) panel.hidden = panel.dataset.step !== step.value;
-      back.disabled = index === 0;
-      next.hidden = index === steps.length - 1;
-      next.textContent = index === 0 ? "Next: Find audio" : "Next: Play";
-      back.onclick = () => selectStep(index - 1);
-      next.onclick = () => selectStep(index + 1);
-      if (focus) {
-        step.focus({ preventScroll: true });
-        if (step.getBoundingClientRect().top < 80) guide.scrollIntoView();
-      }
-    }
     providers.forEach(button => button.onclick = () => selectProvider(button));
-    steps.forEach((button, index) => button.onclick = () => selectStep(index));
     selectProvider(providers[0]);
-    selectStep(0, false);
-    for (const controls of guide.querySelectorAll(":scope > [hidden]:not([data-step])")) controls.hidden = false;
+    document.getElementById("audio-choices").hidden = false;
     import("./audio.js");
     break;
   }

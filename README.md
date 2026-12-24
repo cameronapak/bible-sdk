@@ -53,9 +53,9 @@ Combine a translation picker, a passage input and a passage. Each picker reports
 </script>
 ```
 
-Typing `Romans 8:28` reports `passageId: "ROM.8.28"`. Choosing the World English Bible reports `bibleVersionId: "ENGWEBP"`.
+Replacing `John 3:16` with `Romans 8:28` and pressing Enter reports `passageId: "ROM.8.28"`. Choosing the World English Bible reports `bibleVersionId: "ENGWEBP"`.
 
-In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with the Free Use Bible API**. Type `Romans 8:28` in **Passage** and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
+In the [Bible reader demo](https://bible-sdk.com/docs/reader/), choose **Open reader with the Free Use Bible API**. In **Passage**, replace `John 3:16` with `Romans 8:28` and press Enter. Pick another translation to read the same verse, or choose **Reset** to return to John 3:16 in the BSB.
 
 The [passage input](https://bible-sdk.com/docs/passage-input/) turns a reference into a passage ID. The [translation picker](https://bible-sdk.com/docs/version-input/) supplies the edition’s book names. [Copy the complete reader](https://bible-sdk.com/docs/reader/) to connect both fields to an embedded passage.
 
@@ -301,23 +301,27 @@ import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 const client = createScriptureClient();
 const ref = { versionId: "BSB", passageId: "JHN.3" };
 
-const recordings = await client.listRecordings(ref);
-console.log(recordings.map(recording => recording.title));
-
-const [first] = recordings;
+const [first] = await client.listRecordings(ref);
 if (first) {
-  const { scope, delivery } = await client.getAudio({
+  const audio = await client.getAudio({
     ...ref, recordingId: first.recordingId,
   });
-  console.log(JSON.stringify({ scope, delivery }, null, 2));
+  const { title, copyright, scope, delivery } = audio;
+  console.log(JSON.stringify({
+    title, copyright: copyright ?? null, scope, delivery,
+  }, null, 2));
+} else {
+  console.log("No recording available.");
 }
 ```
 
-Run `node audio.mjs`. The script prints the narrator names and the first recording’s playback details. Look for `JHN.3` in `scope.passageId` and the MP3 URL in `delivery.sources`. Your app plays the audio. [Listen to John 3 and copy the browser demo](https://bible-sdk.com/docs/audio/#audio-player).
+Run `node audio.mjs`. Look for `JHN.3` in `scope.passageId` and the MP3 URL in `delivery.sources`. Your app plays the audio. [Listen to John 3 and copy the browser demo](https://bible-sdk.com/docs/audio/#audio-player).
+
+**Credit the recording and the translation.** Display the full `audio.copyright` notice beside the player and keep the translation attribution and links with the passage. The example prints `null` if the recording has no notice. A narrator ID doesn’t replace a copyright notice, and a missing notice doesn’t grant permission.
 
 [Compare setup, recording discovery and playback by provider](https://bible-sdk.com/docs/audio/#audio-providers). Check `client.capabilities.audio` before offering audio. YouVersion needs a public app key and permission for browser use. API.Bible needs licensed delivery and a private key on your server. The fetch.bible and bible-api.com adapters don’t support audio. Check recording rights separately, including streaming and offline use.
 
-**A verse request can return a whole chapter.** Check `scope.kind` before you label the player. For example, in December 2026, requesting `JHN.3.16` with the `david` recording returned a chapter in `BSB` and a timed clip in the Accessible Ancients Bible (`AAB`). [Compare playback in both translations](https://bible-sdk.com/docs/audio/#audio-passage) or see the [audio API reference](https://bible-sdk.com/docs/data-reference/#audio-data).
+**A verse request can return a whole chapter.** Recordings and verse timings vary. Check `scope.kind` before you label the player. [Compare John 3:16 in two translations](https://bible-sdk.com/docs/audio/#audio-passage) or see the [audio API reference](https://bible-sdk.com/docs/data-reference/#audio-data).
 
 <details>
 <summary>Passage components, verse clips and server delivery</summary>
@@ -427,7 +431,8 @@ const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KE
 const client = createScriptureClient({ provider });
 const page = await client.search({ query: "hope", pageSize: 3 });
 console.log(page.items);
-// [{ sourceId: "ROM.15.13", passageId: "ROM.15.13" }, { sourceId: "HEB.11.1", passageId: "HEB.11.1" }, …]
+// Example only: [{ sourceId: "ROM.15.13", passageId: "ROM.15.13" }, …]
+console.log(page.feedback); // Optional, for example { resolvedIntent: "topical" }
 ```
 
 The comment shows the shape of a page. Live results vary. `page` also has `versionId` and `nextCursor`. Search returns references, not Scripture text. For a hit with a `passageId`, call `client.getPassage({ versionId: page.versionId, passageId: hit.passageId })`. Each request counts toward the provider's quota.

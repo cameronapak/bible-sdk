@@ -218,7 +218,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <p>New to Bible SDK? <a href="#audio-player">Listen to John 3 without a key</a> or compare the same chapter across providers below.</p>
         <div id="audio-providers" class="stack">
           <h2>Compare audio providers</h2>
-          <p>Choose a provider. Switch at any step to compare the same task. These examples run in Node.js. You don’t need to enter credentials on this page.</p>
+          <p>Choose a provider to see its Node.js example and output for John 3. Your app plays the recording. Check the recording license separately from the translation license.</p>
           <div id="audio-choices" hidden>
             <div class="audio-options" role="group" aria-label="Audio provider">
               <button type="button" value="ao" aria-pressed="true">Free Use Bible API<small>No key · MP3</small></button>
@@ -227,13 +227,9 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
             </div>
           </div>
           <p><strong>No audio:</strong> The fetch.bible and bible-api.com adapters return <code>false</code> for <code>client.capabilities.audio</code>.</p>
-          <div class="segmented" role="group" aria-label="Audio guide step" hidden>
-            <button type="button" value="setup" aria-pressed="true">1. Set up</button>
-            <button type="button" value="recordings" aria-pressed="false">2. Find audio</button>
-            <button type="button" value="playback" aria-pressed="false">3. Play</button>
-          </div>
-          <div data-step="setup" class="stack">
-            <h3>Set up your provider</h3>
+          <nav aria-label="Audio guide steps"><a href="#audio-setup">1. Set up</a> · <a href="#audio-find">2. Find audio</a> · <a href="#audio-play">3. Play and credit</a></nav>
+          <div class="stack">
+            <h3 id="audio-setup">1. Set up your provider</h3>
             <p data-provider="ao">The <a href="#ao-lab">Free Use Bible API</a> is the default. You don’t need an account or API key. Use <code>BSB</code> for the Berean Standard Bible.</p>
             <p data-provider="yv">Get a public app key from <a href="https://platform.youversion.com/">YouVersion Platform</a>. Set <code>YVP_PUBLIC_APP_KEY</code> in your Node.js environment. Both API calls require the key. Before using it in a browser, check your <a href="#youversion-requirements">YouVersion agreement</a>.</p>
             <p data-provider="api"><strong>Run this example only on your server.</strong> Confirm <a href="#api-bible">API.Bible audio access</a> for your translation. Set <code>API_DOT_BIBLE_API_KEY</code> to your private key and <code>API_BIBLE_VERSION_ID</code> to your licensed text edition ID. Never put the key in browser code.</p>
@@ -242,32 +238,16 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
               <textarea readonly>npm install @faith-tools/bible-sdk</textarea>
             </sensible-code>
           </div>
-          <div data-step="recordings" class="stack">
-            <h3>Find a recording of John 3</h3>
-            <p>Save the example as <code>audio.mjs</code>. Use the same provider and translation as your text. Pass a <code>recordingId</code> from <code>listRecordings</code> to <code>getAudio</code>.</p>
+          <div class="stack">
+            <h3 id="audio-find">2. Find a recording of John 3</h3>
+            <p>Save the code as <code>audio.mjs</code> and run <code>node audio.mjs</code>. Pass a <code>recordingId</code> from <code>listRecordings</code> to <code>getAudio</code> with the same translation and passage.</p>
             <div data-provider="ao" id="audio-api" class="stack">
-              <p>Audio varies by translation. In December 2026, the Free Use Bible API listed <code>david</code>, <code>hays</code> and <code>souer</code> for John 3 in <code>BSB</code> and no recordings in <code>ENGWEBP</code>.</p>
-            </div>
-            <div data-provider="yv" id="audio-yv" class="stack">
-              <p>Use your YouVersion public app key from step 1. Replace <code>3034</code> with a YouVersion version ID if you want another translation. A listed recording might not include John 3.</p>
-            </div>
-            <div data-provider="api" id="audio-private" class="stack">
-              <p>Run this on your server with the environment variables from step 1. API.Bible lists only recordings linked to the edition and available to your key.</p>
-            </div>
-            <p>Run the example from the directory where you saved the file:</p>
-            <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
-              <textarea readonly>node audio.mjs</textarea>
-            </sensible-code>
-            <p>Look for the recording titles followed by the playback details for the first recording.</p>
-            <p>If you see <code>[]</code>, the provider found no matching recordings. If <code>getAudio</code> fails with <code>unavailable</code>, try another narrator or keep the text visible without a player.</p>
-          </div>
-          <div data-step="playback" class="stack">
-            <h3>Use the playback details</h3>
-            <p>Check <code>scope</code> to see which chapter, section or verse clip to play. Your app handles playback and shows the recording credit alongside the translation attribution.</p>
-            <div data-provider="ao" class="stack">
-              <p>For the Free Use Bible API, pass the MP3 URL from <code>delivery.sources</code> to your player unchanged, without API headers. Here’s the first result for John 3 in the BSB:</p>
+              <div id="ao-call"></div>
+              <p>Example output for the Free Use Bible API. The first narrator and URL can change.</p>
               <sensible-code language="json" data-wrap="true">
                 <textarea readonly>{
+  "title": "david",
+  "copyright": null,
   "scope": { "kind": "chapter", "passageId": "JHN.3" },
   "delivery": {
     "kind": "stream",
@@ -278,6 +258,44 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
   }
 }</textarea>
               </sensible-code>
+            </div>
+            <div data-provider="yv" id="audio-yv" class="stack">
+              <p>Use your YouVersion public app key from step 1. Version <code>3034</code> is the Berean Standard Bible.</p>
+              <div id="yv-call"></div>
+              <p>Example output for YouVersion. The script prints formats instead of media URLs. Keep the complete notice, including both the text and narration credits.</p>
+              <sensible-code language="json" data-wrap="true">
+                <textarea readonly>{
+  "title": "Berean Standard Audio Bible - (Non-drama)",
+  "copyright": "The Holy Bible, Berean Standard Bible, BSB is produced in cooperation with Bible Hub, Discovery Bible, OpenBible.com, and the Berean Bible Translation Committee. This text of God's Word has been dedicated to the public domain.\nThe Holy Bible, Berean Standard Audio Bible, BSB is produced in cooperation with Bible Hub, Discovery Bible, OpenBible.com, the Berean Bible Translation Committee, and Barry Hays. This audio narration of God's Word has been dedicated to the public domain.",
+  "scope": { "kind": "chapter", "passageId": "JHN.3" },
+  "kind": "stream",
+  "formats": ["hls", "mp3"]
+}</textarea>
+              </sensible-code>
+            </div>
+            <div data-provider="api" id="audio-private" class="stack">
+              <p>Run this on your server with the environment variables from step 1. API.Bible lists only recordings linked to the edition and available to your key.</p>
+              <div id="private-call"></div>
+              <p>Example output for API.Bible edition <code>9879dbb7cfe39e4d-04</code>. Expiration varies. The script omits the private acquisition URL and reporting token.</p>
+              <sensible-code language="json" data-wrap="true">
+                <textarea readonly>{
+  "title": "English - World English Bible 2013 (Drama NT)",
+  "copyright": "℗ 2013 Hosanna",
+  "scope": { "kind": "chapter", "passageId": "JHN.3" },
+  "kind": "server",
+  "expiresAt": 1798080763000,
+  "reportingKind": "api-bible-fums"
+}</textarea>
+              </sensible-code>
+            </div>
+            <p>Recordings vary by translation and chapter. An empty list means no match. A listed recording can still lack John 3. If <code>getAudio</code> fails with <code>unavailable</code>, try another narrator or keep the text visible without a player.</p>
+          </div>
+          <div class="stack">
+            <h3 id="audio-play">3. Play and credit the recording</h3>
+            <p>Label the player with the chapter, section or clip in <code>scope</code>. Display the full <code>audio.copyright</code> as text beside the player and keep the <a href="#attribution">translation attribution and links</a> with the passage. Use the notice from each response, never the example above.</p>
+            <p>The examples print <code>null</code> for a missing notice. That doesn’t grant permission. Confirm the required credit and rights for streaming, downloads or offline use with the rights holder before publishing.</p>
+            <div data-provider="ao" class="stack">
+              <p>For the Free Use Bible API, pass the MP3 URL from <code>delivery.sources</code> to your player unchanged, without API headers.</p>
               <p>AO Lab supplies a narrator ID such as <code>david</code>, not a copyright notice. Check <a href="https://bible.helloao.org/docs/terms/">AO Lab’s terms</a> and the recording license before use.</p>
             </div>
             <div data-provider="yv" class="stack">
@@ -289,16 +307,12 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
               <p>Keep <code>delivery.resourceUrl()</code> private. Follow the <a href="#audio-server">server delivery and reporting requirements</a> to provide your own authorized stream.</p>
             </div>
           </div>
-          <div class="audio-actions" hidden>
-            <button type="button" data-variant="outline" disabled>Back</button>
-            <button type="button">Next: Find audio</button>
-          </div>
         </div>
         <p><a href="#audio-data">Audio API reference</a> · <a href="#audio-passage">Choose a narrator or play a verse</a></p>
         <h2 id="audio-player">Play the stream in a browser</h2>
         <p>This demo always uses the Free Use Bible API. Select <strong>Load John 3</strong>, then select <strong>Play</strong> in the browser’s audio controls.</p>
         <div class="demo stack" id="audio-demo">
-          <strong>John 3 · Berean Standard Bible · Free Use Bible API</strong>
+          <strong>John 3 · <a href="https://berean.bible/">Berean Standard Bible</a> · <a href="https://bible.helloao.org/docs/">Free Use Bible API</a></strong>
           <button type="button" id="load-audio">Load John 3</button>
           <audio id="chapter-audio" controls preload="none" hidden aria-label="John 3, Berean Standard Bible"></audio>
           <output id="recording-credit">No audio loaded</output>
@@ -313,24 +327,24 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         </details>
         <h2 id="audio-passage">Play a verse with a narrator you choose</h2>
         <p><strong>A verse request can return a whole chapter.</strong> If the recording includes start and end times for the verse, your player can play just that part of the recording (a clip). Otherwise, label the player with the chapter or section that <code>scope</code> identifies.</p>
-        <p>Compare playback for John 3:16 in two translations with the standalone HTML example below. These results reflect the Free Use Bible API catalog in December 2026.</p>
+        <p>Compare John 3:16 in two translations. Narrators and verse timings can change. Use the label from the current recording to decide what to play.</p>
         <ol class="stack">
           <li>Save the example as <code>index.html</code> and open it in a browser.</li>
-          <li>Under <strong>Narrator</strong>, select <code>david</code>. For the Accessible Ancients Bible (<code>AAB</code>), the label reads <code>Clip JHN.3.16</code>.</li>
-          <li>Select <strong>Play</strong>. Playback stops after about 11 seconds.</li>
-          <li>Change <code>bible-version-id</code> to <code>BSB</code> in the file. Save it, reload the page and select <code>david</code> again. The label now reads <code>Chapter JHN.3</code>.</li>
+          <li>Under <strong>Narrator</strong>, choose <code>david</code> if available or another reader for the Accessible Ancients Bible (<code>AAB</code>).</li>
+          <li>Select <strong>Play</strong>. <code>Clip JHN.3.16</code> plays just the verse. <code>Chapter JHN.3</code> plays the whole chapter.</li>
+          <li>Change <code>bible-version-id</code> to <code>BSB</code> in the file. Save it, reload the page and compare the label for the same narrator if available.</li>
         </ol>
         <details><summary>Copy a complete HTML page with a narrator picker</summary>
         <sensible-code id="passage-audio-code" language="html" data-wrap="true">
-          <textarea readonly>&lt;bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB">&lt;/bible-sdk-passage>
-&lt;label>Narrator &lt;select disabled>&lt;/select>&lt;/label>
-&lt;button disabled>Play&lt;/button>
-&lt;output>&lt;/output>
+          <textarea readonly>&lt;bible-sdk-passage id="narrated-passage" passage-id="JHN.3.16" bible-version-id="AAB">&lt;/bible-sdk-passage>
+&lt;label>Narrator &lt;select id="narrator" disabled>&lt;/select>&lt;/label>
+&lt;button id="narrator-play" type="button" disabled>Play&lt;/button>
+&lt;output id="narrator-info">&lt;/output>
 &lt;script>
-const passage = document.querySelector("bible-sdk-passage");
-const voices = document.querySelector("select");
-const play = document.querySelector("button");
-const info = document.querySelector("output");
+const passage = document.getElementById("narrated-passage");
+const voices = document.getElementById("narrator");
+const play = document.getElementById("narrator-play");
+const info = document.getElementById("narrator-info");
 let player;
 let revision = 0;
 
@@ -431,7 +445,9 @@ import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youve
 const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });
 const client = createScriptureClient({ provider });
 const page = await client.search({ query: "hope", pageSize: 3 });
-console.log(page.items.map(hit => hit.passageId)); // ["ROM.15.13", "HEB.11.1", "ROM.12.12"]</textarea>
+console.log(page.items.map(hit => hit.passageId));
+// Example only: ["ROM.15.13", "HEB.11.1", "ROM.12.12"]
+console.log(page.feedback); // Optional, for example { resolvedIntent: "topical" }</textarea>
         </sensible-code>
         <p>Replace <code>YOUR_PUBLIC_APP_KEY</code> with a key approved for your site, and confirm the <a href="#youversion-requirements">YouVersion requirements</a> first. A page has this shape. Live results vary.</p>
         <sensible-code language="json" data-wrap="true">
@@ -445,6 +461,7 @@ console.log(page.items.map(hit => hit.passageId)); // ["ROM.15.13", "HEB.11.1", 
     { "sourceId": "HEB.11.1", "passageId": "HEB.11.1" },
     { "sourceId": "ROM.12.12", "passageId": "ROM.12.12" }
   ],
+  "feedback": { "resolvedIntent": "topical" },
   "nextCursor": "…"
 }</textarea>
         </sensible-code>
@@ -924,10 +941,10 @@ console.log(page.items.map(hit => hit.passageId)); // ["ROM.15.13", "HEB.11.1", 
   });
 &lt;/script></textarea>
         </sensible-code>
-        <p>Type <code>Romans 8:28</code> and press Enter. The passage input’s <code>change</code> event reports <code>{ passageId: "ROM.8.28", label: "Romans 8:28" }</code>. Choose the World English Bible, and the translation picker reports <code>bibleVersionId: "ENGWEBP"</code> with its <code>bibleVersion</code> details. The passage reloads with each new ID.</p>
+        <p>Replace <code>John 3:16</code> with <code>Romans 8:28</code> and press Enter. The passage input’s <code>change</code> event reports <code>{ passageId: "ROM.8.28", label: "Romans 8:28" }</code>. Choose the World English Bible, and the translation picker reports <code>bibleVersionId: "ENGWEBP"</code> with its <code>bibleVersion</code> details. The passage reloads with each new ID.</p>
         <p><code>passage-input-id</code> lets the <a href="#version-input">translation picker</a> supply the edition’s book names to the <a href="#passage-input">passage input</a>. Scripts without that feature (including 0.15.0) still switch translations, but the input uses English book names.</p>
         <h2 id="reader-demo">Try the reader</h2>
-        <p>Choose a translation or type <strong>Romans 8:28</strong> in Passage and press Enter. Clear the field and press Enter to hide the text. Reset brings back John 3:16 in the Berean Standard Bible.</p>
+        <p>Open the reader. In <strong>Passage</strong>, replace <strong>John 3:16</strong> with <strong>Romans 8:28</strong> and press Enter. Clear the field and press Enter to hide the text. Reset brings back John 3:16 in the Berean Standard Bible.</p>
         <div class="demo">
           <div id="reader-preview" class="stack">
             <!--ssg:Passage-->
