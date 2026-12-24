@@ -107,7 +107,7 @@ switch (page.id) {
   case "version-input": import("./version.js"); break;
   case "audio-player":
     syncTheme();
-    import("../src/scripture-passage").then(({ defineScripturePassage }) => defineScripturePassage());
+    import("./audio.ts");
     break;
   case "share":
     syncTheme();

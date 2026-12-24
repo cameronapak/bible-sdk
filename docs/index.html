@@ -1867,7 +1867,7 @@ scripture-card {
 
       <section class="stack" id="audio-player">
         <h2>Audio player</h2>
-        <p>Play the chapter, then start the verse below. The chapter pauses and keeps your place. Nothing plays until you press Play.</p>
+        <p>Play the chapter, then start the verse below. The chapter pauses and keeps your place. Nothing plays until you press Play. <a href="#audio-customizer">Customize the player</a>.</p>
         <div class="demo stack">
           <bible-sdk-audio passage-id="JHN.3" skip-buttons narrator-picker></bible-sdk-audio>
           <p>Listen inline to <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio> or follow along with the text.</p>
@@ -1882,6 +1882,47 @@ scripture-card {
         <p>The AAB recording above has verse timings. This BSB recording doesn’t, so the player labels the whole chapter before you press Play. A provider section shows its actual verse range.</p>
         <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio>
         <sensible-code language="html"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio></textarea></sensible-code>
+        <h2 id="audio-customizer">Customize the player</h2>
+        <p>Choose a starting style, then adjust the player as you listen. Copy the HTML and CSS below into a page that loads Bible SDK.</p>
+        <div class="demo stack">
+          <div id="audio-preview"></div>
+          <form class="demo-controls stack" id="audio-settings" aria-label="Player design">
+            <div class="cluster" role="group" aria-label="Starting style" id="audio-styles"></div>
+            <div class="audio-colors">
+              <label><input type="color" name="accent">Accent</label>
+              <label><input type="color" name="background">Background</label>
+              <label><input type="color" name="color">Text</label>
+              <label><input type="color" name="muted">Muted</label>
+            </div>
+            <div role="status" id="audio-warning"></div>
+            <div class="auto-grid" style="--min-item-size: 10rem">
+              <div><label for="audio-placement">Placement</label><select id="audio-placement" name="placement"><option value="standalone">Standalone</option><option value="embedded">In a passage</option></select></div>
+              <div><label for="audio-layout">Layout</label><select id="audio-layout" name="layout"><option value="block">Block</option><option value="inline">Inline</option></select></div>
+              <div><label for="audio-font">Typeface</label><select id="audio-font" name="font"><option value="system-ui, sans-serif">System</option><option value="Georgia, serif">Georgia</option><option value="ui-monospace, monospace">Monospace</option></select></div>
+            </div>
+            <div class="auto-grid" style="--min-item-size: 12rem">
+              <div><label for="audio-radius">Corners <output for="audio-radius"></output></label><input id="audio-radius" name="radius" type="range" min="0" max="32"></div>
+              <div><label for="audio-size">Play button <output for="audio-size"></output></label><input id="audio-size" name="size" type="range" min="20" max="64"></div>
+            </div>
+            <div class="cluster">
+              <label><input type="checkbox" role="switch" name="borderless">Borderless</label>
+              <label><input type="checkbox" role="switch" name="bold">Bold title</label>
+              <label><input type="checkbox" role="switch" name="skips">Skip buttons</label>
+              <label><input type="checkbox" role="switch" name="voices">Narrator picker</label>
+            </div>
+          </form>
+        </div>
+        <div id="audio-code"></div>
+        <h3>Style either player with CSS</h3>
+        <p>Start with <code>--scripture-audio-accent</code> on the audio or passage element. It colors the play button, progress ring, seek bar and focus outline.</p>
+        <sensible-code language="css"><textarea readonly>bible-sdk-audio, bible-sdk-passage[audio] {
+  --scripture-audio-accent: #245ac5;
+}</textarea></sensible-code>
+        <p>For more control, add the same <code>--scripture-audio-</code> prefix to <code>background</code>, <code>color</code>, <code>muted</code>, <code>stroke</code>, <code>track</code>, <code>face</code>, <code>glyph</code>, <code>radius</code>, <code>padding</code>, <code>font-family</code> or <code>button-size</code>. Use a transparent stroke to remove borders. Set the glyph color explicitly for older browsers that can’t pick a contrasting color.</p>
+        <p>Target individual controls with <code>::part()</code>. Both elements expose <code>player</code>, <code>toggle</code>, <code>progress</code>, <code>title</code>, <code>badge</code>, <code>narrator</code>, <code>voice</code>, <code>backward</code>, <code>forward</code>, <code>speed</code>, <code>timeline</code>, <code>seek</code> and <code>audio-credit</code>.</p>
+        <sensible-code language="css"><textarea readonly>bible-sdk-audio::part(title), bible-sdk-passage::part(title) {
+  font-weight: 700;
+}</textarea></sensible-code>
         <h2>Set up the player</h2>
         <p>The browser script registers both elements. With a bundler, call <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code> for both or <code>defineScriptureAudio()</code> for audio alone. The <code>audio</code> attribute leaves the <code>passage.audio</code> JavaScript getter intact.</p>
         <div class="table-scroll"><table>

@@ -51,6 +51,9 @@ it("binds on-demand audio to the displayed edition and reuses its chapter", asyn
   passage.setAttribute("audio", "");
   expect((await ready).detail).toMatchObject({ versionId: "ALT", recordingId: "reader" });
   const player = passage.shadowRoot!.querySelector("bible-sdk-audio")!;
+  const parts = Array.from(player.shadowRoot!.querySelectorAll("[part]"), node => node.getAttribute("part"));
+  expect(parts).toEqual(expect.arrayContaining(["player", "title", "speed", "seek", "toggle"]));
+  expect(player.getAttribute("exportparts")!.split(",").sort()).toEqual(parts.sort());
   expect(player.shadowRoot!.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
   expect(passage.audio?.getAudio).toBeTypeOf("function");
   passage.setAttribute("reference", "quote");

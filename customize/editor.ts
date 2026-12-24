@@ -1,6 +1,7 @@
 import "@faith-tools/sensible-ui/code";
 import { Effect } from "effect";
 import { showCode } from "../docs/code";
+import { contrast } from "./contrast";
 import { cdn } from "../docs/examples";
 import type { ReferenceLayout, Trigger } from "../src/index";
 import { aoLabEdition, type BibleVersion } from "../src/providers";
@@ -173,19 +174,6 @@ function save() {
   previous = location.hash;
   undo.disabled = false;
   history.replaceState(history.state, "", location.pathname + location.search + hash);
-}
-
-function luminance(hex: string) {
-  const [r, g, b] = [1, 3, 5].map(i => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: string, b: string) {
-  const x = luminance(a), y = luminance(b);
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
 const red = { light: "#a52424", dark: "#ff9090" };

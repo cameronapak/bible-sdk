@@ -317,6 +317,7 @@ export class ScripturePassage extends LocalizedElement {
       else player.setAttribute(name, value);
     }
     if (existing) return;
+    player.setAttribute("exportparts", "player,toggle,progress,title,badge,narrator,voice,backward,forward,speed,timeline,seek,audio-credit");
     player.bibleProvider = this.loaded.provider;
     player.setAttribute("bible-version-id", this.loaded.versionId);
     player.setAttribute("passage-id", this.loaded.passageId);

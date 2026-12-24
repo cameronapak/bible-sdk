@@ -1,0 +1,93 @@
+import { contrast } from "../customize/contrast";
+import { defineScripturePassage } from "../src/scripture-passage";
+import { showCode } from "./code";
+
+defineScripturePassage();
+const form = document.querySelector<HTMLFormElement>("#audio-settings")!;
+const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+const preview = document.getElementById("audio-preview")!;
+const style = document.createElement("style");
+preview.before(style);
+const defaults = { accent: "#20211f", background: "#ffffff", color: "#20211f", muted: "#61625e", font: "system-ui, sans-serif", radius: 14, borderless: false, bold: false };
+const presets = {
+  Default: defaults,
+  "Minimal and borderless": { ...defaults, borderless: true, radius: 0 },
+  Dark: { ...defaults, background: "#282928", color: "#f1f1ef", muted: "#bdbeba", accent: "#f1f1ef" },
+  Branded: { ...defaults, background: "#eff4ff", color: "#162954", muted: "#425478", accent: "#245ac5", bold: true, radius: 22 },
+  "Warm paper": { ...defaults, background: "#fbf3e2", color: "#422c1b", muted: "#75583b", accent: "#98451f", font: "Georgia, serif", radius: 8 },
+};
+
+function render() {
+  const embedded = field("placement").value === "embedded";
+  const inline = field("layout").value === "inline";
+  field("skips").disabled = inline;
+  for (const output of form.querySelectorAll("output")) {
+    output.value = `${document.querySelector<HTMLInputElement>(`#${output.htmlFor.value}`)!.value}px`;
+  }
+
+  const { accent, background, color, muted, font, radius, size } = Object.fromEntries(new FormData(form)) as Record<string, string>;
+  const low = ["accent", "color", "muted"].filter(name => contrast(field(name).value, background) < (name === "accent" ? 3 : 4.5));
+  document.getElementById("audio-warning")!.textContent = low.length ? `Low contrast against the background: ${low.join(", ")}.` : "";
+  const properties = {
+    accent, background, color, muted,
+    glyph: contrast(accent, "#ffffff") > contrast(accent, "#000000") ? "#ffffff" : "#000000",
+    stroke: field("borderless").checked ? "transparent" : `${color}26`,
+    "font-family": font, radius: `${radius}px`, "button-size": `${size}px`,
+  };
+  const css = [
+    ".reading-audio {",
+    ...Object.entries(properties).map(([name, value]) => `  --scripture-audio-${name}: ${value};`),
+    "}",
+  ];
+  if (field("bold").checked) css.push(".reading-audio::part(title) { font-weight: 700; }");
+  style.textContent = css.join("\n");
+
+  // Keep the same media element while the reader edits the design.
+  const tag = embedded ? "bible-sdk-passage" : "bible-sdk-audio";
+  const host = preview.querySelector(tag) ?? document.createElement(tag);
+  // Copy only author attributes, never the passage's transient aria-busy state.
+  const attributes = {
+    class: "reading-audio", "passage-id": "JHN.3.16", "bible-version-id": "AAB",
+    audio: embedded, layout: inline && "inline",
+    "skip-buttons": !inline && field("skips").checked,
+    "narrator-picker": field("voices").checked,
+  };
+  const markup = [];
+  for (const [name, value] of Object.entries(attributes)) {
+    if (typeof value === "boolean") host.toggleAttribute(name, value);
+    else host.setAttribute(name, value);
+    if (value) markup.push(value === true ? name : `${name}="${value}"`);
+  }
+  if (!host.isConnected) {
+    host.setAttribute("theme", document.documentElement.classList.contains("dark") ? "dark" : "light");
+    preview.replaceChildren(host);
+  }
+  showCode("audio-code", "html", [`<${tag} ${markup.join(" ")}></${tag}>`, "", "<style>", ...css, "</style>"]);
+}
+
+function resetSize() {
+  field("size").value = field("layout").value === "inline" ? "22" : "44";
+}
+const styles = document.getElementById("audio-styles")!;
+for (const [name, preset] of Object.entries(presets)) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.variant = "outline";
+  button.dataset.size = "sm";
+  button.textContent = name;
+  button.onclick = () => {
+    for (const item of styles.children) item.setAttribute("aria-pressed", String(item === button));
+    for (const [key, value] of Object.entries(preset)) {
+      if (typeof value === "boolean") field(key).checked = value;
+      else field(key).value = String(value);
+    }
+    resetSize();
+    render();
+  };
+  styles.append(button);
+}
+form.oninput = event => {
+  if (event.target === field("layout")) resetSize();
+  render();
+};
+styles.querySelector("button")!.click();

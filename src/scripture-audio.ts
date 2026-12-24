@@ -27,15 +27,19 @@ const styles = `
 :host([theme=auto]) { color-scheme:light dark; }
 [hidden] { display:none !important; }
 .root {
-  --ink:light-dark(#20211f,#f1f1ef); --sheet:light-dark(#fff,#282928);
-  --sub:light-dark(#61625e,#bdbeba);
+  --ink:var(--scripture-audio-color,light-dark(#20211f,#f1f1ef));
+  --sheet:var(--scripture-audio-background,light-dark(#fff,#282928));
+  --sub:var(--scripture-audio-muted,light-dark(#61625e,#bdbeba));
+  --face:var(--scripture-audio-face,var(--accent));
+  --glyph:light-dark(#fff,#282928);
   --stroke-width:.5px;
-  --stroke:0 0 0 var(--stroke-width) light-dark(rgb(0 0 0 / 10%),rgb(255 255 255 / 10%));
+  --stroke:0 0 0 var(--stroke-width) var(--scripture-audio-stroke,light-dark(rgb(0 0 0 / 10%),rgb(255 255 255 / 10%)));
   --accent:var(--scripture-audio-accent,var(--ink)); --track:var(--scripture-audio-track,color-mix(in srgb,var(--ink) 16%,transparent));
-  display:grid; gap:.5rem; padding:calc(.75rem + 1px) calc(.875rem + 1px); background:var(--sheet); color:var(--ink);
+  display:grid; gap:.5rem; padding:var(--scripture-audio-padding,calc(.75rem + 1px) calc(.875rem + 1px)); background:var(--sheet); color:var(--ink);
   box-shadow:var(--stroke); border-radius:var(--scripture-audio-radius,14px);
-  font: .9375rem/1.3 var(--yv-font-sans,system-ui,sans-serif); text-transform:none; overflow-wrap:anywhere;
+  font: .9375rem/1.3 var(--scripture-audio-font-family,var(--yv-font-sans,system-ui,sans-serif)); text-transform:none; overflow-wrap:anywhere;
 }
+@supports (color:contrast-color(red)) { .root { --glyph:contrast-color(var(--face)); } }
 @media (max-resolution:1dppx) { .root { --stroke-width:1px; } }
 .top, .seek, .controls, button { display:flex; align-items:center; gap:.5rem; min-width:0; }
 .top { flex-wrap:wrap; }
@@ -47,14 +51,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline:2px so
 button:enabled:active svg { transform:scale(.96); }
 button { border-radius:2rem; }
 .toggle { flex:999 1 8rem; gap:.65rem; text-align:start; font-weight:600; }
-svg { flex:none; width:2.75rem; height:auto; color:var(--accent); }
+svg { flex:none; width:var(--scripture-audio-button-size,2.75rem); height:auto; color:var(--accent); }
 .progress { transform:rotate(-90deg); transform-origin:center; }
 .loading .progress { stroke-dasharray:30 70; animation:spin .85s linear infinite; }
 @keyframes spin { to { transform:rotate(270deg); } }
 @media (prefers-reduced-motion:reduce) { .loading .progress { animation-duration:2.4s; } }
 .badge, select, .skip { font-size:.78rem; font-weight:500; padding:.25rem .4rem; border-radius:2rem; }
 .badge { font-size:.7rem; padding:.1rem .42rem; display:inline-block; color:var(--sub); }
-.badge, .skip:enabled:hover, :host([layout=inline]) .toggle { background:light-dark(#efefeb,#353734); }
+.badge, .skip:enabled:hover { background:color-mix(in srgb,var(--ink) 7%,transparent); }
 .picker { position:relative; max-width:100%; }
 .picker:has([hidden]) { display:none; }
 .picker:has(.voice:empty) { visibility:hidden; }
@@ -71,7 +75,7 @@ select { appearance:none; line-height:normal; padding-inline:calc(.625rem + 1px)
   select { appearance:auto; padding-inline:.5rem; }
   .picker svg { display:none; }
   .seek input { forced-color-adjust:none; --track:GrayText; --accent:CanvasText; }
-  .toggle svg { --track:GrayText; --accent:CanvasText; --scripture-audio-face:ButtonText; --scripture-audio-glyph:ButtonFace; }
+  .toggle svg { --track:GrayText; --accent:CanvasText; --face:ButtonText; --scripture-audio-glyph:ButtonFace; }
 }
 .skip { width:2.25rem; height:2.25rem; padding:0; justify-content:center; }
 .skip svg { width:1.5rem; color:inherit; }
@@ -90,10 +94,10 @@ input::-moz-range-progress { height:4px; background:var(--accent); }
 input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
 :host([layout=inline]) .root { padding:0; box-shadow:none; background:none; font-size:.8125rem; }
-:host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:.125rem .6rem .125rem .15rem; font-weight:500; }
-:host([layout=inline]) .toggle svg { width:1.35rem; }
+:host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--scripture-audio-padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--scripture-audio-background,light-dark(#efefeb,#353734)); border-radius:var(--scripture-audio-radius,2rem); }
+:host([layout=inline]) .toggle svg { width:var(--scripture-audio-button-size,1.35rem); }
 :host([layout=inline]) .toggle > span { text-box:trim-both cap alphabetic; }
-:host([layout=inline]) .badge { font-size:inherit; padding:0; }
+:host([layout=inline]) .badge { font-size:inherit; padding:0; background:none; }
 :host([layout=inline]) .badge::before { content:"· "; }
 :host([layout=inline]) .seek, :host([layout=inline]) .playback { display:none; }
 :host([layout=inline]:not([narrator-picker])) .controls { display:none; }
@@ -132,28 +136,28 @@ export class ScriptureAudio extends LocalizedElement {
 
   constructor() {
     super();
-    this.shadow.innerHTML = `<style>${styles}</style><div class="root">
+    this.shadow.innerHTML = `<style>${styles}</style><div class="root" part="player">
       <div class="top">
-        <button type="button" class="toggle" disabled>
+        <button type="button" class="toggle" part="toggle" disabled>
           <svg viewBox="0 0 44 44" aria-hidden="true">
             <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
-            <circle class="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
-            <circle cx="22" cy="22" r="18" fill="var(--scripture-audio-face,var(--ink))"/>
-            <path fill="var(--scripture-audio-glyph,var(--sheet))"/>
+            <circle class="progress" part="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
+            <circle cx="22" cy="22" r="18" fill="var(--face)"/>
+            <path fill="var(--scripture-audio-glyph,var(--glyph))"/>
           </svg>
-          <span><span class="name"></span> <span class="badge"></span><small id="narrator"></small></span>
+          <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small id="narrator" part="narrator"></small></span>
         </button>
         <div class="controls">
-          <span class="picker"><select class="voice"></select>${CHEVRON}</span>
+          <span class="picker"><select class="voice" part="voice"></select>${CHEVRON}</span>
           <div class="playback">
-            <button type="button" class="skip">${SKIP}</button>
-            <button type="button" class="skip forward">${SKIP}</button>
-            <span class="picker" dir="ltr"><select class="speed">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>${CHEVRON}</span>
+            <button type="button" class="skip" part="backward">${SKIP}</button>
+            <button type="button" class="skip forward" part="forward">${SKIP}</button>
+            <span class="picker" dir="ltr"><select class="speed" part="speed">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>${CHEVRON}</span>
           </div>
         </div>
       </div>
-      <div class="seek"><span></span><input type="range" min="0" step="0.1"><span></span></div>
-      <small class="credit"></small>
+      <div class="seek" part="timeline"><span></span><input part="seek" type="range" min="0" step="0.1"><span></span></div>
+      <small class="credit" part="audio-credit"></small>
     </div>`;
     this.toggle = this.shadow.querySelector("button")!;
     this.toggle.setAttribute("aria-describedby", "narrator");

@@ -632,6 +632,18 @@ The browser script registers both elements. With a bundler, call `defineScriptur
 
 Playback starts only on request and pauses other players without losing their place. Time and seeking are relative to the clip. Without exact verse timings the player labels the whole chapter or actual section before playback.
 
+[Customize the player](https://bible-sdk.com/docs/audio-player/#audio-customizer) and copy the HTML and CSS. Set `--scripture-audio-accent` on either element to color the play button, progress ring, seek bar and focus outline. For finer control, use the same `--scripture-audio-` prefix with `background`, `color`, `muted`, `stroke`, `track`, `face`, `glyph`, `radius`, `padding`, `font-family` or `button-size`. Set `stroke` to `transparent` for a borderless player.
+
+```css
+bible-sdk-audio, bible-sdk-passage[audio] {
+  --scripture-audio-accent: #245ac5;
+  --scripture-audio-radius: 10px;
+}
+bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700; }
+```
+
+Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
+
 | Attribute | Default | Purpose |
 | --- | --- | --- |
 | `passage-id` | Required | Chapter, verse or range within one chapter. |
