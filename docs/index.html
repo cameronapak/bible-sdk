@@ -358,11 +358,13 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
 &lt;label>Narrator &lt;select id="narrator" disabled>&lt;/select>&lt;/label>
 &lt;button id="narrator-play" type="button" disabled>Play&lt;/button>
 &lt;output id="narrator-info">&lt;/output>
+&lt;output id="playback-status">&lt;/output>
 &lt;script>
 const passage = document.getElementById("narrated-passage");
 const voices = document.getElementById("narrator");
 const play = document.getElementById("narrator-play");
 const info = document.getElementById("narrator-info");
+const playbackStatus = document.getElementById("playback-status");
 let player;
 let revision = 0;
 
@@ -373,6 +375,7 @@ function reset() {
   play.disabled = true;
   play.textContent = "Play";
   info.textContent = "";
+  playbackStatus.textContent = "";
 }
 
 passage.addEventListener("scripture-load", async () => {
@@ -436,12 +439,13 @@ voices.onchange = async () => {
     play.disabled = false;
     play.onclick = async () => {
       if (!track.paused) return track.pause();
+      playbackStatus.textContent = "";
       if (clip && track.ended) track.currentTime = scope.startMs / 1000;
       try {
         await track.play();
         if (request === revision) play.textContent = "Pause";
       } catch {
-        if (request === revision) info.textContent = "Playback failed. Try another narrator.";
+        if (request === revision) playbackStatus.textContent = "Playback failed. Try again or choose another narrator.";
       }
     };
   } catch {
@@ -1619,6 +1623,7 @@ const passage = await Effect.runPromise(program);</textarea>
 
 const finder = scriptureInline({ root: document.querySelector(".post-body") });
 // { links, setTheme, stop }</textarea></sensible-code>
+            <p>For links to route.bible without cards, import <code>linkReferences</code> instead. Call <code>linkReferences({ root: document.body })</code> to watch new content without bundling the card renderer or providers. Call <code>stop()</code> on the result to restore plain text.</p>
             <p>The finder also scans content added inside <code>root</code> later. <code>finder.links</code> holds the links it created, <code>finder.setTheme("dark")</code> changes the card palette and <code>finder.stop()</code> closes any open card, removes its listeners and restores the plain text.</p>
             <details>
               <summary>Start and replace finders for several areas</summary>
@@ -1986,7 +1991,13 @@ const usage = await client.checkUsage({
 if (!usage.canPlay) console.warn(usage.reason);</textarea></sensible-code>
         <p>If you build your own player, check <code>usage.canPlay</code> on the <code>getAudio()</code> result that contains the stream. Stop playback if access expires or the provider withdraws permission.</p>
         <h3>Connect a custom provider</h3>
-        <p>If your license covers only John 3:16, return an authorized stream containing only that verse. Set <code>scope.kind</code> to <code>section</code> and both <code>firstVerseId</code> and <code>lastVerseId</code> to <code>JHN.3.16</code>. If you only have the chapter stream, withhold it. Changing the label or adding timestamps doesn’t limit the audio a browser can play.</p>
+        <p>If your license covers only John 3:16, return an authorized stream containing only that verse. Use your provider’s section ID in <code>scope</code>. If you only have the chapter stream, withhold it. Changing the label or adding timestamps doesn’t limit the audio a browser can play.</p>
+        <sensible-code language="js"><textarea readonly>const scope = {
+  kind: "section",
+  id: "john-3-16",
+  firstVerseId: "JHN.3.16",
+  lastVerseId: "JHN.3.16",
+};</textarea></sensible-code>
         <ol class="stack">
           <li>Assign your provider to the element’s <code>bibleProvider</code> property. Omit the <code>provider</code> attribute. A conflicting name disables playback.</li>
           <li>In <code>audio.getAudio()</code>, check the app and territory restrictions for the recording and the entire chapter or section.</li>

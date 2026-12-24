@@ -100,6 +100,25 @@ function fixtureProvider(getAudio: NonNullable<BibleProvider["audio"]>["getAudio
   };
 }
 
+it("keeps the replacement recording when a load listener clears the first provider", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const provider = (copyright: string) => fixtureProvider(async () => ({ ...chapter, copyright, playback: { status: "allowed" } }));
+  const first = provider("First studio");
+  const client = createScriptureClient({ provider: first });
+  const player = document.createElement("bible-sdk-audio");
+  player.setAttribute("passage-id", "JHN.3");
+  player.bibleProvider = first;
+  player.addEventListener("scripture-audio-load", () => {
+    player.bibleProvider = provider("Second studio");
+    void client.clearCache();
+  }, { once: true });
+  document.body.append(player);
+  await vi.waitFor(() => expect(player.shadowRoot!.querySelector('[part="audio-credit"]')?.textContent).toContain("Second studio"));
+  expect(player.shadowRoot!.querySelector("audio")?.src).toBe("https://example.org/test.mp3");
+});
+
 it("loads only the authorized verse stream, never a prohibited chapter with matching cues", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
@@ -842,6 +861,32 @@ it("removes expired mounted text before refreshing and never restores a stale re
   passage.setAttribute("reference", "quote");
   expect(passage.shadowRoot!.querySelector('[role="alert"]')).not.toBeNull();
   expect(passage.shadowRoot!.textContent).not.toContain("Expiring text");
+});
+
+it("ignores a previous provider's purge during a synchronous scripture-load switch", async () => {
+  const provider = (id: string) => ({ id, defaultVersionId: "ED", cacheTimeToLive: 0,
+    getPassage: vi.fn(async () => ({ html: `Text ${id}`, attribution: `Credit ${id}`, version: { id: "ED", title: "Edition", abbreviation: "ED" } })),
+  });
+  const a = provider("A"), b = provider("B");
+  const client = createScriptureClient({ provider: a });
+  const control = document.createElement("bible-sdk-passage");
+  const passage = document.createElement("bible-sdk-passage");
+  for (const el of [control, passage]) {
+    el.bibleProvider = a;
+    el.setAttribute("passage-id", "JHN.3.16");
+  }
+  const loaded = nextEvent(control);
+  document.body.append(control);
+  await loaded;
+  passage.addEventListener("scripture-load", () => {
+    passage.bibleProvider = b;
+    void client.clearCache();
+  }, { once: true });
+  document.body.append(passage);
+  await vi.waitFor(() => expect(passage.shadowRoot!.querySelector('[part="text"]')?.textContent).toBe("Text B"));
+  expect(b.getPassage).toHaveBeenCalledTimes(1);
+  expect(passage.shadowRoot!.querySelector('[part="attribution"]')?.textContent).toBe("Credit B");
+  expect(control.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain("cleared");
 });
 
 it("purges mounted zero-TTL displays without refetching and drops detached content before fresh reconnection", async () => {

@@ -1,9 +1,22 @@
 // @vitest-environment jsdom
-import { expect, it } from "vitest";
-import { scriptureInline } from "./index";
+import { expect, it, vi } from "vitest";
+import { linkReferences, scriptureInline } from "./index";
 
 // MutationObserver callbacks run as a microtask after the change.
 const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+it("links new prose without intercepting clicks and restores it on stop", async () => {
+  document.body.innerHTML = "<main>John 3:16</main>";
+  const root = document.querySelector("main")!;
+  const finder = linkReferences({ root });
+  root.append(" and Psalm 23");
+  await settle();
+  expect(finder.links).toHaveLength(2);
+  expect(finder.links[0].href).toBe("https://route.bible/jhn.3.16");
+  expect(finder.links[0].dispatchEvent(new Event("click", { bubbles: true, cancelable: true }))).toBe(true);
+  finder.stop();
+  expect(root.innerHTML).toBe("John 3:16 and Psalm 23");
+});
 
 it("ignores a delayed hover after the reference leaves the document", async () => {
   document.body.innerHTML = "<main><p>John 3:16</p></main>";
@@ -19,6 +32,27 @@ it("ignores a delayed hover after the reference leaves the document", async () =
     await new Promise(resolve => setTimeout(resolve, 400));
     expect(document.querySelector("scripture-card")).toBeNull();
     expect(requests).toBe(0);
+  } finally {
+    finder.stop();
+  }
+});
+
+it("dismisses the previous preview when its replacement disappears during hover", async () => {
+  Object.defineProperty(document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
+  document.body.innerHTML = "<main><p>John 3:16</p><p>Romans 8:28</p></main>";
+  const getPassage = vi.fn(async () => ({ html: "Words", attribution: "Owner", version: { id: "ED", title: "Edition", abbreviation: "ED" } }));
+  const finder = scriptureInline({ root: document.querySelector("main")!, trigger: "hover", provider: { id: "fixture", defaultVersionId: "ED", getPassage } });
+  const pointer = (type: string) => Object.assign(new Event(type, { bubbles: true }), { pointerType: "mouse" });
+  const dialog = () => document.querySelector("scripture-card")?.shadowRoot!.querySelector('[role="dialog"]');
+  try {
+    const [first, second] = finder.links;
+    first.dispatchEvent(pointer("pointerover"));
+    await vi.waitFor(() => expect(dialog()?.ariaLabel).toBe("John 3:16"));
+    first.dispatchEvent(pointer("pointerout"));
+    second.dispatchEvent(pointer("pointerover"));
+    second.parentElement!.remove();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(getPassage).toHaveBeenCalledTimes(1);
   } finally {
     finder.stop();
   }

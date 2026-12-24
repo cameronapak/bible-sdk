@@ -1,11 +1,11 @@
 import { Clock, Effect, Schema as S } from "effect";
 import { BrowserHost, Html } from "effect/ui/html";
-import { snapshot } from "./views";
+import { mountView, snapshot } from "./views";
 import { displayAudio, getAudio, listRecordings } from "./audio";
 import { fetchDisplayEffect, componentEdition, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
 import { audioAttributes, audioCredit, BIBLE_SDK_AUDIO_TAG, defineScriptureAudio } from "./scripture-audio";
 import { passageRange, providerCache } from "./data-helpers";
-import { ScriptureError } from "./data-types";
+import { ScriptureError, ScriptureErrorCode } from "./data-types";
 import { LocalizedElement } from "./i18n";
 import { BIBLE_SDK_SHARE_TAG, defineShare } from "./share";
 import { isSingleChapter, linkVerseNumbers } from "./verse-links";
@@ -274,16 +274,27 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 export type ReferenceLayout = "heading" | "citation" | "quote" | "none";
 const LAYOUTS: readonly ReferenceLayout[] = ["heading", "citation", "quote", "none"];
 
-/**
- * Displays Scripture with its required attribution. Works in the page or inside a shadow root.
- *
- * Attributes choose what shows: `reference`, `reference-link`, `share`, `verse-links`, `verse-numbers="hide"`, `red-letter="off"`,
- * `headings="hide"`, `notes="hide"`, `direction`, and `theme`. CSS properties choose how it looks:
- * `--bible-sdk-passage-font-size`, `--bible-sdk-passage-line-height`, `--bible-sdk-passage-font-family`, `--bible-sdk-passage-max-width`.
- * Parts: `text`, `citation`, `reference-link`, `share`, `version`, `attribution`, `quote`, `loader`, `error`, `error-link`.
- */
+const Failure = S.Union([ScriptureErrorCode, S.Literals(["passage.missing", "passage.cleared"])]);
+const Phase = S.Union([S.Literals(["loading", "ready"]), Failure]);
 const Passage = Html.component({
-  name: "Passage", model: S.Null, message: S.Never,
+  name: "Passage",
+  model: S.Struct({ phase: Phase, revision: S.Number }),
+  message: S.Union([Phase, S.Literal("relayout")]),
+}).make({
+  init: () => ({ phase: "loading" as const, revision: 0 }),
+  update: ($, message) => message === "relayout"
+    ? { ...$.model, revision: $.model.revision + 1 }
+    : { ...$.model, phase: message },
+  // Keep the mount stable while the host stages publisher markup and native controls.
+  view: (h, model) => h.div.class("scripture-root").attr("data-phase", model.phase),
+});
+
+function mountPassage(container: HTMLElement) {
+  return mountView(BrowserHost.mountEffect(Passage, {}, container, { head: false }));
+}
+
+const PassageLayout = Html.component({
+  name: "PassageLayout", model: S.Null, message: S.Never,
   props: S.Struct({ layout: S.String, reference: S.String, version: S.String, credit: S.Boolean, warning: S.String }),
 }).make({
   init: () => null, update: $ => $.model,
@@ -300,6 +311,14 @@ const Passage = Html.component({
   },
 });
 
+/**
+ * Displays Scripture with its required attribution. Works in the page or inside a shadow root.
+ *
+ * Attributes choose what shows: `reference`, `reference-link`, `share`, `verse-links`, `verse-numbers="hide"`, `red-letter="off"`,
+ * `headings="hide"`, `notes="hide"`, `direction`, and `theme`. CSS properties choose how it looks:
+ * `--bible-sdk-passage-font-size`, `--bible-sdk-passage-line-height`, `--bible-sdk-passage-font-family`, `--bible-sdk-passage-max-width`.
+ * Parts: `text`, `citation`, `reference-link`, `share`, `version`, `attribution`, `quote`, `loader`, `error`, `error-link`.
+ */
 export class ScripturePassage extends LocalizedElement {
   // verse-numbers, red-letter, headings, and notes are pure CSS, so they need no callback.
   static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "reference-link", "direction", "share", "verse-links", "audio", ...audioAttributes];
@@ -313,7 +332,7 @@ export class ScripturePassage extends LocalizedElement {
   }
 
   private generation = 0;
-  private layoutRevision = 0;
+  private view?: ReturnType<typeof mountPassage>;
   /** The loaded passage, kept so a layout change re-renders without a request. */
   private loaded: { display: PassageDisplay; passageId: string; provider: BibleProvider; versionId: string; audioConflict: boolean } | null = null;
   /** A snapshot of the loaded passage. No audio requests until the host chooses to listen. */
@@ -359,7 +378,8 @@ export class ScripturePassage extends LocalizedElement {
   private readonly systemDark = matchMedia("(prefers-color-scheme: dark)");
   private readonly onSystemTheme = () => this.applyTheme();
   /** Holds everything the element shows, inside its shadow root. */
-  private readonly root = document.createElement("div");
+  private readonly container = document.createElement("div");
+  private root = document.createElement("div");
 
   constructor() {
     super();
@@ -371,10 +391,12 @@ export class ScripturePassage extends LocalizedElement {
     const style = document.createElement("style");
     style.textContent = STYLES;
     this.root.className = "scripture-root";
-    shadow.append(style, this.root);
+    this.container.style.display = "contents";
+    this.container.append(this.root);
+    shadow.append(style, this.container);
     // The browser opens one auto popover at a time and closes it on Escape or an outside click.
     // Escape closes only the note, not a card around the passage.
-    this.root.addEventListener("keydown", (event) => {
+    this.container.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && this.root.querySelector(".scripture-note-text:popover-open")) event.stopPropagation();
     });
   }
@@ -440,6 +462,9 @@ export class ScripturePassage extends LocalizedElement {
   }
 
   connectedCallback(): void {
+    this.container.replaceChildren();
+    this.view = mountPassage(this.container);
+    this.root = this.container.firstElementChild as HTMLDivElement;
     this.bindLocale();
     this.applyTheme();
     this.cancelTheme = Effect.runCallback(Effect.all([
@@ -461,6 +486,9 @@ export class ScripturePassage extends LocalizedElement {
     this.releaseNote();
     this.loaded = null;
     this.root.replaceChildren();
+    this.view?.close();
+    this.view = undefined;
+    this.container.replaceChildren(this.root);
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
@@ -477,11 +505,13 @@ export class ScripturePassage extends LocalizedElement {
   }
 
   private scheduleLoad(): void {
-    this.generation += 1;
+    const generation = ++this.generation;
     this.cancelLoad?.();
     this.cancelAnimation?.();
-    if (this.isConnected) this.cancelLoad = Effect.runCallback(this.load(this.generation).pipe(
+    if (this.isConnected) this.cancelLoad = Effect.runCallback(this.load(generation).pipe(
+      Effect.flatMap(display => display ? this.keepDisplay(display, generation) : Effect.void),
       Effect.catch((error) => Effect.gen(function*(this: ScripturePassage) {
+        if (generation !== this.generation) return;
         // A provider can fail before it validates the passage ID. Only offer valid single-chapter IDs.
         const id = this.getAttribute("passage-id")?.trim();
         const parsed = id && error.code !== "invalid_reference" && (yield* Effect.isSuccess(passageRange(id)))
@@ -522,8 +552,8 @@ export class ScripturePassage extends LocalizedElement {
 
   /** Reuse the display even if the layout changes while waiting for fonts. */
   private relayout(): void {
-    this.layoutRevision++;
-    if (!this.loaded || this.getAttribute("aria-busy")) return;
+    this.view?.root.send("relayout");
+    if (!this.loaded || this.view?.root.model()?.phase !== "ready") return;
     this.releaseNote();
     const player = this.player;
     for (const child of Array.from(this.root.childNodes)) if (child !== player) child.remove();
@@ -532,14 +562,13 @@ export class ScripturePassage extends LocalizedElement {
     this.applyTheme();
   }
 
-  private errorKey?: ScriptureError["code"] | "passage.missing" | "passage.cleared";
-
   protected localize(): void {
     if (this.player) this.player.messages = this.messages;
     const loader = this.root.querySelector(".scripture-loading");
     loader?.setAttribute("aria-label", this.ui.messages["passage.loading"]);
     const alert = this.root.querySelector(':scope > [part="error"]');
-    if (alert && this.errorKey) alert.textContent = this.ui.messages[this.errorKey];
+    const phase = this.view?.root.model()?.phase;
+    if (alert && phase && phase !== "ready" && phase !== "loading") alert.textContent = this.ui.messages[phase];
     const alternative = this.root.querySelector<HTMLAnchorElement>(":scope > .scripture-alternative > a");
     if (alternative) this.labelAlternative(alternative);
     // The display may already be staged while fonts load. Update it without replacing Scripture or open notes.
@@ -585,7 +614,7 @@ export class ScripturePassage extends LocalizedElement {
     const doc = this.ownerDocument;
     const parsed = tryParsePassage(passageId);
     const reference = display.reference?.trim() || (parsed.ok ? formatPassageForDisplay(parsed.value) : passageId);
-    const layout = snapshot(el => BrowserHost.mountEffect(Passage, {
+    const layout = snapshot(el => BrowserHost.mountEffect(PassageLayout, {
       layout: this.referenceLayout, reference, version: display.version.abbreviation,
       credit: !!display.credit, warning: display.credit?.warning ?? "",
     }, el, { head: false }));
@@ -639,6 +668,7 @@ export class ScripturePassage extends LocalizedElement {
   }
 
   private showLoading(): void {
+    this.view?.root.send("loading");
     this.setAttribute("aria-busy", "true");
     const loading = this.ownerDocument.createElement("div");
     loading.className = "scripture-loading";
@@ -678,8 +708,8 @@ export class ScripturePassage extends LocalizedElement {
   /** The valid single-chapter passage that failed to load, offered on route.bible instead. */
   private failed?: ParsedPassage;
 
-  private showError(key: NonNullable<ScripturePassage["errorKey"]>, failed?: ParsedPassage): void {
-    this.errorKey = key;
+  private showError(key: typeof Failure.Type, failed?: ParsedPassage): void {
+    this.view?.root.send(key);
     this.failed = failed;
     const alert = this.ownerDocument.createElement("p");
     alert.setAttribute("role", "alert");
@@ -727,73 +757,79 @@ export class ScripturePassage extends LocalizedElement {
     // Cached passages resolve before the loader paints; those swap in without a grow.
     let loaderPainted = false;
 
-      const { provider, versionId, audioConflict } = yield* componentEdition(this, this.providerOverride);
-      yield* providerCache(provider).onClear(() => {
-        this.generation += 1;
-        this.cancelLoad?.();
-        this.cancelAnimation?.();
-        this.loaded = null;
-        this.root.style.minHeight = `${this.root.getBoundingClientRect().height}px`;
-        this.showError("passage.cleared");
-      });
-      // Subscribe before yielding so a same-turn purge cancels queued work too.
-      // Keep same-turn attribute changes coalesced before requesting content.
-      yield* Effect.promise(() => new Promise<void>((resolve) => queueMicrotask(resolve)));
-      if (!this.isConnected || generation !== this.generation) return;
-      yield* nextFrame.pipe(Effect.andThen(Effect.sync(() => { loaderPainted = true; })), Effect.forkScoped);
-      const display = yield* fetchDisplayEffect(provider, versionId, passageId);
-      if (!this.isConnected || generation !== this.generation) return;
+    const { provider, versionId, audioConflict } = yield* componentEdition(this, this.providerOverride);
+    yield* providerCache(provider).onClear(() => {
+      if (generation !== this.generation) return;
+      this.generation += 1;
+      this.cancelLoad?.();
+      this.cancelAnimation?.();
+      this.loaded = null;
+      this.root.style.minHeight = `${this.root.getBoundingClientRect().height}px`;
+      this.showError("passage.cleared");
+    });
+    // Subscribe before yielding so a same-turn purge cancels queued work too.
+    // Keep same-turn attribute changes coalesced before requesting content.
+    yield* Effect.promise(() => new Promise<void>((resolve) => queueMicrotask(resolve)));
+    if (!this.isConnected || generation !== this.generation) return;
+    yield* nextFrame.pipe(Effect.andThen(Effect.sync(() => { loaderPainted = true; })), Effect.forkScoped);
+    const display = yield* fetchDisplayEffect(provider, versionId, passageId);
+    if (!this.isConnected || generation !== this.generation) return;
 
-      // Wait for the Bible CSS and fonts so the text appears styled, at its final height.
-      yield* this.installStylesheets(display);
-      if (!this.isConnected || generation !== this.generation) return;
-      const layoutRevision = this.layoutRevision;
-      const parts = this.compose(display, passageId, provider.id);
+    // Wait for the Bible CSS and fonts so the text appears styled, at its final height.
+    yield* this.installStylesheets(display);
+    if (!this.isConnected || generation !== this.generation) return;
+    const layoutRevision = this.view!.root.model()!.revision;
+    const parts = this.compose(display, passageId, provider.id);
 
-      // Lay the text out unseen first, so the browser fetches the fonts it uses,
-      // and swap it in once they arrive. That way the text never shifts.
-      const stage = this.ownerDocument.createElement("div");
-      stage.className = "scripture-stage";
-      stage.setAttribute("aria-hidden", "true");
-      stage.append(...parts);
-      this.localizeDisplay(stage);
-      this.root.append(stage);
-      yield* Effect.addFinalizer(() => Effect.sync(() => stage.remove()));
-      void stage.offsetHeight;
-      yield* Effect.promise(() => this.ownerDocument.fonts.ready).pipe(Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.void }));
-      if (!this.isConnected || generation !== this.generation) return;
-      if (display.cache && display.cache.expiresAt <= (yield* Clock.currentTimeMillis)) {
-        return yield* new ScriptureError({ code: "unavailable", message: "The passage expired before it could be displayed. Request a fresh display." });
-      }
+    // Lay the text out unseen first, so the browser fetches the fonts it uses,
+    // and swap it in once they arrive. That way the text never shifts.
+    const stage = this.ownerDocument.createElement("div");
+    stage.className = "scripture-stage";
+    stage.setAttribute("aria-hidden", "true");
+    stage.append(...parts);
+    this.localizeDisplay(stage);
+    this.root.append(stage);
+    yield* Effect.addFinalizer(() => Effect.sync(() => stage.remove()));
+    void stage.offsetHeight;
+    yield* Effect.promise(() => this.ownerDocument.fonts.ready).pipe(Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.void }));
+    if (!this.isConnected || generation !== this.generation) return;
+    if (display.cache && display.cache.expiresAt <= (yield* Clock.currentTimeMillis)) {
+      return yield* new ScriptureError({ code: "unavailable", message: "The passage expired before it could be displayed. Request a fresh display." });
+    }
 
-      const from = this.offsetHeight;
-      this.releaseNote();
-      if (layoutRevision === this.layoutRevision) this.root.replaceChildren(...parts);
-      else {
-        this.root.replaceChildren(...this.compose(display, passageId, provider.id));
-        this.localizeDisplay(this.root);
-      }
-      this.root.style.minHeight = "";
-      this.loaded = { display, passageId, provider, versionId, audioConflict };
-      if (this.hasAttribute("audio")) this.updateAudio();
-      this.applyTheme();
-      if (loaderPainted) this.growFrom(from);
-      this.removeAttribute("aria-busy");
-      this.dispatchEvent(new CustomEvent("scripture-load", { detail: {
-        provider: provider.id, bibleVersionId: versionId, passageId, bibleVersion: display.version,
-        ...(display.reference ? { reference: display.reference } : {}),
-        ...(display.reporting ? { reporting: display.reporting } : {}),
-        ...(display.cache ? { cache: { ...display.cache } } : {}),
-        ...(display.yvpBibleVersion ? { yvpBibleVersionId: Number(versionId), yvpBibleVersion: display.yvpBibleVersion } : {}),
-      } }));
-      // The display, its purge listener and its deadline share one lifetime.
-      if (!display.cache) return yield* Effect.never;
-      for (;;) {
-        const remaining = display.cache.expiresAt - (yield* Clock.currentTimeMillis);
-        if (remaining <= 0) break;
-        yield* Effect.sleep(Math.min(remaining, 86_400_000));
-      }
-      if (this.isConnected && generation === this.generation) this.refreshExpired();
+    const from = this.offsetHeight;
+    this.releaseNote();
+    if (layoutRevision === this.view!.root.model()!.revision) this.root.replaceChildren(...parts);
+    else {
+      this.root.replaceChildren(...this.compose(display, passageId, provider.id));
+      this.localizeDisplay(this.root);
+    }
+    this.root.style.minHeight = "";
+    this.loaded = { display, passageId, provider, versionId, audioConflict };
+    this.view!.root.send("ready");
+    if (this.hasAttribute("audio")) this.updateAudio();
+    this.applyTheme();
+    if (loaderPainted) this.growFrom(from);
+    this.removeAttribute("aria-busy");
+    this.dispatchEvent(new CustomEvent("scripture-load", { detail: {
+      provider: provider.id, bibleVersionId: versionId, passageId, bibleVersion: display.version,
+      ...(display.reference ? { reference: display.reference } : {}),
+      ...(display.reporting ? { reporting: display.reporting } : {}),
+      ...(display.cache ? { cache: { ...display.cache } } : {}),
+      ...(display.yvpBibleVersion ? { yvpBibleVersionId: Number(versionId), yvpBibleVersion: display.yvpBibleVersion } : {}),
+    } }));
+    return display;
+  });
+
+  // Keep the purge subscription alive after the load span has ended.
+  private readonly keepDisplay = Effect.fnUntraced(function*(this: ScripturePassage, display: PassageDisplay, generation: number) {
+    if (!display.cache) return yield* Effect.never;
+    for (;;) {
+      const remaining = display.cache.expiresAt - (yield* Clock.currentTimeMillis);
+      if (remaining <= 0) break;
+      yield* Effect.sleep(Math.min(remaining, 86_400_000));
+    }
+    if (this.isConnected && generation === this.generation) this.refreshExpired();
   });
 
   /** Resolves once every Bible stylesheet has loaded (or failed, so text still shows). */

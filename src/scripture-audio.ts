@@ -232,6 +232,7 @@ export class ScriptureAudio extends LocalizedElement {
   private media?: HTMLAudioElement;
   private recording?: BibleAudio;
   private usage?: AudioUsage;
+  private generation = 0;
   private cancel?: () => void;
   private cancelVoices?: () => void;
   private catalog?: ReturnType<typeof listRecordings>;
@@ -329,6 +330,7 @@ export class ScriptureAudio extends LocalizedElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this.generation++;
     this.cancel?.();
     this.release();
     this[audioCredit].remove();
@@ -398,14 +400,18 @@ export class ScriptureAudio extends LocalizedElement {
   };
 
   private load(selected?: string) {
+    const generation = ++this.generation;
     this.cancel?.();
     this.release();
     this.removeAttribute("data-permission-blocked");
     this.controls?.root.send("loading");
     if (!selected) this.voice.replaceChildren();
     this.localize();
-    this.cancel = Effect.runCallback(this.resolve(selected).pipe(
-      Effect.catch(error => Effect.sync(() => this.fail(["unavailable", "unsupported", "invalid_reference"].includes(error.code) ? "unavailable" : "retry"))),
+    this.cancel = Effect.runCallback(this.resolve(generation, selected).pipe(
+      Effect.flatMap(usage => usage ? this.keepAccess(usage) : Effect.void),
+      Effect.catch(error => Effect.sync(() => {
+        if (generation === this.generation) this.fail(["unavailable", "unsupported", "invalid_reference"].includes(error.code) ? "unavailable" : "retry");
+      })),
       Effect.scoped,
     ));
   }
@@ -421,10 +427,12 @@ export class ScriptureAudio extends LocalizedElement {
     this.localize();
   }
 
-  private readonly resolve = Effect.fn("scripture.audio.load")(function*(this: ScriptureAudio, selected?: string) {
+  private readonly resolve = Effect.fn("scripture.audio.load")(function*(this: ScriptureAudio, generation: number, selected?: string) {
     const { provider, versionId, audioConflict } = yield* componentEdition(this, this.override);
     if (audioConflict) return this.fail("unavailable");
     yield* providerCache(provider).onClear(() => {
+      if (generation !== this.generation) return;
+      this.generation++;
       this.cancel?.();
       this.voice.replaceChildren();
       this.fail("unavailable");
@@ -451,7 +459,9 @@ export class ScriptureAudio extends LocalizedElement {
       yield* listen(this.ownerDocument, "visibilitychange", this.checkAccess);
       yield* listen(this.ownerDocument.defaultView!, "pageshow", this.checkAccess);
     }
-    if (usage.withdrawal) yield* listen(usage.withdrawal, "abort", this.withdraw, { once: true });
+    if (usage.withdrawal) yield* listen(usage.withdrawal, "abort", () => {
+      if (this.usage === usage) this.withdraw();
+    }, { once: true });
     if (!this.checkAccess()) return;
     this.recording = audio;
     this.media = media;
@@ -485,6 +495,10 @@ export class ScriptureAudio extends LocalizedElement {
     // Listeners must not be able to change the player's deadline or clip bounds.
     const detail = { ...audio, usage: { ...usage }, scope: { ...audio.scope } };
     this.dispatchEvent(new CustomEvent("scripture-audio-load", { detail, bubbles: true, composed: true }));
+    return usage;
+  });
+
+  private readonly keepAccess = Effect.fnUntraced(function*(this: ScriptureAudio, usage: AudioUsage) {
     if (usage.expiresAt === undefined) return yield* Effect.never;
     while (this.usage === usage && this.checkAccess()) {
       yield* Effect.sleep(Math.min(usage.expiresAt - Date.now(), 2_147_483_647));

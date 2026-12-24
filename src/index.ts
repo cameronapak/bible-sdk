@@ -1,6 +1,6 @@
 import { createScriptureCard, type CardOptions, type CardTheme } from "./card";
 import { Effect } from "effect";
-import { REF_CLASS, unwrapReferences, wrapReferences } from "./scan";
+import { REF_CLASS, scan } from "./scan";
 import type { ReferenceLayout } from "./scripture-passage";
 import type { Messages as Catalog } from "./locales/en";
 
@@ -9,7 +9,7 @@ type AudioKey = Extract<keyof Catalog, `audio.${string}`>;
 export type Messages = Omit<Catalog, AudioKey> & Partial<Pick<Catalog, AudioKey>>;
 
 export { findReferences, type FoundReference } from "./find";
-export { unwrapReferences, wrapReferences } from "./scan";
+export { linkReferences, unwrapReferences, wrapReferences } from "./scan";
 export { createScriptureCard, type CardTheme } from "./card";
 export { BIBLE_SDK_AUDIO_TAG, ScriptureAudio, defineScriptureAudio } from "./scripture-audio";
 export { BIBLE_SDK_SHARE_TAG, ScriptureShare, defineShare } from "./share";
@@ -35,27 +35,6 @@ export type ScriptureInlineOptions = Omit<CardOptions, "reference"> & {
   watch?: boolean;
 };
 
-const linkStyles = `
-.${REF_CLASS} {
-  /* Lay out exactly like the text it replaced, whatever the host styles links as,
-     so linking a reference never reflows the line. Only paint-only styles below. */
-  display: inline !important;
-  font: inherit !important;
-  letter-spacing: inherit !important;
-  word-spacing: inherit !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: 0 !important;
-  color: var(--bible-sdk-link-color, var(--scripture-link-color, inherit));
-  text-decoration-line: underline;
-  text-decoration-style: var(--bible-sdk-link-decoration-style, var(--scripture-link-decoration-style, dotted));
-  text-decoration-color: var(--bible-sdk-link-decoration-color, var(--scripture-link-decoration-color, currentColor));
-  text-decoration-thickness: var(--bible-sdk-link-decoration-thickness, var(--scripture-link-decoration-thickness, 1.5px));
-  text-underline-offset: var(--bible-sdk-link-underline-offset, var(--scripture-link-underline-offset, 0.2em));
-  cursor: pointer;
-}
-.${REF_CLASS}:hover { text-decoration-style: var(--bible-sdk-link-decoration-style, var(--scripture-link-decoration-style, solid)); }`;
-
 export type ScriptureInline = {
   /** The links that replaced each reference. */
   links: HTMLAnchorElement[];
@@ -74,43 +53,13 @@ export function scriptureInline({
   watch = true,
   ...cardOptions
 }: ScriptureInlineOptions = {}): ScriptureInline {
-  if (!document.getElementById("scripture-inline-styles")) {
-    const style = document.createElement("style");
-    style.id = "scripture-inline-styles";
-    style.textContent = linkStyles;
-    document.head.append(style);
-  }
-
-  const links = wrapReferences(root ?? document.body);
+  const card = mode === "card" ? createScriptureCard({ ...cardOptions, reference }) : null;
+  const finder = scan(root, watch, card?.closeIfDetached);
   const listening = new AbortController();
   const { signal } = listening;
-  let card: ReturnType<typeof createScriptureCard> | null = null;
   // Listen on the document for the whole page, so the listeners outlive a swapped body.
   const events = root ?? document;
-
-  const observer = new MutationObserver((records) => {
-    for (const record of records) {
-      for (const node of record.addedNodes) {
-        // For the whole page, only the body has prose. Skip what lands in <head>.
-        if (!node.isConnected || (!root && !document.body?.contains(node))) continue;
-        // A tree walker never visits its own root, so scan a new text node from its parent.
-        const scope = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
-        if (!scope) continue;
-        links.push(...wrapReferences(scope));
-        // Track links that come back already wrapped, as when Turbo restores a cached page, so stop() unwraps them.
-        if (scope instanceof Element) {
-          for (const link of scope.querySelectorAll<HTMLAnchorElement>(`a.${REF_CLASS}`)) if (!links.includes(link)) links.push(link);
-        }
-      }
-    }
-    // Drop the mutations the wrapping just made, so they don't trigger another pass.
-    observer.takeRecords();
-    // Forget links the page removed, so old pages can be garbage collected.
-    for (let i = links.length - 1; i >= 0; i--) if (!links[i].isConnected) links.splice(i, 1);
-    card?.closeIfDetached();
-  });
-  if (mode === "card") {
-    const opened = (card = createScriptureCard({ ...cardOptions, reference }));
+  if (card) {
     const refFrom = (event: Event) => (event.target as Element).closest?.(`a.${REF_CLASS}`) as HTMLAnchorElement | null;
 
     events.addEventListener("click", (event) => {
@@ -120,31 +69,27 @@ export function scriptureInline({
       const link = refFrom(event);
       if (!link) return;
       event.preventDefault();
-      opened.toggle(link);
+      card.toggle(link);
     }, { signal });
 
     if (trigger === "hover") {
       events.addEventListener("pointerover", (event) => {
         const link = refFrom(event);
-        if (link && (event as PointerEvent).pointerType === "mouse") opened.hover(link);
+        if (link && (event as PointerEvent).pointerType === "mouse") card.hover(link);
       }, { signal });
       events.addEventListener("pointerout", (event) => {
-        if (refFrom(event)) opened.unhover(event as PointerEvent);
+        if (refFrom(event)) card.unhover(event as PointerEvent);
       }, { signal });
     }
   }
 
-  const stop = Effect.runCallback(Effect.gen(function*() {
-    yield* Effect.acquireRelease(Effect.sync(() => {
-      if (watch) observer.observe(root ?? document.documentElement, { childList: true, subtree: true });
-    }), () => Effect.sync(() => {
-      observer.disconnect();
+  const stop = Effect.runCallback(Effect.never.pipe(
+    Effect.ensuring(Effect.sync(() => {
       listening.abort();
       card?.destroy();
-      unwrapReferences(links);
-    }));
-    yield* Effect.never;
-  }).pipe(Effect.scoped, Effect.withSpan("scripture.references.watch")));
-
-  return { links, setTheme: theme => card?.setTheme(theme), stop };
+      finder.stop();
+    })),
+    Effect.withSpan("scripture.references.watch"),
+  ));
+  return { links: finder.links, setTheme: theme => card?.setTheme(theme), stop };
 }

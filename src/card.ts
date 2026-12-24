@@ -55,7 +55,7 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
   shadow.append(style);
 
   let card: HTMLElement | null = null;
-  let release: () => void;
+  let release: (() => void) | undefined;
   let stopLocale: (() => void) | undefined;
   let anchor: HTMLElement | null = null;
   // A hover-opened card closes when the pointer leaves; a click pins it open.
@@ -114,7 +114,8 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     anchor = null;
     removeListeners();
 
-    const dispose = release;
+    const dispose = release!;
+    release = undefined;
     if (immediate) return dispose();
     closing.dataset.state = "closing";
     Effect.runSync(waitForEvent(closing, ["transitionend"]).pipe(
@@ -126,7 +127,10 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
   }
 
   function open(target: HTMLElement, byHover = false) {
-    if (!target.isConnected) return;
+    if (!target.isConnected) {
+      if (byHover && preview?.model()) close();
+      return;
+    }
     // Once a card is showing, the next one swaps in instantly, like a toolbar's tooltips.
     const switching = card !== null;
     close(switching);

@@ -20,6 +20,9 @@ assert.doesNotMatch(entry.code, /bible\.helloao\.org|api\.youversion\.com|matchM
 
 const data = await build({ configFile: false, build: { write: false, rolldownOptions: { input: "scripts/data-consumer.js" } } });
 const scan = await build({ configFile: false, build: { write: false, rolldownOptions: { input: "scripts/scan-consumer.js" } } });
+for (const chunk of scan.output) {
+  assert.doesNotMatch(chunk.code, /bible\.helloao\.org|api\.youversion\.com|matchMedia|scripture\.passage\.load/);
+}
 for (const chunk of [...chunks, ...data.output, ...scan.output]) {
   assert.equal(chunk.type, "chunk", "Default consumers should not emit index or Wasm assets");
   assert.ok(!chunk.moduleIds.some(id => id.includes("/effect/dist/ui/")), "Only components should load Effect UI");

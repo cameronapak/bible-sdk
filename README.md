@@ -65,6 +65,8 @@ The [passage input](https://bible-sdk.com/docs/passage-input/) turns a reference
 
 Your sermon notes say “Read John 3:16 and Rom 8:28-30 together.” With one script, **both references become links**. Readers can open either passage, close it and pick up where they left off.
 
+For links to route.bible without cards, import `linkReferences` from `@faith-tools/bible-sdk` and call `const finder = linkReferences({ root: document.body })`. It watches new content until you call `finder.stop()`. Bundlers can omit the card renderer and providers. `scriptureInline({ mode: "link" })` still works but includes card support because the same function can open cards synchronously.
+
 <p align="center">
   <a href="https://bible-sdk.com/docs/references/">
     <picture>
@@ -652,7 +654,7 @@ Both elements expose `player`, `toggle`, `progress`, `title`, `badge`, `narrator
 
 **Configure the provider once.** Both players check the recording before loading media. AO Lab’s hosted BSB readings by `david`, `hays` and `souer` work for BSB and AAB. With your public app key, [YouVersion’s official API](https://developers.youversion.com/api/audio-bibles) identifies playable recordings for your app and supplies the chapter. No separate declaration is needed. Your licenses still apply. If access ends, playback stops and the passage stays readable.
 
-**Verse timings guide playback.** A busy browser can stop late. If you have permission for John 3:16 alone, use an authorized `section` stream containing only that verse, with `firstVerseId` and `lastVerseId` both set to `JHN.3.16`. If no such stream is available, leave playback disabled. Never mark the chapter stream as `allowed` based on a verse license.
+**Verse timings guide playback.** A busy browser can stop late. If you have permission for John 3:16 alone, use an authorized stream containing only that verse. Set `scope` to `{ kind: "section", id: "john-3-16", firstVerseId: "JHN.3.16", lastVerseId: "JHN.3.16" }` with your provider’s section ID. If no such stream is available, leave playback disabled. Never mark the chapter stream as `allowed` based on a verse license.
 
 For diagnostics, listen for `scripture-audio-blocked` and read `event.detail.reason`. For your own player, use `usage.canPlay` from the same `getAudio()` result as the stream and enforce expiry and withdrawal. `client.checkUsage({ use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david" })` inspects access without returning a media URL.
 

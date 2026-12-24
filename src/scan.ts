@@ -93,3 +93,70 @@ export function unwrapReferences(links: HTMLAnchorElement[]): void {
     parent.normalize();
   }
 }
+
+const linkStyles = `
+.${REF_CLASS} {
+  /* Lay out exactly like the text it replaced, whatever the host styles links as,
+     so linking a reference never reflows the line. Only paint-only styles below. */
+  display: inline !important;
+  font: inherit !important;
+  letter-spacing: inherit !important;
+  word-spacing: inherit !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  color: var(--bible-sdk-link-color, var(--scripture-link-color, inherit));
+  text-decoration-line: underline;
+  text-decoration-style: var(--bible-sdk-link-decoration-style, var(--scripture-link-decoration-style, dotted));
+  text-decoration-color: var(--bible-sdk-link-decoration-color, var(--scripture-link-decoration-color, currentColor));
+  text-decoration-thickness: var(--bible-sdk-link-decoration-thickness, var(--scripture-link-decoration-thickness, 1.5px));
+  text-underline-offset: var(--bible-sdk-link-underline-offset, var(--scripture-link-underline-offset, 0.2em));
+  cursor: pointer;
+}
+.${REF_CLASS}:hover { text-decoration-style: var(--bible-sdk-link-decoration-style, var(--scripture-link-decoration-style, solid)); }`;
+
+/** Link references to route.bible without bundling the Scripture card or its providers. */
+export function linkReferences({ root, watch = true }: { root?: Node; watch?: boolean } = {}) {
+  return scan(root, watch);
+}
+
+export function scan(root: Node | undefined, watch: boolean, afterScan?: () => void) {
+  if (!document.getElementById("scripture-inline-styles")) {
+    const style = document.createElement("style");
+    style.id = "scripture-inline-styles";
+    style.textContent = linkStyles;
+    document.head.append(style);
+  }
+
+  const links = wrapReferences(root ?? document.body);
+
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        // For the whole page, only the body has prose. Skip what lands in <head>.
+        if (!node.isConnected || (!root && !document.body?.contains(node))) continue;
+        // A tree walker never visits its own root, so scan a new text node from its parent.
+        const scope = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+        if (!scope) continue;
+        links.push(...wrapReferences(scope));
+        // Track links that come back already wrapped, as when Turbo restores a cached page, so stop() unwraps them.
+        if (scope instanceof Element) {
+          for (const link of scope.querySelectorAll<HTMLAnchorElement>(`a.${REF_CLASS}`)) if (!links.includes(link)) links.push(link);
+        }
+      }
+    }
+    // Drop the mutations the wrapping just made, so they don't trigger another pass.
+    observer.takeRecords();
+    // Forget links the page removed, so old pages can be garbage collected.
+    for (let i = links.length - 1; i >= 0; i--) if (!links[i].isConnected) links.splice(i, 1);
+    afterScan?.();
+  });
+  if (watch) observer.observe(root ?? document.documentElement, { childList: true, subtree: true });
+  return {
+    links,
+    stop() {
+      observer.disconnect();
+      unwrapReferences(links);
+    },
+  };
+}
