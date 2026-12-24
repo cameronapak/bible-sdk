@@ -37,7 +37,7 @@ function render() {
   };
   const css = [
     ".reading-audio {",
-    ...Object.entries(properties).map(([name, value]) => `  --scripture-audio-${name}: ${value};`),
+    ...Object.entries(properties).map(([name, value]) => `  --bible-sdk-audio-${name}: ${value};`),
     "}",
   ];
   if (field("bold").checked) css.push(".reading-audio::part(title) { font-weight: 700; }");

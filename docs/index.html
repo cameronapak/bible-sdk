@@ -1918,11 +1918,11 @@ scripture-card {
         </div>
         <div id="audio-code"></div>
         <h3>Style either player with CSS</h3>
-        <p>Start with <code>--scripture-audio-accent</code> on the audio or passage element. It colors the play button, progress ring, seek bar and focus outline.</p>
+        <p>Start with <code>--bible-sdk-audio-accent</code> on the audio or passage element. It colors the play button, progress ring, seek bar and focus outline.</p>
         <sensible-code language="css"><textarea readonly>bible-sdk-audio, bible-sdk-passage[audio] {
-  --scripture-audio-accent: #245ac5;
+  --bible-sdk-audio-accent: #245ac5;
 }</textarea></sensible-code>
-        <p>For more control, add the same <code>--scripture-audio-</code> prefix to <code>background</code>, <code>color</code>, <code>muted</code>, <code>stroke</code>, <code>track</code>, <code>face</code>, <code>glyph</code>, <code>radius</code>, <code>padding</code>, <code>font-family</code> or <code>button-size</code>. Use a transparent stroke to remove borders. Set the glyph color explicitly for older browsers that can’t pick a contrasting color.</p>
+        <p>For more control, add the same <code>--bible-sdk-audio-</code> prefix to <code>background</code>, <code>color</code>, <code>muted</code>, <code>stroke</code>, <code>track</code>, <code>face</code>, <code>glyph</code>, <code>radius</code>, <code>padding</code>, <code>font-family</code> or <code>button-size</code>. Use a transparent stroke to remove borders. Set the glyph color explicitly for older browsers that can’t pick a contrasting color.</p>
         <p>Target individual controls with <code>::part()</code>. Both elements expose <code>player</code>, <code>toggle</code>, <code>progress</code>, <code>title</code>, <code>badge</code>, <code>narrator</code>, <code>voice</code>, <code>backward</code>, <code>forward</code>, <code>speed</code>, <code>timeline</code>, <code>seek</code> and <code>audio-credit</code>.</p>
         <sensible-code language="css"><textarea readonly>bible-sdk-audio::part(title), bible-sdk-passage::part(title) {
   font-weight: 700;

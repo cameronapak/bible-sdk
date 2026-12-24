@@ -27,17 +27,22 @@ const styles = `
 :host([theme=auto]) { color-scheme:light dark; }
 [hidden] { display:none !important; }
 .root {
-  --ink:var(--scripture-audio-color,light-dark(#20211f,#f1f1ef));
-  --sheet:var(--scripture-audio-background,light-dark(#fff,#282928));
-  --sub:var(--scripture-audio-muted,light-dark(#61625e,#bdbeba));
-  --face:var(--scripture-audio-face,var(--accent));
+  --ink:var(--bible-sdk-audio-color,var(--scripture-audio-color,light-dark(#20211f,#f1f1ef)));
+  --surface:var(--bible-sdk-audio-background,var(--scripture-audio-background));
+  --sheet:var(--surface,light-dark(#fff,#282928));
+  --sub:var(--bible-sdk-audio-muted,var(--scripture-audio-muted,light-dark(#61625e,#bdbeba)));
+  --face:var(--bible-sdk-audio-face,var(--scripture-audio-face,var(--accent)));
   --glyph:light-dark(#fff,#282928);
+  --button-size:var(--bible-sdk-audio-button-size,var(--scripture-audio-button-size));
+  --padding:var(--bible-sdk-audio-padding,var(--scripture-audio-padding));
+  --radius:var(--bible-sdk-audio-radius,var(--scripture-audio-radius));
   --stroke-width:.5px;
-  --stroke:0 0 0 var(--stroke-width) var(--scripture-audio-stroke,light-dark(rgb(0 0 0 / 10%),rgb(255 255 255 / 10%)));
-  --accent:var(--scripture-audio-accent,var(--ink)); --track:var(--scripture-audio-track,color-mix(in srgb,var(--ink) 16%,transparent));
-  display:grid; gap:.5rem; padding:var(--scripture-audio-padding,calc(.75rem + 1px) calc(.875rem + 1px)); background:var(--sheet); color:var(--ink);
-  box-shadow:var(--stroke); border-radius:var(--scripture-audio-radius,14px);
-  font: .9375rem/1.3 var(--scripture-audio-font-family,var(--yv-font-sans,system-ui,sans-serif)); text-transform:none; overflow-wrap:anywhere;
+  --stroke:0 0 0 var(--stroke-width) var(--bible-sdk-audio-stroke,var(--scripture-audio-stroke,light-dark(rgb(0 0 0 / 10%),rgb(255 255 255 / 10%))));
+  --accent:var(--bible-sdk-audio-accent,var(--scripture-audio-accent,var(--ink)));
+  --track:var(--bible-sdk-audio-track,var(--scripture-audio-track,color-mix(in srgb,var(--ink) 16%,transparent)));
+  display:grid; gap:.5rem; padding:var(--padding,calc(.75rem + 1px) calc(.875rem + 1px)); background:var(--sheet); color:var(--ink);
+  box-shadow:var(--stroke); border-radius:var(--radius,14px);
+  font: .9375rem/1.3 var(--bible-sdk-audio-font-family,var(--scripture-audio-font-family,var(--yv-font-sans,system-ui,sans-serif))); text-transform:none; overflow-wrap:anywhere;
 }
 @supports (color:contrast-color(red)) { .root { --glyph:contrast-color(var(--face)); } }
 @media (max-resolution:1dppx) { .root { --stroke-width:1px; } }
@@ -51,7 +56,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline:2px so
 button:enabled:active svg { transform:scale(.96); }
 button { border-radius:2rem; }
 .toggle { flex:999 1 8rem; gap:.65rem; text-align:start; font-weight:600; }
-svg { flex:none; width:var(--scripture-audio-button-size,2.75rem); height:auto; color:var(--accent); }
+svg { flex:none; width:var(--button-size,2.75rem); height:auto; color:var(--accent); }
 .progress { transform:rotate(-90deg); transform-origin:center; }
 .loading .progress { stroke-dasharray:30 70; animation:spin .85s linear infinite; }
 @keyframes spin { to { transform:rotate(270deg); } }
@@ -75,7 +80,7 @@ select { appearance:none; line-height:normal; padding-inline:calc(.625rem + 1px)
   select { appearance:auto; padding-inline:.5rem; }
   .picker svg { display:none; }
   .seek input { forced-color-adjust:none; --track:GrayText; --accent:CanvasText; }
-  .toggle svg { --track:GrayText; --accent:CanvasText; --face:ButtonText; --scripture-audio-glyph:ButtonFace; }
+  .toggle svg { --track:GrayText; --accent:CanvasText; --face:ButtonText; --bible-sdk-audio-glyph:ButtonFace; }
 }
 .skip { width:2.25rem; height:2.25rem; padding:0; justify-content:center; }
 .skip svg { width:1.5rem; color:inherit; }
@@ -94,8 +99,8 @@ input::-moz-range-progress { height:4px; background:var(--accent); }
 input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
 :host([layout=inline]) .root { padding:0; box-shadow:none; background:none; font-size:.8125rem; }
-:host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--scripture-audio-padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--scripture-audio-background,light-dark(#efefeb,#353734)); border-radius:var(--scripture-audio-radius,2rem); }
-:host([layout=inline]) .toggle svg { width:var(--scripture-audio-button-size,1.35rem); }
+:host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); }
+:host([layout=inline]) .toggle svg { width:var(--button-size,1.35rem); }
 :host([layout=inline]) .toggle > span { text-box:trim-both cap alphabetic; }
 :host([layout=inline]) .badge { font-size:inherit; padding:0; background:none; }
 :host([layout=inline]) .badge::before { content:"· "; }
@@ -143,7 +148,7 @@ export class ScriptureAudio extends LocalizedElement {
             <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
             <circle class="progress" part="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
             <circle cx="22" cy="22" r="18" fill="var(--face)"/>
-            <path fill="var(--scripture-audio-glyph,var(--glyph))"/>
+            <path fill="var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))"/>
           </svg>
           <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small id="narrator" part="narrator"></small></span>
         </button>
