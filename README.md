@@ -482,7 +482,7 @@ Use `lang` on a component or its container for English (`en`), Spanish (`es`), A
 
 This shows Spanish controls with a Hebrew translation filter. The component's own `lang` wins, then the script's `data-locale`, then inherited `lang`, then browser preferences. Cards follow their reference link unless you supply `locale`. Unsupported or unavailable catalogs fall back to English. The standalone script includes all four languages. Bundlers load non-English catalogs on demand.
 
-Short credits read “World English Bible · bible-api.com”. Longer notices keep the provider on a separate line. YouVersion passages show the edition notice without an added brand link. Translation names and provider links underline on hover and keyboard focus, and stay underlined on touchscreens. License and copyright notices stay underlined when linked.
+Short credits read “World English Bible · bible-api.com”. Longer notices keep the provider on a separate line. YouVersion passages show the edition notice without an added brand link. All passage credit links, including copyright notices, licenses and translation websites, underline on hover and keyboard focus. They stay underlined on touchscreens.
 
 Use your application's own strings with `scriptureInline({ locale, messages })` or assign a `Partial<Messages>` to a registered element's `messages` property. Replace the object when changing translations. Explicit labels and placeholders still win.
 
@@ -646,9 +646,11 @@ bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700;
 
 Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
 
-Both players show the selected recording’s `copyright` below the controls when supplied. Read it from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. If it’s missing, check with the recording publisher. Translation rights do not establish recording rights.
+Both players show the selected recording’s `copyright` when supplied. Read it from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. If it’s missing, check with the recording publisher. Translation rights do not establish recording rights.
 
-`<bible-sdk-passage audio>` also shows the text credit below the passage. For a standalone layout, [look up and copy the AO Lab text credit and links](https://bible-sdk.com/docs/audio-player/#audio-credits) or use `renderAttribution(container, passage.attribution)` with the passage from your text provider. Version IDs are provider-specific.
+An inline player inside a `<p>` places its notice immediately after that paragraph. Set `--bible-sdk-audio-muted` on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.
+
+`<bible-sdk-passage audio>` groups the recording notice with the text credit below the passage in both layouts. For a standalone layout, [look up and copy the AO Lab text credit and links](https://bible-sdk.com/docs/audio-player/#audio-credits) or use `renderAttribution(container, passage.attribution)` with the passage from your text provider. Version IDs are provider-specific.
 
 | Attribute | Default | Purpose |
 | --- | --- | --- |

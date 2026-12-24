@@ -148,7 +148,11 @@ it("shares playback across elements and keeps seeking and replay relative to the
   const clip = standalone.shadowRoot!;
   const embedded = passage.shadowRoot!.querySelector("bible-sdk-audio")!.shadowRoot!;
   expect(embedded.querySelector("button")!.textContent).toContain("eXact Name");
-  expect(embedded.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
+  expect(embedded.querySelector('[part="audio-credit"]')).toBeNull();
+  const credit = passage.shadowRoot!.querySelector('[part="attribution"] > [part="audio-credit"]')!;
+  expect(credit.textContent).toBe("℗ Studio B");
+  passage.setAttribute("reference", "quote");
+  expect(passage.shadowRoot!.querySelector('blockquote [part="attribution"]')!.lastElementChild).toBe(credit);
   expect(passage.shadowRoot!.textContent).toContain("Credit");
   expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("");
   expect(playing.size).toBe(0);
@@ -186,6 +190,32 @@ it("shares playback across elements and keeps seeking and replay relative to the
   expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
   expect(clip.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
   expect(playing.size).toBe(0);
+  passage.removeAttribute("audio");
+  expect(credit.isConnected).toBe(false);
+  expect(passage.shadowRoot!.querySelector('[part="attribution"]')!.textContent).toBe("Credit");
+
+  const paragraph = document.createElement("p");
+  const reloaded = nextEvent(standalone, "scripture-audio-load");
+  standalone.setAttribute("recording-id", "b");
+  standalone.setAttribute("layout", "inline");
+  paragraph.append("Listen to ", standalone, " before reading on.");
+  document.body.append(paragraph);
+  await reloaded;
+  expect(paragraph.textContent).toBe("Listen to  before reading on.");
+  expect(paragraph.nextElementSibling?.textContent).toBe("℗ Studio B");
+  const playingMedia = clip.querySelector("audio");
+  standalone.removeAttribute("layout");
+  expect(paragraph.nextElementSibling).toBeNull();
+  expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
+  standalone.setAttribute("layout", "inline");
+  expect(clip.querySelector("audio")).toBe(playingMedia);
+  const uncredited = nextEvent(standalone, "scripture-audio-load");
+  picker.value = "a";
+  picker.dispatchEvent(new Event("change"));
+  await uncredited;
+  expect(paragraph.nextElementSibling).toBeNull();
+  standalone.remove();
+  expect(paragraph.nextElementSibling).toBeNull();
 });
 
 it("uses a Promise bridge for licensed streams and hides audio for cross-chapter passages", async () => {

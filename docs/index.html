@@ -1245,7 +1245,7 @@ scriptureInline({ provider });</textarea>
 >&lt;/script></textarea>
             </sensible-code>
             <p>A standalone passage can set <code>provider="youversion"</code> and <code>yvp-public-app-key="YOUR_PUBLIC_APP_KEY"</code>. With JavaScript, the equivalent options are <code>{ provider: "youversion", yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" }</code>.</p>
-            <p>Short credits read “World English Bible · bible-api.com”. Longer notices keep the provider on a separate line. YouVersion passages show the edition notice without an added brand link. Translation names and provider links underline on hover and keyboard focus, and stay underlined on touchscreens. License and copyright notices stay underlined when linked.</p>
+            <p>Short credits read “World English Bible · bible-api.com”. Longer notices keep the provider on a separate line. YouVersion passages show the edition notice without an added brand link. All passage credit links, including copyright notices, licenses and translation websites, underline on hover and keyboard focus. They stay underlined on touchscreens.</p>
             <p>The fetch.bible adapter sanitizes native HTML, turns publisher footnotes into buttons, loads its required stylesheet, and displays attribution separately.</p>
           </div>
         </details>
@@ -1935,7 +1935,8 @@ scripture-card {
   font-weight: 700;
 }</textarea></sensible-code>
         <h2 id="audio-credits">Credit the text and recording</h2>
-        <p>Use <code>&lt;bible-sdk-passage audio&gt;</code> to show both credits automatically. The passage puts the translation credit below the text. Both players show the selected recording’s <code>copyright</code> below the controls when supplied. Changing voices updates only the recording credit.</p>
+        <p>Use <code>&lt;bible-sdk-passage audio&gt;</code> to group the recording notice with the translation credit below the passage in both layouts. Changing voices updates only the recording credit.</p>
+        <p>An inline player inside a <code>&lt;p&gt;</code> places its notice immediately after that paragraph. Set <code>--bible-sdk-audio-muted</code> on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.</p>
         <p>For a standalone player, read <code>event.detail.copyright</code> on <code>scripture-audio-load</code>. A custom provider can supply it in <code>getAudio()</code>. If it’s missing, check with the recording publisher. The translation license doesn’t grant recording rights.</p>
         <h3>Look up the text credit</h3>
         <p>This lookup requests a passage from AO Lab when you submit the form. Copy the edition credit and links together. If the publisher supplies no notice, you’ll see the edition name and license link instead.</p>

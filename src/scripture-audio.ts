@@ -6,6 +6,8 @@ import { LocalizedElement } from "./i18n";
 import { componentEdition, providerDefaults, type BibleProvider, type ProviderOptions } from "./providers";
 
 export const BIBLE_SDK_AUDIO_TAG = "bible-sdk-audio";
+// The passage places the player's own notice beside the edition credit.
+export const audioCredit = Symbol.for("bible-sdk.audio-credit");
 export const audioAttributes = ["layout", "skip-buttons", "recording-id", "narrator-picker", "show-narrator", "narrator-name"];
 
 // Hugeicons Free (MIT): Play, Pause, GoBackward15Sec and GoForward15Sec.
@@ -128,7 +130,8 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
   .speed { width:100%; }
 }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
-:host([layout=inline]) .root { padding:0; box-shadow:none; background:none; font-size:.8125rem; }
+:host([layout=inline]) .root { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; padding:0; box-shadow:none; background:none; font-size:.8125rem; }
+:host([layout=inline]) .credit { max-width:100%; line-height:1.5; }
 :host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); }
 :host([layout=inline]) .toggle svg { width:var(--button-size,1.35rem); }
 :host([layout=inline]) .toggle:not(.loading:disabled) circle[stroke] { r:20.75px; stroke-width:2.25; }
@@ -172,6 +175,7 @@ export class ScriptureAudio extends LocalizedElement {
   }
 
   private readonly shadow = this.attachShadow({ mode: "open" });
+  readonly [audioCredit]: HTMLElement;
   private readonly toggle: HTMLButtonElement;
   private readonly seek: HTMLInputElement;
   private readonly voice: HTMLSelectElement;
@@ -205,8 +209,9 @@ export class ScriptureAudio extends LocalizedElement {
         </div>
       </div>
       <div class="seek" part="timeline"><span></span><input part="seek" type="range" min="0" step="0.1"><span></span></div>
-      <small class="credit" part="audio-credit"></small>
+      <small class="credit" part="audio-credit" dir="auto" data-scripture-inline-ignore></small>
     </div><span role="status"></span>`;
+    this[audioCredit] = this.shadow.querySelector(".credit")!;
     this.toggle = this.shadow.querySelector("button")!;
     this.toggle.setAttribute("aria-describedby", "narrator");
     this.seek = this.shadow.querySelector("input")!;
@@ -246,6 +251,7 @@ export class ScriptureAudio extends LocalizedElement {
     super.disconnectedCallback();
     this.cancel?.();
     this.release();
+    this[audioCredit].remove();
   }
 
   attributeChangedCallback(name: string, previous: string | null, value: string | null) {
@@ -385,6 +391,24 @@ export class ScriptureAudio extends LocalizedElement {
     for (const button of this.shadow.querySelectorAll<HTMLButtonElement>(".skip")) button.disabled = this.seek.disabled;
   }
 
+  private placeCredit(notice: string) {
+    const credit = this[audioCredit];
+    if (credit.textContent !== notice) credit.textContent = notice;
+    if (!this.isConnected || credit.closest(".scripture-attribution")) return;
+
+    const paragraph = notice && this.getAttribute("layout") === "inline" && this.closest("p");
+    if (paragraph) {
+      if (credit.parentNode === paragraph.parentNode) return;
+      credit.style.cssText = `display:block; overflow-wrap:anywhere; white-space:pre-wrap;
+        font:.8125rem/1.5 var(--bible-sdk-audio-font-family,var(--scripture-audio-font-family,system-ui,sans-serif));
+        color:var(--bible-sdk-audio-muted,var(--scripture-audio-muted,inherit))`;
+      paragraph.after(credit);
+    } else if (credit.getRootNode() !== this.shadow) {
+      credit.removeAttribute("style");
+      this.shadow.querySelector(".root")!.append(credit);
+    }
+  }
+
   protected localize() {
     const m = this.ui.messages;
     const audio = this.recording;
@@ -418,7 +442,7 @@ export class ScriptureAudio extends LocalizedElement {
     this.voice.title = narrator ? `${m["audio.narrator"]}: ${narrator}` : m["audio.narrator"];
     const label = this.getAttribute("narrator-name");
     this.toggle.querySelector("small")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
-    this.shadow.querySelector(".credit")!.textContent = audio?.copyright ?? "";
+    this.placeCredit(audio?.copyright ?? "");
     this.speed.disabled = this.state !== "ready";
     this.speed.setAttribute("aria-label", m["audio.speed"]);
     this.seek.setAttribute("aria-label", m["audio.seek"]);

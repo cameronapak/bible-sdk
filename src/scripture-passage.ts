@@ -1,7 +1,7 @@
 import { Clock, Effect } from "effect";
 import { displayAudio, getAudio, listRecordings } from "./audio";
 import { fetchDisplayEffect, componentEdition, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
-import { audioAttributes, BIBLE_SDK_AUDIO_TAG, defineScriptureAudio } from "./scripture-audio";
+import { audioAttributes, audioCredit, BIBLE_SDK_AUDIO_TAG, defineScriptureAudio } from "./scripture-audio";
 import { passageRange, providerCache } from "./data-helpers";
 import { ScriptureError } from "./data-types";
 import { LocalizedElement } from "./i18n";
@@ -231,8 +231,10 @@ const STYLES = `
 .scripture-root .scripture-attribution a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .scripture-provider { display: inline-block; max-width: 100%; font-weight: 500; }
 .scripture-edition[data-notice] { display: block; }
+.scripture-attribution > [part="audio-credit"] { display: block; font: inherit; white-space: pre-wrap; color: var(--bible-sdk-audio-muted, var(--scripture-audio-muted, inherit)); }
+.scripture-attribution > [part="audio-credit"]:empty { display: none; }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .scripture-root .scripture-attribution :is(.scripture-provider a, a[data-credit="translation"]):not(:hover):not(:focus-visible) { text-decoration: none; }
+  .scripture-root .scripture-attribution a:not(:hover):not(:focus-visible) { text-decoration: none; }
 }
 @media (hover: hover) and (pointer: fine) {
   .scripture-root .scripture-attribution a:hover { text-decoration: underline; }
@@ -317,12 +319,13 @@ export class ScripturePassage extends LocalizedElement {
       else player.setAttribute(name, value);
     }
     if (existing) return;
-    player.setAttribute("exportparts", "player,toggle,progress,title,badge,narrator,voice,backward,forward,speed,timeline,seek,audio-credit");
+    player.setAttribute("exportparts", "player,toggle,progress,title,badge,narrator,voice,backward,forward,speed,timeline,seek");
     player.bibleProvider = this.loaded.provider;
     player.setAttribute("bible-version-id", this.loaded.versionId);
     player.setAttribute("passage-id", this.loaded.passageId);
     player.setAttribute("theme", this.root.dataset.theme!);
     player.messages = this.messages;
+    this.displayLayout(this.root).querySelector(":scope > .scripture-attribution")!.append(player[audioCredit]);
     this.root.prepend(player);
   }
   private cancelTheme?: () => void;
@@ -624,6 +627,7 @@ export class ScripturePassage extends LocalizedElement {
       attribution.append(attributionText);
     }
 
+    if (this.player) attribution.append(this.player[audioCredit]);
     switch (this.referenceLayout) {
       case "heading":
         return [citation, scripture, attribution];
