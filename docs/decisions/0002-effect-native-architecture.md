@@ -1,7 +1,7 @@
 # ADR 0002: Build Effect-native providers inside Bible SDK
 
 - Date: 2026-12-17
-- Status: Accepted. The decision section describes the direction; the current-state section describes what `origin/main` ships today.
+- Status: Accepted. [ADR 0007](0007-effect-ui-web-components.md) supersedes the original deferral in decision 5. The current-state section records the implementation at the revision below.
 - Scope: Provider transports, Scripture rendering, runtime dependencies, the three public surfaces, and the long-term direction for web component internals. It changes no runtime code, dependency, or public API.
 
 Bible SDK builds its own Effect-native Bible providers inside this package and moves each provider to a direct, documented, permitted upstream API when that preserves every obligation the official SDK carries today. One Effect implementation serves native Effect bindings, Promise functions, and drop-in web components, and users of the latter two need no direct Effect install or import. The API.Bible server bridge is the one current exception, described below.
@@ -19,7 +19,7 @@ Contributors and agents add providers, replace transports, and touch components 
 2. **Providers live in this package.** Each provider is an Effect-native adapter in `src/` that implements `BibleDataProvider` and, when it renders, `BibleDisplayProvider`, exposed through a `/providers/*` subpath. Do not publish provider clients as separate npm packages. One package keeps one release, one provider contract, and one shared request policy and cache, without a version matrix between the SDK and its clients.
 3. **Prefer direct, documented, permitted upstream APIs.** Call the upstream HTTP API directly through the shared Effect request path when the provider documents it and its terms allow it. Describe the operations the adapter calls in a scoped OpenAPI contract under `openapi/<provider>/`, with provenance, rights, revision checks, and known drift between the spec, the live API, and the adapter. Scope the contract to those operations, not the whole upstream API. Vendor upstream spec text only when its license permits; otherwise write an independent description. Direct calls let the SDK follow upstream changes without waiting for an SDK release.
 4. **Keep an official SDK where it is required or still carries an obligation.** Replace a provider's SDK only when the direct path preserves all of these: behavior (data shape, errors, retries, cancellation), licensing, attribution, usage reporting, privacy (identifiers and what leaves the device), caching rules and `cache.expiresAt` deadlines, display requirements, and credential boundaries. Decide per provider, with evidence in that provider's `openapi/<provider>/README.md`, and verify the replacement through the Promise, Effect, and component surfaces.
-5. **Web components stay framework-free custom elements.** Effect UI is an option to evaluate for their internals later, not a current migration. See [Effect UI for component internals is future work](#effect-ui-for-component-internals-is-future-work).
+5. **Web components keep their native interface.** Follow [ADR 0007](0007-effect-ui-web-components.md) for Effect UI internals and incremental migration. Consumers need no framework setup.
 6. **Support HTML as both input and output.** A provider that offers only HTML can supply a rich `PassageDisplay`. The adapter owns safe rendering. Sanitize untrusted markup before display, including attribution links. Effect Schema can validate the response shape but cannot make HTML safe. If a supported environment cannot process the markup safely, report the limitation rather than passing raw HTML to a component.
 
    When structured data preserves the publisher's intent, the adapter can generate HTML from validated fields, escaping text and checking URLs. Keep the same display contract either way. Compare rendered results for verse coverage, Psalm superscriptions, footnotes, poetry, right-to-left text, publisher styles and attribution before switching formats. For example, fetch.bible's text format groups Psalm superscriptions with editorial headings, so text alone cannot replace its HTML.
@@ -55,24 +55,9 @@ fetch.bible and API.Bible use `sanitize-html` to process publisher markup and ex
 
 `/ui/effect`, released as experimental in 0.13.0, goes the other direction: it gives Effect UI applications typed `Html.customElement` bindings for the existing passage and passage-input elements. It does not change how those elements are built.
 
-## Effect UI for component internals is future work
+## Why we kept hand-written hosts
 
-Effect UI models a component as a Schema-typed model, messages, a pure `update`, and a pure `view`, the Elm architecture. That fits our components, which already separate pure parsing from DOM writes. Moving their internals to it is a direction to evaluate, not a decision to migrate.
-
-What the installed version shows:
-
-- `effect` 4.2.1 is installed and was npm's `latest` on 2026-12-17. Effect 4 is a long-term support release, but every `effect/ui` module is marked `@stability experimental` and dates from 4.2.0, so its API can change in a minor release.
-- `BrowserHost.defineElement` publishes an Effect UI component as a custom element, optionally in a shadow root with adopted styles.
-
-What blocks a migration today, compared with our compatibility contract:
-
-- `defineElement` has no form-associated or `ElementInternals` support, which both inputs need for forms and validation.
-- It dispatches each emission as a `CustomEvent` named by the lowercased message tag. Our elements must keep `change`, `scripture-load`, `scripture-error`, and `scripture-versions-load` with their current detail shapes.
-- Defining a tag that is already defined is a defect, and each of our elements registers three names (`bible-sdk-*`, deprecated `bible-sk-*`, and `si-*`) through thin subclasses. Existing `define*()` calls must stay idempotent.
-- It is built as a Layer. The `define*()` functions and the script tag must hide it so component users still need no Effect import.
-- Properties are never reflected to attributes. Current attribute and property behavior, the `part` names the shadow roots expose, and the `--scripture-*` custom properties must survive unchanged.
-
-Revisit when `effect/ui` leaves experimental status, or when a spike on one component keeps its existing tests unchanged and passes the browser checks in [AGENTS.md](../../AGENTS.md#verifying-ui): no layout shift, the circle spinner, Emil Kowalski's motion standards, desktop and 390px widths, light and dark modes, and bundle size for the script tag. Until then, keep components as hand-written custom elements.
+In Effect 4.2.1, `BrowserHost.defineElement` can publish a custom element but cannot supply our form association, attribute reflection, event names or repeated registration behavior by itself. [ADR 0007](0007-effect-ui-web-components.md) keeps these responsibilities in the host and adopts Effect UI inside it.
 
 ## Alternatives considered
 
@@ -80,7 +65,7 @@ Revisit when `effect/ui` leaves experimental status, or when a spike on one comp
 - **Generate a full client from each upstream spec:** most specs are unlicensed or private, and full coverage drags in operations the adapter never calls. Rejected in favor of scoped contracts for the operations in use.
 - **Keep every official SDK permanently:** simplest, but upstream fixes then wait for SDK releases, and SDK transports often ignore cancellation, as the YouVersion client did. Rejected as a default; kept where an SDK carries an obligation.
 - **Expose only Effect APIs:** forces every user to learn and install Effect. Rejected; the Promise functions and web components remain first-class.
-- **Rewrite components in a UI framework now:** breaks the framework-free boundary and the compatibility contract, and Effect UI is still experimental. Deferred, as above.
+- **Require a UI framework in the consuming app:** would break existing HTML integrations. Keep the renderer behind the custom element interface.
 
 ## Consequences
 

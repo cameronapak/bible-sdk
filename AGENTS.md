@@ -37,19 +37,21 @@ Handle shared work once in the SDK. Keep the simplest example complete and respo
 - `src/version-input.ts` - `<bible-sdk-version-input>`, the translation picker using the provider's shared catalog.
 - `src/card.ts` - The popover card. It renders `<si-passage>` inside a shadow root.
 - `src/runtime.ts` - The shared Effect request path (`request` for SDK Promises, `httpGetJson` for direct HTTP, `RequestPolicy`) and `withPromises`, the Promise edge for built-in providers.
-- `src/ui-effect.ts` - The experimental `/ui/effect` bindings, the only module that imports `effect/ui`.
+- `src/ui-effect.ts` - The optional `/ui/effect` bindings for apps that use Effect UI.
 - `openapi/<provider>/` - HTTP contracts. Each README gives provenance, rights, drift, and whether the adapter keeps the official SDK.
-- `docs/decisions/` - Architecture decision records. [ADR 0002](docs/decisions/0002-effect-native-architecture.md) is the source of truth for the Effect architecture and provider transports.
+- `docs/decisions/` - Architecture decision records. [ADR 0002](docs/decisions/0002-effect-native-architecture.md) covers shared APIs and provider transports.
 - Before changing the homepage, docs, Explorer or another site page, follow [DESIGN.md](DESIGN.md) for working examples, shared styles and the boundary between the shell and embedded demos.
 
-## Effect architecture
+## Build with Effect. Deliver through web standards.
+- Follow [ADR 0007](docs/decisions/0007-effect-ui-web-components.md) for new and migrated components. Use Effect UI for typed state, messages and rendering. Its experimental status is an accepted risk. Keep renderer details out of stable public APIs.
+- Keep hand-written custom elements for browser integration: registration, forms, focus, user activation, media and synchronous accessibility updates. Reflect the model without duplicating its state.
+- Migrate one component at a time. Before replacing an implementation, run [the migration checks](docs/decisions/0007-effect-ui-web-components.md#migrate-one-component-at-a-time), including browser behavior, Scripture stewardship and packed bundle comparisons.
 - Effect-first: use Effect as the shared runtime and async model, and Effect Schema to validate provider data. Write behavior once and expose it through `/data/effect`, `/data`, and, where applicable, components. Users of `/data`, the root entry, components, and the script tag must never need to install or import Effect; keep it out of their examples.
 - Own our provider implementations. OpenAPI maps the HTTP contract; Effect implements it. Aim to replace each official SDK with direct calls to documented, permitted APIs. Record the contract and verdict in `openapi/<provider>/README.md` first. Keep the SDK until the direct path meets every obligation in ADR 0002.
 - Support HTML-only providers. Sanitize untrusted publisher HTML before display. Render validated structured data with escaped values only where it preserves the same Scripture, notes, formatting, and attribution. Both paths return `PassageDisplay`; never require JSON or silently downgrade to plain text.
 - Pay for what you use. Keep unrelated features tree-shakeable. Check the packed SDK in a consumer build: importing only `findReferences` should not pull in a provider or HTTP client.
 - Justify every runtime dependency. Prefer native platform capabilities and Effect before adding a package. Keep a dependency when removing it would compromise safety, accuracy, or compatibility.
 - Build new providers as Effect-native adapters in `src/providers/` behind a `/providers/*` subpath. Never publish a provider client as a separate npm package.
-- Keep components as hand-written custom elements. Moving their internals to Effect UI, or importing `effect/ui` outside `src/ui-effect.ts`, needs a new decision record; ADR 0002 lists the blockers.
 
 ## Conventions
 - New markup uses the `bible-sdk-` prefix. Keep the deprecated `bible-sk-*` names (a published rebrand typo), their exported tag-constant values, and `si-*` compatibility names working. Custom element names need separate constructors, so use thin subclasses. Never use `bs-` or `yvp-`.
