@@ -39,7 +39,7 @@ export type PassageDisplay = {
 export interface BibleProvider {
   readonly id: string;
   readonly defaultVersionId: string;
-  /** Confirm app-specific rights to the actual chapter or section, before loading media. */
+  /** Declare an agreement once or resolve narrower rights before loading media. */
   readonly streamingPermission?: BibleDataProvider["streamingPermission"];
   /** Native Effect operations, supplied by built-ins. Promise-only custom providers remain supported. */
   readonly effects?: BibleDisplayProvider;
@@ -478,7 +478,14 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
         const passageId = Array.from({ length: last - first + 1 }, (_, offset) => `${chapterId}.${first + offset}`).join("+");
         return { passageId, startMs, endMs: starts[i + 1] ?? null };
       }) };
-    }), endpoint),
+    }), ({ versionId, recordingId, delivery, section }, chapterId) => {
+      if (storedChapter || endpoint !== "https://bible.helloao.org/api" || section || delivery.kind !== "stream"
+        || !["BSB", "AAB"].includes(versionId) || !["david", "hays", "souer"].includes(recordingId)) return;
+      const url = `https://audio.bible.helloao.org/api/BSB/${chapterId.replace(".", "/")}/audio/${recordingId}.mp3`;
+      if (delivery.sources.length === 1 && delivery.sources[0].url === url) {
+        return { title: "Berean Standard Bible", url: "https://berean.bible/terms.htm" };
+      }
+    }),
     crossChapter: true,
     notes: true,
     clearCache: cache.clear,

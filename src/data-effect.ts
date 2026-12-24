@@ -4,7 +4,7 @@ import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, Daily
 import { bookId, passageRange, providerCache } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
 import { displayAudio, getAudio, listRecordings, resolvePlayback, type RecordingOptions, type AudioOptions } from "./audio.js";
-export type { AudioCue, AudioOptions, AudioSource, AudioUsage, BibleAudio, BibleRecording, ProviderAudio, RecordingOptions, StreamingPermission, StreamingRequest } from "./audio.js";
+export type { AudioCue, AudioOptions, AudioSource, AudioUsage, BibleAudio, BibleRecording, ProviderAudio, RecordingOptions, StreamingAgreement, StreamingPermission, StreamingRequest } from "./audio.js";
 import { usableSource } from "./usage.js";
 import { search, type ClientSearchOptions, type SearchInput, type SearchOptions, type SearchResponse } from "./search.js";
 import type { LocalSearch } from "./local-search.js";

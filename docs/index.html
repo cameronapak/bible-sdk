@@ -1944,7 +1944,7 @@ scripture-card {
   font-weight: 700;
 }</textarea></sensible-code>
         <h2 id="audio-permissions">Check streaming permission</h2>
-        <p>Both players check before the browser loads audio. This trial recognizes AO Lab’s three reviewed BSB recordings for John 3, including the AAB pairing. Other recordings need confirmation from your app. An unavailable recording leaves the passage readable.</p>
+        <p>Permission can come from a provider or through it. AO Lab’s hosted BSB readings by david, hays and souer work across available chapters for BSB and AAB. Both players check before loading media. If audio is unavailable, the passage stays readable.</p>
         <p>Listen for <code>scripture-audio-blocked</code> on either element. Its <code>detail</code> identifies the recording, chapter, status and next step. Call <code>preventDefault()</code> to handle the warning yourself. That never enables playback.</p>
         <sensible-code language="js" data-wrap="true"><textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
@@ -1953,8 +1953,16 @@ const usage = await client.checkUsage({
   use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david",
 });
 if (!usage.canPlay) console.warn(usage.reason);</textarea></sensible-code>
-        <p>For a private agreement, set <code>streamingPermission</code> on your provider. Ask your server to check the app, territory, provider, edition, recording and whole chapter or section, even for a timed verse. Return <code>{ status: "unknown" }</code>, <code>prohibited</code> or <code>conflicting</code> when you can’t authorize it.</p>
-        <p>For an authorized stream, return the matching request fields with <code>status: "allowed"</code>, <code>expiresAt</code> in Unix milliseconds and an optional <code>withdrawal</code> AbortSignal. Supply <code>copyrightUrl</code> for required HTTPS credit links. API.Bible also needs a licensed server bridge, that link and <code>reportingHandled: true</code> after you implement reporting. The SDK cannot verify private agreements. Never send an agreement or private key to the browser.</p>
+        <p>If your agreement covers all recordings for specific editions, declare those version IDs once on your app’s provider. This example assumes you already have a configured <code>provider</code>, a <code>player</code> and the covered <code>versionIds</code>.</p>
+        <sensible-code language="js" data-wrap="true"><textarea readonly>const licensed = {
+  ...provider,
+  streamingPermission: { provider: provider.id, use: "stream", versions: versionIds },
+};
+player.bibleProvider = licensed;
+const client = createScriptureClient({ provider: licensed });</textarea></sensible-code>
+        <p>Use <code>versions: "catalog"</code> only if your agreement covers the app’s entire current audio catalog. Include <code>expiresAt</code> in Unix milliseconds for a deadline and a <code>withdrawal</code> AbortSignal for revocation. The declaration takes precedence over defaults. It cannot grant provider access, and an API key alone cannot establish licensing.</p>
+        <p>For narrower or changing rights, use an async <code>streamingPermission</code> function instead. Ask your server to check the app, territory, provider, edition, recording and whole chapter or section, even for a timed verse. Return <code>{ status: "unknown" }</code>, <code>prohibited</code> or <code>conflicting</code> when you can’t authorize it. Otherwise return the matching request fields with <code>status: "allowed"</code>, <code>expiresAt</code> and optional <code>withdrawal</code>.</p>
+        <p>In either form, supply <code>copyrightUrl</code> for required HTTPS credit links. API.Bible also needs a licensed server bridge, that link and <code>reportingHandled: true</code> after you implement reporting. The SDK cannot verify private agreements. Never send an agreement or private key to the browser.</p>
         <p><code>getAudio()</code> still returns playback details separately. Custom players must check the actual resource, expiry and withdrawals themselves.</p>
         <h2 id="audio-credits">Credit the text and recording</h2>
         <p><strong>Check permission before adding a player.</strong> It can preload media metadata and can’t verify your agreement. Neither a copyright notice nor the translation’s <code>getUsage()</code> result grants recording rights. Missing terms mean permission is unknown.</p>

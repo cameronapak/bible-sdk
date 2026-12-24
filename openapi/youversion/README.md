@@ -28,6 +28,8 @@
 
 [Audio Bibles](https://developers.youversion.com/api/audio-bibles), checked 2026-12-23: keep the same direct transport, public app key and reporting headers. Match `bible_id` and use `stable_id` for selection, never for routing. The app-private chapter carries nullable timings, MP3 and HLS sources. Load playback URLs unchanged without API headers. Preserve the recording copyright. No persistent or offline rights inferred.
 
+Streaming review, 2026-12-24: the [audio guide](https://developers.youversion.com/sdks/javascript/guides/audio) scopes playable recordings to the app. [Platform terms](https://platform.youversion.com/terms) leave biblical works to their licensors. Accept a covering license obtained through the provider once for its scope. Still resolve the current app’s catalog and chapter. A public app key alone does not confirm the agreement.
+
 | Adapter operation | HTTP request (`operationId`) |
 | --- | --- |
 | `listRecordings` | `GET /v1/audio-bibles` (`listAudioBibles`), paged by version |

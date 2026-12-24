@@ -443,8 +443,9 @@ export class ScriptureAudio extends LocalizedElement {
   private placeCredit(notice: string) {
     const credit = this[audioCredit];
     const url = this.usage?.copyrightUrl;
-    const publisher = this.usage?.basis === "publisher" && notice.includes("Berean Standard Bible");
-    const label = publisher ? "Berean Standard Bible" : this.ui.messages["attribution.copyright"];
+    const title = this.usage?.recordingTitle;
+    const publisher = title && notice.includes(title);
+    const label = publisher ? title : this.ui.messages["attribution.copyright"];
     const existing = credit.querySelector("a");
     if (existing?.getAttribute("href") !== url || credit.textContent !== (url && !publisher ? `${notice} · ${label}` : notice)) {
       credit.textContent = notice;
@@ -511,7 +512,7 @@ export class ScriptureAudio extends LocalizedElement {
     this.toggle.querySelector(".requested")!.textContent = requested;
     this.toggle.querySelector("#narrator")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
     const source = audio?.provider === "helloao" && !this[audioCredit].closest(".scripture-attribution") ? " · Free Use Bible API" : "";
-    const title = this.usage?.basis === "publisher" ? `Berean Standard Bible · ${audio?.title}` : audio?.title;
+    const title = this.usage?.recordingTitle ? `${this.usage.recordingTitle} · ${audio?.title}` : audio?.title;
     this.placeCredit(!audio ? "" : audio.copyright?.trim() ? audio.copyright
       : m["audio.credit"].replace("{title}", () => title!) + source);
     this.speed.disabled = this.state !== "ready";

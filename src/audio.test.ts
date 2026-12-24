@@ -42,6 +42,42 @@ it("rechecks the YouVersion stable ID and uses the latest route ID with reportin
   expect(requests.every(r => r.headers.has("X-YVP-Sdk") && r.headers.get("X-YVP-App-Key") === "test")).toBe(true);
 });
 
+it("applies one agreement only to the app’s covered and currently available audio", async () => {
+  let accessible = true;
+  stubYouVersion(path => path === "/audio-bibles" ? { data: accessible ? [item] : [] } : chapter);
+  const use = { ...selection, use: "stream" } as const;
+  const agreement = { provider: provider.id, use: "stream", versions: ["3034"] } as const;
+  const client = createScriptureClient({ provider: { ...provider, streamingPermission: agreement } });
+  expect((await createScriptureClient({ provider }).checkUsage(use)).canPlay).toBe(false);
+  expect(await client.checkUsage(use)).toMatchObject({ canPlay: true, basis: "agreement" });
+  for (const change of [{ versions: ["303"] }, { provider: "helloao" }, { expiresAt: 0 }, { withdrawal: AbortSignal.abort() }]) {
+    const other = createEffectClient({ provider: { ...provider, streamingPermission: { ...agreement, ...change } } });
+    expect((await Effect.runPromise(other.checkUsage(use))).canPlay).toBe(false);
+  }
+  accessible = false;
+  await expect(client.checkUsage(use)).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("uses AO Lab’s hosted BSB mapping across chapters without extending it to other recordings", async () => {
+  stubAOLab(path => ({
+    translation: { id: path.split("/")[1], name: "Edition", language: "eng", licenseUrl: "https://berean.bible/" },
+    book: { name: "Romans" }, chapter: { number: 8, content: [{ type: "verse", number: 1, content: ["Text"] }] },
+    thisChapterAudioLinks: {
+      souer: "https://audio.bible.helloao.org/api/BSB/ROM/8/audio/souer.mp3",
+      david: "https://audio.bible.helloao.org/api/BSB/ROM/9/audio/david.mp3",
+    },
+  }));
+  const use = { passageId: "ROM.8", recordingId: "souer", use: "stream" } as const;
+  const client = createScriptureClient();
+  for (const versionId of ["BSB", "AAB"]) {
+    expect(await client.checkUsage({ ...use, versionId })).toMatchObject({ canPlay: true, basis: "provider", recordingTitle: "Berean Standard Bible" });
+  }
+  expect((await client.checkUsage({ ...use, versionId: "OTHER" })).canPlay).toBe(false);
+  expect((await client.checkUsage({ ...use, recordingId: "david" })).canPlay).toBe(false);
+  const denied = createScriptureClient({ provider: { ...createAOLabProvider(), streamingPermission: async () => ({ status: "prohibited" as const }) } });
+  expect(await denied.checkUsage(use)).toMatchObject({ canPlay: false, status: "prohibited" });
+});
+
 it("distinguishes unsupported, empty, stale, and mismatched catalogs", async () => {
   const unsupported = createScriptureClient({ provider: createBibleApiProvider() });
   expect(unsupported.capabilities.audio).toBe(false);

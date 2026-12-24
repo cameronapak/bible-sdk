@@ -1,7 +1,7 @@
 import { Context, Duration, Effect, Schema } from "effect";
 import type { PassageDisplay } from "./providers.js";
 import type { ProviderSearch } from "./search.js";
-import type { ProviderAudio, StreamingPermission } from "./audio.js";
+import type { ProviderAudio, StreamingAgreement, StreamingPermission } from "./audio.js";
 
 export const BibleVersion = Schema.Struct({
   id: Schema.NonEmptyString,
@@ -150,7 +150,7 @@ export interface BibleDataProvider {
   readonly crossChapter?: boolean;
   readonly search?: ProviderSearch;
   readonly audio?: ProviderAudio;
-  readonly streamingPermission?: StreamingPermission;
+  readonly streamingPermission?: StreamingAgreement | StreamingPermission;
   /** Edition metadata only. Never request a passage to infer permissions. */
   getUsage?(versionId: string): Effect.Effect<VersionUsage, ScriptureError>;
   listVersions(): Effect.Effect<BibleVersion[], ScriptureError>;

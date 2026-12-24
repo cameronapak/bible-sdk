@@ -57,9 +57,9 @@ it("binds on-demand audio to the displayed edition and reuses its chapter", asyn
   expect(passage.shadowRoot!.textContent).toContain("Text");
   const ready = nextEvent(passage, "scripture-audio-load");
   const controller = new AbortController();
-  passage.bibleProvider = { ...passage.bibleProvider!, streamingPermission: async resource => ({
-    ...resource, status: "allowed", expiresAt: Date.now() + 60_000, withdrawal: controller.signal,
-  }) };
+  passage.bibleProvider = { ...passage.bibleProvider!, streamingPermission: {
+    provider: "helloao", use: "stream", versions: ["ALT"], withdrawal: controller.signal,
+  } };
   expect((await ready).detail).toMatchObject({ versionId: "ALT", recordingId: "reader" });
   const player = passage.shadowRoot!.querySelector("bible-sdk-audio")!;
   const parts = Array.from(player.shadowRoot!.querySelectorAll("[part]"), node => node.getAttribute("part"));
@@ -295,6 +295,9 @@ it("uses a Promise bridge for licensed streams and hides audio for cross-chapter
   const check = (streamingPermission: BibleProvider["streamingPermission"]) =>
     createScriptureClient({ provider: { ...provider, streamingPermission } }).checkUsage(use);
   const grant = { status: "allowed", expiresAt: Date.now() + 60_000, copyrightUrl: "https://example.org/rights", reportingHandled: true } as const;
+  const agreement = { provider: provider.id, use: "stream", versions: "catalog", copyrightUrl: grant.copyrightUrl } as const;
+  expect((await check(agreement)).reason).toContain("reporting");
+  expect(await check({ ...agreement, reportingHandled: true })).toMatchObject({ canPlay: true, basis: "agreement" });
   expect(await check(async resource => ({ ...resource, ...grant }))).toMatchObject({ basis: "app", canPlay: true, chapterId: "JHN.3" });
   expect((await check(async resource => ({ ...resource, ...grant, chapterId: "JHN.3.16" }))).canPlay).toBe(false);
   expect((await check(async resource => ({ ...resource, ...grant, expiresAt: Date.now() }))).canPlay).toBe(false);

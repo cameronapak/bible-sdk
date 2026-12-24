@@ -55,6 +55,8 @@ writeFileSync(out, JSON.stringify({ openapi: doc.openapi, info: doc.info, server
 
 [Chapter audio](https://bible.helloao.org/docs/reference/translations/standard.html#get-the-audio-timings-for-a-chapter), checked 2026-12-23: use the same direct transport for the selected reader's advertised timing file. Match the recording URL and edition before interpreting ordered verse starts in seconds. Verify rights for the recording separately from the translation.
 
+Streaming review, 2026-12-24: [AO Lab’s terms](https://bible.helloao.org/docs/terms.html) permit app use subject to resource notices. Its [catalog mapping](https://github.com/HelloAOLab/bible-api/blob/main/packages/helloao-tools/generation/audio-translations.ts) identifies the hosted BSB readings for BSB and AAB across chapters. Apply that permission to matching hosted streams, credit BSB and link [Berean’s audio terms](https://berean.bible/terms.htm). This relies on provider coverage, not a claim that every file matches a publisher download. Mirrors, different sources and other collections such as Wordproject need their own coverage.
+
 Every operation is a static JSON file served from Amazon S3 through CloudFront. The adapter calls them directly through the shared Effect `httpGetJson` helper on `fetch`, with path segments encoded by `encodeURIComponent` and no trace headers, so browsers send simple GETs without a CORS preflight.
 
 | Operation ID | Path | Adapter use |

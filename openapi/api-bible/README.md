@@ -27,6 +27,8 @@ The adapter's `ApiBibleClient` calls only these nine SDK methods, one HTTP opera
 
 [Audio Bibles](https://docs.api.bible/guides/audio-bibles/), checked 2026-12-23: use the existing server-only transports. Intersect fresh text `audioBibles` with the key's audio catalog. Live REST returned decimal seconds as strings and Unix expiry seconds as a string. The guide advises against direct streaming despite SDK 2.0.2's comment. Keep acquisition URLs on the server, enforce expiry, preserve section coverage, copyright and FUMS context, and confirm delivery and reporting obligations with the licensor. No media fetch or automatic reporting.
 
+Streaming review, 2026-12-24: accept a special audio agreement for the covered catalog or editions on the app’s licensed delivery bridge. [Terms §§4–7](https://api.bible/terms-and-conditions) still require metadata review, any applicable third-party terms, in-context citations and applicable copyright and publisher links. The app handles plan-specific credits and reporting. A declaration never turns the acquisition URL into a player source.
+
 | SDK call (adapter use) | HTTP | Query the adapter sends |
 | --- | --- | --- |
 | `audioBibles.list` (recording discovery) | `GET /audio-bibles` | none |
