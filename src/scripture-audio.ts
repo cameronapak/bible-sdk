@@ -11,6 +11,9 @@ export const audioAttributes = ["layout", "skip-buttons", "recording-id", "narra
 // Hugeicons Free (MIT): Play, Pause, GoBackward15Sec and GoForward15Sec.
 const PLAY = "M18.8906 12.846C18.5371 14.189 16.8667 15.138 13.5257 17.0361C10.296 18.8709 8.6812 19.7884 7.37983 19.4196C6.8418 19.2671 6.35159 18.9776 5.95624 18.5787C5 17.6139 5 15.7426 5 12C5 8.2574 5 6.3861 5.95624 5.42132C6.35159 5.02245 6.8418 4.73288 7.37983 4.58042C8.6812 4.21165 10.296 5.12907 13.5257 6.96393C16.8667 8.86197 18.5371 9.811 18.8906 11.154C19.0365 11.7084 19.0365 12.2916 18.8906 12.846Z";
 const PAUSE = "M4 7C4 5.58579 4 4.87868 4.43934 4.43934C4.87868 4 5.58579 4 7 4C8.41421 4 9.12132 4 9.56066 4.43934C10 4.87868 10 5.58579 10 7V17C10 18.4142 10 19.1213 9.56066 19.5607C9.12132 20 8.41421 20 7 20C5.58579 20 4.87868 20 4.43934 19.5607C4 19.1213 4 18.4142 4 17V7ZM14 7C14 5.58579 14 4.87868 14.4393 4.43934C14.8787 4 15.5858 4 17 4C18.4142 4 19.1213 4 19.5607 4.43934C20 4.87868 20 5.58579 20 7V17C20 18.4142 20 19.1213 19.5607 19.5607C19.1213 20 18.4142 20 17 20C15.5858 20 14.8787 20 14.4393 19.5607C14 19.1213 14 18.4142 14 17V7Z";
+// Hugeicons Free: Refresh01 and MinusSign.
+const RETRY = "M20.4879 15C19.2524 18.4956 15.9187 21 12 21C7.02943 21 3 16.9706 3 12C3 7.02943 7.02943 3 12 3C15.7292 3 18.9286 5.26806 20.2941 8.5M15 9H18C19.4142 9 20.1213 9 20.5607 8.56066C21 8.12132 21 7.41421 21 6V3";
+const UNAVAILABLE = "M20 12L4 12";
 // Mirror the arrow, never the digits.
 const SKIP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M12 5L10.8961 3.45459C10.4851 2.87911 10.2795 2.59137 10.4093 2.32411C10.5391 2.05684 10.8689 2.04153 11.5286 2.01092C11.6848 2.00367 11.842 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 8.72836 3.57111 5.82368 6 3.99927"/>
@@ -51,24 +54,32 @@ const styles = `
 /* Keep controls together beside the title, then spread them across their own row when wrapped. */
 .controls { flex:auto; flex-wrap:wrap; gap:.25rem; max-width:100%; }
 button, select { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
-button:disabled, input:disabled { cursor:default; }
+button:disabled, input:disabled, select:disabled { cursor:default; }
+.picker:has(select:disabled), .seek:has(input:disabled), .toggle:disabled:not(.loading) svg { opacity:.5; }
+[role=status] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 button:enabled:active svg { transform:scale(.96); }
 button { border-radius:2rem; }
 .toggle { flex:999 1 8rem; gap:.65rem; text-align:start; font-weight:600; }
+.toggle:has(#narrator:not(:empty)) { flex-basis:14rem; }
+.toggle > span { min-width:0; }
 svg { flex:none; width:var(--button-size,2.75rem); height:auto; color:var(--accent); }
 .progress { transform:rotate(-90deg); transform-origin:center; }
 .loading .progress { stroke-dasharray:30 70; animation:spin .85s linear infinite; }
+.loading:disabled svg { transform:scale(.65); }
+.loading:disabled circle { stroke-width:3; }
+.loading:disabled :is(circle:last-of-type, path) { visibility:hidden; }
+.toggle .outline { stroke:var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph))); stroke-width:2; stroke-linecap:round; fill:none; }
 @keyframes spin { to { transform:rotate(270deg); } }
-@media (prefers-reduced-motion:reduce) { .loading .progress { animation-duration:2.4s; } }
+@media (prefers-reduced-motion:reduce) { .loading .progress { animation:none; } }
 .badge, select, .skip { font-size:.78rem; font-weight:500; padding:.25rem .4rem; border-radius:2rem; }
-.badge { font-size:.7rem; padding:.1rem .42rem; display:inline-block; color:var(--sub); }
-.badge, .skip:enabled:hover { background:color-mix(in srgb,var(--ink) 7%,transparent); }
+.badge { font-size:.7rem; padding:.1rem .42rem; display:inline-block; color:var(--sub); background:color-mix(in srgb,var(--ink) 7%,transparent); }
+@media (hover:hover) { .skip:enabled:hover { background:color-mix(in srgb,var(--ink) 7%,transparent); } }
 .picker { position:relative; max-width:100%; }
 .picker:has([hidden]) { display:none; }
 .picker:has(.voice:empty) { visibility:hidden; }
 .controls > .picker { flex:1 1 6rem; min-width:0; max-width:max-content; }
-.playback { display:flex; align-items:center; flex:none; margin-inline-start:auto; }
+.playback { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:100%; margin-inline-start:auto; }
 .playback .picker { margin-inline-start:.25rem; }
 select { appearance:none; line-height:normal; padding-inline:calc(.625rem + 1px) calc(1.625rem + 1px); box-shadow:var(--stroke); background:var(--sheet); max-width:100%; min-height:2rem; }
 .voice { width:100%; min-width:4.5rem; max-width:9rem; text-overflow:ellipsis; }
@@ -163,7 +174,7 @@ export class ScriptureAudio extends LocalizedElement {
       </div>
       <div class="seek" part="timeline"><span></span><input part="seek" type="range" min="0" step="0.1"><span></span></div>
       <small class="credit" part="audio-credit"></small>
-    </div>`;
+    </div><span role="status"></span>`;
     this.toggle = this.shadow.querySelector("button")!;
     this.toggle.setAttribute("aria-describedby", "narrator");
     this.seek = this.shadow.querySelector("input")!;
@@ -285,11 +296,11 @@ export class ScriptureAudio extends LocalizedElement {
       if (this.start) media.currentTime = this.start;
       this.update();
     };
-    for (const event of ["play", "pause", "timeupdate", "durationchange", "ratechange", "seeked", "playing", "ended"]) {
+    for (const event of ["play", "pause", "timeupdate", "durationchange", "ratechange", "seeked", "playing", "waiting", "ended"]) {
       media.addEventListener(event, () => {
         if (this.media !== media) return;
         if (event === "play" && !media.paused) this.activate(media);
-        if (event === "play" || event === "pause") this.localize();
+        if (event === "play" || event === "pause" || event === "waiting" || event === "playing") this.localize();
         else this.update();
       });
     }
@@ -349,16 +360,23 @@ export class ScriptureAudio extends LocalizedElement {
     const whole = scope?.kind === "chapter" && scope.passageId !== audio?.requestedPassageId;
     const name = scope?.kind === "section" ? `${reference(scope.firstVerseId)}–${reference(scope.lastVerseId)}`
       : scope ? reference(scope.passageId) : reference(this.getAttribute("passage-id") ?? "");
-    const playing = this.media && !this.media.paused;
+    const media = this.media;
+    const playing = media?.paused === false;
+    const loading = this.state === "loading" || (playing && media.readyState < HTMLMediaElement.HAVE_FUTURE_DATA);
+    const failed = this.state === "unavailable" || this.state === "retry";
     const action = this.state === "ready" ? m[playing ? "audio.pause" : "audio.play"] : m[`audio.${this.state}`];
     this.toggle.disabled = this.state === "loading" || this.state === "unavailable";
-    this.toggle.classList.toggle("loading", this.state === "loading");
+    this.toggle.classList.toggle("loading", loading);
+    const status = this.shadow.querySelector('[role="status"]')!;
+    const message = loading ? `${m["audio.loading"]} ${name}` : failed ? `${name} · ${action}` : "";
+    if (status.textContent !== message) status.textContent = message;
     this.toggle.setAttribute("aria-label", `${action} ${name}${whole ? `, ${m["audio.whole"]}` : ""}`);
     const glyph = this.toggle.querySelector("path")!;
-    glyph.setAttribute("d", playing ? PAUSE : PLAY);
+    glyph.classList.toggle("outline", failed);
+    glyph.setAttribute("d", this.state === "retry" ? RETRY : this.state === "unavailable" ? UNAVAILABLE : playing ? PAUSE : PLAY);
     // The triangle carries more weight on the left than the symmetric pause bars.
-    glyph.setAttribute("transform", playing ? "translate(10 10)" : "translate(11.25 10)");
-    this.toggle.querySelector(".name")!.textContent = this.state === "ready" || this.state === "loading" ? name : `${name} · ${action}`;
+    glyph.setAttribute("transform", playing || failed ? "translate(10 10)" : "translate(11.25 10)");
+    this.toggle.querySelector(".name")!.textContent = failed ? message : name;
     const badge = this.toggle.querySelector<HTMLElement>(".badge")!;
     badge.hidden = !whole;
     badge.textContent = whole ? m["audio.whole"] : "";
@@ -367,7 +385,7 @@ export class ScriptureAudio extends LocalizedElement {
     const label = this.getAttribute("narrator-name");
     this.toggle.querySelector("small")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
     this.shadow.querySelector(".credit")!.textContent = audio?.copyright ?? "";
-    this.speed.disabled = this.state === "unavailable";
+    this.speed.disabled = this.state !== "ready";
     this.speed.setAttribute("aria-label", m["audio.speed"]);
     this.seek.setAttribute("aria-label", m["audio.seek"]);
     this.shadow.querySelectorAll<HTMLButtonElement>(".skip").forEach((button, i) => {

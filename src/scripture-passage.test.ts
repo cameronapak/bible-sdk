@@ -86,6 +86,29 @@ it("keeps the text but hides audio when a bridge returns another edition", async
   expect(audio.getAudio).not.toHaveBeenCalled();
 });
 
+it("announces loading, offers retry for a failed catalog and disables an empty one", async () => {
+  const player = document.createElement("bible-sdk-audio");
+  const listRecordings = vi.fn(async () => []).mockRejectedValueOnce(new Error("Offline"));
+  player.bibleProvider = {
+    id: "custom", defaultVersionId: "E", audio: { listRecordings, getAudio: vi.fn() },
+    getPassage: vi.fn(),
+  };
+  player.setAttribute("passage-id", "JHN.3.16");
+  document.body.append(player);
+  const root = player.shadowRoot!;
+  const toggle = root.querySelector("button")!;
+  const status = root.querySelector('[role="status"]')!;
+  expect(status.textContent).toBe("Loading audio John 3:16");
+  expect(toggle.disabled).toBe(true);
+  expect(root.querySelector<HTMLSelectElement>(".speed")!.disabled).toBe(true);
+  await vi.waitFor(() => expect(status.textContent).toContain("Retry audio"));
+  expect(toggle.disabled).toBe(false);
+  toggle.click();
+  await vi.waitFor(() => expect(status.textContent).toContain("Audio unavailable"));
+  expect(toggle.disabled).toBe(true);
+  expect(listRecordings).toHaveBeenCalledTimes(2);
+});
+
 it("shares playback across elements and keeps seeking and replay relative to the selected voice’s clip", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation(type => type === "audio/mpeg" ? "probably" : "");
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
@@ -130,6 +153,12 @@ it("shares playback across elements and keeps seeking and replay relative to the
   expect(Number(seek.max)).toBeCloseTo(3.8);
   clip.querySelector("button")!.click();
   expect(media.currentTime).toBe(12.5);
+  media.dispatchEvent(new Event("waiting"));
+  expect(clip.querySelector('[role="status"]')!.textContent).toBe("Loading audio John 3:16");
+  expect(clip.querySelector("button")!.ariaLabel).toBe("Pause John 3:16");
+  vi.spyOn(media, "readyState", "get").mockReturnValue(HTMLMediaElement.HAVE_FUTURE_DATA);
+  media.dispatchEvent(new Event("playing"));
+  expect(clip.querySelector('[role="status"]')!.textContent).toBe("");
   seek.value = "2.1";
   seek.dispatchEvent(new Event("input"));
   embedded.querySelector("button")!.click();
