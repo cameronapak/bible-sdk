@@ -16,6 +16,12 @@ const presets = {
   Branded: { ...defaults, background: "#eff4ff", color: "#162954", muted: "#425478", accent: "#245ac5", bold: true, radius: 22 },
   "Warm paper": { ...defaults, background: "#fbf3e2", color: "#422c1b", muted: "#75583b", accent: "#98451f", font: "Georgia, serif", radius: 8 },
 };
+const appPresets = {
+  YouVersion: { ...defaults, accent: "#111111", color: "#111111", muted: "#565656", borderless: true, bold: true, radius: 18 },
+  Dwell: { ...defaults, background: "#f6e5dd", color: "#342320", muted: "#71534b", accent: "#a44122", font: "Georgia, serif", borderless: true, radius: 24 },
+  "Bible.is": { ...defaults, background: "#151619", color: "#fafafa", muted: "#bdbec5", accent: "#ff5353", bold: true, radius: 8 },
+  BibleProject: { ...defaults, background: "#382337", color: "#fffaf2", muted: "#decbd8", accent: "#ffba4a", borderless: true, radius: 16 },
+};
 
 function render() {
   const embedded = field("placement").value === "embedded";
@@ -69,14 +75,17 @@ function resetSize() {
   field("size").value = field("layout").value === "inline" ? "22" : "44";
 }
 const styles = document.getElementById("audio-styles")!;
-for (const [name, preset] of Object.entries(presets)) {
+const apps = document.getElementById("audio-apps")!;
+for (const [name, preset] of Object.entries({ ...presets, ...appPresets })) {
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.variant = "outline";
   button.dataset.size = "sm";
   button.textContent = name;
+  button.style.setProperty("--sample", preset.background);
+  button.style.setProperty("--sample-accent", preset.accent);
   button.onclick = () => {
-    for (const item of styles.children) item.setAttribute("aria-pressed", String(item === button));
+    for (const item of form.querySelectorAll("button")) item.setAttribute("aria-pressed", String(item === button));
     for (const [key, value] of Object.entries(preset)) {
       if (typeof value === "boolean") field(key).checked = value;
       else field(key).value = String(value);
@@ -84,7 +93,7 @@ for (const [name, preset] of Object.entries(presets)) {
     resetSize();
     render();
   };
-  styles.append(button);
+  (name in appPresets ? apps : styles).append(button);
 }
 form.oninput = event => {
   if (event.target === field("layout")) resetSize();
