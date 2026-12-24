@@ -47,11 +47,12 @@
     padding: .375rem .75rem;
     border-inline-start: 2px solid var(--border);
     text-decoration: none;
-    color: var(--sub);
+    color: var(--foreground);
     overflow-wrap: anywhere;
   }
-  .page-outline .subsection { padding-inline-start: 1.75rem; font-size: .8125rem; }
+  .page-outline .subsection { padding-inline-start: 1.75rem; font-size: .8125rem; color: var(--sub); }
   .page-outline a:is(:hover, :focus-visible, [aria-current]) { color: var(--foreground); }
+  .page-outline a:hover:not([aria-current]) { border-color: var(--sub); }
   .page-outline a[aria-current] { border-color: currentColor; text-shadow: 0 0 .5px currentColor; }
   .page-outline a:focus-visible { outline-offset: -2px; }
 }
