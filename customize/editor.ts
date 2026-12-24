@@ -304,7 +304,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".install")) b
   const { css, options, missing } = settings();
   if (missing) return install.showModal();
   // The release workflow moves the shared CDN pin only after jsDelivr serves the build.
-  const local = cdn.includes("@0.16.");
+  const local = /@0\.1[6-8]\./.test(cdn);
   document.getElementById("local")!.hidden = !local;
   showCode("markup", "html", ["<style>", css, "</style>", "<script",
     `  src="${local ? "./bible-sdk.js" : cdn}"`,

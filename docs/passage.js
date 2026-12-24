@@ -59,7 +59,7 @@ document.getElementById("content-switches").addEventListener("change", ({ target
   else demo.setAttribute(target.dataset.attribute, value);
   showPassageCode();
 });
-// Typography controls set --scripture-* properties inline; a default value removes it.
+// Typography controls set --bible-sdk-passage-* properties inline; a default value removes it.
 document.getElementById("type-controls").addEventListener("input", ({ target }) => {
   const value = target.value + target.dataset.unit;
   if (target.value === target.defaultValue || (target.tagName === "SELECT" && !target.value)) {

@@ -44,15 +44,15 @@ const linkStyles = `
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
-  color: var(--scripture-link-color, inherit);
+  color: var(--bible-sdk-link-color, var(--scripture-link-color, inherit));
   text-decoration-line: underline;
-  text-decoration-style: var(--scripture-link-decoration-style, dotted);
-  text-decoration-color: var(--scripture-link-decoration-color, currentColor);
-  text-decoration-thickness: var(--scripture-link-decoration-thickness, 1.5px);
-  text-underline-offset: var(--scripture-link-underline-offset, 0.2em);
+  text-decoration-style: var(--bible-sdk-link-decoration-style, var(--scripture-link-decoration-style, dotted));
+  text-decoration-color: var(--bible-sdk-link-decoration-color, var(--scripture-link-decoration-color, currentColor));
+  text-decoration-thickness: var(--bible-sdk-link-decoration-thickness, var(--scripture-link-decoration-thickness, 1.5px));
+  text-underline-offset: var(--bible-sdk-link-underline-offset, var(--scripture-link-underline-offset, 0.2em));
   cursor: pointer;
 }
-.${REF_CLASS}:hover { text-decoration-style: var(--scripture-link-decoration-style, solid); }`;
+.${REF_CLASS}:hover { text-decoration-style: var(--bible-sdk-link-decoration-style, var(--scripture-link-decoration-style, solid)); }`;
 
 export type ScriptureInline = {
   /** The links that replaced each reference. */

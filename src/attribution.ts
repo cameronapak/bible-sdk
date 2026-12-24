@@ -12,8 +12,8 @@ export function renderAttribution(container: HTMLElement, attribution: PassageAt
   const credit = doc.createElement("small");
   credit.className = "scripture-attribution";
   credit.setAttribute("data-scripture-inline-ignore", "");
-  credit.style.cssText = `display:block; max-width:var(--scripture-max-width, 32rem); overflow-wrap:anywhere;
-    font:0.8125rem/1.5 var(--yv-font-sans, system-ui, sans-serif); color:var(--scripture-muted, inherit)`;
+  credit.style.cssText = `display:block; max-width:var(--bible-sdk-passage-max-width, var(--scripture-max-width, 32rem)); overflow-wrap:anywhere;
+    font:0.8125rem/1.5 var(--yv-font-sans, system-ui, sans-serif); color:var(--bible-sdk-passage-muted, var(--scripture-muted, inherit))`;
   const notice = doc.createElement("bdi");
   notice.style.whiteSpace = "pre-wrap";
   credit.append(notice);

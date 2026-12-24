@@ -42,21 +42,21 @@ export function presetButtons(onSelect: (name: Preset) => void) {
 
 export function cardCss(value: (key: keyof typeof presets.Paper) => string | number, decoration = "currentColor", thickness = "1.5", offset = "0.2") {
   return `:root {
-  --scripture-link-color: ${value("link")};
-  --scripture-link-decoration-style: ${value("line")};
-  --scripture-link-decoration-color: ${decoration};
-  --scripture-link-decoration-thickness: ${thickness}px;
-  --scripture-link-underline-offset: ${offset}em;
-  --scripture-card-background: ${value("background")};
-  --scripture-card-color: ${value("text")};
-  --scripture-card-muted-color: ${value("muted")};
-  --scripture-card-border-color: ${value("border")};
-  --scripture-card-radius: ${value("radius")}px;
-  --scripture-card-shadow: ${value("shadow")};
-  --scripture-card-width: ${value("width")}px;
+  --bible-sdk-link-color: ${value("link")};
+  --bible-sdk-link-decoration-style: ${value("line")};
+  --bible-sdk-link-decoration-color: ${decoration};
+  --bible-sdk-link-decoration-thickness: ${thickness}px;
+  --bible-sdk-link-underline-offset: ${offset}em;
+  --bible-sdk-card-background: ${value("background")};
+  --bible-sdk-card-color: ${value("text")};
+  --bible-sdk-card-muted-color: ${value("muted")};
+  --bible-sdk-card-border-color: ${value("border")};
+  --bible-sdk-card-radius: ${value("radius")}px;
+  --bible-sdk-card-shadow: ${value("shadow")};
+  --bible-sdk-card-width: ${value("width")}px;
 }
 scripture-card {
-  --scripture-font-family: ${value("font")};
-  --scripture-font-size: ${value("size")}px;
+  --bible-sdk-passage-font-family: ${value("font")};
+  --bible-sdk-passage-font-size: ${value("size")}px;
 }`;
 }

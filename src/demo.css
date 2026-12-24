@@ -73,8 +73,8 @@
   translate: none;
   transition-property: color, text-decoration-color;
 }
-#references-demo .scripture-inline-ref { color: inherit; text-decoration: underline dotted 1.5px; }
-#references-demo .scripture-inline-ref:hover { text-decoration-style: solid; }
+:where(#references-demo) .scripture-inline-ref { color: inherit; text-decoration: underline dotted 1.5px; }
+:where(#references-demo) .scripture-inline-ref:hover { text-decoration-style: solid; }
 #data-sdk h1 + p { font-size: 18px; color: var(--sub); }
 .search-figures {
   display: grid;
@@ -284,7 +284,7 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
   .audio-options small { text-align: right; }
 }
 #custom-passage {
-  --scripture-muted: var(--muted-foreground);
+  --bible-sdk-passage-muted: var(--muted-foreground);
   min-height: 17rem;
   justify-content: start;
 }

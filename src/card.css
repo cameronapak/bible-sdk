@@ -22,17 +22,17 @@
 
   position: absolute;
   box-sizing: border-box;
-  width: var(--scripture-card-width, 380px);
+  width: var(--bible-sdk-card-width, var(--scripture-card-width, 380px));
   max-width: calc(100vw - 16px);
   max-height: min(440px, 70vh, var(--space, 100vh));
   display: flex;
   flex-direction: column;
   pointer-events: auto;
-  background-color: var(--scripture-card-background, var(--bg));
-  color: var(--scripture-card-color, var(--fg));
-  border: 1px solid var(--scripture-card-border-color, var(--border));
-  border-radius: var(--scripture-card-radius, 14px);
-  box-shadow: var(--scripture-card-shadow, 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22));
+  background-color: var(--bible-sdk-card-background, var(--scripture-card-background, var(--bg)));
+  color: var(--bible-sdk-card-color, var(--scripture-card-color, var(--fg)));
+  border: 1px solid var(--bible-sdk-card-border-color, var(--scripture-card-border-color, var(--border)));
+  border-radius: var(--bible-sdk-card-radius, var(--scripture-card-radius, 14px));
+  box-shadow: var(--bible-sdk-card-shadow, var(--scripture-card-shadow, 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22)));
   font: 14px/1.4 var(--yv-font-sans);
   outline: none;
 
@@ -85,7 +85,7 @@
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  color: var(--scripture-card-muted-color, var(--muted));
+  color: var(--bible-sdk-card-muted-color, var(--scripture-card-muted-color, var(--muted)));
   cursor: pointer;
   transition:
     background-color 150ms ease,
@@ -119,9 +119,9 @@
 
 .body {
   /* Only a card's nested passage should see the card palette. */
-  --si-card-background: var(--scripture-card-background);
-  --si-card-muted: var(--scripture-card-muted-color);
-  --si-card-color: var(--scripture-card-color);
+  --si-card-background: var(--bible-sdk-card-background, var(--scripture-card-background));
+  --si-card-muted: var(--bible-sdk-card-muted-color, var(--scripture-card-muted-color));
+  --si-card-color: var(--bible-sdk-card-color, var(--scripture-card-color));
   overflow-y: auto;
   padding: 16px;
   overscroll-behavior: contain;

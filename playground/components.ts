@@ -67,8 +67,8 @@ export function configureComponents(active: boolean, passageId: string, versionI
       sample.setAttribute("red-letter", checked("red") ? "on" : "off");
       if (notes) sample.removeAttribute("notes"); else sample.setAttribute("notes", "hide");
       if (checked("numbers")) sample.removeAttribute("verse-numbers"); else sample.setAttribute("verse-numbers", "hide");
-      sample.style.setProperty("--scripture-font-size", select("size").value);
-      sample.style.setProperty("--scripture-font-family", select("font").value);
+      sample.style.setProperty("--bible-sdk-passage-font-size", select("size").value);
+      sample.style.setProperty("--bible-sdk-passage-font-family", select("font").value);
     }
     const markup = sample.cloneNode(true) as HTMLElement;
     markup.removeAttribute("aria-busy");

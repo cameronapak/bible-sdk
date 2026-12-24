@@ -528,30 +528,32 @@ Use [the English catalog](https://github.com/cameronapak/bible-sdk/blob/main/src
 
 ### Match reference links and cards to your site
 
+CSS custom properties use `--bible-sdk-link-*`, `--bible-sdk-card-*`, `--bible-sdk-passage-*` and `--bible-sdk-audio-*`. Existing `--scripture-link-*`, `--scripture-card-*`, `--scripture-*` passage properties and `--scripture-audio-*` still work. When both names are set, the `--bible-sdk-*` value wins.
+
 Use `data-theme="light"` with this fixed light background so red letters and notes stay readable even on a dark device. For a site with its own switch, call `finder.setTheme("dark")` on the result of `scriptureInline()` or `createScriptureCard()`. This changes open and future cards in place. `setTheme("auto")` follows the system again. CSS overrides stay active across theme changes, so switch fixed colors with the palette.
 
 ```css
 :root {
-  --scripture-link-color: #276452;
-  --scripture-link-decoration-style: solid;
-  --scripture-link-decoration-color: #398571;
-  --scripture-link-decoration-thickness: 2px;
-  --scripture-link-underline-offset: 0.25em;
-  --scripture-card-background: #faf7f0;
-  --scripture-card-color: #342b24;
-  --scripture-card-muted-color: #655b50;
-  --scripture-card-border-color: #ded5c6;
-  --scripture-card-radius: 12px;
-  --scripture-card-shadow: 0 8px 32px #342b2414;
-  --scripture-card-width: 420px;
+  --bible-sdk-link-color: #276452;
+  --bible-sdk-link-decoration-style: solid;
+  --bible-sdk-link-decoration-color: #398571;
+  --bible-sdk-link-decoration-thickness: 2px;
+  --bible-sdk-link-underline-offset: 0.25em;
+  --bible-sdk-card-background: #faf7f0;
+  --bible-sdk-card-color: #342b24;
+  --bible-sdk-card-muted-color: #655b50;
+  --bible-sdk-card-border-color: #ded5c6;
+  --bible-sdk-card-radius: 12px;
+  --bible-sdk-card-shadow: 0 8px 32px #342b2414;
+  --bible-sdk-card-width: 420px;
 }
 scripture-card {
-  --scripture-font-size: 18px;
-  --scripture-line-height: 1.7;
+  --bible-sdk-passage-font-size: 18px;
+  --bible-sdk-passage-line-height: 1.7;
 }
 ```
 
-Reference links inherit text color and use a dotted underline that turns solid on hover. The underline follows the reference text, matches its color and defaults to 1.5px thick with a 0.2em offset. An explicit decoration style applies in both states, including in link mode. Scope link properties to an article if desired. Cards mount under `body`, so use `:root` or `scripture-card` for their styles. Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set the four passage typography properties on `scripture-card` (defaults: 17px and 1.6 for size and line height). `--scripture-max-width` limits the reading column inside the card.
+Reference links inherit text color and use a dotted underline that turns solid on hover. The underline follows the reference text, matches its color and defaults to 1.5px thick with a 0.2em offset. An explicit decoration style applies in both states, including in link mode. Scope link properties to an article if desired. Cards mount under `body`, so use `:root` or `scripture-card` for their styles. Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set the four passage typography properties on `scripture-card` (defaults: 17px and 1.6 for size and line height). `--bible-sdk-passage-max-width` limits the reading column inside the card.
 
 <details>
 <summary>Passage: attributes, styling and events</summary>
@@ -585,17 +587,17 @@ Attributes choose what the passage shows. CSS properties choose how it looks, so
 
 ```css
 bible-sdk-passage {
-  --scripture-font-size: 18px;
-  --scripture-max-width: 40rem;
+  --bible-sdk-passage-font-size: 18px;
+  --bible-sdk-passage-max-width: 40rem;
 }
 ```
 
 | CSS property | Default | Purpose |
 | --- | --- | --- |
-| `--scripture-font-size` | `20px` | The Bible text size. The reference line scales with it. |
-| `--scripture-line-height` | `1.625` | Line height of the Bible text. |
-| `--scripture-font-family` | Georgia (Free Use Bible API), Untitled Serif (YouVersion) | Font of the Bible text. |
-| `--scripture-max-width` | `32rem` | Line length of the text, reference, and copyright. |
+| `--bible-sdk-passage-font-size` | `20px` | The Bible text size. The reference line scales with it. |
+| `--bible-sdk-passage-line-height` | `1.625` | Line height of the Bible text. |
+| `--bible-sdk-passage-font-family` | Georgia (Free Use Bible API), Untitled Serif (YouVersion) | Font of the Bible text. |
+| `--bible-sdk-passage-max-width` | `32rem` | Line length of the text, reference, and copyright. |
 
 The passage renders in a shadow root, so page CSS can't change it by accident. To restyle a piece on purpose, use its part, such as `bible-sdk-passage::part(citation) { font-style: italic; }`.
 

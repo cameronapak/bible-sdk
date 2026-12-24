@@ -66,7 +66,7 @@ const ROOT_TOKENS = tokenNames.map((name) => `--yv-${name}: var(--si-${name});`)
 // Shadow DOM, so page CSS can't reach the Bible text. bible.css puts its rules in cascade layers,
 // which lose to any unlayered page rule, even a bare * reset. Inside the shadow root, page
 // selectors match nothing. The wrapper resets what the host inherits, and page rules can't
-// target it. Custom properties still inherit, so --scripture-* and the reader tokens work.
+// target it. Custom properties still inherit, so --bible-sdk-passage-* and the reader tokens work.
 const STYLES = `
 /* flow-root keeps the passage's margins inside, so its layout is identical during and after the grow.
    The host takes bible.css's tokens from the page when it sets them, and the wrapper uses them. */
@@ -84,16 +84,16 @@ const STYLES = `
 .scripture-root { --scripture-muted: var(--si-card-muted, #666); --scripture-red: #a52424; --scripture-note-bg: rgb(0 0 0 / 0.05); --scripture-popover-bg: #fff; --scripture-popover-fg: #1c1917; --scripture-popover-border: rgb(0 0 0 / 0.1); }
 .scripture-root[data-theme="dark"] { --scripture-muted: var(--si-card-muted, #aaa); --scripture-red: #ff9090; --scripture-note-bg: rgb(255 255 255 / 0.08); --scripture-popover-bg: #262423; --scripture-popover-fg: #f5f5f4; --scripture-popover-border: rgb(255 255 255 / 0.12); }
 .scripture-bible {
-  font: var(--scripture-font-size, 20px)/var(--scripture-line-height, 1.625) var(--scripture-font-family, Georgia, serif);
-  max-width: var(--scripture-max-width, 32rem);
+  font: var(--bible-sdk-passage-font-size, var(--scripture-font-size, 20px))/var(--bible-sdk-passage-line-height, var(--scripture-line-height, 1.625)) var(--bible-sdk-passage-font-family, var(--scripture-font-family, Georgia, serif));
+  max-width: var(--bible-sdk-passage-max-width, var(--scripture-max-width, 32rem));
   overflow-wrap: break-word;
 }
-.scripture-bible .scripture-verse-number, .fetch-bible sup[data-v] { font: 0.65em/1 system-ui, sans-serif; color: var(--scripture-muted); }
+.scripture-bible .scripture-verse-number, .fetch-bible sup[data-v] { font: 0.65em/1 system-ui, sans-serif; color: var(--bible-sdk-passage-muted, var(--scripture-muted)); }
 .fetch-bible sup[data-v] { padding-inline-end: 0.3em; }
-.scripture-bible.fetch-bible .fb-wj { color: var(--scripture-red); }
+.scripture-bible.fetch-bible .fb-wj { color: var(--bible-sdk-passage-red, var(--scripture-red)); }
 .scripture-bible .scripture-heading { display: block; margin: 1em 0 0.5em; font: 600 0.85em/1.5 system-ui, sans-serif; }
 .scripture-bible > .scripture-heading:first-child { margin-top: 0; }
-.scripture-bible .scripture-jesus { color: var(--scripture-red); }
+.scripture-bible .scripture-jesus { color: var(--bible-sdk-passage-red, var(--scripture-red)); }
 /* Each poetry level indents 1.5em, AO Lab's 30px at the default size. A verse number hangs in
    the first level's indent, so every line at a level starts at the same edge. */
 .scripture-bible .scripture-poetry { display: block; padding-inline-start: calc(var(--indent) * 1.5em); }
@@ -111,20 +111,20 @@ const STYLES = `
 .scripture-note-button {
   all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   width: 1.1em; height: 1.1em; margin-inline: 0.1em; vertical-align: 0.35em; border-radius: 0.25em;
-  color: var(--scripture-muted); font-size: 0.75em;
+  color: var(--bible-sdk-passage-muted, var(--scripture-muted)); font-size: 0.75em;
   transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .scripture-note-button svg { width: 0.75em; height: 0.75em; }
 @media (prefers-reduced-motion: no-preference) {
   .scripture-note-button:active:not(:focus-visible) { transform: scale(0.97); transition-duration: 100ms; }
 }
-.scripture-note-button[aria-expanded="true"] { color: var(--scripture-red); background: var(--scripture-note-bg); }
-@media (hover: hover) and (pointer: fine) { .scripture-note-button:hover { color: inherit; background: var(--scripture-note-bg); } }
+.scripture-note-button[aria-expanded="true"] { color: var(--bible-sdk-passage-red, var(--scripture-red)); background: var(--bible-sdk-passage-note-bg, var(--scripture-note-bg)); }
+@media (hover: hover) and (pointer: fine) { .scripture-note-button:hover { color: inherit; background: var(--bible-sdk-passage-note-bg, var(--scripture-note-bg)); } }
 .scripture-note-button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .scripture-note-text {
   position: fixed; inset: auto; margin: 0; box-sizing: border-box; max-width: min(20rem, calc(100vw - 16px));
-  padding: 0.6rem 0.8rem; border: 1px solid var(--scripture-popover-border); border-radius: 0.6rem;
-  background: var(--scripture-popover-bg); color: var(--scripture-popover-fg);
+  padding: 0.6rem 0.8rem; border: 1px solid var(--bible-sdk-passage-popover-border, var(--scripture-popover-border)); border-radius: 0.6rem;
+  background: var(--bible-sdk-passage-popover-bg, var(--scripture-popover-bg)); color: var(--bible-sdk-passage-popover-fg, var(--scripture-popover-fg));
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -6px rgb(0 0 0 / 0.2);
   font: 14px/1.5 system-ui, sans-serif; white-space: normal; overflow-wrap: break-word; overflow: visible;
   /* Grows out of the arrow tip, so the note visibly comes from its marker. */
@@ -144,7 +144,7 @@ const STYLES = `
   .scripture-note-text, .scripture-note-text:not(:popover-open) { transform: none; }
   @starting-style { .scripture-note-text:popover-open { transform: none; } }
 }
-.scripture-bible .scripture-subtitle { display: block; margin: 0 0 0.5em; font-style: italic; color: var(--scripture-muted); }
+.scripture-bible .scripture-subtitle { display: block; margin: 0 0 0.5em; font-style: italic; color: var(--bible-sdk-passage-muted, var(--scripture-muted)); }
 :host([verse-numbers="hide"]) .scripture-verse-number { display: none; }
 :host([red-letter="off"]) .scripture-jesus { color: inherit; }
 :host([headings="hide"]) .scripture-heading { display: none; }
@@ -153,32 +153,32 @@ const STYLES = `
 :host([headings="hide"]) .fetch-bible :is(.fb-ms, .fb-ms1, .fb-ms2, .fb-ms3, .fb-ms4, .fb-mr, .fb-s, .fb-s1, .fb-s2, .fb-s3, .fb-s4, .fb-sr, .fb-r, .fb-sp, .fb-qa) { display: none; }
 /* Keep API.Bible's USX layout and use its stylesheet's defaults unless customized. */
 .scripture-bible.api-bible {
-  --ss-rem: var(--scripture-font-size, 1.125rem);
-  --ss-base-line-height: calc(var(--scripture-line-height, 1.5) * var(--ss-rem));
-  --ss-font-serif: var(--scripture-font-family, "Noto Serif", serif);
+  --ss-rem: var(--bible-sdk-passage-font-size, var(--scripture-font-size, 1.125rem));
+  --ss-base-line-height: calc(var(--bible-sdk-passage-line-height, var(--scripture-line-height, 1.5)) * var(--ss-rem));
+  --ss-font-serif: var(--bible-sdk-passage-font-family, var(--scripture-font-family, "Noto Serif", serif));
   background-color: var(--si-card-background, var(--ss-color-background));
   color: var(--si-card-color, var(--ss-color-text));
   font-size: var(--ss-rem);
   font-family: var(--ss-font-serif);
-  line-height: var(--scripture-line-height, 1.5);
+  line-height: var(--bible-sdk-passage-line-height, var(--scripture-line-height, 1.5));
 }
 .scripture-bible.api-bible :is(.v, .vp, sup[class^="v"]) { color: var(--si-card-muted, var(--ss-color-text-intense)); }
 .scripture-bible.api-bible .ca { color: var(--si-card-muted, var(--ss-color-text-muted)); }
 :host([verse-numbers="hide"]) .api-bible :is(.v, .vp, .va) { display: none; }
-:host([red-letter="on"]) .api-bible .wj { color: var(--scripture-red); }
+:host([red-letter="on"]) .api-bible .wj { color: var(--bible-sdk-passage-red, var(--scripture-red)); }
 :host([red-letter="off"]) .api-bible .wj { color: inherit; }
 :host([headings="hide"]) .api-bible :is(.s, .s1, .s2, .s3, .s4, .ms, .ms1, .ms2, .ms3, .mr, .r, .sr, .sp, .qa) { display: none; }
-/* Typography comes from --scripture-* properties, which pages set like any CSS. The fallbacks
+/* Typography comes from --bible-sdk-passage-* properties, which pages set like any CSS. The fallbacks
    are bible.css's own values, except the font: Untitled Serif is YouVersion's Bible typeface,
    but bible.css defaults to Source Serif 4. */
 [data-slot="yv-bible-renderer"] {
   color: var(--si-card-color, var(--yv-foreground));
-  --yv-reader-font-family: var(--scripture-font-family, "Untitled Serif", "Source Serif 4", serif);
-  --yv-reader-font-size: var(--scripture-font-size, 20px);
-  --yv-reader-line-height: var(--scripture-line-height, 1.625);
-  --yv-reader-max-width: var(--scripture-max-width, 65ch);
+  --yv-reader-font-family: var(--bible-sdk-passage-font-family, var(--scripture-font-family, "Untitled Serif", "Source Serif 4", serif));
+  --yv-reader-font-size: var(--bible-sdk-passage-font-size, var(--scripture-font-size, 20px));
+  --yv-reader-line-height: var(--bible-sdk-passage-line-height, var(--scripture-line-height, 1.625));
+  --yv-reader-max-width: var(--bible-sdk-passage-max-width, var(--scripture-max-width, 65ch));
   /* bible.css caps each paragraph at this width. */
-  --yv-container-lg: var(--scripture-max-width, 32rem);
+  --yv-container-lg: var(--bible-sdk-passage-max-width, var(--scripture-max-width, 32rem));
 }
 [data-slot="yv-bible-renderer"] :is(.yv-vlbl, .verse > .label) { color: var(--si-card-muted, var(--yv-muted-foreground)); }
 [data-slot="yv-bible-renderer"] .vp { color: var(--si-card-muted, var(--yv-gray-20)); }
@@ -203,17 +203,17 @@ const STYLES = `
   all: unset;
   display: block;
   /* Match the width bible.css gives the text. */
-  max-width: var(--scripture-max-width, 32rem);
+  max-width: var(--bible-sdk-passage-max-width, var(--scripture-max-width, 32rem));
   margin-block-start: 1rem;
-  font: calc(var(--scripture-font-size, 20px) * 0.8)/1.5 var(--yv-font-sans, system-ui, sans-serif);
+  font: calc(var(--bible-sdk-passage-font-size, var(--scripture-font-size, 20px)) * 0.8)/1.5 var(--yv-font-sans, system-ui, sans-serif);
   color: var(--si-card-color, var(--yv-foreground));
 }
 .scripture-root > .scripture-citation:first-child, .scripture-root > bible-sdk-audio + .scripture-citation { margin-block: 0 1rem; }
-.scripture-citation > .scripture-version { color: var(--si-card-muted, var(--yv-muted-foreground, var(--scripture-muted))); }
+.scripture-citation > .scripture-version { color: var(--si-card-muted, var(--yv-muted-foreground, var(--bible-sdk-passage-muted, var(--scripture-muted)))); }
 .scripture-citation:has(> bible-sdk-share) { display: flex; align-items: center; gap: 0.35em; overflow-wrap: anywhere; }
 .scripture-citation > bible-sdk-share { flex: none; margin-block: -0.375rem; margin-inline-start: auto; }
 .scripture-root > bible-sdk-share { margin-block-start: 0.75rem; }
-.scripture-root > bible-sdk-audio { max-width: var(--scripture-max-width, 32rem); margin-block-end: 1rem; }
+.scripture-root > bible-sdk-audio { max-width: var(--bible-sdk-passage-max-width, var(--scripture-max-width, 32rem)); margin-block-end: 1rem; }
 .scripture-root a.scripture-verse-link { color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 0.15em; }
 @media (hover: hover) and (pointer: fine) { .scripture-root a.scripture-verse-link:hover { text-decoration-style: solid; } }
 .scripture-root a.scripture-verse-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -221,11 +221,11 @@ const STYLES = `
 .scripture-attribution {
   all: unset;
   display: block;
-  max-width: var(--scripture-max-width, 32rem);
+  max-width: var(--bible-sdk-passage-max-width, var(--scripture-max-width, 32rem));
   margin-block-start: 1rem;
   overflow-wrap: anywhere;
   font: 0.8125rem/1.5 var(--yv-font-sans, system-ui, sans-serif);
-  color: var(--si-card-muted, var(--yv-muted-foreground, var(--scripture-muted)));
+  color: var(--si-card-muted, var(--yv-muted-foreground, var(--bible-sdk-passage-muted, var(--scripture-muted))));
 }
 .scripture-root .scripture-attribution a { color: inherit; text-decoration: underline 1px color-mix(in srgb, currentColor 60%, transparent); text-underline-offset: 0.2em; }
 .scripture-root .scripture-attribution a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -269,7 +269,7 @@ const LAYOUTS: readonly ReferenceLayout[] = ["heading", "citation", "quote", "no
  *
  * Attributes choose what shows: `reference`, `reference-link`, `share`, `verse-links`, `verse-numbers="hide"`, `red-letter="off"`,
  * `headings="hide"`, `notes="hide"`, `direction`, and `theme`. CSS properties choose how it looks:
- * `--scripture-font-size`, `--scripture-line-height`, `--scripture-font-family`, `--scripture-max-width`.
+ * `--bible-sdk-passage-font-size`, `--bible-sdk-passage-line-height`, `--bible-sdk-passage-font-family`, `--bible-sdk-passage-max-width`.
  * Parts: `text`, `citation`, `reference-link`, `share`, `version`, `attribution`, `quote`, `loader`, `error`, `error-link`.
  */
 export class ScripturePassage extends LocalizedElement {

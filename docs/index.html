@@ -1077,7 +1077,7 @@ scriptureInline({ root: document.querySelector("article"), provider });</textare
             <p>The adapter preserves received Unicode, punctuation and internal line breaks and adds one line break between verses in data and escaped display HTML. An empty source verse keeps its number in displays but adds no line to <code>text</code>. <code>tftp</code> combined verses show their range, such as 6-8, with a matching <code>data-scripture-passage-id</code> such as <code>JHN.4.6-8</code>. A request that starts or ends inside one resolves to the whole range, and <code>passageId</code> says so. When an edition skips other verse numbers, the verse before the gap gets no <code>data-scripture-passage-id</code>, and a <code>bible-api-verse-gap</code> instruction names the missing numbers. This is SDK verse-per-line formatting, not restored publisher layout. A visible source-format notice sits below Scripture and is also in attribution and the <code>bible-api-source</code> instruction for data/agent consumers. Preserve it when rendering.</p>
             <p><strong>Source rights:</strong> keep the exact returned creator/copyright/license notices. CC editions visibly link both the license and <a href="https://github.com/seven1m/open-bibles#translation-details">imported source/rights notices</a>. Newer publisher revisions do not silently replace an older import's text or rights. A Public Domain label is the source's assertion, not a worldwide rights guarantee; unknown license wording is not unrestricted permission.</p>
             <p><a href="https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0001-bible-api-plain-text.md">ADR 0001</a> records the evidence, alternatives and limits. No headings, poetry or Hebrew word boundaries are inferred, and no other provider is fetched to fill gaps.</p>
-            <p role="note"><strong>Hebrew source warning:</strong> <code>leningrad</code> contains joined words and slash markers. The adapter returns it unchanged with RTL direction, a <code>bible-api-hebrew-source</code> instruction, and a visible source-text warning below Scripture. It is not a verified reader-quality Hebrew edition. The adapter does not repair spaces, call it WLC, hide the edition, or substitute another source. Choose a Hebrew-capable font through <code>--scripture-font-family</code>; the adapter does not supply fonts.</p>
+            <p role="note"><strong>Hebrew source warning:</strong> <code>leningrad</code> contains joined words and slash markers. The adapter returns it unchanged with RTL direction, a <code>bible-api-hebrew-source</code> instruction, and a visible source-text warning below Scripture. It is not a verified reader-quality Hebrew edition. The adapter does not repair spaces, call it WLC, hide the edition, or substitute another source. Choose a Hebrew-capable font through <code>--bible-sdk-passage-font-family</code>; the adapter does not supply fonts.</p>
             <p><strong>Hosted limits and caching:</strong> bible-api.com allows 15 requests per 30 seconds per IP, prohibits whole-Bible downloads, and makes no availability/correctness guarantee. Requests are lazy and do not retry automatically. Discovery/chapter caches are bounded to 256 entries per cache with a 24-hour TTL. Data and displays retain the original chapter-fetch <code>cache.expiresAt</code>, including cache hits. Use the client's <code>clearCache()</code> for the shared purge path; provider-level <code>effects.clearCache</code> clears its payloads. No IP-wide quota enforcement or offline permission is implied. Hosted errors without CORS can appear as generic browser network failures. For sustained usage, consider <a href="https://github.com/seven1m/bible_api#hosting-it-yourself">self-hosting</a>.</p>
             <p>No native daily calendar is supplied: <code>capabilities.verseOfTheDay</code> is <code>false</code>. Random is not daily. Explicitly set <code>calendarSource: "ao-lab"</code> to reuse the Free Use Bible API's reference calendar while fetching Scripture from this provider; missing content still fails rather than substitute a translation.</p>
           </div>
@@ -1131,7 +1131,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
               <li><strong>Territories and outbound messages:</strong> current terms exclude KJV distribution in the UK, Crown dependencies, and listed overseas territories even if marked public domain. Email/SMS/push have separate permitted-license and territory rules; a daily-verse helper does not authorize sending every edition. Check other edition-specific limits and the full current terms, not only metadata flags.</li>
             </ul>
             <h3 id="api-bible-components">API.Bible in the passage component</h3>
-            <p>The same server provider implements <code>getPassageDisplay(versionId, passageId)</code>. It requests native HTML once, validates coverage, sanitizes unsafe markup, and preserves USX classes for poetry, scriptural titles, small caps, italics, and tables. The component loads a reviewed, commit-pinned copy of the <a href="https://docs.api.bible/resources/scripture-styling/">official Scripture Styles</a> inside its shadow root. This CSS is optional under API.Bible's guidance, not a required design. Customize it with <code>--scripture-*</code>; theme, verse-number, heading, and direction controls still work. Omit <code>red-letter</code> to keep the official muted <code>.wj</code> styling, use <code>red-letter="on"</code> to color marked words of Jesus red, or use <code>red-letter="off"</code> for the text color. These controls require the translation to supply words-of-Jesus markers. Hiding editorial headings leaves scriptural Psalm titles visible.</p>
+            <p>The same server provider implements <code>getPassageDisplay(versionId, passageId)</code>. It requests native HTML once, validates coverage, sanitizes unsafe markup, and preserves USX classes for poetry, scriptural titles, small caps, italics, and tables. The component loads a reviewed, commit-pinned copy of the <a href="https://docs.api.bible/resources/scripture-styling/">official Scripture Styles</a> inside its shadow root. This CSS is optional under API.Bible's guidance, not a required design. Customize it with <code>--bible-sdk-passage-*</code>; theme, verse-number, heading, and direction controls still work. Omit <code>red-letter</code> to keep the official muted <code>.wj</code> styling, use <code>red-letter="on"</code> to color marked words of Jesus red, or use <code>red-letter="off"</code> for the text color. These controls require the translation to supply words-of-Jesus markers. Hiding editorial headings leaves scriptural Psalm titles visible.</p>
             <p>Keep the provider on your server and expose safe displays through your own endpoint. Pass a browser provider to <code>defineScripturePassage</code>, not the server provider. There is no private-key attribute or built-in <code>provider="api-bible"</code> string option.</p>
             <sensible-code language="ts" data-wrap="true">
               <textarea readonly>// Server route: GET /api/scripture. Use your server's routing convention.
@@ -1652,27 +1652,27 @@ console.log(found.map(({ text, passage }) => [text, passage.canonical]));
           <summary>Match reference links and cards to your site</summary>
           <div class="stack">
             <p><a href="/customize/">Preview your design and generate the CSS →</a></p>
-            <p>Use <code>data-theme="light"</code> with this light background to keep red letters and notes readable on dark devices. The 0.16.0 release does not support card theming.</p>
+            <p>Use <code>data-theme="light"</code> with this light background to keep red letters and notes readable on dark devices. Older <code>--scripture-link-*</code> and <code>--scripture-card-*</code> names still work. The corresponding <code>--bible-sdk-*</code> name takes precedence.</p>
             <sensible-code language="css" data-wrap="true"><textarea readonly>:root {
-  --scripture-link-color: #276452;
-  --scripture-link-decoration-style: solid;
-  --scripture-link-decoration-color: #398571;
-  --scripture-link-decoration-thickness: 2px;
-  --scripture-link-underline-offset: 0.25em;
-  --scripture-card-background: #faf7f0;
-  --scripture-card-color: #342b24;
-  --scripture-card-muted-color: #655b50;
-  --scripture-card-border-color: #ded5c6;
-  --scripture-card-radius: 12px;
-  --scripture-card-shadow: 0 8px 32px #342b2414;
-  --scripture-card-width: 420px;
+  --bible-sdk-link-color: #276452;
+  --bible-sdk-link-decoration-style: solid;
+  --bible-sdk-link-decoration-color: #398571;
+  --bible-sdk-link-decoration-thickness: 2px;
+  --bible-sdk-link-underline-offset: 0.25em;
+  --bible-sdk-card-background: #faf7f0;
+  --bible-sdk-card-color: #342b24;
+  --bible-sdk-card-muted-color: #655b50;
+  --bible-sdk-card-border-color: #ded5c6;
+  --bible-sdk-card-radius: 12px;
+  --bible-sdk-card-shadow: 0 8px 32px #342b2414;
+  --bible-sdk-card-width: 420px;
 }
 scripture-card {
-  --scripture-font-size: 18px;
-  --scripture-line-height: 1.7;
+  --bible-sdk-passage-font-size: 18px;
+  --bible-sdk-passage-line-height: 1.7;
 }</textarea></sensible-code>
             <p>Links inherit text color and switch from dotted to solid on hover. The underline follows the reference text, matches its color and defaults to 1.5px thick with a 0.2em offset. A custom underline style applies in both states, even in link mode. Scope link styles to an article if desired. Cards mount under <code>body</code>, so style them on <code>:root</code> or <code>scripture-card</code>.</p>
-            <p>Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set <a href="#passage">passage typography</a> on <code>scripture-card</code> (17px text, 1.6 line height by default). <code>--scripture-max-width</code> limits the reading column inside the card.</p>
+            <p>Cards default to 380px wide with 14px corners and keep 8px viewport margins. Set <a href="#passage">passage typography</a> on <code>scripture-card</code> (17px text, 1.6 line height by default). <code>--bible-sdk-passage-max-width</code> limits the reading column inside the card.</p>
             <p>For a live switch, call <code>finder.setTheme("dark")</code> on the result of <code>scriptureInline()</code> or <code>createScriptureCard()</code>. This updates open and future cards. Use <code>setTheme("auto")</code> to follow the system again. CSS overrides stay active, so switch fixed colors with the palette.</p>
           </div>
         </details>
@@ -1759,19 +1759,19 @@ scripture-card {
           <div class="auto-grid" style="--min-item-size: 12rem" id="type-controls">
             <div>
               <label for="type-size">Font size <output>20px</output></label>
-              <input id="type-size" type="range" min="14" max="28" step="1" value="20" data-property="--scripture-font-size" data-unit="px" />
+              <input id="type-size" type="range" min="14" max="28" step="1" value="20" data-property="--bible-sdk-passage-font-size" data-unit="px" />
             </div>
             <div>
               <label for="type-leading">Line height <output>1.625</output></label>
-              <input id="type-leading" type="range" min="1.2" max="2.2" step="0.025" value="1.625" data-property="--scripture-line-height" data-unit="" />
+              <input id="type-leading" type="range" min="1.2" max="2.2" step="0.025" value="1.625" data-property="--bible-sdk-passage-line-height" data-unit="" />
             </div>
             <div>
               <label for="type-width">Max width <output>32rem</output></label>
-              <input id="type-width" type="range" min="16" max="48" step="1" value="32" data-property="--scripture-max-width" data-unit="rem" />
+              <input id="type-width" type="range" min="16" max="48" step="1" value="32" data-property="--bible-sdk-passage-max-width" data-unit="rem" />
             </div>
             <div>
               <label for="type-font">Font</label>
-              <select id="type-font" data-property="--scripture-font-family" data-unit="">
+              <select id="type-font" data-property="--bible-sdk-passage-font-family" data-unit="">
                 <option value="" selected>Default (Georgia)</option>
                 <option value="Georgia, serif">Georgia</option>
                 <option value="system-ui, sans-serif">System sans</option>
@@ -1814,16 +1814,17 @@ scripture-card {
           </tbody>
         </table>
         </div>
+        <p>Use <code>--bible-sdk-passage-*</code> for passage typography. Older names such as <code>--scripture-font-size</code> still work when the new name is unset.</p>
         <div class="table-scroll">
         <table>
           <thead>
             <tr><th scope="col">CSS property</th><th scope="col">Default</th><th scope="col">Purpose</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>--scripture-font-size</code></td><td><code>20px</code></td><td>The Bible text size. The reference line scales with it.</td></tr>
-            <tr><td><code>--scripture-line-height</code></td><td><code>1.625</code></td><td>Line height of the Bible text.</td></tr>
-            <tr><td><code>--scripture-font-family</code></td><td>Georgia (Free Use Bible API), Untitled Serif (YouVersion)</td><td>Font of the Bible text.</td></tr>
-            <tr><td><code>--scripture-max-width</code></td><td><code>32rem</code></td><td>Line length of the text, reference, and copyright.</td></tr>
+            <tr><td><code>--bible-sdk-passage-font-size</code></td><td><code>20px</code></td><td>The Bible text size. The reference line scales with it.</td></tr>
+            <tr><td><code>--bible-sdk-passage-line-height</code></td><td><code>1.625</code></td><td>Line height of the Bible text.</td></tr>
+            <tr><td><code>--bible-sdk-passage-font-family</code></td><td>Georgia (Free Use Bible API), Untitled Serif (YouVersion)</td><td>Font of the Bible text.</td></tr>
+            <tr><td><code>--bible-sdk-passage-max-width</code></td><td><code>32rem</code></td><td>Line length of the text, reference, and copyright.</td></tr>
           </tbody>
         </table>
         </div>

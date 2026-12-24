@@ -30,6 +30,9 @@ it("chooses readable page text even for shared designs with an old ink color", (
 it("shares custom underlines and resets them when choosing a preset", () => {
   click('[value="Shadcn"]');
   expect(preview.pageFont).toBe("system-ui, sans-serif");
+  expect(preview.css).toContain("--bible-sdk-card-background:");
+  expect(preview.css).toContain("--bible-sdk-passage-font-size:");
+  expect(preview.css).not.toContain("--scripture-");
   expect(preview.low).toEqual([]);
   click('[name="matchLink"]');
   for (const [name, value] of Object.entries({ decoration: "#fafafa", thickness: "2.5", offset: "0.35" })) {
@@ -40,16 +43,16 @@ it("shares custom underlines and resets them when choosing a preset", () => {
   const hash = location.hash;
   click("#reset-all");
   visit(hash);
-  expect(preview.css).toContain("--scripture-link-decoration-color: #fafafa");
-  expect(preview.css).toContain("--scripture-link-decoration-thickness: 2.5px");
-  expect(preview.css).toContain("--scripture-link-underline-offset: 0.35em");
+  expect(preview.css).toContain("--bible-sdk-link-decoration-color: #fafafa");
+  expect(preview.css).toContain("--bible-sdk-link-decoration-thickness: 2.5px");
+  expect(preview.css).toContain("--bible-sdk-link-underline-offset: 0.35em");
   expect(preview.low).toEqual(["Underline 1.00:1"]);
   click("#improve");
-  expect(preview.css).toContain("--scripture-link-decoration-color: currentColor");
+  expect(preview.css).toContain("--bible-sdk-link-decoration-color: currentColor");
   click('[value="Night"]');
   expect(location.hash).toBe("#preset=Night");
-  expect(preview.css).toContain("--scripture-link-decoration-thickness: 1.5px");
-  expect(preview.css).toContain("--scripture-link-underline-offset: 0.2em");
+  expect(preview.css).toContain("--bible-sdk-link-decoration-thickness: 1.5px");
+  expect(preview.css).toContain("--bible-sdk-link-underline-offset: 0.2em");
 });
 
 it("checks the actual page contrast without exporting the preview page", () => {
