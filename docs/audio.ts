@@ -14,7 +14,7 @@ const presets = {
   "Minimal and borderless": { ...defaults, borderless: true, radius: 0 },
   Dark: { ...defaults, background: "#282928", color: "#f1f1ef", muted: "#bdbeba", accent: "#f1f1ef" },
   Branded: { ...defaults, background: "#eff4ff", color: "#162954", muted: "#425478", accent: "#245ac5", bold: true, radius: 22 },
-  "Warm paper": { ...defaults, background: "#fbf3e2", color: "#422c1b", muted: "#75583b", accent: "#98451f", font: "Georgia, serif", radius: 8 },
+  "Warm paper": { ...defaults, background: "#fbf3e2", color: "#422c1b", muted: "#75583b", accent: "#98451f", font: "Geist Variable, system-ui, sans-serif", radius: 8 },
 };
 
 function render() {
@@ -62,7 +62,11 @@ function render() {
     host.setAttribute("theme", document.documentElement.classList.contains("dark") ? "dark" : "light");
     preview.replaceChildren(host);
   }
-  showCode("audio-code", "html", [`<${tag} ${markup.join(" ")}></${tag}>`, "", "<style>", ...css, "</style>"]);
+  const snippet = [`<${tag} ${markup.join(" ")}></${tag}>`, "", "<style>", ...css, "</style>"];
+  if (font.startsWith("Geist Variable")) {
+    snippet.unshift('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5.3.1/index.css">');
+  }
+  showCode("audio-code", "html", snippet);
 }
 
 function resetSize() {
