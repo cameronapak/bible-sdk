@@ -126,15 +126,10 @@ const scripture = createScriptureClient();
 const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 console.log(passage.reference); // "John 3:16-18"
 console.log(passage.text);      // "For God so loved the world that He gave …"
-console.log(passage.attribution.text);</textarea>
+console.log(passage.attribution.text);
+// "Berean Standard Bible. https://berean.bible/ · Translation website · Source: Free Use Bible API"</textarea>
         </sensible-code>
-        <p><code>getPassage</code> returns plain text and the credit you must show with it. For this request, <code>passage.attribution</code> contains:</p>
-        <sensible-code language="json" data-wrap="true">
-          <textarea readonly>{
-  "text": "Berean Standard Bible. https://berean.bible/ · Translation website · Source: Free Use Bible API",
-  "urls": ["https://berean.bible/", "https://berean.bible/", "https://bible.helloao.org/docs/"]
-}</textarea>
-        </sensible-code>
+        <p><code>getPassage</code> returns plain text and the credit you must show with it. <code>passage.attribution.urls</code> holds the links for that credit, here the Berean Standard Bible website and the Free Use Bible API docs. <a href="#attribution"><code>renderAttribution</code></a> links each URL once.</p>
         <p><a href="#attribution">Keep the credit with the text</a>. Before publishing, review <code>passage.instructions</code> and <a href="#permissions">the translation’s terms</a>. Unsure whether you need a license? <a href="/permissions/#publishers">Find your translation</a>.</p>
         <details><summary>List versions, books and chapters</summary>
         <div class="stack">
