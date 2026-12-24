@@ -1,6 +1,7 @@
 import "@fontsource-variable/geist-mono/index.css";
 import { Effect } from "effect";
 import { contrast } from "../customize/contrast";
+import { createScriptureClient } from "../src/data";
 import { ScriptureError } from "../src/data-types";
 import { aoLabProvider } from "../src/providers";
 import { defineScripturePassage } from "../src/scripture-passage";
@@ -137,3 +138,37 @@ form.oninput = event => {
   render();
 };
 styles.querySelector("button")!.click();
+
+const lookup = document.querySelector<HTMLFormElement>("#audio-lookup")!;
+const status = lookup.querySelector<HTMLElement>("[role=status]")!;
+const notice = document.getElementById("audio-notice")!;
+const client = createScriptureClient();
+let revision = 0;
+lookup.oninput = () => {
+  revision++;
+  status.textContent = "";
+  notice.replaceChildren();
+};
+lookup.onsubmit = async event => {
+  event.preventDefault();
+  const request = ++revision;
+  const data = new FormData(lookup);
+  const versionId = String(data.get("versionId")).trim();
+  const passageId = String(data.get("passageId")).trim();
+  notice.replaceChildren();
+  if (!versionId || !passageId) {
+    status.textContent = "Enter both a version ID and a passage ID.";
+    return;
+  }
+  status.textContent = "Loading text credit…";
+  try {
+    const { version, attribution } = await client.getPassage({ versionId, passageId });
+    if (request !== revision) return;
+    status.textContent = `Text credit for ${version.title}`;
+    const links = new Set(attribution.urls);
+    for (const word of attribution.text.split(/\s+/)) links.delete(word);
+    showCode("audio-notice", "text", [attribution.text, ...links]);
+  } catch {
+    if (request === revision) status.textContent = "Couldn’t load the text credit. Check both IDs and try again.";
+  }
+};

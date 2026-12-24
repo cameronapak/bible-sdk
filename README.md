@@ -646,7 +646,9 @@ bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700;
 
 Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
 
-The player shows the selected recording’s `copyright` below the controls when the audio provider supplies it. The passage keeps its own text attribution. If the recording has no notice, the player leaves the audio credit empty. A custom provider can return the recording notice in `getAudio()`.
+Both players show the selected recording’s `copyright` below the controls when supplied. Read it from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. If it’s missing, check with the recording publisher. Translation rights do not establish recording rights.
+
+`<bible-sdk-passage audio>` also shows the text credit below the passage. For a standalone layout, [look up and copy the AO Lab text credit and links](https://bible-sdk.com/docs/audio-player/#audio-credits) or use `renderAttribution(container, passage.attribution)` with the passage from your text provider. Version IDs are provider-specific.
 
 | Attribute | Default | Purpose |
 | --- | --- | --- |

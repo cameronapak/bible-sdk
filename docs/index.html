@@ -1934,7 +1934,28 @@ scripture-card {
         <sensible-code language="css"><textarea readonly>bible-sdk-audio::part(title), bible-sdk-passage::part(title) {
   font-weight: 700;
 }</textarea></sensible-code>
-        <p>The player shows the selected recording’s <code>copyright</code> below the controls when the audio provider supplies it. The passage keeps its own text attribution. If the recording has no notice, the player leaves the audio credit empty. A custom provider can return the recording notice in <code>getAudio()</code>.</p>
+        <h2 id="audio-credits">Credit the text and recording</h2>
+        <p>Use <code>&lt;bible-sdk-passage audio&gt;</code> to show both credits automatically. The passage puts the translation credit below the text. Both players show the selected recording’s <code>copyright</code> below the controls when supplied. Changing voices updates only the recording credit.</p>
+        <p>For a standalone player, read <code>event.detail.copyright</code> on <code>scripture-audio-load</code>. A custom provider can supply it in <code>getAudio()</code>. If it’s missing, check with the recording publisher. The translation license doesn’t grant recording rights.</p>
+        <h3>Look up the text credit</h3>
+        <p>This lookup requests a passage from AO Lab when you submit the form. Copy the edition credit and links together. If the publisher supplies no notice, you’ll see the edition name and license link instead.</p>
+        <form class="demo stack" id="audio-lookup" data-scripture-inline-ignore>
+          <div class="auto-grid" style="--min-item-size: 12rem">
+            <div><label for="credit-version">AO Lab version ID</label><input id="credit-version" name="versionId" value="car_wbt" required></div>
+            <div><label for="credit-passage">Passage ID</label><input id="credit-passage" name="passageId" value="JHN.3.16" required></div>
+          </div>
+          <div><button type="submit" data-variant="outline">Get text credit</button></div>
+          <div role="status"></div>
+          <div id="audio-notice"></div>
+        </form>
+        <p>Already fetching the text? Reuse its <code>attribution</code> and follow the passage’s display instructions. Choose the text provider and its version ID separately if your audio comes from another source.</p>
+        <sensible-code language="js" data-wrap="true"><textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { renderAttribution } from "@faith-tools/bible-sdk";
+
+const client = createScriptureClient();
+const passage = await client.getPassage({ versionId: "car_wbt", passageId: "JHN.3.16" });
+// Place <div id="credits"></div> below your text.
+renderAttribution(document.getElementById("credits"), passage.attribution);</textarea></sensible-code>
         <h2>Set up the player</h2>
         <p>The browser script registers both elements. With a bundler, call <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code> for both or <code>defineScriptureAudio()</code> for audio alone. The <code>audio</code> attribute leaves the <code>passage.audio</code> JavaScript getter intact.</p>
         <div class="table-scroll"><table>

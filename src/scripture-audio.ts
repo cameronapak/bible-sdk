@@ -70,7 +70,7 @@ svg { flex:none; width:var(--button-size,2.75rem); height:auto; color:var(--acce
 .progress { transform:rotate(-90deg); transform-origin:center; }
 .loading .progress { stroke-dasharray:30 70; animation:spin .85s linear infinite; }
 .loading:disabled svg { transform:scale(.65); }
-.loading:disabled circle { stroke-width:3; }
+.loading:disabled circle { r:20.5px; stroke-width:3; }
 .loading:disabled :is(circle:last-of-type, path) { visibility:hidden; }
 .toggle .outline { stroke:var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph))); stroke-width:2; stroke-linecap:round; fill:none; }
 @keyframes spin { to { transform:rotate(270deg); } }
@@ -131,6 +131,8 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) .root { padding:0; box-shadow:none; background:none; font-size:.8125rem; }
 :host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); }
 :host([layout=inline]) .toggle svg { width:var(--button-size,1.35rem); }
+:host([layout=inline]) .toggle:not(.loading:disabled) circle[stroke] { r:20.75px; stroke-width:2.25; }
+:host([layout=inline]) .toggle circle:last-of-type { r:16.25px; }
 :host([layout=inline]) .toggle > span:has(#narrator:empty) { text-box:trim-both cap alphabetic; }
 :host([layout=inline]) .toggle:has(#narrator:not(:empty)) { flex:auto; gap:.45rem; padding:var(--padding,.375rem); }
 :host([layout=inline]) .toggle > span:has(#narrator:not(:empty)) { margin-inline-end:.5rem; }
@@ -140,10 +142,13 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) .badge::before { content:"· "; }
 :host([layout=inline]) .seek, :host([layout=inline]) .playback { display:none; }
 :host([layout=inline]) .identity:has(.voice:not([hidden])) { gap:.3125rem; padding:var(--padding,.25rem .1875rem .25rem .25rem); box-sizing:border-box; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); box-shadow:var(--stroke); }
-:host([layout=inline]) .identity:has(.voice:not([hidden])) .toggle { background:none; padding:0; gap:.375rem; }
+:host([layout=inline]) .identity:has(.voice:not([hidden])) .toggle { background:none; padding:.125rem .375rem .125rem .125rem; margin-inline-start:-.125rem; gap:.375rem; }
 :host([layout=inline]) .voices { width:2.25rem; height:1.625rem; background:transparent; }
 :host([layout=inline]) .voices::before { height:.875rem; inset-inline-start:-.3125rem; }
-@media (hover:hover) { :host .voices:hover { background:color-mix(in srgb,var(--ink) 12%,transparent); } }
+@media (hover:hover) {
+  :host .voices:has(.voice:enabled):hover,
+  :host([layout=inline]) .identity:has(.voice:not([hidden])) .toggle:enabled:hover { background:color-mix(in srgb,var(--ink) 12%,transparent); }
+}
 `;
 
 function reference(id: string) {
@@ -184,9 +189,9 @@ export class ScriptureAudio extends LocalizedElement {
         <div class="identity">
           <button type="button" class="toggle" part="toggle" disabled>
             <svg viewBox="0 0 44 44" aria-hidden="true">
-              <circle cx="22" cy="22" r="20.75" fill="none" stroke="var(--track)" stroke-width="2.25"/>
-              <circle class="progress" part="progress" cx="22" cy="22" r="20.75" fill="none" stroke="currentColor" stroke-width="2.25" pathLength="100"/>
-              <circle cx="22" cy="22" r="16.25" fill="var(--face)"/>
+              <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
+              <circle class="progress" part="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
+              <circle cx="22" cy="22" r="18" fill="var(--face)"/>
               <path fill="var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))"/>
             </svg>
             <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small id="narrator" part="narrator"></small></span>
