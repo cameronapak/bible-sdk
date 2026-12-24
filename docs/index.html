@@ -1943,7 +1943,7 @@ scripture-card {
         <sensible-code language="css"><textarea readonly>bible-sdk-audio::part(title), bible-sdk-passage::part(title) {
   font-weight: 700;
 }</textarea></sensible-code>
-        <p>When the inline player sits inside a paragraph, its credit follows the paragraph. Style it with <code>p + [part="audio-credit"]</code> instead of <code>::part(audio-credit)</code>.</p>
+        <p>When inline players sit inside a paragraph, their credits follow the paragraph. Give the surrounding article a class such as <code>reading</code> and use <code>.reading &gt; [part="audio-credit"]</code> instead of <code>::part(audio-credit)</code>.</p>
         <h2 id="audio-permissions">The provider handles streaming access</h2>
         <p>Permission can come from a provider or through it. AO Lab’s hosted BSB readings by david, hays and souer work across available chapters for BSB and AAB. Both players check before loading media. If audio is unavailable, the passage stays readable.</p>
         <p>For <a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a>, configure your public app key as usual. When the official API lists the recording for your app and returns a playable chapter, you don’t need to declare permission again. Your content licenses still apply. Custom hosts don’t inherit this decision.</p>

@@ -298,7 +298,7 @@ export class ScripturePassage extends LocalizedElement {
   private loaded: { display: PassageDisplay; passageId: string; provider: BibleProvider; versionId: string; audioConflict: boolean } | null = null;
   /** A snapshot of the loaded passage. No audio requests until the host chooses to listen. */
   get audio() {
-    if (!this.loaded || this.loaded.display.version.id !== this.loaded.versionId) return;
+    if (!this.loaded || this.loaded.audioConflict || this.loaded.display.version.id !== this.loaded.versionId) return;
     const { provider, versionId, passageId } = this.loaded;
     const audio = displayAudio(provider);
     if (!audio) return;
@@ -314,7 +314,7 @@ export class ScripturePassage extends LocalizedElement {
 
   private updateAudio() {
     const existing = this.player;
-    if (!this.hasAttribute("audio") || !this.loaded || this.loaded.audioConflict || !this.audio) {
+    if (!this.hasAttribute("audio") || !this.loaded || !this.audio) {
       existing?.remove();
       return;
     }

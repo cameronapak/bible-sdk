@@ -172,7 +172,7 @@ export const getAudio = Effect.fn("scripture.getAudio")(function*(source: AudioP
   const { timings, bounds } = validateTimings(resource, selection, low, high) ?? { timings: [] };
   const scope: BibleAudio["scope"] = bounds ? { kind: "clip", passageId, ...bounds }
     : section ? { kind: "section", ...section } : { kind: "chapter", passageId: chapterId };
-  const { playback: grant, ...data } = resource;
+  const { playback: _, ...data } = resource;
   const usage = streamUsage({ provider, versionId, recordingId, chapterId, section, use: "stream" }, resource, yield* Clock.currentTimeMillis);
   return { ...data, provider, versionId, requestedPassageId: passageId, scope, timings, hasTimings: timings.length > 0, usage };
 });
@@ -202,7 +202,8 @@ function streamUsage(resource: StreamingRequest, audio: Resource, now: number): 
   if ((provider === "api-bible" || copyrightUrl !== undefined) && (typeof copyrightUrl !== "string" || !usableSource(copyrightUrl) || !copyrightUrl.startsWith("https://"))) {
     return blocked("conditional", "Supply an HTTPS link to your full recording copyright page.");
   }
-  if ((provider === "api-bible" || audio.reporting) && (!audio.reporting || !Schema.is(ScripturePassage.fields.reporting)(audio.reporting) || grant.reportingHandled !== true)) {
+  if ((provider === "api-bible" || audio.reporting) && (!Schema.is(ScripturePassage.fields.reporting)(audio.reporting)
+    || !audio.reporting?.token.trim() || grant.reportingHandled !== true)) {
     return blocked("conditional", "Set up the provider’s required reporting before streaming.");
   }
   return { ...resource, status: "allowed", basis: "provider", canPlay: true,

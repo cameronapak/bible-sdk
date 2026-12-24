@@ -191,7 +191,7 @@ export class ScriptureAudio extends LocalizedElement {
   private cancel?: () => void;
   private cancelVoices?: () => void;
   private catalog?: ReturnType<typeof listRecordings>;
-  private seekTarget?: number;
+  private seekTarget?: { position: number; at: number };
   private boundary?: number;
   private state: "loading" | "unavailable" | "retry" | "ready" = "loading";
 
@@ -437,7 +437,9 @@ export class ScriptureAudio extends LocalizedElement {
     }
     this.state = "ready";
     this.localize();
-    this.dispatchEvent(new CustomEvent("scripture-audio-load", { detail: audio, bubbles: true, composed: true }));
+    // Listeners must not be able to change the player's deadline or clip bounds.
+    const detail = { ...audio, usage: { ...usage }, scope: { ...audio.scope } };
+    this.dispatchEvent(new CustomEvent("scripture-audio-load", { detail, bubbles: true, composed: true }));
     yield* Effect.never;
   });
 
@@ -462,7 +464,7 @@ export class ScriptureAudio extends LocalizedElement {
     const media = this.media!;
     if (this.start) {
       media.muted = true;
-      this.seekTarget = target;
+      this.seekTarget = { position: target, at: performance.now() };
     }
     media.currentTime = target;
     return !this.start || !media.readyState || media.seeking || this.verifyPosition(media);
@@ -470,7 +472,10 @@ export class ScriptureAudio extends LocalizedElement {
 
   private verifyPosition(media: HTMLAudioElement) {
     // A playing media clock can advance between completing a seek and dispatching seeked.
-    if (media.currentTime < this.start - .001 || (this.seekTarget !== undefined && Math.abs(media.currentTime - this.seekTarget) > .1)) {
+    const target = this.seekTarget;
+    const advance = target && !media.paused ? (performance.now() - target.at) * media.playbackRate / 1000 : 0;
+    if (media.currentTime < this.start - .001 || (target &&
+      (media.currentTime < target.position - .1 || media.currentTime > target.position + advance + .1))) {
       this.fail("unavailable");
       return false;
     }
@@ -595,7 +600,7 @@ export class ScriptureAudio extends LocalizedElement {
     this.voice.setAttribute("aria-label", m["audio.narrator"]);
     const narrator = this.voice.selectedOptions[0]?.textContent;
     this.voice.title = narrator ? `${m["audio.narrator"]}: ${narrator}` : m["audio.narrator"];
-    const label = this.getAttribute("narrator-name");
+    const label = this.voice.hidden ? this.getAttribute("narrator-name") : null;
     this.toggle.querySelector(".requested")!.textContent = requested;
     this.toggle.querySelector("#narrator")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
     this.shadow.querySelector(".root")!.setAttribute("aria-label", m["audio.credit"].replace("{title}", () => [name, audio?.versionId, label ?? audio?.title].filter(Boolean).join(" · ")));

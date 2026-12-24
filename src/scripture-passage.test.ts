@@ -120,6 +120,25 @@ it("retains a provider assigned before upgrade even with a matching provider att
   expect(assigned).not.toHaveBeenCalled();
 });
 
+it("keeps passage text but withholds both audio paths for a conflicting provider", async () => {
+  stubAOLab(() => ({
+    translation: { id: "BSB", name: "Edition", language: "eng", licenseUrl: "https://berean.bible/" },
+    book: { name: "John" }, chapter: { number: 7, content: [{ type: "verse", number: 16, content: ["Text"] }] },
+    thisChapterAudioLinks: { david: "https://audio.bible.helloao.org/api/BSB/JHN/7/audio/david.mp3" },
+  }));
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = fixtureProvider(vi.fn());
+  passage.setAttribute("provider", "ao-lab");
+  passage.setAttribute("audio", "");
+  passage.setAttribute("passage-id", "JHN.7.16");
+  const loaded = nextEvent(passage);
+  document.body.append(passage);
+  await loaded;
+  expect(passage.shadowRoot!.textContent).toContain("Text");
+  expect(passage.audio).toBeUndefined();
+  expect(passage.shadowRoot!.querySelector("bible-sdk-audio")).toBeNull();
+});
+
 it.each(["pageshow", "timeupdate"])("rechecks the provider deadline on %s before the timer runs", async event => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
@@ -130,9 +149,13 @@ it.each(["pageshow", "timeupdate"])("rechecks the provider deadline on %s before
   el.setAttribute("passage-id", "JHN.3.16");
   const ready = nextEvent(el, "scripture-audio-load");
   document.body.append(el);
-  await ready;
+  const { detail } = await ready;
+  delete detail.usage.expiresAt;
+  detail.scope.startMs = 0;
   expect(el.shadowRoot!.querySelector(".credit")!.textContent).toBe("Audio: Dramatized · YouVersion");
   const media = el.shadowRoot!.querySelector("audio")!;
+  media.dispatchEvent(new Event("durationchange"));
+  expect(Number(el.shadowRoot!.querySelector("input")!.max)).toBeCloseTo(3.8);
   el.addEventListener("scripture-audio-blocked", e => e.preventDefault());
   vi.spyOn(Date, "now").mockReturnValue(expiresAt);
   (event === "pageshow" ? window : media).dispatchEvent(new Event(event));
@@ -284,6 +307,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
   expect(picker.title).toBe("Narrator: voice a");
   expect(picker.options[1].textContent).toBe("voice b");
   const changed = nextEvent(standalone, "scripture-audio-load");
+  standalone.setAttribute("narrator-name", "Original voice");
   picker.value = "b";
   picker.dispatchEvent(new Event("change"));
   await changed;
@@ -398,6 +422,8 @@ it("uses a Promise bridge for licensed streams and hides audio for cross-chapter
   expect((await check({ ...grant, withdrawal: AbortSignal.abort() })).canPlay).toBe(false);
   expect((await check({ ...grant, copyrightUrl: undefined })).reason).toContain("copyright");
   expect((await check({ ...grant, reportingHandled: false })).reason).toContain("reporting");
+  audio.getAudio.mockResolvedValueOnce({ ...stream, playback: grant, reporting: { ...stream.reporting, token: " " } });
+  expect((await client.checkUsage(use)).canPlay).toBe(false);
   expect(await check({ status: "prohibited" })).toMatchObject({ canPlay: false, status: "prohibited" });
   await expect(client.getAudio({ passageId: "ROM.8", recordingId: "voice" })).rejects.toMatchObject({ code: "invalid_response" });
   const section = { id: "reading", firstVerseId: "JHN.3.15", lastVerseId: "JHN.3.17" };

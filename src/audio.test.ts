@@ -91,7 +91,8 @@ it("requires reporting and full credits for native API.Bible streams too", async
     delivery: { kind: "stream", sources: [{ format: "mp3", url }] },
     playback: { status: "allowed", copyrightUrl: "https://example.org/rights", reportingHandled: true },
   } as const;
-  for (const change of [{}, { reporting: undefined }, { copyright: " " }, { playback: { ...resource.playback, reportingHandled: false } }]) {
+  for (const change of [{}, { reporting: undefined }, { reporting: { ...resource.reporting, token: " " } },
+    { copyright: " " }, { playback: { ...resource.playback, reportingHandled: false } }]) {
     const client = createEffectClient({ provider: { ...provider.effects, id: "api-bible", audio: {
       listRecordings: () => Effect.succeed([]), getAudio: () => Effect.succeed({ ...resource, ...change }),
     } } });

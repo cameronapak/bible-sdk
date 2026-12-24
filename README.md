@@ -648,7 +648,7 @@ bible-sdk-audio, bible-sdk-passage[audio] {
 bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700; }
 ```
 
-Both elements expose `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`. Inside a paragraph the credit moves outside the player, so use `p + [part="audio-credit"]` instead of `::part(audio-credit)`.
+Both elements expose `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`. Inside a paragraph the credits move outside the players. Give the surrounding article a class such as `reading` and use `.reading > [part="audio-credit"]` instead of `::part(audio-credit)`.
 
 **Configure the provider once.** Both players check the recording before loading media. AO Lab’s hosted BSB readings by `david`, `hays` and `souer` work for BSB and AAB. With your public app key, [YouVersion’s official API](https://developers.youversion.com/api/audio-bibles) identifies playable recordings for your app and supplies the chapter. No separate declaration is needed. Your licenses still apply. If access ends, playback stops and the passage stays readable.
 
