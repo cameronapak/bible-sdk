@@ -234,6 +234,7 @@ export class ScriptureAudio extends LocalizedElement {
   private usage?: AudioUsage;
   private generation = 0;
   private cancel?: () => void;
+  private stopWatching?: () => void;
   private cancelVoices?: () => void;
   private catalog?: ReturnType<typeof listRecordings>;
   private seekTarget?: { position: number; at: number };
@@ -331,6 +332,7 @@ export class ScriptureAudio extends LocalizedElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.generation++;
+    this.stopWatching?.();
     this.cancel?.();
     this.release();
     this[audioCredit].remove();
@@ -401,6 +403,7 @@ export class ScriptureAudio extends LocalizedElement {
 
   private load(selected?: string) {
     const generation = ++this.generation;
+    this.stopWatching?.();
     this.cancel?.();
     this.release();
     this.removeAttribute("data-permission-blocked");
@@ -430,13 +433,15 @@ export class ScriptureAudio extends LocalizedElement {
   private readonly resolve = Effect.fn("scripture.audio.load")(function*(this: ScriptureAudio, generation: number, selected?: string) {
     const { provider, versionId, audioConflict } = yield* componentEdition(this, this.override);
     if (audioConflict) return this.fail("unavailable");
-    yield* providerCache(provider).onClear(() => {
+    // A failed stream releases its media, but its retry action still belongs to this provider.
+    this.stopWatching = Effect.runCallback(providerCache(provider).onClear(() => {
       if (generation !== this.generation) return;
       this.generation++;
+      this.stopWatching?.();
       this.cancel?.();
       this.voice.replaceChildren();
       this.fail("unavailable");
-    });
+    }).pipe(Effect.andThen(Effect.never), Effect.scoped));
     yield* Effect.yieldNow;
     const source = { id: provider.id, defaultVersionId: provider.defaultVersionId, audio: displayAudio(provider) };
     const ref = { versionId, passageId: this.getAttribute("passage-id")?.trim() ?? "" };

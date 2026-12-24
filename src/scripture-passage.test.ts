@@ -282,6 +282,36 @@ it("keeps the text but hides audio when a bridge returns another edition", async
   expect(audio.getAudio).not.toHaveBeenCalled();
 });
 
+it("clears the narrator list and retry action even after a media failure", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const getAudio = vi.fn(async () => ({ ...chapter, playback: { status: "allowed" as const } }));
+  const provider = fixtureProvider(getAudio);
+  const players = await Promise.all([0, 1].map(async () => {
+    const player = document.createElement("bible-sdk-audio");
+    player.setAttribute("passage-id", "JHN.3");
+    player.setAttribute("narrator-picker", "");
+    player.bibleProvider = provider;
+    const ready = nextEvent(player, "scripture-audio-load");
+    document.body.append(player);
+    await ready;
+    return player.shadowRoot!;
+  }));
+  players[0].querySelector("audio")!.dispatchEvent(new Event("error"));
+  expect(players[0].querySelector("button")!.ariaLabel).toContain("Retry");
+  const calls = getAudio.mock.calls.length;
+  await createScriptureClient({ provider }).clearCache();
+  for (const root of players) {
+    expect(root.querySelector("audio")).toBeNull();
+    expect(root.querySelectorAll(".voice option")).toHaveLength(0);
+    expect(root.querySelector("button")!.disabled).toBe(true);
+    root.querySelector("button")!.click();
+  }
+  await new Promise(resolve => setTimeout(resolve));
+  expect(getAudio).toHaveBeenCalledTimes(calls);
+});
+
 it("announces loading, offers retry for a failed catalog and disables an empty one", async () => {
   const player = document.createElement("bible-sdk-audio");
   const listRecordings = vi.fn(async () => []).mockRejectedValueOnce(new Error("Offline"));

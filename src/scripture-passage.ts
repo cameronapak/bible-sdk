@@ -789,9 +789,11 @@ export class ScripturePassage extends LocalizedElement {
     stage.append(...parts);
     this.localizeDisplay(stage);
     this.root.append(stage);
-    yield* Effect.addFinalizer(() => Effect.sync(() => stage.remove()));
     void stage.offsetHeight;
-    yield* Effect.promise(() => this.ownerDocument.fonts.ready).pipe(Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.void }));
+    yield* Effect.promise(() => this.ownerDocument.fonts.ready).pipe(
+      Effect.timeoutOrElse({ duration: "3 seconds", orElse: () => Effect.void }),
+      Effect.ensuring(Effect.sync(() => stage.remove())),
+    );
     if (!this.isConnected || generation !== this.generation) return;
     if (display.cache && display.cache.expiresAt <= (yield* Clock.currentTimeMillis)) {
       return yield* new ScriptureError({ code: "unavailable", message: "The passage expired before it could be displayed. Request a fresh display." });

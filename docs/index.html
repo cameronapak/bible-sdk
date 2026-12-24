@@ -250,7 +250,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
               </sensible-alert>
               <p>Confirm <a href="#api-bible">API.Bible audio access</a> for your translation. Set <code>API_DOT_BIBLE_API_KEY</code> to your private key and <code>API_BIBLE_VERSION_ID</code> to your licensed text edition ID.</p>
             </div>
-            <p>Install Bible SDK 0.18.0 or later in your project:</p>
+            <p>Install Bible SDK in your project. The browser example requires a build that returns <code>usage.canPlay</code> from <code>getAudio()</code>. Version 0.18.0 doesn’t include this check.</p>
             <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
               <textarea readonly>npm install @faith-tools/bible-sdk</textarea>
             </sensible-code>
@@ -354,7 +354,12 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         </ol>
         <details><summary>Copy a complete HTML page with a narrator picker</summary>
         <sensible-code id="passage-audio-code" language="html" data-wrap="true">
-          <textarea readonly>&lt;bible-sdk-passage id="narrated-passage" passage-id="JHN.3.16" bible-version-id="AAB">&lt;/bible-sdk-passage>
+          <textarea readonly>&lt;!doctype html>
+&lt;html lang="en">
+&lt;meta charset="utf-8">
+&lt;meta name="viewport" content="width=device-width, initial-scale=1">
+&lt;title>Listen to John 3:16&lt;/title>
+&lt;bible-sdk-passage id="narrated-passage" passage-id="JHN.3.16" bible-version-id="AAB">&lt;/bible-sdk-passage>
 &lt;label>Narrator &lt;select id="narrator" disabled>&lt;/select>&lt;/label>
 &lt;button id="narrator-play" type="button" disabled>Play&lt;/button>
 &lt;output id="narrator-info">&lt;/output>
@@ -453,7 +458,8 @@ voices.onchange = async () => {
   }
 };
 &lt;/script>
-&lt;script src="./bible-sdk.js">&lt;/script></textarea>
+&lt;script src="./bible-sdk.js">&lt;/script>
+&lt;/html></textarea>
         </sensible-code>
         <p>To try a different chapter or range, set <code>passage-id</code> to <code>ROM.8</code> or <code>JHN.3.16-18</code>. A busy browser can delay <code>timeupdate</code> and play past the end of the verse. Use this example only with permission to stream the entire recording.</p>
         <p>Before your app changes the passage or translation, call <code>reset()</code> and disable the narrator list. The example checks <code>revision</code> to ignore older responses.</p>
@@ -1436,7 +1442,7 @@ console.log(daily.passage.attribution.text);</textarea>
           <div class="stack">
             <p>Specify a <code>passageId</code> within one chapter. To select a translation, pass the provider’s <code>versionId</code>. If you omit it, the client uses its default translation. Both <code>/data</code> and <code>/data/effect</code> export the audio types.</p>
             <p><code>client.listRecordings({ versionId, passageId })</code> returns a list of <code>BibleRecording</code> values. Each has <code>provider</code>, <code>versionId</code>, <code>recordingId</code> and <code>title</code>. The optional <code>copyright</code> is the recording notice. The optional <code>hasTimings</code> is only a hint. An empty list means no match.</p>
-            <p><code>client.getAudio({ versionId, passageId, recordingId })</code> returns <code>BibleAudio</code>. It adds the following fields to the recording. Use <code>scope</code> to label playback, even when it differs from <code>requestedPassageId</code>.</p>
+            <p><code>await client.getAudio({ versionId, passageId, recordingId })</code> returns <code>BibleAudio &amp; { usage: AudioUsage }</code>. Let TypeScript infer the result so you can check <code>usage.canPlay</code>. Use <code>scope</code> to label playback, even when it differs from <code>requestedPassageId</code>.</p>
             <ul class="stack">
               <li><code>scope.kind === "chapter"</code>: the whole chapter at <code>scope.passageId</code>.</li>
               <li><code>scope.kind === "section"</code>: a range the provider defines with <code>id</code>, <code>firstVerseId</code> and <code>lastVerseId</code>. The optional <code>audio.section</code> describes that range even when you play a clip.</li>
@@ -1624,7 +1630,7 @@ const passage = await Effect.runPromise(program);</textarea>
 const finder = scriptureInline({ root: document.querySelector(".post-body") });
 // { links, setTheme, stop }</textarea></sensible-code>
             <p>For links to route.bible without cards, import <code>linkReferences</code> instead. Call <code>linkReferences({ root: document.body })</code> to watch new content without bundling the card renderer or providers. Call <code>stop()</code> on the result to restore plain text.</p>
-            <p>The finder also scans content added inside <code>root</code> later. <code>finder.links</code> holds the links it created, <code>finder.setTheme("dark")</code> changes the card palette and <code>finder.stop()</code> closes any open card, removes its listeners and restores the plain text.</p>
+            <p>Both finders scan new content inside <code>root</code>. Read <code>finder.links</code> for the links they created. Only <code>scriptureInline()</code> supports cards and <code>finder.setTheme("dark")</code>. Its <code>stop()</code> method also closes any open card.</p>
             <details>
               <summary>Start and replace finders for several areas</summary>
               <div class="stack">
