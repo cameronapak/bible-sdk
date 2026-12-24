@@ -79,7 +79,8 @@ svg { flex:none; width:var(--button-size,2.75rem); height:auto; color:var(--acce
 .badge { font-size:.7rem; padding:.1rem .42rem; display:inline-block; color:var(--sub); background:color-mix(in srgb,var(--ink) 7%,transparent); }
 @media (hover:hover) { .skip:enabled:hover { background:color-mix(in srgb,var(--ink) 7%,transparent); } }
 .picker { position:relative; max-width:100%; border-radius:2rem; background:color-mix(in srgb,var(--ink) 6%,transparent); }
-.voices { flex:none; display:flex; align-items:center; justify-content:center; width:2.5rem; height:2rem; }
+.voices { flex:none; display:flex; align-items:center; justify-content:center; width:2.5rem; height:2rem; margin-inline-start:.5rem; }
+.voices::before { content:""; position:absolute; inset-inline-start:-.5rem; height:1rem; border-inline-start:1px solid color-mix(in srgb,var(--ink) 18%,transparent); }
 .voices:has([hidden]) { display:none; }
 .voices:has(.voice:empty) { visibility:hidden; }
 .voices svg { width:1.125rem; color:inherit; pointer-events:none; }
@@ -121,6 +122,8 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
   .toggle { justify-content:center; gap:.375rem; font-size:.875rem; }
   .toggle svg { width:var(--button-size,2.25rem); }
   .identity { width:100%; flex-wrap:wrap; justify-content:center; }
+  .voices { margin-inline-start:0; }
+  .voices::before { display:none; }
   .playback, .playback .picker { width:100%; margin:0; }
   .speed { width:100%; }
 }
@@ -139,6 +142,7 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) .identity:has(.voice:not([hidden])) { gap:.3125rem; padding:var(--padding,.25rem .1875rem .25rem .25rem); box-sizing:border-box; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); box-shadow:var(--stroke); }
 :host([layout=inline]) .identity:has(.voice:not([hidden])) .toggle { background:none; padding:0; gap:.375rem; }
 :host([layout=inline]) .voices { width:2.25rem; height:1.625rem; background:transparent; }
+:host([layout=inline]) .voices::before { height:.875rem; inset-inline-start:-.3125rem; }
 @media (hover:hover) { :host .voices:hover { background:color-mix(in srgb,var(--ink) 12%,transparent); } }
 `;
 

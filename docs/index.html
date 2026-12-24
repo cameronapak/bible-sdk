@@ -1934,6 +1934,7 @@ scripture-card {
         <sensible-code language="css"><textarea readonly>bible-sdk-audio::part(title), bible-sdk-passage::part(title) {
   font-weight: 700;
 }</textarea></sensible-code>
+        <p>The player shows the selected recording’s <code>copyright</code> below the controls when the audio provider supplies it. The passage keeps its own text attribution. If the recording has no notice, the player leaves the audio credit empty. A custom provider can return the recording notice in <code>getAudio()</code>.</p>
         <h2>Set up the player</h2>
         <p>The browser script registers both elements. With a bundler, call <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code> for both or <code>defineScriptureAudio()</code> for audio alone. The <code>audio</code> attribute leaves the <code>passage.audio</code> JavaScript getter intact.</p>
         <div class="table-scroll"><table>

@@ -646,6 +646,8 @@ bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700;
 
 Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
 
+The player shows the selected recording’s `copyright` below the controls when the audio provider supplies it. The passage keeps its own text attribution. If the recording has no notice, the player leaves the audio credit empty. A custom provider can return the recording notice in `getAudio()`.
+
 | Attribute | Default | Purpose |
 | --- | --- | --- |
 | `passage-id` | Required | Chapter, verse or range within one chapter. |

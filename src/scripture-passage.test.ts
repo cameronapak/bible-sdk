@@ -124,6 +124,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
       async listRecordings() { return voices; },
       async getAudio({ recordingId }) {
         return { ...voices.find(v => v.recordingId === recordingId)!, requestedPassageId: "JHN.3",
+          copyright: recordingId === "b" ? "℗ Studio B" : undefined,
           scope: { kind: "chapter", passageId: "JHN.3" }, hasTimings: true,
           delivery: { kind: "stream", sources: [{ format: "mp3", url: `https://example.org/${recordingId}.mp3` }] },
           timings: recordingId === "a" ? [{ passageId: "JHN.3.16", startMs: 12500, endMs: 16300 }] : [],
@@ -147,6 +148,9 @@ it("shares playback across elements and keeps seeking and replay relative to the
   const clip = standalone.shadowRoot!;
   const embedded = passage.shadowRoot!.querySelector("bible-sdk-audio")!.shadowRoot!;
   expect(embedded.querySelector("button")!.textContent).toContain("eXact Name");
+  expect(embedded.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
+  expect(passage.shadowRoot!.textContent).toContain("Credit");
+  expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("");
   expect(playing.size).toBe(0);
   const media = clip.querySelector("audio")!;
   const seek = clip.querySelector("input")!;
@@ -179,6 +183,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
   picker.dispatchEvent(new Event("change"));
   await changed;
   expect(picker.title).toBe("Narrator: voice b");
+  expect(clip.querySelector('[part="audio-credit"]')!.textContent).toBe("℗ Studio B");
   expect(clip.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
   expect(playing.size).toBe(0);
 });
