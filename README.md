@@ -654,7 +654,7 @@ Both players show the selected recording’s `copyright` when supplied. Otherwis
 
 The John 3 examples use [public-domain BSB audio](https://berean.bible/terms.htm) via [AO Lab](https://bible.helloao.org/docs/terms.html), including the timed AAB example. Check each recording separately. A null [YouVersion recording notice](https://developers.youversion.com/api/audio-bibles) does not waive [third-party rights](https://platform.youversion.com/terms). [API.Bible audio](https://docs.api.bible/guides/audio-bibles/) needs special licensing. For protected content, your app must identify the edition, link to the full copyright information and meet [Section 7](https://api.bible/terms-and-conditions) and your license terms. The player alone cannot fulfill those obligations.
 
-[AO Lab’s AAB metadata](https://bible.helloao.org/api/AAB/JHN/3.json) labels the text public domain, but its license link returned 404 during review. Confirm the text terms with AO Lab before reusing that edition. The BSB audio terms cover the recordings only.
+AO Lab dedicates the [AAB text and footnotes](https://github.com/HelloAOLab/bibles/tree/main/translations/AAB) to the public domain under [CC0](https://github.com/HelloAOLab/bibles/blob/main/translations/AAB/LICENSE). The [audio catalog](https://github.com/HelloAOLab/bible-api/blob/main/packages/helloao-tools/generation/audio-translations.ts) pairs AAB with BSB recordings. Credit the two separately.
 
 An inline player inside a `<p>` places its notice immediately after that paragraph. Set `--bible-sdk-audio-muted` on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.
 
