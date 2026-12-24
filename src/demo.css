@@ -350,19 +350,7 @@ sensible-code > pre, sensible-code > textarea { font: 14px/20px monospace; }
 .demo-controls button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 #audio-settings { gap: 1rem; }
 #audio-settings .cluster { gap: .5rem 1rem; }
-#audio-settings :is(#audio-styles, #audio-apps) { gap: .5rem; }
-#audio-inspiration { font-size: .875rem; color: var(--sub); margin-inline-end: .25rem; }
-#audio-apps button::before {
-  content: "";
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--sample-accent) 35%, var(--sample) 40%);
-  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
-}
-@media (width < 44rem) {
-  #audio-inspiration { flex-basis: 100%; }
-}
+#audio-settings #audio-styles { gap: .5rem; }
 #audio-settings output { margin-inline-start: auto; color: var(--sub); font-variant-numeric: tabular-nums; }
 #audio-settings input[type=range] { width: 100%; }
 .audio-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; }
