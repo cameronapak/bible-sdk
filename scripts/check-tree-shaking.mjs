@@ -19,8 +19,10 @@ assert.deepEqual(entry.moduleIds.filter((id) => /\/node_modules\/effect\/|\/dist
 assert.doesNotMatch(entry.code, /bible\.helloao\.org|api\.youversion\.com|matchMedia|bible-sdk-(passage|version-input)/);
 
 const data = await build({ configFile: false, build: { write: false, rolldownOptions: { input: "scripts/data-consumer.js" } } });
-for (const chunk of [...chunks, ...data.output]) {
+const scan = await build({ configFile: false, build: { write: false, rolldownOptions: { input: "scripts/scan-consumer.js" } } });
+for (const chunk of [...chunks, ...data.output, ...scan.output]) {
   assert.equal(chunk.type, "chunk", "Default consumers should not emit index or Wasm assets");
+  assert.ok(!chunk.moduleIds.some(id => id.includes("/effect/dist/ui/")), "Only components should load Effect UI");
   assert.ok(!chunk.moduleIds.some(id => /\/dist\/(search|offline)\.js$/.test(id)), "Local search and storage must be opt-in");
   assert.doesNotMatch(chunk.code, /qwertyuiopasdfghjkl|localSearch\.index|indexedDB\.open|DecompressionStream/);
 }

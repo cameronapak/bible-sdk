@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { options } from "./options";
 import { passageInputConnection } from "./dom-runtime";
 import { LocalizedElement } from "./i18n";
 import type { ScripturePassageInput } from "./passage-input";
@@ -68,7 +69,7 @@ export class ScriptureVersionInput extends LocalizedElement {
   private readonly internals = this.attachInternals();
   private readonly input = document.createElement("input");
   private readonly language = document.createElement("select");
-  private readonly list = document.createElement("ul");
+  private readonly list = document.createElement("div");
   private readonly status = document.createElement("span");
   private readonly retry = document.createElement("button");
   private versions: BibleVersion[] = [];
@@ -78,7 +79,7 @@ export class ScriptureVersionInput extends LocalizedElement {
   private requestedId?: string;
   private provider?: BibleProvider;
   private override?: BibleProvider;
-  private active = -1;
+  private menu?: ReturnType<typeof options>;
   private generation = 0;
   private scheduled = false;
   private cancelLoad?: () => void;
@@ -147,10 +148,11 @@ export class ScriptureVersionInput extends LocalizedElement {
       else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         if (this.list.hidden) this.suggest();
-        else this.highlight(Math.max(0, Math.min(this.filtered.length - 1, this.active + (event.key === "ArrowDown" ? 1 : -1))));
+        else this.highlight(this.menu!.move(event.key));
       } else if (event.key === "Enter" && !this.list.hidden) {
         event.preventDefault();
-        if (this.filtered[this.active]) this.commit(this.filtered[this.active].id, true);
+        const selected = this.filtered[this.menu!.active];
+        if (selected) this.commit(selected.id, true);
       }
     });
     this.list.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -265,14 +267,14 @@ export class ScriptureVersionInput extends LocalizedElement {
       this.searching = false;
       this.showStatus();
     }
+    this.menu?.close();
+    this.menu = undefined;
     this.list.hidden = true;
     this.input.setAttribute("aria-expanded", "false");
     this.input.removeAttribute("aria-activedescendant");
   }
   private highlight(index: number): void {
-    this.active = index;
-    [...this.list.children].forEach((option, i) => option.setAttribute("aria-selected", String(i === index)));
-    const option = this.list.children[index] as HTMLElement | undefined;
+    const option = this.menu?.items[index] as HTMLElement | undefined;
     if (option) {
       this.input.setAttribute("aria-activedescendant", option.id);
       if (option.offsetTop < this.list.scrollTop) this.list.scrollTop = option.offsetTop;
@@ -287,26 +289,16 @@ export class ScriptureVersionInput extends LocalizedElement {
     this.filtered = this.versions.filter((version) =>
       (!this.language.value || this.language.value === "all" || version.language === this.language.value) &&
       `${version.title} ${version.abbreviation} ${version.languageName ?? ""}`.toLocaleLowerCase().includes(query));
-    this.list.replaceChildren(...this.filtered.map((version, index) => {
-      const option = document.createElement("li");
-      option.id = `${this.list.id}-${index}`;
-      option.dataset.index = String(index);
-      option.setAttribute("role", "option");
-      option.setAttribute("part", "option");
-      option.textContent = labelOf(version);
-      if (this.language.value === "all" && version.languageName) {
-        const language = document.createElement("span");
-        language.className = "language-name";
-        language.textContent = version.languageName;
-        option.append(language);
-      }
-      return option;
-    }));
+    const start = Math.max(0, this.filtered.findIndex(version => version.id === this.value));
+    this.menu?.close();
+    this.menu = options(this.list, false, this.filtered.map(version => ({
+      label: labelOf(version), detail: this.language.value === "all" ? version.languageName ?? "" : "",
+    })), "", start);
     this.searching = true;
     this.showStatus();
     this.list.hidden = !this.filtered.length;
     this.input.setAttribute("aria-expanded", String(!this.list.hidden));
-    this.highlight(Math.max(0, this.filtered.findIndex((version) => version.id === this.value)));
+    this.highlight(start);
   }
   private commit(id: string, notify: boolean): void {
     const previous = this.value;

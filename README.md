@@ -804,7 +804,7 @@ The field uses the same page style tokens as the passage input. Its parts are `l
 <details>
 <summary>Effect UI (experimental)</summary>
 
-In a browser app, install `effect@^4.2.1` alongside `@faith-tools/bible-sdk` and enable `strict` and `exactOptionalPropertyTypes` in TypeScript. Effect UI is in preview. Only the `/ui/effect` entry imports it. Register the elements once before mounting into `<div id="app"></div>`:
+The Web Components use Effect UI internally. You don't need to import Effect to use them in HTML or JavaScript. If you're building an Effect UI app, install `effect@^4.2.1` alongside `@faith-tools/bible-sdk` and enable `strict` and `exactOptionalPropertyTypes` in TypeScript. Register the elements once before mounting into `<div id="app"></div>`:
 
 ```ts
 import { Effect, Layer, Schema } from "effect";

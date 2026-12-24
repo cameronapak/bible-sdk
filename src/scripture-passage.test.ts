@@ -100,6 +100,34 @@ function fixtureProvider(getAudio: NonNullable<BibleProvider["audio"]>["getAudio
   };
 }
 
+it("reconnects one player and ignores withdrawal of the previous recording", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const player = document.createElement("bible-sdk-audio");
+  const previous = new AbortController();
+  const current = new AbortController();
+  const signals = [previous.signal, current.signal];
+  player.bibleProvider = fixtureProvider(async () => ({ ...chapter, playback: { status: "allowed", withdrawal: signals.shift()! } }));
+  player.setAttribute("passage-id", "JHN.3");
+  player.addEventListener("scripture-audio-blocked", event => event.preventDefault());
+  const connect = async () => {
+    const ready = nextEvent(player, "scripture-audio-load");
+    document.body.append(player);
+    await ready;
+    expect(player.shadowRoot!.querySelectorAll('[part="progress"]')).toHaveLength(1);
+    return player.shadowRoot!.querySelector("audio")!;
+  };
+  const old = await connect();
+  player.remove();
+  const media = await connect();
+  previous.abort();
+  old.dispatchEvent(new Event("error"));
+  expect(media.isConnected).toBe(true);
+  current.abort();
+  expect(media.isConnected).toBe(false);
+});
+
 it("retains a provider assigned before upgrade even with a matching provider attribute", async () => {
   const assigned = vi.spyOn(HTMLMediaElement.prototype, "src", "set");
   const provider = fixtureProvider(async () => ({ ...chapter, playback: { status: "prohibited" } }));

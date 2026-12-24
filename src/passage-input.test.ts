@@ -12,6 +12,27 @@ HTMLElement.prototype.attachInternals = () => ({ labels: [], setFormValue() {}, 
 definePassageInput();
 afterEach(() => document.body.replaceChildren());
 
+it("keeps the keyboard selection and accessible focus in sync across a render", async () => {
+  const field = document.createElement("bible-sdk-passage-input");
+  document.body.append(field);
+  const root = field.shadowRoot!;
+  const input = root.querySelector("input")!;
+  input.value = "Rom";
+  input.dispatchEvent(new Event("input"));
+  const option = root.querySelector<HTMLElement>('[role="option"]')!;
+  option.scrollIntoView = vi.fn();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+  const check = () => {
+    expect(input.getAttribute("aria-activedescendant")).toBe(option.id);
+    expect([...root.querySelectorAll('[aria-selected="true"]')]).toEqual([option]);
+  };
+  check();
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  check();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(input.value).toBe("Romans ");
+});
+
 it.each(["bible-sdk-passage-input", "si-passage-input", "bible-sk-passage-input"] as const)("%s commits a typed passage with the existing change event", (tag) => {
   const field = document.createElement(tag);
   document.body.append(field);

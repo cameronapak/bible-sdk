@@ -1,4 +1,6 @@
-import { Effect } from "effect";
+import { Effect, Schema as S } from "effect";
+import { BrowserHost, Html } from "effect/ui/html";
+import { mountView, snapshot } from "./views";
 import { formatPassageForDisplay, toResolverUrl, tryParsePassage } from "grab-bcv";
 import { passageInputCommit, passageInputConnection } from "./dom-runtime";
 import { LocalizedElement } from "./i18n";
@@ -6,6 +8,36 @@ import type { ScripturePassageInput } from "./passage-input";
 import { isSingleChapter } from "./verse-links";
 
 export const BIBLE_SDK_SHARE_TAG = "bible-sdk-share";
+
+const Notice = S.Struct({ text: S.String, error: S.Boolean });
+const Interaction = Html.component({ name: "Sharing",
+  model: S.Struct({ open: S.Boolean, expanded: S.Boolean, notice: Notice }),
+  message: S.Union([S.Literals(["Open", "Close", "ToggleQR", "ResetQR"]), Notice]),
+}).make({
+  init: () => ({ open: false, expanded: false, notice: { text: "", error: false } }),
+  update: ($, message) => {
+    switch (message) {
+      case "Open": return $.evolve({ open: true });
+      case "Close": return $.evolve({ open: false, notice: { text: "", error: false } });
+      case "ToggleQR": return $.evolve({ expanded: value => !value });
+      case "ResetQR": return $.evolve({ expanded: false });
+      default: return $.evolve({ notice: message });
+    }
+  },
+  view: (h, { notice }) => h.span.class(notice.error ? "status error" : "status").attr("role", "status").children(notice.text),
+});
+
+function mountSharing(container: HTMLElement) {
+  return mountView(BrowserHost.mountEffect(Interaction, {}, container, { head: false }));
+}
+
+const Panel = Html.component({ name: "SharePanel", model: S.Null, message: S.Never, props: S.Struct({ id: S.String }) }).make({
+  init: () => null, update: $ => $.model,
+  view: h => h.div.class("panel").attrs({ id: h.props.id, part: "panel", popover: "auto", role: "dialog", "aria-labelledby": `${h.props.id}-title` }).children(
+    h.div.class("heading").children(h.span.class("title").id(`${h.props.id}-title`), h.span.class("url").attr("dir", "ltr")),
+    h.div.class("qr").id(`${h.props.id}-qr`).attr("hidden", "").children(h.div.class("code").attr("role", "img")),
+    h.span.class("feedback").style({ display: "contents" })),
+});
 
 // Lucide icons (ISC). Decorative: every button has a text name.
 const icon = (paths: string) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -135,15 +167,16 @@ export class ScriptureShare extends LocalizedElement {
 
   private readonly root = document.createElement("div");
   private readonly trigger = document.createElement("button");
-  private readonly panel = document.createElement("div");
-  private readonly heading = document.createElement("div");
-  private readonly qr = document.createElement("div");
-  private readonly code = document.createElement("div");
-  private readonly status = document.createElement("span");
+  private readonly panel: HTMLElement;
+  private readonly heading: HTMLElement;
+  private readonly qr: HTMLElement;
+  private readonly code: HTMLElement;
+  private readonly status: HTMLElement;
   private readonly actions = new Map<ActionKey, HTMLButtonElement>();
   private passage?: Shared;
   private svg?: string;
-  private open = false;
+  private interaction?: ReturnType<typeof mountSharing>;
+  private get open() { return this.interaction?.root.model()?.open ?? false; }
   private tree?: Document | ShadowRoot;
   private linked?: ScripturePassageInput;
   private follow?: AbortController;
@@ -168,21 +201,11 @@ export class ScriptureShare extends LocalizedElement {
     this.trigger.innerHTML = `${ICONS.share}<span class="label"></span>`;
     this.trigger.disabled = true;
 
-    this.panel.id = id;
-    this.panel.className = "panel";
-    this.panel.setAttribute("part", "panel");
-    this.panel.setAttribute("popover", "auto");
-    this.panel.setAttribute("role", "dialog");
-    this.panel.setAttribute("aria-labelledby", `${id}-title`);
-    this.heading.className = "heading";
-    this.heading.innerHTML = `<span class="title" id="${id}-title"></span><span class="url" dir="ltr"></span>`;
-    this.qr.className = "qr";
-    this.qr.id = `${id}-qr`;
-    this.qr.hidden = true;
-    this.code.className = "code";
-    this.code.setAttribute("role", "img");
-    this.status.className = "status";
-    this.status.setAttribute("role", "status");
+    this.panel = snapshot(el => BrowserHost.mountEffect(Panel, { id }, el, { head: false }));
+    this.heading = this.panel.querySelector(".heading")!;
+    this.qr = this.panel.querySelector(".qr")!;
+    this.code = this.panel.querySelector(".code")!;
+    this.status = this.panel.querySelector(".feedback")!;
 
     const action = (key: ActionKey, svg: string, run: (button: HTMLButtonElement) => void) => {
       const button = document.createElement("button");
@@ -216,7 +239,7 @@ export class ScriptureShare extends LocalizedElement {
     this.trigger.popoverTargetElement = this.panel;
     // beforetoggle is synchronous; toggle comes a task later, once the panel is showing.
     this.panel.addEventListener("beforetoggle", (event) => {
-      this.open = (event as ToggleEvent).newState === "open";
+      this.interaction?.root.send((event as ToggleEvent).newState === "open" ? "Open" : "Close");
       this.trigger.setAttribute("aria-expanded", String(this.open));
       if (this.open) this.startFollowing();
       else {
@@ -238,6 +261,7 @@ export class ScriptureShare extends LocalizedElement {
   }
 
   connectedCallback(): void {
+    this.interaction = mountSharing(this.status);
     this.bindLocale();
     this.tree = this.getRootNode() as Document | ShadowRoot;
     this.tree.addEventListener(passageInputConnection, this.relink);
@@ -251,7 +275,8 @@ export class ScriptureShare extends LocalizedElement {
     this.linked?.removeEventListener(passageInputCommit, this.onLinkedChange);
     this.linked = undefined;
     this.resetQr();
-    this.open = false;
+    this.interaction?.close();
+    this.interaction = undefined;
     this.trigger.setAttribute("aria-expanded", "false");
     this.cancelAction?.();
     this.stopFollowing();
@@ -357,8 +382,7 @@ export class ScriptureShare extends LocalizedElement {
   }
 
   private announce(text: string, error = false): void {
-    this.status.classList.toggle("error", error);
-    this.status.textContent = text;
+    this.interaction?.root.send({ text, error });
   }
 
   /** Runs one action at a time. A newer action replaces the confirmation of the last one. */
@@ -398,7 +422,9 @@ export class ScriptureShare extends LocalizedElement {
   }
 
   private toggleQr(): void {
-    const expand = this.qr.hidden;
+    if (!this.interaction) return;
+    this.interaction.root.send("ToggleQR");
+    const expand = this.interaction.root.model()!.expanded;
     this.qr.hidden = !expand;
     this.actions.get("share.qr")!.setAttribute("aria-expanded", String(expand));
     if (expand && !this.svg) this.renderQr();
@@ -406,6 +432,7 @@ export class ScriptureShare extends LocalizedElement {
   }
 
   private resetQr(): void {
+    this.interaction?.root.send("ResetQR");
     this.cancelQr?.();
     this.svg = undefined;
     this.code.replaceChildren();

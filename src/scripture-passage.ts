@@ -1,4 +1,6 @@
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Schema as S } from "effect";
+import { BrowserHost, Html } from "effect/ui/html";
+import { snapshot } from "./views";
 import { displayAudio, getAudio, listRecordings } from "./audio";
 import { fetchDisplayEffect, componentEdition, type BibleProvider, type PassageDisplay, type ProviderOptions } from "./providers";
 import { audioAttributes, audioCredit, BIBLE_SDK_AUDIO_TAG, defineScriptureAudio } from "./scripture-audio";
@@ -280,6 +282,24 @@ const LAYOUTS: readonly ReferenceLayout[] = ["heading", "citation", "quote", "no
  * `--bible-sdk-passage-font-size`, `--bible-sdk-passage-line-height`, `--bible-sdk-passage-font-family`, `--bible-sdk-passage-max-width`.
  * Parts: `text`, `citation`, `reference-link`, `share`, `version`, `attribution`, `quote`, `loader`, `error`, `error-link`.
  */
+const Passage = Html.component({
+  name: "Passage", model: S.Null, message: S.Never,
+  props: S.Struct({ layout: S.String, reference: S.String, version: S.String, credit: S.Boolean, warning: S.String }),
+}).make({
+  init: () => null, update: $ => $.model,
+  view: h => {
+    const { layout, reference, version, credit, warning } = h.props;
+    const text = h.section.attr("part", "text");
+    const citation = h.p.class("scripture-citation").attr("part", "citation").children(
+      h.bdi(reference), " ", h.span.class("scripture-version").attr("part", "version").children(version));
+    const attribution = h.p.class("scripture-attribution").attr("part", "attribution").children(
+      credit ? h.span.class("scripture-credit").children(h.bdi.class("scripture-edition"), h.bdi.class("scripture-provider"))
+        : h.bdi.attr("dir", "auto"), warning ? ` · ${warning}` : null);
+    if (layout === "quote") return h.blockquote.class("scripture-quote").attr("part", "quote").children(text, citation, attribution);
+    return h.div(layout === "heading" ? citation : null, text, layout === "citation" ? citation : null, attribution);
+  },
+});
+
 export class ScripturePassage extends LocalizedElement {
   // verse-numbers, red-letter, headings, and notes are pure CSS, so they need no callback.
   static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", "theme", "reference", "reference-link", "direction", "share", "verse-links", "audio", ...audioAttributes];
@@ -336,8 +356,6 @@ export class ScripturePassage extends LocalizedElement {
   }
   private cancelTheme?: () => void;
   private cancelAnimation?: () => void;
-  private cancelExpiry?: () => void;
-  private cancelCache?: () => void;
   private readonly systemDark = matchMedia("(prefers-color-scheme: dark)");
   private readonly onSystemTheme = () => this.applyTheme();
   /** Holds everything the element shows, inside its shadow root. */
@@ -440,8 +458,6 @@ export class ScripturePassage extends LocalizedElement {
     this.cancelAnimation?.();
     this.generation += 1;
     this.cancelLoad?.();
-    this.cancelExpiry?.();
-    this.cancelCache?.();
     this.releaseNote();
     this.loaded = null;
     this.root.replaceChildren();
@@ -464,8 +480,6 @@ export class ScripturePassage extends LocalizedElement {
     this.generation += 1;
     this.cancelLoad?.();
     this.cancelAnimation?.();
-    this.cancelExpiry?.();
-    this.cancelCache?.();
     if (this.isConnected) this.cancelLoad = Effect.runCallback(this.load(this.generation).pipe(
       Effect.catch((error) => Effect.gen(function*(this: ScripturePassage) {
         // A provider can fail before it validates the passage ID. Only offer valid single-chapter IDs.
@@ -569,19 +583,15 @@ export class ScripturePassage extends LocalizedElement {
   /** Builds the passage, its reference and version in the chosen layout, and its attribution. */
   private compose(display: PassageDisplay, passageId: string, providerId: string): HTMLElement[] {
     const doc = this.ownerDocument;
-    // Each piece is also a CSS part, such as si-passage::part(citation).
-    const el = (tag: string, className: string, part: string, text?: string) => {
-      const node = doc.createElement(tag);
-      node.className = className;
-      node.setAttribute("part", part);
-      if (text !== undefined) node.textContent = text;
-      return node;
-    };
     const parsed = tryParsePassage(passageId);
     const reference = display.reference?.trim() || (parsed.ok ? formatPassageForDisplay(parsed.value) : passageId);
-
-    const scripture = doc.createElement("section");
-    scripture.setAttribute("part", "text");
+    const layout = snapshot(el => BrowserHost.mountEffect(Passage, {
+      layout: this.referenceLayout, reference, version: display.version.abbreviation,
+      credit: !!display.credit, warning: display.credit?.warning ?? "",
+    }, el, { head: false }));
+    const scripture = layout.querySelector("section")!;
+    const citation = layout.querySelector(".scripture-citation");
+    const attribution = layout.querySelector(".scripture-attribution")!;
     if (display.version.language) scripture.lang = display.version.language;
     for (const [name, value] of Object.entries(display.containerAttributes ?? {})) scripture.setAttribute(name, value);
     // "ltr" or "rtl" overrides the passage's own direction, like the React SDK's scriptureDirection.
@@ -592,65 +602,40 @@ export class ScripturePassage extends LocalizedElement {
     this.wireNotes(scripture);
 
     // The citation carries the reference and version; the layout only moves it.
-    const citation = el("p", "scripture-citation", "citation");
-    if (display.yvpBibleVersion) citation.setAttribute("data-yv-sdk", "");
-    const title = doc.createElement("bdi");
-    title.textContent = reference;
-    if (display.reference) title.lang = scripture.lang || display.version.language || "";
-    citation.append(title, " ", el("span", "scripture-version", "version", display.version.abbreviation));
-    this.updateTitleLink(citation, parsed);
-    let share;
+    if (citation) {
+      if (display.yvpBibleVersion) citation.setAttribute("data-yv-sdk", "");
+      if (display.reference) citation.querySelector("bdi")!.lang = scripture.lang || display.version.language || "";
+      this.updateTitleLink(citation, parsed);
+    }
     if (parsed.ok && isSingleChapter(parsed.value) && this.hasAttribute("share")) {
       defineShare();
-      share = doc.createElement(BIBLE_SDK_SHARE_TAG);
+      const share = doc.createElement(BIBLE_SDK_SHARE_TAG);
       share.setAttribute("part", "share");
       share.setAttribute("passage-id", parsed.value.canonical);
-      if (this.referenceLayout !== "none") {
+      if (citation) {
         share.setAttribute("compact", "");
         citation.append(share);
-      }
+      } else layout.append(share);
     }
 
     // SDK display policy keeps attribution visible; exact legal duties vary by edition.
-    const attribution = el("p", "scripture-attribution", "attribution");
     if (display.yvpBibleVersion) attribution.setAttribute("data-yv-sdk", "");
     if (display.credit) {
-      const credit = doc.createElement("span");
-      credit.className = "scripture-credit";
-      const edition = doc.createElement("bdi");
-      edition.className = "scripture-edition";
+      const edition = attribution.querySelector(".scripture-edition")!;
+      const provider = attribution.querySelector(".scripture-provider")!;
       edition.toggleAttribute("data-notice", !display.credit.inline);
       edition.innerHTML = display.credit.editionHtml;
-      const provider = doc.createElement("bdi");
-      provider.className = "scripture-provider";
       provider.innerHTML = display.credit.providerHtml;
       // A provider may reuse SDK markup with its own description. Decide ownership before localization.
       provider.querySelectorAll('a[data-credit="provider"][aria-description]').forEach(link => link.removeAttribute("data-credit"));
-      credit.append(edition, provider);
-      attribution.append(credit);
-      if (display.credit.warning) attribution.append(" · ", display.credit.warning);
     } else {
-      const attributionText = doc.createElement("bdi");
-      attributionText.dir = "auto";
+      const attributionText = attribution.querySelector("bdi")!;
       if (display.attributionHtml !== undefined) attributionText.innerHTML = display.attributionHtml;
       else attributionText.textContent = display.attribution;
-      attribution.append(attributionText);
     }
 
     if (this.player) attribution.append(this.player[audioCredit]);
-    switch (this.referenceLayout) {
-      case "heading":
-        return [citation, scripture, attribution];
-      case "citation":
-        return [scripture, citation, attribution];
-      case "quote": {
-        const quote = el("blockquote", "scripture-quote", "quote");
-        quote.append(scripture, citation, attribution);
-        return [quote];
-      }
-      case "none":
-        return share ? [scripture, attribution, share] : [scripture, attribution];
-    }
+    return this.referenceLayout === "quote" ? [layout] : Array.from(layout.children) as HTMLElement[];
   }
 
   private showLoading(): void {
@@ -743,15 +728,14 @@ export class ScripturePassage extends LocalizedElement {
     let loaderPainted = false;
 
       const { provider, versionId, audioConflict } = yield* componentEdition(this, this.providerOverride);
-      this.cancelCache = Effect.runCallback(providerCache(provider).onClear(() => {
+      yield* providerCache(provider).onClear(() => {
         this.generation += 1;
         this.cancelLoad?.();
-        this.cancelExpiry?.();
         this.cancelAnimation?.();
         this.loaded = null;
         this.root.style.minHeight = `${this.root.getBoundingClientRect().height}px`;
         this.showError("passage.cleared");
-      }).pipe(Effect.andThen(Effect.never), Effect.scoped));
+      });
       // Subscribe before yielding so a same-turn purge cancels queued work too.
       // Keep same-turn attribute changes coalesced before requesting content.
       yield* Effect.promise(() => new Promise<void>((resolve) => queueMicrotask(resolve)));
@@ -792,15 +776,6 @@ export class ScripturePassage extends LocalizedElement {
       this.root.style.minHeight = "";
       this.loaded = { display, passageId, provider, versionId, audioConflict };
       if (this.hasAttribute("audio")) this.updateAudio();
-      if (display.cache) this.cancelExpiry = Effect.runCallback(Effect.gen(function*(this: ScripturePassage) {
-        for (;;) {
-          const remaining = display.cache!.expiresAt - (yield* Clock.currentTimeMillis);
-          if (remaining <= 0) break;
-          // Bound native timers and recheck early wakeups instead of extending the deadline.
-          yield* Effect.sleep(Math.min(remaining, 86_400_000));
-        }
-        if (this.isConnected && generation === this.generation) this.refreshExpired();
-      }.bind(this)));
       this.applyTheme();
       if (loaderPainted) this.growFrom(from);
       this.removeAttribute("aria-busy");
@@ -808,9 +783,17 @@ export class ScripturePassage extends LocalizedElement {
         provider: provider.id, bibleVersionId: versionId, passageId, bibleVersion: display.version,
         ...(display.reference ? { reference: display.reference } : {}),
         ...(display.reporting ? { reporting: display.reporting } : {}),
-        ...(display.cache ? { cache: display.cache } : {}),
+        ...(display.cache ? { cache: { ...display.cache } } : {}),
         ...(display.yvpBibleVersion ? { yvpBibleVersionId: Number(versionId), yvpBibleVersion: display.yvpBibleVersion } : {}),
       } }));
+      // The display, its purge listener and its deadline share one lifetime.
+      if (!display.cache) return yield* Effect.never;
+      for (;;) {
+        const remaining = display.cache.expiresAt - (yield* Clock.currentTimeMillis);
+        if (remaining <= 0) break;
+        yield* Effect.sleep(Math.min(remaining, 86_400_000));
+      }
+      if (this.isConnected && generation === this.generation) this.refreshExpired();
   });
 
   /** Resolves once every Bible stylesheet has loaded (or failed, so text still shows). */

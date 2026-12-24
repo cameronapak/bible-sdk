@@ -37,8 +37,14 @@ export default defineConfig(({ mode, command }) => ({
             lib: {
               entry: {
                 index: "src/index.ts", data: "src/data.ts",
-                // Keep the root re-export separate from component initialization.
+                // Let bundlers omit unrelated view initializers from root imports.
                 find: "src/find.ts",
+                scan: "src/scan.ts",
+                audio: "src/scripture-audio.ts",
+                passage: "src/scripture-passage.ts",
+                "passage-input": "src/passage-input.ts",
+                "version-input": "src/version-input.ts",
+                share: "src/share.ts",
                 "data/effect": "src/data-effect.ts",
                 search: "src/local-search.ts",
                 offline: "src/offline.ts",

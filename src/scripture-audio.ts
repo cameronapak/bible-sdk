@@ -1,4 +1,6 @@
-import { Effect } from "effect";
+import { Effect, Schema as S } from "effect";
+import { BrowserHost, Html } from "effect/ui/html";
+import { mountView } from "./views";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
 import { displayAudio, expiredPermission, getAudio, listRecordings, type AudioUsage, type BibleAudio } from "./audio";
 import { providerCache } from "./data-helpers";
@@ -180,6 +182,38 @@ function time(seconds: number) {
 
 let active: HTMLAudioElement | undefined;
 
+const Action = S.Literals(["toggle", "back", "forward"]);
+const Phase = S.Literals(["loading", "ready", "retry", "unavailable"]);
+const Clock = S.Struct({ percent: S.Number, playing: S.Boolean });
+const Playback = S.Struct({ phase: Phase, clock: Clock });
+const Intent = S.Union([Action, Phase, Clock]);
+const initialClock = { percent: 0, playing: false };
+const Controls = Html.component({ name: "Controls", model: Playback, message: Intent, events: Action }).make({
+  init: () => ({ phase: "loading" as const, clock: initialClock }),
+  update: ($, action) => {
+    if (typeof action !== "string") return $.evolve({ clock: action });
+    if (action === "toggle" || action === "back" || action === "forward") {
+      return $.model.phase === "ready" || (action === "toggle" && $.model.phase === "retry") ? $.emit(action) : $.model;
+    }
+    return { phase: action, clock: initialClock };
+  },
+  view: (h, { phase, clock }) => {
+    const failed = phase === "retry" || phase === "unavailable";
+    const circle = { cx: "22", cy: "22", r: "21", fill: "none", "stroke-width": "1.5" };
+    return h.svg.attrs({ viewBox: "0 0 44 44", "aria-hidden": "true" }).children(
+      h.circle.attrs({ ...circle, stroke: "var(--track)" }),
+      h.circle.class("progress").attrs({ ...circle, stroke: "currentColor", pathLength: "100", "stroke-dasharray": `${clock.percent} 100` }),
+      h.circle.attrs({ cx: "22", cy: "22", r: "18", fill: "var(--face)" }),
+      h.path.class(failed ? "outline" : "").attrs({
+        fill: "var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))",
+        d: phase === "retry" ? RETRY : phase === "unavailable" ? UNAVAILABLE : clock.playing ? PAUSE : PLAY,
+        // The triangle carries more weight on the left than the symmetric pause bars.
+        transform: clock.playing || failed ? "translate(10 10)" : "translate(11.25 10)",
+      }),
+    );
+  },
+});
+
 export class ScriptureAudio extends LocalizedElement {
   static observedAttributes = ["provider", "bible-version-id", "yvp-public-app-key", "yvp-api-host", "yvp-bible-version-id", "passage-id", ...audioAttributes];
   private override?: BibleProvider;
@@ -198,13 +232,13 @@ export class ScriptureAudio extends LocalizedElement {
   private media?: HTMLAudioElement;
   private recording?: BibleAudio;
   private usage?: AudioUsage;
-  private expiry?: number;
   private cancel?: () => void;
   private cancelVoices?: () => void;
   private catalog?: ReturnType<typeof listRecordings>;
   private seekTarget?: { position: number; at: number };
   private boundary?: number;
-  private state: "loading" | "unavailable" | "retry" | "ready" = "loading";
+  private controls?: ReturnType<ScriptureAudio["mountControls"]>;
+  private get state() { return this.controls?.root.model()?.phase ?? "loading"; }
 
   constructor() {
     super();
@@ -215,13 +249,8 @@ export class ScriptureAudio extends LocalizedElement {
     this.shadow.innerHTML = `<style>${styles}</style><div class="root" role="group" part="player">
       <div class="top">
         <div class="identity">
-          <button type="button" class="toggle" part="toggle" disabled>
-            <svg viewBox="0 0 44 44" aria-hidden="true">
-              <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
-              <circle class="progress" part="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
-              <circle cx="22" cy="22" r="18" fill="var(--face)"/>
-              <path fill="var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))"/>
-            </svg>
+          <button type="button" class="toggle" part="toggle" disabled aria-describedby="narrator">
+            <span class="indicator" style="display:contents"></span>
             <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small class="requested"></small><small id="narrator" part="narrator"></small></span>
           </button>
           <span class="picker voices" part="voice">${HEADPHONES}<select class="voice"></select>${CHEVRON}</span>
@@ -237,10 +266,15 @@ export class ScriptureAudio extends LocalizedElement {
     </div><span role="status"></span>`;
     this[audioCredit] = this.shadow.querySelector(".credit")!;
     this.toggle = this.shadow.querySelector("button")!;
-    this.toggle.setAttribute("aria-describedby", "narrator");
     this.seek = this.shadow.querySelector("input")!;
     this.voice = this.shadow.querySelector(".voice")!;
     this.speed = this.shadow.querySelector(".speed")!;
+    this.speed.value = "1";
+    this.seek.oninput = () => this.jump(this.seek.valueAsNumber);
+    this.toggle.onclick = () => this.controls?.root.send("toggle");
+    this.shadow.querySelectorAll<HTMLButtonElement>(".skip").forEach((button, i) => {
+      button.onclick = () => this.controls?.root.send(i ? "forward" : "back");
+    });
     for (const picker of [this.voice, this.speed]) {
       picker.onkeydown = event => {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -255,32 +289,37 @@ export class ScriptureAudio extends LocalizedElement {
         }
       };
     }
-    this.speed.value = "1";
     this.speed.onchange = () => { if (this.media) this.media.playbackRate = Number(this.speed.value); };
     this.voice.onchange = () => this.load(this.voice.value);
-    this.seek.oninput = () => this.jump(this.seek.valueAsNumber);
-    this.shadow.querySelectorAll<HTMLButtonElement>(".skip").forEach((button, i) => {
-      button.onclick = () => this.jump(this.seek.valueAsNumber + (i ? 15 : -15));
-    });
-    this.toggle.onclick = () => {
-      if (this.state === "retry") return this.load(this.voice.value || undefined);
-      const media = this.media;
-      if (!media) return;
-      if (!media.paused) return media.pause();
-      if (!this.checkAccess()) return;
-      if (media.currentTime < this.start || media.currentTime >= this.end) {
-        if (!this.seekTo(this.start)) return;
-      }
-      this.activate(media);
-      void media.play().catch(error => {
-        if (this.media === media && error.name !== "AbortError") this.fail("retry");
-      });
-    };
+  }
+
+  private mountControls() {
+    return mountView(BrowserHost.mountEffect(Controls, {}, this.toggle.querySelector(".indicator")!, {
+      head: false, onEmit: action => this.control(action),
+    }));
   }
 
   connectedCallback() {
+    this.controls = this.mountControls();
+    this.toggle.querySelector(".progress")!.setAttribute("part", "progress");
     this.bindLocale();
     this.load();
+  }
+
+  private control(action: typeof Action.Type) {
+    if (action !== "toggle") return this.jump(this.seek.valueAsNumber + (action === "forward" ? 15 : -15));
+    if (this.state === "retry") return this.load(this.voice.value || undefined);
+    const media = this.media;
+    if (!media) return;
+    if (!media.paused) return media.pause();
+    if (!this.checkAccess()) return;
+    if (media.currentTime < this.start || media.currentTime >= this.end) {
+      if (!this.seekTo(this.start)) return;
+    }
+    this.activate(media);
+    void media.play().catch(error => {
+      if (this.media === media && error.name !== "AbortError") this.fail("retry");
+    });
   }
 
   private activate(media: HTMLAudioElement) {
@@ -293,10 +332,12 @@ export class ScriptureAudio extends LocalizedElement {
     this.cancel?.();
     this.release();
     this[audioCredit].remove();
+    this.controls?.close();
+    this.controls = undefined;
   }
 
   attributeChangedCallback(name: string, previous: string | null, value: string | null) {
-    if (!this.isConnected || previous === value) return;
+    if (!this.isConnected || !this.controls || previous === value) return;
     if (!audioAttributes.includes(name) || name === "recording-id") return this.load();
     if (name === "narrator-picker" && value !== null && (!this.voice.options.length || this.hasAttribute("data-permission-blocked"))) {
       if (!this.recording || !this.catalog) return this.load();
@@ -315,8 +356,6 @@ export class ScriptureAudio extends LocalizedElement {
     this.catalog = undefined;
     this.seekTarget = undefined;
     window.clearTimeout(this.boundary);
-    window.clearTimeout(this.expiry);
-    this.usage?.withdrawal?.removeEventListener("abort", this.withdraw);
     this.usage = undefined;
     const media = this.media;
     this.media = undefined;
@@ -330,8 +369,10 @@ export class ScriptureAudio extends LocalizedElement {
   }
 
   private fail(state: "unavailable" | "retry") {
+    // A media failure can arrive while the resource scope is waiting for expiry.
+    if (this.media) this.cancel?.();
     this.release();
-    this.state = state;
+    this.controls?.root.send(state);
     this.localize();
   }
 
@@ -356,17 +397,11 @@ export class ScriptureAudio extends LocalizedElement {
     return !!this.usage;
   };
 
-  private readonly watchExpiry = () => {
-    if (!this.checkAccess() || this.usage?.expiresAt === undefined) return;
-    const remaining = this.usage.expiresAt - Date.now();
-    this.expiry = window.setTimeout(this.watchExpiry, Math.min(remaining, 2_147_483_647));
-  };
-
   private load(selected?: string) {
     this.cancel?.();
     this.release();
     this.removeAttribute("data-permission-blocked");
-    this.state = "loading";
+    this.controls?.root.send("loading");
     if (!selected) this.voice.replaceChildren();
     this.localize();
     this.cancel = Effect.runCallback(this.resolve(selected).pipe(
@@ -416,9 +451,8 @@ export class ScriptureAudio extends LocalizedElement {
       yield* listen(this.ownerDocument, "visibilitychange", this.checkAccess);
       yield* listen(this.ownerDocument.defaultView!, "pageshow", this.checkAccess);
     }
-    usage.withdrawal?.addEventListener("abort", this.withdraw, { once: true });
-    this.watchExpiry();
-    if (!this.usage) return;
+    if (usage.withdrawal) yield* listen(usage.withdrawal, "abort", this.withdraw, { once: true });
+    if (!this.checkAccess()) return;
     this.recording = audio;
     this.media = media;
     // A click may arrive before metadata. Keep the gesture, but never play the lead-in aloud.
@@ -427,15 +461,15 @@ export class ScriptureAudio extends LocalizedElement {
     media.preload = "metadata";
     media.defaultPlaybackRate = Number(this.speed.value);
     media.src = stream.url;
-    media.onerror = () => { if (this.media === media) this.fail("retry"); };
-    media.onloadedmetadata = () => {
+    yield* listen(media, "error", () => { if (this.media === media) this.fail("retry"); });
+    yield* listen(media, "loadedmetadata", () => {
       if (this.media !== media) return;
       if (!this.validDuration(media)) return this.fail("unavailable");
       if (this.start && !this.seekTo(this.start)) return;
       this.update();
-    };
+    });
     for (const event of ["play", "pause", "timeupdate", "durationchange", "ratechange", "seeked", "playing", "waiting", "ended"]) {
-      media.addEventListener(event, () => {
+      yield* listen(media, event, () => {
         if (this.media !== media || !this.checkAccess()) return;
         if (event === "durationchange" && !this.validDuration(media)) return this.fail("unavailable");
         if (this.start && !media.seeking && (event === "seeked" || event === "playing" || (event === "timeupdate" && !media.paused))) {
@@ -446,12 +480,15 @@ export class ScriptureAudio extends LocalizedElement {
         else this.update();
       });
     }
-    this.state = "ready";
+    this.controls?.root.send("ready");
     this.localize();
     // Listeners must not be able to change the player's deadline or clip bounds.
     const detail = { ...audio, usage: { ...usage }, scope: { ...audio.scope } };
     this.dispatchEvent(new CustomEvent("scripture-audio-load", { detail, bubbles: true, composed: true }));
-    yield* Effect.never;
+    if (usage.expiresAt === undefined) return yield* Effect.never;
+    while (this.usage === usage && this.checkAccess()) {
+      yield* Effect.sleep(Math.min(usage.expiresAt - Date.now(), 2_147_483_647));
+    }
   });
 
   private get start() {
@@ -523,7 +560,7 @@ export class ScriptureAudio extends LocalizedElement {
     this.seek.style.setProperty("--pct", `${percent}%`);
     this.seek.previousElementSibling!.textContent = time(elapsed);
     this.seek.nextElementSibling!.textContent = known ? time(duration) : "–:––";
-    this.toggle.querySelector(".progress")!.setAttribute("stroke-dasharray", `${percent} 100`);
+    this.controls?.root.send({ percent, playing: media?.paused === false });
     for (const button of this.shadow.querySelectorAll<HTMLButtonElement>(".skip")) button.disabled = this.seek.disabled;
   }
 
@@ -598,11 +635,6 @@ export class ScriptureAudio extends LocalizedElement {
     const message = loading ? `${m["audio.loading"]} ${name}` : failed ? `${name} · ${action}` : "";
     if (status.textContent !== message) status.textContent = message;
     this.toggle.setAttribute("aria-label", [`${action} ${name}`, whole && m["audio.whole"], requested].filter(Boolean).join(", "));
-    const glyph = this.toggle.querySelector("path")!;
-    glyph.classList.toggle("outline", failed);
-    glyph.setAttribute("d", this.state === "retry" ? RETRY : this.state === "unavailable" ? UNAVAILABLE : playing ? PAUSE : PLAY);
-    // The triangle carries more weight on the left than the symmetric pause bars.
-    glyph.setAttribute("transform", playing || failed ? "translate(10 10)" : "translate(11.25 10)");
     this.toggle.querySelector(".name")!.textContent = failed ? message : name;
     const badge = this.toggle.querySelector<HTMLElement>(".badge")!;
     badge.hidden = !whole;

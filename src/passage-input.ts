@@ -14,6 +14,7 @@ import {
 import { LocalizedElement, type InterfaceText } from "./i18n";
 import { passageInputCommit, passageInputConnection } from "./dom-runtime";
 import type { BibleBook } from "./data-types";
+import { options } from "./options";
 
 export const PASSAGE_INPUT_TAG = "si-passage-input";
 /** @deprecated The rebrand omitted the d in SDK. Use BIBLE_SDK_PASSAGE_INPUT_TAG. */
@@ -186,9 +187,10 @@ export class ScripturePassageInput extends LocalizedElement {
 
   private readonly internals = this.attachInternals();
   private readonly input = document.createElement("input");
-  private readonly list = document.createElement("ul");
+  private readonly list = document.createElement("div");
   private suggestions: AutocompletePassageSuggestion[] = [];
-  private active = -1;
+  private menu?: ReturnType<typeof options>;
+  private get active() { return this.menu?.active ?? -1; }
   private committed = "";
   private catalog?: readonly BibleBook[];
   private titles = new Map<OsisBookCode, string>();
@@ -262,6 +264,7 @@ export class ScripturePassageInput extends LocalizedElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.close();
     if (this.id) this.tree?.dispatchEvent(new Event(passageInputConnection));
     this.tree = undefined;
   }
@@ -456,39 +459,11 @@ export class ScripturePassageInput extends LocalizedElement {
   private suggest(): void {
     const text = this.input.value.trim();
     this.suggestions = this.catalog ? this.editionOptions(text) : this.options(text);
-    this.active = -1;
-    this.list.replaceChildren(
-      ...this.suggestions.map((suggestion, index) => {
-        const option = document.createElement("li");
-        option.id = `${this.list.id}-${index}`;
-        option.dataset.index = String(index);
-        option.setAttribute("role", "option");
-        option.setAttribute("part", "option");
-        option.setAttribute("aria-selected", "false");
-        const title = document.createElement("bdi");
-        title.textContent = unbreakable(suggestion.label);
-        option.append(title);
-        const total = suggestionCount(suggestion, this.ui);
-        if (total) {
-          const badge = document.createElement("span");
-          badge.className = "si-passage-count";
-          badge.setAttribute("part", "count");
-          badge.textContent = total;
-          option.append(badge);
-        }
-        return option;
-      }),
-    );
-    // Typed text with nothing to offer says so, instead of looking like a slow app.
-    if (!this.suggestions.length && this.input.value.trim()) {
-      const empty = document.createElement("li");
-      empty.setAttribute("role", "option");
-      empty.setAttribute("part", "option");
-      empty.setAttribute("aria-disabled", "true");
-      empty.textContent = this.ui.messages["passageInput.empty"];
-      this.list.append(empty);
-    }
-    this.list.hidden = !this.list.childElementCount;
+    this.menu?.close();
+    this.menu = options(this.list, true, this.suggestions.map(suggestion => ({
+      label: unbreakable(suggestion.label), detail: suggestionCount(suggestion, this.ui),
+    })), text ? this.ui.messages["passageInput.empty"] : "");
+    this.list.hidden = !this.menu.items.length;
     this.input.setAttribute("aria-expanded", String(!this.list.hidden));
     this.input.removeAttribute("aria-activedescendant");
   }
@@ -512,11 +487,7 @@ export class ScripturePassageInput extends LocalizedElement {
   }
 
   private highlight(index: number): void {
-    this.active = index;
-    for (const option of this.list.children) {
-      option.setAttribute("aria-selected", String(option.id === `${this.list.id}-${index}`));
-    }
-    const option = this.list.children[index];
+    const option = this.menu?.items[index];
     if (option) {
       this.input.setAttribute("aria-activedescendant", option.id);
       option.scrollIntoView({ block: "nearest" });
@@ -527,7 +498,8 @@ export class ScripturePassageInput extends LocalizedElement {
     this.list.hidden = true;
     this.input.setAttribute("aria-expanded", "false");
     this.input.removeAttribute("aria-activedescendant");
-    this.active = -1;
+    this.menu?.close();
+    this.menu = undefined;
   }
 
   /** A book fills in its name and keeps typing going; a chapter or verse is a full passage. */
@@ -549,9 +521,7 @@ export class ScripturePassageInput extends LocalizedElement {
       case "ArrowUp": {
         event.preventDefault();
         if (!open) return this.suggest();
-        // Past either end, the highlight returns to the typed text (-1).
-        const next = this.active + (event.key === "ArrowDown" ? 1 : -1);
-        this.highlight(next >= count ? -1 : next < -1 ? count - 1 : next);
+        this.highlight(this.menu!.move(event.key));
         return;
       }
       case "Enter": {

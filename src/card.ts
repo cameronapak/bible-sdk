@@ -1,5 +1,7 @@
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
-import { Effect, Exit, Scope } from "effect";
+import { Effect, Exit, Schema as S, Scope } from "effect";
+import { BrowserHost, Html } from "effect/ui/html";
+import { mountView } from "./views";
 import { listen, nextFrame, waitForEvent } from "./dom-runtime";
 import { SCRIPTURE_PASSAGE_TAG, defineScripturePassage, type ReferenceLayout } from "./scripture-passage";
 import css from "./card.css?inline";
@@ -26,6 +28,17 @@ export type CardOptions = ProviderOptions & LocalizationOptions & {
 const GAP = 8;
 const MARGIN = 8;
 
+const Dialog = Html.component({ name: "Dialog", props: S.Struct({ preview: S.Boolean }),
+  model: S.Boolean, message: S.Literals(["Pin", "Close"]), events: S.Literal("Close") }).make({
+  init: $ => $.props.preview,
+  update: ($, action) => action === "Pin" ? false : $.emit("Close"),
+  view: h => h.div.style({ display: "contents" }).children(
+    h.button.class("close").attrs({ type: "button", "aria-label": "Close" }).on("click", "Close").children(
+      h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 14 14", "aria-hidden": "true" }).children(
+        h.path.attrs({ d: "M3 3l8 8M11 3l-8 8", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" }))),
+    h.div.class("body").attr("aria-live", "polite")),
+});
+
 /**
  * One Scripture card per page, rendered in a Shadow DOM so the host page's
  * CSS cannot reach it. `toggle(anchor)` opens it above the anchor.
@@ -42,10 +55,11 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
   shadow.append(style);
 
   let card: HTMLElement | null = null;
+  let release: () => void;
   let stopLocale: (() => void) | undefined;
   let anchor: HTMLElement | null = null;
   // A hover-opened card closes when the pointer leaves; a click pins it open.
-  let openedByHover = false;
+  let preview: { model: () => boolean | undefined; send: (action: "Pin") => void } | undefined;
   let cancelHover: (() => void) | undefined;
   let cancelListeners: (() => void) | undefined;
   const lifetime = Scope.makeUnsafe();
@@ -96,17 +110,16 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     stopLocale = undefined;
     resize?.disconnect();
     card = null;
+    preview = undefined;
     anchor = null;
     removeListeners();
 
-    if (immediate) {
-      closing.remove();
-      return;
-    }
+    const dispose = release;
+    if (immediate) return dispose();
     closing.dataset.state = "closing";
     Effect.runSync(waitForEvent(closing, ["transitionend"]).pipe(
       Effect.timeoutOrElse({ duration: "250 millis", orElse: () => Effect.void }),
-      Effect.ensuring(Effect.sync(() => closing.remove())),
+      Effect.ensuring(Effect.sync(dispose)),
       Effect.forkIn(lifetime),
     ));
     if (returnFocus && shadow.activeElement) returnFocus.focus();
@@ -116,7 +129,6 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     // Once a card is showing, the next one swaps in instantly, like a toolbar's tooltips.
     const switching = card !== null;
     close(switching);
-    openedByHover = byHover;
     const passageId = target.dataset.passage!;
     const title = formatPassageForDisplay(parsePassage(passageId));
 
@@ -128,13 +140,12 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     card.tabIndex = -1;
     card.setAttribute("role", "dialog");
     card.setAttribute("aria-label", title);
-    card.innerHTML = `
-      <button class="close" type="button" aria-label="Close">
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-          <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-        </svg>
-      </button>
-      <div class="body" aria-live="polite"></div>`;
+    const dialog = card;
+    const view = mountView(BrowserHost.mountEffect(Dialog, { preview: byHover }, dialog, { head: false, onEmit: () => {
+      if (card === dialog) close();
+    } }));
+    preview = view.root;
+    release = () => { dialog.remove(); view.close(); };
 
     const text = document.createElement(SCRIPTURE_PASSAGE_TAG);
     text.messages = options.messages;
@@ -151,7 +162,6 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     text.toggleAttribute("share", share);
     text.toggleAttribute("verse-links", verseLinks);
     if (!notes) text.setAttribute("notes", "hide");
-    const dialog = card;
     text.addEventListener("scripture-load", (event) => {
       const { reference } = (event as CustomEvent).detail;
       if (reference) dialog.setAttribute("aria-label", reference);
@@ -159,11 +169,10 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     text.addEventListener("scripture-error", (event) => console.error("[scripture-inline]", (event as CustomEvent).detail));
     card.querySelector(".body")!.append(text);
     applyTheme();
-    closeButton.addEventListener("click", () => close());
     // Keep an interactive preview alive while a reader uses its share dialog.
     card.addEventListener("focusin", () => {
       cancelHover?.();
-      openedByHover = false;
+      view.root.send("Pin");
     });
     card.addEventListener("pointerenter", () => cancelHover?.());
     card.addEventListener("pointerleave", unhover);
@@ -212,7 +221,7 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     cancelHover?.();
     if (anchor === target) return;
     // Leave a pinned card alone until the reader dismisses it.
-    if (card && !openedByHover) return;
+    if (card && !preview?.model()) return;
     cancelHover = Effect.runCallback(Effect.sleep(card ? 150 : 350).pipe(Effect.andThen(Effect.sync(() => open(target, true))), Effect.withSpan("scripture.card.hover")));
   }
 
@@ -220,7 +229,7 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
   function unhover(event?: PointerEvent) {
     if (event && event.pointerType !== "mouse") return;
     cancelHover?.();
-    if (card && openedByHover) cancelHover = Effect.runCallback(Effect.sleep(250).pipe(Effect.andThen(Effect.sync(() => close())), Effect.withSpan("scripture.card.unhover")));
+    if (card && preview?.model()) cancelHover = Effect.runCallback(Effect.sleep(250).pipe(Effect.andThen(Effect.sync(() => close())), Effect.withSpan("scripture.card.unhover")));
   }
 
   return {
@@ -232,10 +241,10 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
       position();
     },
     toggle(target: HTMLElement) {
-      if (anchor === target && openedByHover) {
+      if (anchor === target && preview?.model()) {
         // Clicking a hover preview keeps it open.
         cancelHover?.();
-        openedByHover = false;
+        preview.send("Pin");
         card!.focus({ preventScroll: true });
       } else if (anchor === target) close();
       else open(target);
