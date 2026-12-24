@@ -184,9 +184,9 @@ export class ScriptureAudio extends LocalizedElement {
         <div class="identity">
           <button type="button" class="toggle" part="toggle" disabled>
             <svg viewBox="0 0 44 44" aria-hidden="true">
-              <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
-              <circle class="progress" part="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
-              <circle cx="22" cy="22" r="18" fill="var(--face)"/>
+              <circle cx="22" cy="22" r="20.75" fill="none" stroke="var(--track)" stroke-width="2.25"/>
+              <circle class="progress" part="progress" cx="22" cy="22" r="20.75" fill="none" stroke="currentColor" stroke-width="2.25" pathLength="100"/>
+              <circle cx="22" cy="22" r="16.25" fill="var(--face)"/>
               <path fill="var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))"/>
             </svg>
             <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small id="narrator" part="narrator"></small></span>
