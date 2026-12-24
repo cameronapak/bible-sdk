@@ -26,6 +26,29 @@ document.getElementById("theme").onclick = () => {
 new MutationObserver(syncTheme).observe(document.documentElement, { attributeFilter: ["class"] });
 
 const page = document.querySelector("main > section");
+const outline = document.querySelector(".page-outline");
+if (outline) {
+  const links = [...outline.querySelectorAll("a")];
+  const headings = links.map(link => document.getElementById(link.hash.slice(1)));
+  let current;
+  const markSection = () => {
+    if (!outline.offsetWidth) return;
+    // The final heading may never reach the top of a tall viewport.
+    const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+    const index = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= 80);
+    const link = atEnd ? links.at(-1) : links[Math.max(0, index)];
+    if (link === current) return;
+    current?.removeAttribute("aria-current");
+    current = link;
+    link.setAttribute("aria-current", "location");
+    if (link.offsetTop < outline.scrollTop || link.offsetTop + link.offsetHeight > outline.scrollTop + outline.clientHeight) {
+      outline.scrollTop = link.offsetTop - outline.clientHeight / 2;
+    }
+  };
+  window.addEventListener("scroll", markSection);
+  window.addEventListener("resize", markSection);
+  new ResizeObserver(markSection).observe(page);
+}
 const showTarget = () => {
   const target = document.getElementById(location.hash.slice(1));
   if (!page.contains(target)) return;

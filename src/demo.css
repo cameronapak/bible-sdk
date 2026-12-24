@@ -20,6 +20,41 @@
 .docs-layout > .docs-sidebar { flex: 0 0 var(--sidebar-width); }
 .docs-sidebar { position: sticky; top: 2rem; max-height: calc(100dvh - 4rem); overflow-y: auto; }
 .docs-layout > .docs-content { min-width: 0; max-width: 45rem; gap: 2rem; }
+.page-outline { display: none; }
+@media (width >= 70rem) {
+  .masthead:has(+ .docs-layout > .page-outline), .docs-layout:has(> .page-outline) {
+    width: min(94%, 81rem);
+  }
+  .docs-layout:has(> .page-outline) {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 45rem) 14rem;
+    gap: clamp(2rem, 4vw, 4rem);
+    justify-content: space-between;
+  }
+  .page-outline {
+    display: block;
+    grid-area: 1 / 3;
+    position: sticky;
+    top: 2rem;
+    max-height: calc(100dvh - 4rem);
+    overflow-y: auto;
+    font-size: .875rem;
+    line-height: 1.4;
+  }
+  .page-outline strong { display: block; margin-bottom: .75rem; font-weight: 600; }
+  .page-outline a {
+    display: block;
+    padding: .375rem .75rem;
+    border-inline-start: 2px solid var(--border);
+    text-decoration: none;
+    color: var(--sub);
+    overflow-wrap: anywhere;
+  }
+  .page-outline .subsection { padding-inline-start: 1.75rem; font-size: .8125rem; }
+  .page-outline a:is(:hover, :focus-visible, [aria-current]) { color: var(--foreground); }
+  .page-outline a[aria-current] { border-color: currentColor; text-shadow: 0 0 .5px currentColor; }
+  .page-outline a:focus-visible { outline-offset: -2px; }
+}
 @media (scripting: enabled) {
   bible-sdk-passage-input:not(:defined), bible-sdk-share:not(:defined) { display: block; min-height: 2.25rem; }
   bible-sdk-version-input:not(:defined) { display: block; min-height: 6.75rem; }
@@ -361,9 +396,12 @@ output[for=audio-width] { font-variant-numeric: tabular-nums; color: var(--sub);
 .audio-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; }
 .audio-colors label { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
 #audio-warning:empty { display: none; }
-#audio-states { flex-wrap: wrap; }
+#audio-states { container: states / inline-size; inline-size: 100%; flex-wrap: wrap; }
 #audio-states > button { flex: auto; padding-inline: clamp(.375rem, 2vw, .875rem); }
-@media (max-width: 375px) {
+@container states (width < 36rem) {
+  #audio-states > button { flex-basis: 30%; }
+}
+@container states (width < 22rem) {
   #audio-states > button { flex-basis: 45%; }
 }
 #audio-preview { min-height: 7.375rem; display: grid; align-items: center; }

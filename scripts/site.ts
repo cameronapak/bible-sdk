@@ -138,6 +138,33 @@ async function render(name: string, view: (h: Html.H<never>) => View.Content<nev
   return (await Effect.runPromise(HtmlServer.renderToHtml(Example, {}))).html;
 }
 
+function pageOutline(section: HTMLElement) {
+  const headings = section.querySelectorAll<HTMLElement>(":scope > :is(h2,h3), :scope > div > h2");
+  if (headings.length < 3) return;
+
+  const document = section.ownerDocument;
+  const nav = document.createElement("nav");
+  nav.className = "page-outline";
+  nav.setAttribute("aria-label", "On this page");
+  const label = document.createElement("strong");
+  label.textContent = "On this page";
+  nav.append(label);
+  for (const heading of [section, ...headings]) {
+    const link = document.createElement("a");
+    link.textContent = heading === section ? "Overview" : heading.textContent.trim();
+    if (!heading.id) {
+      const slug = link.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
+      let id = slug;
+      for (let n = 2; section.querySelector(`[id="${id}"]`); n++) id = `${slug}-${n}`;
+      heading.id = id;
+    }
+    link.href = `#${heading.id}`;
+    if (heading.tagName === "H3") link.className = "subsection";
+    nav.append(link);
+  }
+  return nav;
+}
+
 // The documentation source is one outline. Resolve fragments against the whole
 // outline before detaching sections so nested links keep their owning page.
 export async function docsPages(html: string, requested?: string) {
@@ -280,6 +307,8 @@ const client = createScriptureClient({ provider });`, "edition", `kind: delivery
       if (code.textContent !== source) throw new Error(`Highlighting changed a code sample on ${path}`);
     }
     pager.before(section);
+    const outline = pageOutline(section);
+    if (outline) document.getElementById("content")!.before(outline);
     // Old bookmarks use /docs/#section. Redirect in the head, before the first
     // page can paint, and keep query strings and nested disclosure targets.
     const redirect = path === "/docs/" ? `<script>
@@ -297,6 +326,7 @@ const client = createScriptureClient({ provider });`, "edition", `kind: delivery
       addEventListener("hashchange", followBookmark);
     </script>` : "";
     result.set(path, socialPreview(dom.serialize().replace("<!--legacy-bookmarks-->", () => redirect)));
+    outline?.remove();
     section.remove();
     link.removeAttribute("aria-current");
   }
