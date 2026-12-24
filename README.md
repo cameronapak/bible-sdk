@@ -259,11 +259,15 @@ All five adapters read verses, whole chapters and ranges within or across chapte
 
 ### Play an audio Bible
 
-Call `listRecordings` to find narrators, then pass a `recordingId` to `getAudio`. Try John 3 in the Berean Standard Bible (`BSB`) with Bible SDK **0.18.0 or later**. No browser or API key required.
+Get the MP3 URL for John 3 in the Berean Standard Bible (`BSB`). This Node.js example uses the Free Use Bible API. You don’t need an API key.
+
+Install Bible SDK **0.18.0 or later** in your project:
 
 ```sh
 npm install @faith-tools/bible-sdk
 ```
+
+Save this example as `audio.mjs`. It calls `listRecordings` to find narrators, then passes the first `recordingId` to `getAudio`.
 
 ```js
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
@@ -272,20 +276,22 @@ const client = createScriptureClient();
 const ref = { versionId: "BSB", passageId: "JHN.3" };
 
 const recordings = await client.listRecordings(ref);
-console.log(recordings.map(r => r.title)); // ["david", "hays", "souer"]
+console.log(recordings.map(recording => recording.title));
 
 const [first] = recordings;
 if (first) {
-  const audio = await client.getAudio({ ...ref, recordingId: first.recordingId });
-  console.log({ scope: audio.scope, delivery: audio.delivery });
+  const { scope, delivery } = await client.getAudio({
+    ...ref, recordingId: first.recordingId,
+  });
+  console.log(JSON.stringify({ scope, delivery }, null, 2));
 }
 ```
 
-`scope` says what plays (here, the chapter `JHN.3`). `delivery` says how to get it (here, an MP3 stream in `delivery.sources`). Your app supplies the player. [Listen to John 3 and copy the browser demo](https://bible-sdk.com/docs/audio/#audio-player).
+Run `node audio.mjs`. The script prints the narrator names and the first recording’s playback details. Look for `JHN.3` in `scope.passageId` and the MP3 URL in `delivery.sources`. Your app plays the audio. [Listen to John 3 and copy the browser demo](https://bible-sdk.com/docs/audio/#audio-player).
 
 Check `client.capabilities.audio` before offering audio. YouVersion needs a public app key and permission for browser use. API.Bible needs licensed delivery and a private key on your server. The fetch.bible and bible-api.com adapters don’t support audio. Check recording rights separately, including streaming and offline use.
 
-**A verse request can return a whole chapter.** For `JHN.3.16`, the Free Use Bible API currently returns the full chapter in `BSB` and a timed clip in the Accessible Ancients Bible (`AAB`) with the `david` recording. [Copy the plain HTML example](https://bible-sdk.com/docs/audio/#audio-passage) to choose narrators and play the right span, or check the [audio API reference](https://bible-sdk.com/docs/data-reference/#audio-data).
+**A verse request can return a whole chapter.** Check `scope.kind` before you label the player. For example, in December 2026, requesting `JHN.3.16` with the `david` recording returned a chapter in `BSB` and a timed clip in the Accessible Ancients Bible (`AAB`). [Compare playback in both translations](https://bible-sdk.com/docs/audio/#audio-passage) or see the [audio API reference](https://bible-sdk.com/docs/data-reference/#audio-data).
 
 <details>
 <summary>Passage components, verse clips and server delivery</summary>
