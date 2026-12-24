@@ -128,7 +128,6 @@ small { display: block; color: var(--sub); font-size: 14px; }
 /* Stack examples so the longest snippet sets the row size. */
 #example-code { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 386px; }
 #example-code > * { grid-area: 1 / 1; }
-#example-code sensible-code:not(:defined) { padding-top: 44px; }
 .panel > [data-sample] { grid-area: 3 / 1; }
 .panel [inert] { visibility: hidden; }
 .panel small { padding: 14px 18px; min-height: 70px; }

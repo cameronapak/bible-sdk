@@ -335,8 +335,6 @@ table td:not(:first-child) {
 #capabilities :is(th, td) { min-width: 0; white-space: normal; }
 
 /* Keep the plain source readable in the same space as the highlighted example. */
-sensible-code[data-toolbar=copy]:not([language=sh]):not(:has(.sensible-code-toolbar)) { padding-top: 44px; }
-sensible-code[language=sh]:not(:has(.sensible-code-toolbar)) { padding-right: 7em; }
 sensible-code > pre, sensible-code > textarea { font: 14px/20px monospace; }
 
 /* Names never break mid-word and descriptions keep a readable width, so a wide table scrolls. */

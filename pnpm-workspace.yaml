@@ -1,5 +1,4 @@
 minimumReleaseAgeExclude:
   - launder@1.7.3
   - sanitize-html@2.19.0
-patchedDependencies:
-  '@faith-tools/sensible-ui@1.8.2': patches/@faith-tools__sensible-ui@1.8.2.patch
+  - '@faith-tools/sensible-ui@1.11.0'
