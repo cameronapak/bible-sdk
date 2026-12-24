@@ -22,77 +22,109 @@ index 48eeb77143ed506db5f768f163a647de9e9f246e..fbd7a747910f453bde1c40ca1a7a3d9f
      "./button": "./src/css/entries/button.css",
 diff --git a/src/css/alert.css b/src/css/alert.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ae296cefe7c731a29ca73c652bc743ab55dead6
+index 0000000000000000000000000000000000000000..4c0ff884fe3c97f8b2f0cb3105a51f21c174ca4e
 --- /dev/null
 +++ b/src/css/alert.css
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,102 @@
 +@layer components {
 +  sensible-alert {
-+    --alert-accent: oklch(0.62 0.16 254);
++    position: relative;
 +    display: grid;
-+    grid-template-columns: auto minmax(0, 1fr) auto;
-+    container: sensible-alert / inline-size;
-+    padding: 0.875rem 1rem;
-+    border: 1px solid
-+      color-mix(in oklab, var(--alert-accent) 32%, var(--border));
++    width: 100%;
++    gap: 0.125rem;
++    padding: 0.5rem 0.625rem;
++    border: 1px solid var(--border);
 +    border-radius: var(--radius);
-+    background: color-mix(in oklab, var(--alert-accent) 9%, var(--background));
-+    color: var(--foreground);
++    background: var(--card);
++    color: var(--card-foreground);
++    text-align: start;
 +    font-size: 0.875rem;
-+    line-height: 1.5;
++    line-height: calc(20 / 14);
 +    overflow-wrap: anywhere;
 +
-+    &[variant="tip"] {
-+      --alert-accent: oklch(0.62 0.14 158);
-+    }
-+
 +    &[variant="warning"] {
-+      --alert-accent: oklch(0.78 0.16 78);
-+    }
++      border-color: oklch(0.924 0.12 95.746);
++      background: oklch(0.987 0.022 95.277);
++      color: oklch(0.414 0.112 45.904);
 +
-+    &[variant="danger"] {
-+      --alert-accent: var(--destructive);
-+    }
-+
-+    > svg {
-+      grid-column: 1;
-+      grid-row: 1;
-+      width: 1.125rem;
-+      height: 1.125rem;
-+      margin-block-start: 0.1rem;
-+      margin-inline-end: 0.625rem;
-+      color: color-mix(in oklab, var(--alert-accent) 65%, var(--foreground));
-+    }
-+
-+    > :is(h1, h2, h3, h4, h5, h6, strong) {
-+      grid-column: 2;
-+      margin: 0;
-+      font: inherit;
-+      font-weight: 600;
-+    }
-+
-+    > :is(p, section) {
-+      grid-column: 2;
-+      margin: 0.25rem 0 0;
-+      color: color-mix(in oklab, var(--foreground) 80%, var(--background));
-+    }
-+
-+    > footer {
-+      grid-column: 3;
-+      grid-row: 1 / span 2;
-+      margin-inline-start: 1rem;
-+      align-self: start;
-+
-+      @container sensible-alert (width < 25rem) {
-+        grid-column: 2;
-+        grid-row: auto;
-+        margin: 0.625rem 0 0;
++      &:is(.dark *) {
++        border-color: oklch(0.414 0.112 45.904);
++        background: oklch(0.279 0.077 45.635);
++        color: oklch(0.987 0.022 95.277);
 +      }
 +    }
 +
-+    & a:not(.button) {
++    &[variant="danger"] {
++      color: var(--destructive);
++      --alert-description: color-mix(in oklab, var(--destructive) 90%, transparent);
++    }
++
++    &:has(> svg) {
++      grid-template-columns: auto 1fr;
++      column-gap: 0.5rem;
++    }
++
++    > svg {
++      grid-row: span 2;
++      width: 1rem;
++      height: 1rem;
++      translate: 0 0.125rem;
++      color: currentColor;
++    }
++
++    > :is(h1, h2, h3, h4, h5, h6, strong, [data-title]) {
++      min-height: 1rem;
++      margin: 0;
++      font: inherit;
++      font-weight: 500;
++      letter-spacing: inherit;
++      color: inherit;
++    }
++
++    > :is(p, section, div):not([data-title]) {
++      margin: 0;
++      font: inherit;
++      color: var(--alert-description, var(--muted-foreground));
++      text-wrap: balance;
++
++      @media (min-width: 48rem) {
++        text-wrap: pretty;
++      }
++    }
++
++    > :is(section, div):not([data-title]) {
++      display: grid;
++      justify-items: start;
++      gap: 0.25rem;
++
++      :is(p, ul, ol) {
++        margin: 0;
++        padding: 0;
++        list-style-position: inside;
++
++        &:not(:last-child) {
++          margin-bottom: 1rem;
++        }
++      }
++    }
++
++    &:has(> footer) {
++      padding-inline-end: 4.5rem;
++    }
++
++    > footer {
++      position: absolute;
++      inset-inline-end: 0.5rem;
++      top: 0.5rem;
++    }
++
++    > :not(footer) a[href]:not(.button) {
 +      text-decoration: underline;
-+      text-underline-offset: 0.2em;
++      text-underline-offset: 3px;
++
++      &:hover {
++        color: var(--foreground);
++      }
 +    }
 +  }
 +}

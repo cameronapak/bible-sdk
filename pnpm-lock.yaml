@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@faith-tools/sensible-ui@1.8.2': 7b15539e358750470fc0f5520f4a8c0ae903eff9242493e7d4305c2a05c1770a
+  '@faith-tools/sensible-ui@1.8.2': 6f25832ad3486116283c55cc08bdcc9d3d9b1a49e4869e9c449522d63e5bd936
 
 importers:
 
@@ -215,7 +215,7 @@ importers:
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1)))
       '@faith-tools/sensible-ui':
         specifier: 1.8.2
-        version: 1.8.2(patch_hash=7b15539e358750470fc0f5520f4a8c0ae903eff9242493e7d4305c2a05c1770a)
+        version: 1.8.2(patch_hash=6f25832ad3486116283c55cc08bdcc9d3d9b1a49e4869e9c449522d63e5bd936)
       '@fontsource-variable/geist':
         specifier: 5.3.1
         version: 5.3.1
@@ -1241,7 +1241,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@faith-tools/sensible-ui@1.8.2(patch_hash=7b15539e358750470fc0f5520f4a8c0ae903eff9242493e7d4305c2a05c1770a)': {}
+  '@faith-tools/sensible-ui@1.8.2(patch_hash=6f25832ad3486116283c55cc08bdcc9d3d9b1a49e4869e9c449522d63e5bd936)': {}
 
   '@fontsource-variable/geist@5.3.1': {}
 
