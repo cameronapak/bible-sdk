@@ -348,6 +348,10 @@ sensible-code > pre, sensible-code > textarea { font: 14px/20px monospace; }
 .demo input[type=range] { padding-block: 14px; box-sizing: content-box; }
 .demo-controls button { min-height: 44px; border-radius: 24px; }
 .demo-controls button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
+label[for=audio-width] { display: flex; align-items: center; gap: .75rem; }
+#audio-width { flex: 1; min-width: 0; }
+output[for=audio-width] { font-variant-numeric: tabular-nums; color: var(--sub); }
+#audio-examples { max-width: 100%; margin-inline: auto; }
 #audio-settings { gap: 1rem; }
 #audio-settings .cluster { gap: .5rem 1rem; }
 #audio-settings #audio-styles { gap: .5rem; }

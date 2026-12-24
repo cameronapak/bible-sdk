@@ -51,7 +51,7 @@ const styles = `
   --stroke:0 0 0 var(--stroke-width) var(--bible-sdk-audio-stroke,var(--scripture-audio-stroke,light-dark(rgb(0 0 0 / 10%),rgb(255 255 255 / 10%))));
   --accent:var(--bible-sdk-audio-accent,var(--scripture-audio-accent,var(--ink)));
   --track:var(--bible-sdk-audio-track,var(--scripture-audio-track,color-mix(in srgb,var(--ink) 16%,transparent)));
-  display:grid; gap:.5rem; padding:var(--padding,calc(.75rem + 1px) calc(.875rem + 1px)); background:var(--sheet); color:var(--ink);
+  display:grid; gap:.5rem; padding:var(--padding,calc(.75rem + 1px) min(5%, .875rem + 1px)); background:var(--sheet); color:var(--ink);
   box-shadow:var(--stroke); border-radius:var(--radius,14px);
   font: .9375rem/1.3 var(--bible-sdk-audio-font-family,var(--scripture-audio-font-family,var(--yv-font-sans,system-ui,sans-serif))); text-transform:none; overflow-wrap:anywhere;
 }
@@ -123,16 +123,27 @@ input::-moz-range-progress { height:4px; background:var(--accent); }
 input::-moz-range-thumb { background:var(--accent); border:0; }
 :host(:not([layout=inline])) .root { container:audio / inline-size; }
 @container audio (width < 21rem) {
+  .top:has(.skip:not([hidden])) { justify-content:center; }
   .playback:has(.skip:not([hidden])) { width:100%; justify-content:center; gap:.5rem; }
+  .credit { text-wrap:balance; }
 }
-@container audio (width < 10rem) {
+@container audio (width < 14rem) {
+  .top { justify-content:center; }
+  .playback, .playback .picker { margin:0; }
+  .speed { padding-inline:.5rem 1.375rem; }
+  .speed + svg { inset-inline-end:.25rem; }
+}
+@container audio (width < 12rem) {
   .toggle { justify-content:center; gap:.375rem; font-size:.875rem; }
   .toggle svg { width:var(--button-size,2.25rem); }
-  .identity { width:100%; flex-wrap:wrap; justify-content:center; }
+  .identity { width:100%; justify-content:center; }
+  .playback { justify-content:center; }
+}
+@container audio (width < 10rem) {
+  .identity { flex-wrap:wrap; }
   .voices { margin-inline-start:0; }
   .voices::before { display:none; }
-  .playback, .playback .picker { width:100%; margin:0; }
-  .speed { width:100%; }
+  .playback:has(.skip:not([hidden])) { column-gap:0; }
 }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
 :host([layout=inline]) .root { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; padding:0; box-shadow:none; background:none; color:inherit; font-size:.8125rem; }

@@ -664,7 +664,7 @@ AO Lab dedicates the [AAB text and footnotes](https://github.com/HelloAOLab/bibl
 
 An inline player inside a `<p>` places its notice immediately after that paragraph. Set `--bible-sdk-audio-muted` on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.
 
-`<bible-sdk-passage audio>` separates the recording notice from the text credit below the passage in both layouts. Both players show the full notice, with the recording title above multi-paragraph notices. For a standalone layout, [look up and copy the AO Lab text credit and links](https://bible-sdk.com/docs/audio-player/#audio-credits) or use `renderAttribution(container, passage.attribution)` with the passage from your text provider. Version IDs are provider-specific.
+`<bible-sdk-passage audio>` separates the recording notice from the text credit below the passage in both layouts. Both players show the full notice, with the recording title above multi-paragraph notices. If you display text alongside a standalone player, [reuse the text credit](https://bible-sdk.com/docs/audio-player/#audio-credits) with `renderAttribution(container, passage.attribution)`. Use the passage from your text provider, even when the recording comes from another source.
 
 | Attribute | Default | Purpose |
 | --- | --- | --- |

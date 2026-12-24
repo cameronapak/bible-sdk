@@ -8,6 +8,21 @@ import { defineScripturePassage } from "../src/scripture-passage";
 import { showCode } from "./code";
 
 defineScripturePassage();
+const examples = document.getElementById("audio-examples")!;
+const width = document.querySelector<HTMLInputElement>("#audio-width")!;
+const measurement = document.querySelector<HTMLOutputElement>('output[for="audio-width"]')!;
+function resizeExamples() {
+  examples.style.width = width.value === width.max ? "100%" : `${width.value}px`;
+  measurement.value = `${width.value}px`;
+}
+width.oninput = resizeExamples;
+new ResizeObserver(([entry]) => {
+  const full = !width.max || width.value === width.max;
+  width.max = String(Math.round(entry.contentRect.width));
+  if (full) width.value = width.max;
+  resizeExamples();
+}).observe(examples.parentElement!);
+
 const form = document.querySelector<HTMLFormElement>("#audio-settings")!;
 const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
 const preview = document.getElementById("audio-preview")!;
