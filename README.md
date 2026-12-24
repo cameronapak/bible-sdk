@@ -259,55 +259,31 @@ All five adapters read verses, whole chapters and ranges within or across chapte
 
 ### Play an audio Bible
 
-[Listen to John 3](https://bible-sdk.com/docs/audio/): choose **Load John 3**, then **Play**. The Berean Standard Bible (`BSB`) on AO Lab’s Free Use Bible API needs no key. Bible SDK finds recordings and returns playback details. Your app supplies the player and shows the recording credit alongside the translation attribution.
-
-Audio requires Bible SDK **0.18.0 or later**. Install it in your browser app, then run the JavaScript in a bundled module after the page body loads.
+Call `listRecordings` to find narrators, then pass a `recordingId` to `getAudio`. Try John 3 in the Berean Standard Bible (`BSB`) with Bible SDK **0.18.0 or later**. No browser or API key required.
 
 ```sh
 npm install @faith-tools/bible-sdk
 ```
 
-Check `client.capabilities.audio` before offering audio. YouVersion needs a public app key and permission for browser use. API.Bible needs licensed delivery and a private key on your server. The fetch.bible and bible-api.com adapters don’t support audio. Check recording rights separately, including streaming and offline use.
-
-Use the same provider and version ID as the text. `listRecordings` finds matching recordings, then `getAudio` checks the selected recording for this chapter. This example takes the first match. Choose **Load John 3**, then press **Play**.
-
 ```js
-import { createScriptureClient, ScriptureError } from "@faith-tools/bible-sdk/data";
+import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
 const ref = { versionId: "BSB", passageId: "JHN.3" };
-const listen = document.createElement("button");
-listen.textContent = "Load John 3";
-document.body.append(listen);
 
-listen.onclick = async () => {
-  listen.disabled = true;
-  try {
-    const [reader] = await client.listRecordings(ref);
-    if (!reader) return listen.replaceWith("No recording for John 3.");
-    const { delivery, scope, copyright } = await client.getAudio({
-      ...ref, recordingId: reader.recordingId,
-    });
-    const player = new Audio();
-    const mime = { mp3: "audio/mpeg", hls: "application/vnd.apple.mpegurl" };
-    const source = delivery.kind === "stream" && scope.kind === "chapter"
-      && delivery.sources.find(s => player.canPlayType(mime[s.format]));
-    if (!source) return listen.replaceWith("No supported chapter stream.");
-    player.controls = true;
-    player.preload = "none";
-    player.onerror = () => player.replaceWith("Playback failed. Check your connection and reload.");
-    player.src = source.url;
-    player.setAttribute("aria-label", "Listen to John 3");
-    listen.replaceWith(player, `John 3 · Berean Standard Bible · Free Use Bible API · ${copyright || reader.title}`);
-  } catch (error) {
-    if (error instanceof ScriptureError && error.code === "unavailable") {
-      return listen.replaceWith("Recording unavailable.");
-    }
-    listen.textContent = "Retry loading audio";
-    listen.disabled = false;
-  }
-};
+const recordings = await client.listRecordings(ref);
+console.log(recordings.map(r => r.title)); // ["david", "hays", "souer"]
+
+const [first] = recordings;
+if (first) {
+  const audio = await client.getAudio({ ...ref, recordingId: first.recordingId });
+  console.log({ scope: audio.scope, delivery: audio.delivery });
+}
 ```
+
+`scope` says what plays (here, the chapter `JHN.3`). `delivery` says how to get it (here, an MP3 stream in `delivery.sources`). Your app supplies the player. [Listen to John 3 and copy the browser demo](https://bible-sdk.com/docs/audio/#audio-player).
+
+Check `client.capabilities.audio` before offering audio. YouVersion needs a public app key and permission for browser use. API.Bible needs licensed delivery and a private key on your server. The fetch.bible and bible-api.com adapters don’t support audio. Check recording rights separately, including streaming and offline use.
 
 **A verse request can return a whole chapter.** For `JHN.3.16`, the Free Use Bible API currently returns the full chapter in `BSB` and a timed clip in the Accessible Ancients Bible (`AAB`) with the `david` recording. [Copy the plain HTML example](https://bible-sdk.com/docs/audio/#audio-passage) to choose narrators and play the right span, or check the [audio API reference](https://bible-sdk.com/docs/data-reference/#audio-data).
 

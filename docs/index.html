@@ -196,24 +196,56 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
 
       <section class="stack" id="audio">
         <h2>Audio Bibles</h2>
-        <p>Listen to John 3 in the Berean Standard Bible without an API key. Choose <strong>Load John 3</strong>, then press <strong>Play</strong> in the browser’s audio controls.</p>
+        <p>Call <code>listRecordings</code> to find narrators, then <code>getAudio</code> to get the recording’s playback details. Your app decides when and how to play it.</p>
+        <p><a href="#audio-player">Listen to John 3</a> in the Berean Standard Bible (<code>BSB</code>), or run this example with Bible SDK 0.18.0 or later. The Free Use Bible API needs no key.</p>
+        <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
+          <textarea readonly>npm install @faith-tools/bible-sdk</textarea>
+        </sensible-code>
+        <sensible-code id="audio-api" language="js" data-wrap="true">
+          <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const ref = { versionId: "BSB", passageId: "JHN.3" };
+
+const recordings = await client.listRecordings(ref);
+console.log(recordings.map(r => r.title)); // ["david", "hays", "souer"]
+
+const [first] = recordings;
+if (first) {
+  const audio = await client.getAudio({ ...ref, recordingId: first.recordingId });
+  console.log({ scope: audio.scope, delivery: audio.delivery });
+}</textarea>
+        </sensible-code>
+        <p>Here’s what the first recording returns. <code>scope</code> tells you what you can play. <code>delivery</code> tells you how to get it.</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{
+  "scope": { "kind": "chapter", "passageId": "JHN.3" },
+  "delivery": {
+    "kind": "stream",
+    "sources": [{
+      "format": "mp3",
+      "url": "https://audio.bible.helloao.org/api/BSB/JHN/3/audio/david.mp3"
+    }]
+  }
+}</textarea>
+        </sensible-code>
+        <p>Use a supported source’s <code>url</code> in your player. Always get it from the response. An empty list means no match, and a listed recording can still lack this chapter (<code>unavailable</code>).</p>
+        <p><a href="#audio-data">Audio API reference</a> · <a href="#audio-providers">Compare providers</a> · <a href="#audio-passage">Choose a narrator or play a verse</a></p>
+        <h2 id="audio-player">Play the stream in a browser</h2>
+        <p>Choose <strong>Load John 3</strong>, then <strong>Play</strong>. This demo passes the MP3 URL to the browser’s built-in player.</p>
         <div class="demo stack" id="audio-demo">
           <strong>John 3 · Berean Standard Bible · Free Use Bible API</strong>
           <button type="button" id="load-audio">Load John 3</button>
           <audio id="chapter-audio" controls preload="none" hidden aria-label="John 3, Berean Standard Bible"></audio>
           <output id="recording-credit">No audio loaded</output>
         </div>
-        <p>Bible SDK finds recordings and returns playback details. Your app provides the player. Loading a passage never starts audio.</p>
-        <p><a href="#audio-providers">Compare providers</a> · <a href="#audio-passage">Choose a narrator or play a verse</a> · <a href="#audio-data">Audio API reference</a></p>
-        <h2>Play a chapter in your app</h2>
-        <p>Audio requires Bible SDK <strong>0.18.0 or later</strong>. Install or update the package in your browser app.</p>
-        <sensible-code language="sh" data-toolbar="copy" data-wrap="true">
-          <textarea readonly>npm install @faith-tools/bible-sdk</textarea>
-        </sensible-code>
+        <details><summary>Copy the browser demo with playback controls and error handling</summary>
+        <div class="stack">
         <p>In a project with a bundler like Vite, put this HTML in <code>index.html</code> and the JavaScript below in <code>main.js</code>. For plain HTML, <a href="#audio-passage">use the script tag example</a>.</p>
         <div id="audio-markup"></div>
-        <p><code>listRecordings</code> returns narrators for this selection. This example takes the first one and passes its <code>recordingId</code> to <code>getAudio</code>. An empty list means no match. Even a listed recording can lack this chapter (<code>unavailable</code>). Keep the text visible in either case.</p>
         <div id="audio-code"></div>
+        </div>
+        </details>
         <h2 id="audio-providers">Which providers have audio?</h2>
         <p>Use the same provider and version ID as your text. <code>client.capabilities.audio</code> tells you whether you can look for recordings. Call <code>listRecordings</code> for each translation and chapter you offer.</p>
         <ul class="stack">
@@ -317,8 +349,8 @@ voices.onchange = async () => {
 &lt;/script>
 &lt;script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
-        </details>
         <p>This example loads the narrator list when the text appears. If your app changes passages, call <code>reset()</code> and disable the selector before changing the passage or version. The revision check ignores older responses. The browser’s <code>timeupdate</code> event stops playback approximately at the clip boundary, not with sample accuracy.</p>
+        </details>
         <h2 id="audio-server">Deliver API.Bible recordings from your server</h2>
         <p>When <code>delivery.kind</code> is <code>server</code>, check <code>delivery.expiresAt</code> against <code>Date.now()</code> before acquisition. Never forward <code>delivery.resourceUrl()</code> to the browser or stream it directly.</p>
         <p>Confirm delivery and reporting requirements with <a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a>. Your app must fetch the media and use <code>audio.reporting</code> for any required reports to <a href="https://care.api.bible/article/417-understanding-fums">FUMS, API.Bible’s usage tracker</a>. The SDK does neither automatically.</p>
