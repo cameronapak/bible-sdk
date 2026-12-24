@@ -247,6 +247,32 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
 }
 #load-audio, #chapter-audio { width: min(100%, 24rem); height: 54px; }
 #recording-credit { color: var(--sub); font-size: 0.875rem; }
+#audio-providers [hidden] { display: none; }
+.audio-options { display: grid; gap: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.audio-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: .25rem;
+  padding: .875rem;
+  height: auto;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  white-space: normal;
+  text-align: left;
+}
+.audio-options small { font-size: .8125rem; font-weight: 400; color: var(--sub); }
+.audio-options button:hover, .audio-options button[aria-pressed=true] { background: var(--muted); border-color: currentColor; }
+.audio-options button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
+.audio-actions { display: flex; gap: .75rem; }
+.audio-actions button { min-height: 44px; }
+@media (width < 46rem) {
+  .audio-options { grid-template-columns: 1fr; }
+  .audio-options button { flex-direction: row; justify-content: space-between; align-items: center; padding: .75rem; min-height: 44px; }
+  .audio-options small { text-align: right; }
+  #audio-providers .segmented button { padding-inline: .5rem; }
+}
 #custom-passage {
   --scripture-muted: var(--muted-foreground);
   min-height: 17rem;
