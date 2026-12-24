@@ -653,7 +653,7 @@ Both elements expose the same audio parts: `player`, `toggle`, `progress`, `titl
 | `layout` | `block` | Use `inline` for a play button and reference without the timeline or speed controls. |
 | `skip-buttons` | Off | Add 15-second jumps to the block player. |
 | `recording-id` | First recording | Fix a voice or set the picker’s initial choice. |
-| `narrator-picker` | Off | Let readers switch recordings. Changing voices stops playback. |
+| `narrator-picker` | Off | Show a headphones menu beside the passage name. Changing voices stops playback. |
 | `show-narrator`, `narrator-name` | Off | Without a picker, show the recording title or supply an exact name. Capitalization is preserved. |
 | `theme` | Inherited | `light`, `dark` or `auto`. Embedded players use the passage theme. |
 

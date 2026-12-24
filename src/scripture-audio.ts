@@ -20,7 +20,12 @@ const SKIP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
   <path d="M8 10.9997C8.528 10.5797 9.008 9.8871 9.308 10.0157C9.608 10.1442 9.512 10.5677 9.512 11.2277C9.512 11.8877 9.512 14.6804 9.512 16.0037M16 10H13.3595C13.1212 10 12.916 10.1682 12.8692 10.4019L12.504 12.504C13.14 12.24 13.4607 12.1429 14.1766 12.1429C15.2126 12.1429 16.104 12.78 16.002 14.1C16.02 15.66 14.76 16.02 14.1766 16C13.5931 15.98 12.66 16.2 12.5 15"/>
 </svg>`;
 
-// Hugeicons Free: ArrowDown01. Keep the native select underneath for keyboard and touch input.
+// Hugeicons Free: Headphones and ArrowDown01.
+const HEADPHONES = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M20.0849 17C20.5849 15.5 21 13.4368 21 12C21 7.02944 16.9706 3 12 3C7.02944 3 3 7.02944 3 12C3 13.4368 3.41512 15.5 3.91512 17"/>
+  <path d="M8.97651 19.6043L7.23857 14.6127C7.05341 14.1466 6.4617 13.9131 5.97493 14.0297C4.46441 14.5333 3.6462 16.1718 4.14742 17.6895L4.58543 19.0158C5.08664 20.5334 6.71747 21.3555 8.22799 20.8519C8.68896 20.6556 9.10449 20.0897 8.97651 19.6043Z"/>
+  <path d="M15.0235 19.6043L16.7614 14.6127C16.9466 14.1466 17.5383 13.9131 18.0251 14.0297C19.5356 14.5333 20.3538 16.1718 19.8526 17.6895L19.4146 19.0158C18.9134 20.5334 17.2825 21.3555 15.772 20.8519C15.311 20.6556 14.8955 20.0897 15.0235 19.6043Z"/>
+</svg>`;
 const CHEVRON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9"/></svg>`;
 
 const styles = `
@@ -49,19 +54,17 @@ const styles = `
 }
 @supports (color:contrast-color(red)) { .root { --glyph:contrast-color(var(--face)); } }
 @media (max-resolution:1dppx) { .root { --stroke-width:1px; } }
-.top, .seek, .controls, button { display:flex; align-items:center; gap:.5rem; min-width:0; }
+.top, .seek, .identity, button { display:flex; align-items:center; gap:.5rem; min-width:0; }
 .top { flex-wrap:wrap; }
-/* Keep controls together beside the title, then spread them across their own row when wrapped. */
-.controls { flex:auto; flex-wrap:wrap; gap:.25rem; max-width:100%; }
+.identity { max-width:100%; }
 button, select { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
 button:disabled, input:disabled, select:disabled { cursor:default; }
 .picker:has(select:disabled), .seek:has(input:disabled), .toggle:disabled:not(.loading) svg { opacity:.5; }
 [role=status] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+button:focus-visible, select:focus-visible, input:focus-visible, .voices:has(:focus-visible) { outline:2px solid var(--accent); outline-offset:3px; }
 button:enabled:active svg { transform:scale(.96); }
 button { border-radius:2rem; }
-.toggle { flex:999 1 8rem; gap:.65rem; text-align:start; font-weight:600; }
-.toggle:has(#narrator:not(:empty)) { flex-basis:14rem; }
+.toggle { gap:.65rem; text-align:start; font-weight:600; }
 .toggle > span { min-width:0; }
 svg { flex:none; width:var(--button-size,2.75rem); height:auto; color:var(--accent); }
 .progress { transform:rotate(-90deg); transform-origin:center; }
@@ -75,21 +78,23 @@ svg { flex:none; width:var(--button-size,2.75rem); height:auto; color:var(--acce
 .badge, select, .skip { font-size:.78rem; font-weight:500; padding:.25rem .4rem; border-radius:2rem; }
 .badge { font-size:.7rem; padding:.1rem .42rem; display:inline-block; color:var(--sub); background:color-mix(in srgb,var(--ink) 7%,transparent); }
 @media (hover:hover) { .skip:enabled:hover { background:color-mix(in srgb,var(--ink) 7%,transparent); } }
-.picker { position:relative; max-width:100%; }
-.picker:has([hidden]) { display:none; }
-.picker:has(.voice:empty) { visibility:hidden; }
-.controls > .picker { flex:1 1 6rem; min-width:0; max-width:max-content; }
+.picker { position:relative; max-width:100%; border-radius:2rem; background:color-mix(in srgb,var(--ink) 6%,transparent); }
+.voices { flex:none; display:flex; align-items:center; justify-content:center; width:2.5rem; height:2rem; }
+.voices:has([hidden]) { display:none; }
+.voices:has(.voice:empty) { visibility:hidden; }
+.voices svg { width:1.125rem; color:inherit; pointer-events:none; }
+.voices svg:last-child { width:.75rem; }
+/* The native menu owns focus and typeahead, but its longest option never sizes the player. */
+.voice { position:absolute; inset:0; width:100%; height:100%; opacity:0; color:CanvasText; background:Canvas; }
 .playback { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:100%; margin-inline-start:auto; }
 .playback .picker { margin-inline-start:.25rem; }
-select { appearance:none; line-height:normal; padding-inline:calc(.625rem + 1px) calc(1.625rem + 1px); box-shadow:var(--stroke); background:var(--sheet); max-width:100%; min-height:2rem; }
-.voice { width:100%; min-width:4.5rem; max-width:9rem; text-overflow:ellipsis; }
-.speed { text-align:center; font-variant-numeric:tabular-nums; }
-.picker svg { position:absolute; inset-inline-end:.5rem; top:50%; transform:translateY(-50%); width:1rem; color:inherit; pointer-events:none; }
+.speed { appearance:none; line-height:normal; padding-inline:calc(.625rem + 1px) calc(1.625rem + 1px); max-width:100%; min-height:1.875rem; text-align:center; font-variant-numeric:tabular-nums; }
+.speed + svg { position:absolute; inset-inline-end:.5rem; top:50%; transform:translateY(-50%); width:1rem; color:inherit; pointer-events:none; }
 @media (forced-colors:active) {
-  :host(:not([layout=inline])) .root, select { outline:1px solid CanvasText; }
-  :is(button, select, input):focus-visible { outline-color:Highlight; }
-  select { appearance:auto; padding-inline:.5rem; }
-  .picker svg { display:none; }
+  :host(:not([layout=inline])) .root, .picker { outline:1px solid CanvasText; }
+  :is(button, select, input):focus-visible, .voices:has(:focus-visible) { outline-color:Highlight; }
+  .speed { appearance:auto; padding-inline:.5rem; }
+  .speed + svg { display:none; }
   .seek input { forced-color-adjust:none; --track:GrayText; --accent:CanvasText; }
   .toggle svg { --track:GrayText; --accent:CanvasText; --face:ButtonText; --bible-sdk-audio-glyph:ButtonFace; }
 }
@@ -109,12 +114,14 @@ input::-moz-range-track { height:4px; border-radius:4px; background:var(--track)
 input::-moz-range-progress { height:4px; background:var(--accent); }
 input::-moz-range-thumb { background:var(--accent); border:0; }
 :host(:not([layout=inline])) .root { container:audio / inline-size; }
+@container audio (width < 21rem) {
+  .playback:has(.skip:not([hidden])) { width:100%; justify-content:center; gap:.5rem; }
+}
 @container audio (width < 10rem) {
   .toggle { justify-content:center; gap:.375rem; font-size:.875rem; }
   .toggle svg { width:var(--button-size,2.25rem); }
-  .controls, .playback { justify-content:center; gap:.5rem; }
+  .identity { width:100%; flex-wrap:wrap; justify-content:center; }
   .playback, .playback .picker { width:100%; margin:0; }
-  .controls > .picker, .voice { max-width:100%; min-width:0; }
   .speed { width:100%; }
 }
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
@@ -129,7 +136,10 @@ input::-moz-range-thumb { background:var(--accent); border:0; }
 :host([layout=inline]) .badge { font-size:inherit; padding:0; background:none; }
 :host([layout=inline]) .badge::before { content:"· "; }
 :host([layout=inline]) .seek, :host([layout=inline]) .playback { display:none; }
-:host([layout=inline]:not([narrator-picker])) .controls { display:none; }
+:host([layout=inline]) .identity:has(.voice:not([hidden])) { gap:.3125rem; padding:var(--padding,.25rem .1875rem .25rem .25rem); box-sizing:border-box; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); box-shadow:var(--stroke); }
+:host([layout=inline]) .identity:has(.voice:not([hidden])) .toggle { background:none; padding:0; gap:.375rem; }
+:host([layout=inline]) .voices { width:2.25rem; height:1.625rem; background:transparent; }
+@media (hover:hover) { :host .voices:hover { background:color-mix(in srgb,var(--ink) 12%,transparent); } }
 `;
 
 function reference(id: string) {
@@ -167,22 +177,22 @@ export class ScriptureAudio extends LocalizedElement {
     super();
     this.shadow.innerHTML = `<style>${styles}</style><div class="root" part="player">
       <div class="top">
-        <button type="button" class="toggle" part="toggle" disabled>
-          <svg viewBox="0 0 44 44" aria-hidden="true">
-            <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
-            <circle class="progress" part="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
-            <circle cx="22" cy="22" r="18" fill="var(--face)"/>
-            <path fill="var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))"/>
-          </svg>
-          <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small id="narrator" part="narrator"></small></span>
-        </button>
-        <div class="controls">
-          <span class="picker"><select class="voice" part="voice"></select>${CHEVRON}</span>
-          <div class="playback">
-            <button type="button" class="skip" part="backward">${SKIP}</button>
-            <button type="button" class="skip forward" part="forward">${SKIP}</button>
-            <span class="picker" dir="ltr"><select class="speed" part="speed">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>${CHEVRON}</span>
-          </div>
+        <div class="identity">
+          <button type="button" class="toggle" part="toggle" disabled>
+            <svg viewBox="0 0 44 44" aria-hidden="true">
+              <circle cx="22" cy="22" r="21" fill="none" stroke="var(--track)" stroke-width="1.5"/>
+              <circle class="progress" part="progress" cx="22" cy="22" r="21" fill="none" stroke="currentColor" stroke-width="1.5" pathLength="100"/>
+              <circle cx="22" cy="22" r="18" fill="var(--face)"/>
+              <path fill="var(--bible-sdk-audio-glyph,var(--scripture-audio-glyph,var(--glyph)))"/>
+            </svg>
+            <span><span class="name" part="title"></span> <span class="badge" part="badge"></span><small id="narrator" part="narrator"></small></span>
+          </button>
+          <span class="picker voices" part="voice">${HEADPHONES}<select class="voice"></select>${CHEVRON}</span>
+        </div>
+        <div class="playback">
+          <button type="button" class="skip" part="backward">${SKIP}</button>
+          <button type="button" class="skip forward" part="forward">${SKIP}</button>
+          <span class="picker" dir="ltr"><select class="speed" part="speed">${[.5,.75,1,1.25,1.5,1.75,2].map(rate => `<option value="${rate}">${rate}×</option>`).join("")}</select>${CHEVRON}</span>
         </div>
       </div>
       <div class="seek" part="timeline"><span></span><input part="seek" type="range" min="0" step="0.1"><span></span></div>
@@ -395,6 +405,8 @@ export class ScriptureAudio extends LocalizedElement {
     badge.textContent = whole ? m["audio.whole"] : "";
     this.voice.hidden = !this.hasAttribute("narrator-picker") || (!this.voice.options.length && this.state !== "loading");
     this.voice.setAttribute("aria-label", m["audio.narrator"]);
+    const narrator = this.voice.selectedOptions[0]?.textContent;
+    this.voice.title = narrator ? `${m["audio.narrator"]}: ${narrator}` : m["audio.narrator"];
     const label = this.getAttribute("narrator-name");
     this.toggle.querySelector("small")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
     this.shadow.querySelector(".credit")!.textContent = audio?.copyright ?? "";

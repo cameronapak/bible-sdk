@@ -171,11 +171,14 @@ it("shares playback across elements and keeps seeking and replay relative to the
   expect(media.paused).toBe(true);
   expect(media.currentTime).toBe(12.5);
   const picker = clip.querySelector("select")!;
+  expect(picker.ariaLabel).toBe("Narrator");
+  expect(picker.title).toBe("Narrator: voice a");
   expect(picker.options[1].textContent).toBe("voice b");
   const changed = nextEvent(standalone, "scripture-audio-load");
   picker.value = "b";
   picker.dispatchEvent(new Event("change"));
   await changed;
+  expect(picker.title).toBe("Narrator: voice b");
   expect(clip.querySelector("button")!.ariaLabel).toBe("Play John 3, Whole chapter");
   expect(playing.size).toBe(0);
 });
