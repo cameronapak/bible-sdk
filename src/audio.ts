@@ -34,6 +34,7 @@ const playback = Schema.Struct({
   reportingHandled: Schema.optional(Schema.Boolean),
 });
 type Resource = {
+  /** Covers every byte of the delivered chapter or section. Timings only guide playback. */
   playback?: typeof playback.Type;
   delivery: Delivery; timings: readonly AudioCue[]; durationMs?: number; section?: Section; copyright?: string;
   reporting?: ScripturePassage["reporting"];
@@ -193,7 +194,7 @@ function streamUsage(resource: StreamingRequest, audio: Resource, now: number): 
   });
   if (audio.delivery.kind !== "stream") return blocked("conditional", "Keep acquisition links on the server. Provide a licensed stream through your app.");
   const grant = audio.playback;
-  if (grant?.status === "prohibited") return blocked("prohibited", "The provider excludes streaming. Choose a different recording.");
+  if (grant?.status === "prohibited") return blocked("prohibited", "The provider excludes this stream. For excerpt-only rights, supply a licensed section stream containing only the excerpt.");
   if (grant?.status === "conflicting") return blocked("conflicting", "Resolve the conflicting streaming terms with the provider and publisher.");
   if (grant?.status !== "allowed" || !Schema.is(playback)(grant)) return blocked("unknown", "The provider did not confirm streaming access. Check the provider integration or choose another recording.");
   const { copyrightUrl, expiresAt, withdrawal, recordingTitle } = grant;

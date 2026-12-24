@@ -623,9 +623,12 @@ export class ScriptureAudio extends LocalizedElement {
     const audio = this.recording;
     const scope = audio?.scope;
     const whole = scope?.kind === "chapter" && scope.passageId !== audio?.requestedPassageId;
-    const requested = audio && (whole || scope?.kind === "section")
+    const section = scope?.kind === "section" ? scope : undefined;
+    const single = section && section.firstVerseId === section.lastVerseId;
+    const requested = audio && (whole || (section && (!single || section.firstVerseId !== audio.requestedPassageId)))
       ? m["audio.requested"].replace("{reference}", () => reference(audio.requestedPassageId)) : "";
-    const name = scope?.kind === "section" ? `${reference(scope.firstVerseId)}–${reference(scope.lastVerseId)}`
+    const name = single ? reference(section.firstVerseId)
+      : scope?.kind === "section" ? `${reference(scope.firstVerseId)}–${reference(scope.lastVerseId)}`
       : scope ? reference(scope.passageId) : reference(this.getAttribute("passage-id") ?? "");
     const media = this.media;
     const playing = media?.paused === false;

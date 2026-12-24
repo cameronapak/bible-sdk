@@ -100,6 +100,33 @@ function fixtureProvider(getAudio: NonNullable<BibleProvider["audio"]>["getAudio
   };
 }
 
+it("loads only the authorized verse stream, never a prohibited chapter with matching cues", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const assigned = vi.spyOn(HTMLMediaElement.prototype, "src", "set");
+  const player = document.createElement("bible-sdk-audio");
+  player.setAttribute("passage-id", "JHN.3.16");
+  player.bibleProvider = fixtureProvider(async () => ({ ...chapter, playback: { status: "prohibited" } }));
+  player.addEventListener("scripture-audio-blocked", event => event.preventDefault());
+  const blocked = nextEvent(player, "scripture-audio-blocked");
+  document.body.append(player);
+  expect((await blocked).detail).toMatchObject({ canPlay: false, chapterId: "JHN.3" });
+  expect(assigned).not.toHaveBeenCalled();
+
+  const ready = nextEvent(player, "scripture-audio-load");
+  const section = { id: "excerpt", firstVerseId: "JHN.3.16", lastVerseId: "JHN.3.16" };
+  player.bibleProvider = fixtureProvider(async () => ({
+    ...chapter, playback: { status: "allowed" }, scope: { kind: "section", ...section },
+    delivery: { kind: "stream", sources: [{ format: "mp3", url: "https://example.org/verse.mp3" }] },
+    copyright: "℗ Verse Studio", hasTimings: false, timings: [],
+  }));
+  expect((await ready).detail.usage).toMatchObject({ canPlay: true, section });
+  expect(assigned).toHaveBeenCalledExactlyOnceWith("https://example.org/verse.mp3");
+  expect(player.shadowRoot!.querySelector("button")!.ariaLabel).toBe("Play John 3:16");
+  expect(player.shadowRoot!.querySelector(".credit")!.textContent).toBe("℗ Verse Studio");
+});
+
 it("reconnects one player and ignores withdrawal of the previous recording", async () => {
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});

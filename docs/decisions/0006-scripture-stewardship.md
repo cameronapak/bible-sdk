@@ -29,3 +29,5 @@ The player checks before loading media, including metadata. [AO Lab’s catalog 
 ## The provider authorizes the delivery
 
 Resolve access with the recording, never through a second player setting. The adapter applies any narrower app restrictions to the actual chapter or section and returns the decision with that delivery. The shared runtime checks expiry, withdrawal and required credits and reporting. Both players and data clients use the same result. A separate inspection cannot authorize a later request. Unknown access keeps media unloaded without removing Scripture text or preventing recording discovery.
+
+Verse timings guide navigation. Browser audio can continue while JavaScript stalls, so a timer cannot enforce a license boundary. The provider must authorize the entire delivered stream. If permission covers only an excerpt, use a provider-authorized section stream that physically contains only that excerpt. Otherwise withhold playback. Permission to stream does not imply permission to edit or redistribute a recording.

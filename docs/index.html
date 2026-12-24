@@ -309,6 +309,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
           </div>
           <div class="stack">
             <h3 id="audio-play">3. Play and credit the recording</h3>
+            <p>Before you load a stream, check <code>audio.usage.canPlay</code> on the same response. If it’s false, leave the audio unloaded. <a href="/docs/audio-player/#audio-permissions">The built-in player</a> checks access for you.</p>
             <p>Label the player with the chapter, section or clip in <code>scope</code>. Display the full <code>audio.copyright</code> as text beside the player and keep the <a href="#attribution">translation attribution and links</a> with the passage. Use the notice from each response, never the example above.</p>
             <p>The examples print <code>null</code> for a missing notice. That doesn’t grant permission. Confirm the required credit and rights for streaming, downloads or offline use with the rights holder before publishing.</p>
             <div data-provider="ao" class="stack">
@@ -346,9 +347,9 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <p><strong>A verse request can return a whole chapter.</strong> If the recording includes start and end times for the verse, your player can play just that part of the recording (a clip). Otherwise, label the player with the chapter or section that <code>scope</code> identifies.</p>
         <p>Compare John 3:16 in two translations. Narrators and verse timings can change. Use the label from the current recording to decide what to play.</p>
         <ol class="stack">
-          <li>Save the example as <code>index.html</code> and open it in a browser.</li>
+          <li>Save the example as <code>index.html</code> beside <code>dist/bible-sdk.js</code> from a Bible SDK build that includes the audio player. Open the HTML file in a browser.</li>
           <li>Under <strong>Narrator</strong>, choose <code>david</code> if available or another reader for the Accessible Ancients Bible (<code>AAB</code>).</li>
-          <li>Select <strong>Play</strong>. <code>Clip JHN.3.16</code> plays just the verse. <code>Chapter JHN.3</code> plays the whole chapter.</li>
+          <li>Select <strong>Play</strong>. <code>Clip JHN.3.16</code> uses verse timings within the recording. <code>Chapter JHN.3</code> plays the whole chapter.</li>
           <li>Change <code>bible-version-id</code> to <code>BSB</code> in the file. Save it, reload the page and compare the label for the same narrator if available.</li>
         </ol>
         <details><summary>Copy a complete HTML page with a narrator picker</summary>
@@ -399,8 +400,9 @@ voices.onchange = async () => {
   if (!voices.value) return;
   const request = revision;
   try {
-    const { scope, delivery, copyright } = await passage.audio.getAudio(voices.value);
+    const { scope, delivery, copyright, title, usage } = await passage.audio.getAudio(voices.value);
     if (request !== revision) return;
+    if (!usage?.canPlay) return info.textContent = "Recording unavailable.";
     const source = delivery.kind === "stream" && delivery.sources.find(s => s.format === "mp3");
     if (!source) return info.textContent = "No MP3 available.";
     const track = new Audio();
@@ -411,7 +413,14 @@ voices.onchange = async () => {
     const label = scope.kind === "section"
       ? `Section ${scope.firstVerseId} to ${scope.lastVerseId}`
       : `${clip ? "Clip" : "Chapter"} ${scope.passageId}`;
-    info.textContent = copyright ? `${label} · ${copyright}` : label;
+    const credit = copyright?.trim() ? copyright : `${usage.recordingTitle} · ${title} · Free Use Bible API`;
+    info.textContent = `${label} · ${credit}`;
+    if (usage.copyrightUrl) {
+      const link = document.createElement("a");
+      link.href = usage.copyrightUrl;
+      link.textContent = "Recording terms";
+      info.append(" · ", link);
+    }
     if (clip) {
       track.currentTime = scope.startMs / 1000;
       track.ontimeupdate = () => {
@@ -440,9 +449,9 @@ voices.onchange = async () => {
   }
 };
 &lt;/script>
-&lt;script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.18.0/dist/bible-sdk.js">&lt;/script></textarea>
+&lt;script src="./bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
-        <p>To try a different chapter or range, set <code>passage-id</code> to <code>ROM.8</code> or <code>JHN.3.16-18</code>. The example uses the browser’s <code>timeupdate</code> event, so playback can stop slightly after the clip ends.</p>
+        <p>To try a different chapter or range, set <code>passage-id</code> to <code>ROM.8</code> or <code>JHN.3.16-18</code>. A busy browser can delay <code>timeupdate</code> and play past the end of the verse. Use this example only with permission to stream the entire recording.</p>
         <p>Before your app changes the passage or translation, call <code>reset()</code> and disable the narrator list. The example checks <code>revision</code> to ignore older responses.</p>
         </details>
         <p>When you use <code>&lt;bible-sdk-passage&gt;</code>, read <code>passage.audio</code> after each <code>scripture-load</code> event. The property is <code>undefined</code> if the passage spans chapters, the provider doesn’t support audio or the displayed translation differs from the one you requested.</p>
@@ -1429,6 +1438,7 @@ console.log(daily.passage.attribution.text);</textarea>
               <li><code>scope.kind === "section"</code>: a range the provider defines with <code>id</code>, <code>firstVerseId</code> and <code>lastVerseId</code>. The optional <code>audio.section</code> describes that range even when you play a clip.</li>
               <li><code>scope.kind === "clip"</code>: the requested verse or range within the recording. Start at <code>scope.startMs</code> and stop at <code>scope.endMs</code> (exclusive). If <code>endMs</code> is <code>null</code>, play to the end of the recording. For HTML audio, divide milliseconds by 1,000 to get seconds.</li>
               <li><code>timings</code>: validated <code>AudioCue</code> entries with <code>passageId</code>, <code>startMs</code> and <code>endMs</code> for highlighting. Here <code>hasTimings</code> means the list contains cues, even if they miss the requested verse. Without usable bounds, expect a chapter or section. <code>durationMs</code> is optional.</li>
+              <li><code>usage.canPlay</code>: check that the provider authorizes the entire stream before loading it. Timings alone never grant access.</li>
               <li><code>delivery.kind === "stream"</code>: choose a supported <code>format</code> (<code>mp3</code> or <code>hls</code>) from <code>delivery.sources</code> and play its <code>url</code> unchanged. For <code>server</code>, keep acquisition details private and preserve optional <code>reporting</code> for <a href="#audio-server">licensed delivery</a>.</li>
             </ul>
             <p>Handle <code>unsupported</code> for providers without audio or cross-chapter requests, <code>invalid_reference</code> for malformed IDs and <code>unavailable</code> for a missing recording or chapter. Keep the text visible. See <a href="#request-policy">errors and retries</a> for access, network and response failures.</p>
@@ -1959,6 +1969,7 @@ scripture-card {
         <p>If the inline player is inside a paragraph, the credit follows the paragraph. Give the paragraph’s parent a class such as <code>reading</code> and use <code>.reading &gt; [part="audio-credit"]</code> instead of <code>::part(audio-credit)</code>.</p>
         <h2 id="audio-permissions">Check streaming access</h2>
         <p>Both players check the provider’s permission before loading audio. If the provider can’t confirm access, the player leaves the audio unloaded. Readers can still read the passage.</p>
+        <p>Verse timings tell the player where to start and stop. A busy browser can stop late, so the provider must authorize the entire stream.</p>
         <ul class="stack">
           <li><strong>AO Lab:</strong> No extra configuration is required for the hosted BSB recordings by david, hays, and souer in available BSB and AAB chapters.</li>
           <li><a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a>: Configure your public app key. If the official API lists the recording for your app and returns a playable chapter, you don’t need to declare permission again. Your content licenses still apply. This check doesn’t cover custom hosts.</li>
@@ -1975,6 +1986,7 @@ const usage = await client.checkUsage({
 if (!usage.canPlay) console.warn(usage.reason);</textarea></sensible-code>
         <p>If you build your own player, check <code>usage.canPlay</code> on the <code>getAudio()</code> result that contains the stream. Stop playback if access expires or the provider withdraws permission.</p>
         <h3>Connect a custom provider</h3>
+        <p>If your license covers only John 3:16, return an authorized stream containing only that verse. Set <code>scope.kind</code> to <code>section</code> and both <code>firstVerseId</code> and <code>lastVerseId</code> to <code>JHN.3.16</code>. If you only have the chapter stream, withhold it. Changing the label or adding timestamps doesn’t limit the audio a browser can play.</p>
         <ol class="stack">
           <li>Assign your provider to the element’s <code>bibleProvider</code> property. Omit the <code>provider</code> attribute. A conflicting name disables playback.</li>
           <li>In <code>audio.getAudio()</code>, check the app and territory restrictions for the recording and the entire chapter or section.</li>
