@@ -59,7 +59,8 @@
 #data-sdk h1 { font-size: clamp(33px, 4vw, 50px); letter-spacing: -0.055em; }
 .docs-content :is(h1,h2) { font-size: clamp(26px, 3vw, 34px); }
 .docs-content h3 { font-size: 21px; }
-.docs-content section > :not(:first-child):is(h2,h3) { margin-top: 1.5rem; }
+.docs-content > section > h2:not(:first-child) { padding-block-start: 2rem; }
+.docs-content > section > h3:not(:first-child) { padding-block-start: 1rem; }
 .docs-content footer { font-size: 13px; color: var(--sub); }
 .docs-content p { line-height: 1.65; overflow-wrap: anywhere; text-wrap: pretty; }
 .docs-content section > :is(ol,ul).stack { padding-inline-start: 1.4rem; line-height: 1.65; }

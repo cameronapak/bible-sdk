@@ -1868,7 +1868,8 @@ scripture-card {
 
       <section class="stack" id="audio-player">
         <h2>Audio player</h2>
-        <p>Play the chapter, then start the verse below. The chapter pauses and keeps your place. Nothing plays until you press Play. <a href="#audio-customizer">Customize the player</a>.</p>
+        <p>Use <code>&lt;bible-sdk-audio&gt;</code> on its own or inside a paragraph. To show a player with the passage text, add <code>audio</code> to <code>&lt;bible-sdk-passage&gt;</code>.</p>
+        <p>Start John 3, then play John 3:16. The chapter pauses and keeps your place. Drag <strong>Preview width</strong> to try a narrower column or <a href="#audio-customizer">customize the player</a>.</p>
         <div class="demo stack">
           <label for="audio-width">Preview width <input id="audio-width" type="range" min="160"><output for="audio-width"></output></label>
           <div id="audio-examples" class="stack">
@@ -1877,19 +1878,22 @@ scripture-card {
             <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage>
           </div>
         </div>
-        <p>Audio: <a href="https://berean.bible/terms.htm">Berean Standard Bible, public domain</a>. AO Lab supplies the same John 3 recordings for BSB and AAB. <a href="#audio-credits">Check rights for other recordings</a>.</p>
-        <p>Tab to the headphones or playback speed. Press Space or Enter to open the menu, then use the arrow keys and Enter to choose. Escape cancels.</p>
+        <p>To change the narrator or playback speed with a keyboard, press <kbd>Tab</kbd> to focus the headphones or speed menu. Press <kbd>Space</kbd> or <kbd>Enter</kbd> to open it. Use the arrow keys to choose an option, then press <kbd>Enter</kbd> to confirm or <kbd>Esc</kbd> to cancel.</p>
+        <h2>Add a player to your page</h2>
+        <p>Load <code>bible-sdk.js</code> once to register both elements. If you use a bundler instead, import and call <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code>. For audio alone, call <code>defineScriptureAudio()</code> instead.</p>
+        <p>Choose one of the following examples. They use AO Lab’s Free Use Bible API without an API key. The player waits for the reader to start playback.</p>
         <sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-audio passage-id="JHN.3" skip-buttons narrator-picker></bible-sdk-audio>
 
-<bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio>
+<p>Listen to <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio>.</p>
 
 <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage></textarea></sensible-code>
-        <h2 id="audio-fallback">When a verse plays the whole chapter</h2>
-        <p>You asked for John 3:16. AO Lab supplies verse timings for AAB but not for BSB here, so this player starts at the beginning of John 3. The title shows what will play and the line below shows what you requested.</p>
+        <p>AO Lab pairs both the Berean Standard Bible (BSB) and the Accessible Ancients Bible (AAB) with the same <a href="https://berean.bible/terms.htm">public-domain BSB recordings</a> for John 3. Before you change recordings, <a href="#audio-credits">check the recording terms</a>.</p>
+        <h2 id="audio-fallback">Why a verse can play the whole chapter</h2>
+        <p>The player needs verse timings to play a single verse. For John 3:16, AO Lab provides timings for AAB but not for BSB. The BSB player below shows <strong>John 3</strong> and <strong>Whole chapter</strong> before playback. The line below the title identifies the verse you requested.</p>
         <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio>
-        <sensible-code language="html"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio></textarea></sensible-code>
+        <sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio></textarea></sensible-code>
         <h2 id="audio-customizer">Customize the player</h2>
-        <p>Choose a style and preview how the player handles delays and missing recordings. The HTML and CSS below always use live audio.</p>
+        <p>Choose a starting style, then adjust the colors, layout, and controls. Select <strong>Loading</strong> or <strong>Error</strong> to preview a delay or a failed request. Copy the HTML and CSS below the preview. The code always uses live audio.</p>
         <div class="demo stack">
           <div id="audio-states" class="segmented" role="group" aria-label="Preview state">
             <button type="button" value="live" aria-pressed="true">Live</button>
@@ -1941,16 +1945,27 @@ scripture-card {
         <sensible-code language="css"><textarea readonly>bible-sdk-audio, bible-sdk-passage[audio] {
   --bible-sdk-audio-accent: #245ac5;
 }</textarea></sensible-code>
-        <p>For more control, add the same <code>--bible-sdk-audio-</code> prefix to <code>background</code>, <code>color</code>, <code>muted</code>, <code>stroke</code>, <code>track</code>, <code>face</code>, <code>glyph</code>, <code>radius</code>, <code>padding</code>, <code>font-family</code> or <code>button-size</code>. Use a transparent stroke to remove borders. Set the glyph color explicitly for older browsers that can’t pick a contrasting color.</p>
-        <p>Target individual controls with <code>::part()</code>. Both elements expose <code>player</code>, <code>toggle</code>, <code>progress</code>, <code>title</code>, <code>badge</code>, <code>narrator</code>, <code>voice</code>, <code>backward</code>, <code>forward</code>, <code>speed</code>, <code>timeline</code>, <code>seek</code> and <code>audio-credit</code>.</p>
+        <p>To change other styles, add the <code>--bible-sdk-audio-</code> prefix to the following names:</p>
+        <ul class="stack">
+          <li>Text and background: <code>color</code>, <code>muted</code>, <code>font-family</code>, and <code>background</code>.</li>
+          <li>Shape and spacing: <code>radius</code>, <code>padding</code>, and <code>stroke</code>. Set <code>stroke</code> to <code>transparent</code> to remove the border.</li>
+          <li>Playback controls: <code>button-size</code>, <code>track</code>, <code>face</code>, and <code>glyph</code>. Set <code>glyph</code> to a color that contrasts with the button face for browsers that can’t select one automatically.</li>
+        </ul>
+        <p>To style an individual control, use <code>::part()</code>. For example, make the passage title bold:</p>
         <sensible-code language="css"><textarea readonly>bible-sdk-audio::part(title), bible-sdk-passage::part(title) {
   font-weight: 700;
 }</textarea></sensible-code>
-        <p>When inline players sit inside a paragraph, their credits follow the paragraph. Give the surrounding article a class such as <code>reading</code> and use <code>.reading &gt; [part="audio-credit"]</code> instead of <code>::part(audio-credit)</code>.</p>
-        <h2 id="audio-permissions">The provider handles streaming access</h2>
-        <p>Permission can come from a provider or through it. AO Lab’s hosted BSB readings by david, hays and souer work across available chapters for BSB and AAB. Both players check before loading media. If audio is unavailable, the passage stays readable.</p>
-        <p>For <a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a>, configure your public app key as usual. When the official API lists the recording for your app and returns a playable chapter, you don’t need to declare permission again. Your content licenses still apply. Custom hosts don’t inherit this decision.</p>
-        <p>Listen for <code>scripture-audio-blocked</code> on either element. Its <code>detail</code> identifies the recording, chapter, status and next step. Call <code>preventDefault()</code> to handle the warning yourself. That never enables playback.</p>
+        <p>Both elements expose these parts: <code>player</code>, <code>toggle</code>, <code>progress</code>, <code>title</code>, <code>badge</code>, <code>narrator</code>, <code>voice</code>, <code>backward</code>, <code>forward</code>, <code>speed</code>, <code>timeline</code>, <code>seek</code>, and <code>audio-credit</code>.</p>
+        <p>If the inline player is inside a paragraph, the credit follows the paragraph. Give the paragraph’s parent a class such as <code>reading</code> and use <code>.reading &gt; [part="audio-credit"]</code> instead of <code>::part(audio-credit)</code>.</p>
+        <h2 id="audio-permissions">Check streaming access</h2>
+        <p>Both players check the provider’s permission before loading audio. If the provider can’t confirm access, the player leaves the audio unloaded. Readers can still read the passage.</p>
+        <ul class="stack">
+          <li><strong>AO Lab:</strong> No extra configuration is required for the hosted BSB recordings by david, hays, and souer in available BSB and AAB chapters.</li>
+          <li><a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a>: Configure your public app key. If the official API lists the recording for your app and returns a playable chapter, you don’t need to declare permission again. Your content licenses still apply. This check doesn’t cover custom hosts.</li>
+        </ul>
+        <h3>Diagnose blocked playback</h3>
+        <p>Listen for <code>scripture-audio-blocked</code> on either element. Read <code>event.detail</code> for the recording, chapter, status, and next step. Calling <code>event.preventDefault()</code> suppresses the warning without enabling playback.</p>
+        <p>To check a recording without loading a player, call <code>checkUsage()</code>. This optional example logs the reason if the provider blocks playback.</p>
         <sensible-code language="js" data-wrap="true"><textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
@@ -1958,19 +1973,26 @@ const usage = await client.checkUsage({
   use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david",
 });
 if (!usage.canPlay) console.warn(usage.reason);</textarea></sensible-code>
-        <p>This check is optional. If you build your own player, read <code>usage.canPlay</code> on the same <code>getAudio()</code> result as the stream. Honor expiry and withdrawal yourself.</p>
-        <h3>Custom provider integrations</h3>
-        <p>Assign your provider to <code>bibleProvider</code> and omit the <code>provider</code> attribute. A conflicting name disables playback. Enforce app and territory limits in <code>audio.getAudio()</code> for the recording and whole chapter or section. Return <code>playback.status</code> with that delivery: <code>allowed</code>, <code>prohibited</code>, <code>conflicting</code> or <code>unknown</code>. A URL alone never grants playback.</p>
-        <p>Include <code>playback.expiresAt</code> (Unix milliseconds), <code>playback.withdrawal</code> (local AbortSignal), <code>playback.recordingTitle</code> and <code>playback.copyrightUrl</code> when applicable. API.Bible requires a licensed server bridge, publisher notice, HTTPS copyright link, FUMS context and <code>playback.reportingHandled: true</code> after you implement reporting. Never send private keys or acquisition URLs to the browser.</p>
+        <p>If you build your own player, check <code>usage.canPlay</code> on the <code>getAudio()</code> result that contains the stream. Stop playback if access expires or the provider withdraws permission.</p>
+        <h3>Connect a custom provider</h3>
+        <ol class="stack">
+          <li>Assign your provider to the element’s <code>bibleProvider</code> property. Omit the <code>provider</code> attribute. A conflicting name disables playback.</li>
+          <li>In <code>audio.getAudio()</code>, check the app and territory restrictions for the recording and the entire chapter or section.</li>
+          <li>Return <code>playback.status</code> with the recording. Use <code>allowed</code>, <code>prohibited</code>, <code>conflicting</code>, or <code>unknown</code>. A URL alone never grants playback.</li>
+          <li>When applicable, include <code>playback.expiresAt</code> (milliseconds since the Unix epoch), <code>playback.withdrawal</code> (a local <code>AbortSignal</code>), <code>playback.recordingTitle</code>, and <code>playback.copyrightUrl</code>.</li>
+        </ol>
+        <p>For API.Bible, use a <a href="#audio-server">licensed server integration</a>. Never send private keys or acquisition URLs to the browser. Provide the publisher notice, an HTTPS copyright link, and the reporting context for FUMS, API.Bible’s usage tracker. Set <code>playback.reportingHandled</code> to <code>true</code> only after you implement reporting.</p>
         <h2 id="audio-credits">Credit the text and recording</h2>
-        <p>The player keeps the full recording notice visible. If the notice is missing, it credits the recording by title and identifies the source for AO Lab and YouVersion. Neither a copyright notice nor a translation’s <code>getUsage()</code> result grants recording rights.</p>
+        <p>The player displays the full recording notice. If the notice is missing, the player credits the recording by title and names the source for AO Lab and YouVersion. Neither a copyright notice nor a translation’s <code>getUsage()</code> result grants recording rights.</p>
+        <p>Check the requirements for your provider and edition:</p>
         <ul class="stack">
           <li><a href="https://bible.helloao.org/docs/terms.html">AO Lab</a> keeps each resource’s terms. The three John 3 recordings in this demo match the <a href="https://berean.bible/terms.htm">public-domain downloads</a> on OpenBible.com. Attribution is optional for those files.</li>
           <li>AO Lab dedicates the <a href="https://github.com/HelloAOLab/bibles/tree/main/translations/AAB">AAB text and footnotes</a> to the public domain under <a href="https://github.com/HelloAOLab/bibles/blob/main/translations/AAB/LICENSE">CC0</a>. The <a href="https://github.com/HelloAOLab/bible-api/blob/main/packages/helloao-tools/generation/audio-translations.ts">audio catalog</a> pairs AAB with BSB recordings. Credit the two separately.</li>
           <li><a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a> can return a recording notice or no notice. Keep supplied credits and confirm the rights holder’s terms and your <a href="https://platform.youversion.com/terms">platform agreement</a>.</li>
           <li><a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a> requires special audio licensing. For protected recordings, identify the edition on the page and link to the full copyright information. Follow <a href="https://api.bible/terms-and-conditions">Section 7</a> and your agreement for publisher links, plan credits and reporting.</li>
         </ul>
-        <p>Use <code>&lt;bible-sdk-passage audio&gt;</code> to show separate translation and recording credits below the passage. Both players show the full notice, with the recording title above multi-paragraph notices. Changing voices updates only the recording credit.</p>
+        <h3>Where credits appear</h3>
+        <p>Use <code>&lt;bible-sdk-passage audio&gt;</code> to show separate translation and recording credits below the passage. Both players show the recording title above multi-paragraph notices. Changing narrators updates only the recording credit.</p>
         <p>An inline player inside a <code>&lt;p&gt;</code> places its notice immediately after that paragraph. Set <code>--bible-sdk-audio-muted</code> on the paragraph’s parent to style the notice there. Elsewhere, an inline player shows the notice beside the controls when it fits. A standalone block player keeps it below the timeline.</p>
         <p>For a standalone player, read <code>event.detail.copyright</code> on <code>scripture-audio-load</code>. A custom provider can supply it in <code>getAudio()</code>. If it’s missing, check with the recording publisher. The translation license doesn’t grant recording rights.</p>
         <h3>Reuse the passage’s text credit</h3>
@@ -1991,8 +2013,8 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
           <div id="audio-notice"></div>
         </form>
         </details>
-        <h2>Set up the player</h2>
-        <p>The browser script registers both elements. With a bundler, call <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code> for both or <code>defineScriptureAudio()</code> for audio alone. The <code>audio</code> attribute leaves the <code>passage.audio</code> JavaScript getter intact.</p>
+        <h2>Player attributes</h2>
+        <p>Set these attributes on <code>&lt;bible-sdk-audio&gt;</code> or <code>&lt;bible-sdk-passage audio&gt;</code>. You can still use the <code>passage.audio</code> JavaScript getter when the <code>audio</code> attribute is present.</p>
         <div class="table-scroll"><table>
           <thead><tr><th scope="col">Attribute</th><th scope="col">Default</th><th scope="col">Purpose</th></tr></thead>
           <tbody>
@@ -2006,7 +2028,9 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
             <tr><td><code>theme</code></td><td>Inherited</td><td>Set <code>light</code>, <code>dark</code> or <code>auto</code>. Embedded players use the passage theme.</td></tr>
           </tbody>
         </table></div>
-        <p>AO Lab needs no key. Availability depends on the translation, recording and browser’s MP3 or HLS support. Check recording permissions separately. Keep API.Bible acquisition on your server. For authorized streams, listen for <code>scripture-audio-load</code> on either element to read the resolved recording and handle required reporting from <code>event.detail.reporting</code>. The SDK doesn’t send reports.</p>
+        <h3>Handle playback events</h3>
+        <p>Playback depends on the translation, recording, and browser support for MP3 or HTTP Live Streaming (HLS). If the provider blocks access, <a href="#audio-permissions">check streaming access</a>.</p>
+        <p>For authorized streams, listen for <code>scripture-audio-load</code> on either element. Read <code>event.detail.reporting</code> and submit any reports your provider requires. Bible SDK doesn’t send reports.</p>
       </section>
 
       <section class="stack" id="share">
