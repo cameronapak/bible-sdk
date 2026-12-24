@@ -1,5 +1,8 @@
 import "@fontsource-variable/geist-mono/index.css";
+import { Effect } from "effect";
 import { contrast } from "../customize/contrast";
+import { ScriptureError } from "../src/data-types";
+import { aoLabProvider } from "../src/providers";
 import { defineScripturePassage } from "../src/scripture-passage";
 import { showCode } from "./code";
 
@@ -17,6 +20,40 @@ const presets = {
   Branded: { ...defaults, background: "#eff4ff", color: "#162954", muted: "#425478", accent: "#245ac5", bold: true, radius: 22 },
   "Warm paper": { ...defaults, background: "#fbf3e2", color: "#422c1b", muted: "#75583b", accent: "#98451f", font: "Geist Variable, system-ui, sans-serif", radius: 8 },
 };
+
+const states = document.querySelectorAll<HTMLButtonElement>("#audio-states button");
+let state = "live";
+function selectState(value: string) {
+  state = value;
+  for (const button of states) button.setAttribute("aria-pressed", String(button.value === value));
+}
+
+// Only the recording catalog is simulated. The passage and the player's retry path stay live.
+function previewProvider() {
+  if (state === "live") return aoLabProvider;
+  const audio = aoLabProvider.effects.audio!;
+  let failed = false;
+  const listRecordings: typeof audio.listRecordings = (version, chapter) => {
+    if (state === "loading") return Effect.never;
+    if (state === "unavailable") return Effect.succeed([]);
+    if (state === "error" && !failed) {
+      failed = true;
+      return Effect.fail(new ScriptureError({ code: "network", message: "Preview error" }));
+    }
+    selectState("live");
+    return audio.listRecordings(version, chapter);
+  };
+  return { ...aoLabProvider, effects: { ...aoLabProvider.effects, audio: { ...audio, listRecordings } } };
+}
+
+for (const button of states) {
+  button.onclick = () => {
+    if (button.value === state) return;
+    selectState(button.value);
+    const tag = field("placement").value === "embedded" ? "bible-sdk-passage" : "bible-sdk-audio";
+    preview.querySelector(tag)!.bibleProvider = previewProvider();
+  };
+}
 
 function render() {
   const embedded = field("placement").value === "embedded";
@@ -46,6 +83,9 @@ function render() {
   // Keep the same media element while the reader edits the design.
   const tag = embedded ? "bible-sdk-passage" : "bible-sdk-audio";
   const host = preview.querySelector(tag) ?? document.createElement(tag);
+  if (!host.isConnected || (state === "error" && host.hasAttribute("narrator-picker") !== field("voices").checked)) {
+    host.bibleProvider = previewProvider();
+  }
   // Copy only author attributes, never the passage's transient aria-busy state.
   const attributes = {
     class: "reading-audio", "passage-id": "JHN.3.16", "bible-version-id": "AAB",

@@ -1884,8 +1884,14 @@ scripture-card {
         <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio>
         <sensible-code language="html"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio></textarea></sensible-code>
         <h2 id="audio-customizer">Customize the player</h2>
-        <p>Choose a starting style, then adjust the player as you listen. Copy the HTML and CSS below into a page that loads Bible SDK.</p>
+        <p>Choose a style and preview how the player handles delays and missing recordings. The HTML and CSS below always use live audio.</p>
         <div class="demo stack">
+          <div id="audio-states" class="segmented" role="group" aria-label="Preview state">
+            <button type="button" value="live" aria-pressed="true">Live</button>
+            <button type="button" value="loading" aria-pressed="false">Loading</button>
+            <button type="button" value="error" aria-pressed="false">Error</button>
+            <button type="button" value="unavailable" aria-pressed="false">Unavailable</button>
+          </div>
           <div id="audio-preview"></div>
           <form class="demo-controls stack" id="audio-settings" aria-label="Player design">
             <div class="cluster" role="group" aria-label="Starting style" id="audio-styles"></div>

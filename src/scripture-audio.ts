@@ -108,11 +108,24 @@ input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-t
 input::-moz-range-track { height:4px; border-radius:4px; background:var(--track); }
 input::-moz-range-progress { height:4px; background:var(--accent); }
 input::-moz-range-thumb { background:var(--accent); border:0; }
+:host(:not([layout=inline])) .root { container:audio / inline-size; }
+@container audio (width < 10rem) {
+  .toggle { justify-content:center; gap:.375rem; font-size:.875rem; }
+  .toggle svg { width:var(--button-size,2.25rem); }
+  .controls, .playback { justify-content:center; gap:.5rem; }
+  .playback, .playback .picker { width:100%; margin:0; }
+  .controls > .picker, .voice { max-width:100%; min-width:0; }
+  .speed { width:100%; }
+}
 :host([layout=inline]) { display:inline-block; vertical-align:middle; max-width:100%; }
 :host([layout=inline]) .root { padding:0; box-shadow:none; background:none; font-size:.8125rem; }
 :host([layout=inline]) .toggle { flex:auto; gap:.3rem; padding:var(--padding,.125rem .6rem .125rem .15rem); font-weight:500; background:var(--surface,light-dark(#efefeb,#353734)); border-radius:var(--radius,2rem); }
 :host([layout=inline]) .toggle svg { width:var(--button-size,1.35rem); }
-:host([layout=inline]) .toggle > span { text-box:trim-both cap alphabetic; }
+:host([layout=inline]) .toggle > span:has(#narrator:empty) { text-box:trim-both cap alphabetic; }
+:host([layout=inline]) .toggle:has(#narrator:not(:empty)) { flex:auto; gap:.45rem; padding:var(--padding,.375rem); }
+:host([layout=inline]) .toggle > span:has(#narrator:not(:empty)) { margin-inline-end:.5rem; }
+:host([layout=inline]) #narrator:not(:empty) { display:inline-block; max-width:100%; line-height:1.55; unicode-bidi:isolate; }
+:host([layout=inline]) #narrator:not(:empty)::before { content:"·"; margin-inline:.4rem; }
 :host([layout=inline]) .badge { font-size:inherit; padding:0; background:none; }
 :host([layout=inline]) .badge::before { content:"· "; }
 :host([layout=inline]) .seek, :host([layout=inline]) .playback { display:none; }
