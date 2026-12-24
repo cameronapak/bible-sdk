@@ -326,8 +326,15 @@ it("shares playback across elements and keeps seeking and replay relative to the
   clip.querySelector("button")!.click();
   expect(embedded.querySelector("audio")!.paused).toBe(true);
   expect(media.currentTime).toBeCloseTo(14.6);
-  media.currentTime = 16.3;
+  // A delayed timeupdate can arrive after the clip ends. Silence it before pausing or rewinding.
+  const mutedAtPause: boolean[] = [];
+  vi.spyOn(media, "pause").mockImplementation(() => {
+    mutedAtPause.push(media.muted);
+    playing.delete(media);
+  });
+  media.currentTime = 16.9;
   media.dispatchEvent(new Event("timeupdate"));
+  expect(mutedAtPause).toEqual([true]);
   expect(media.paused).toBe(true);
   expect(media.currentTime).toBe(12.5);
   const picker = clip.querySelector("select")!;

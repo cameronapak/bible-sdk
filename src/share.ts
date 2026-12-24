@@ -300,6 +300,7 @@ export class ScriptureShare extends LocalizedElement {
       button.querySelector(".label")!.textContent = m[(button.dataset.done as "share.linkCopied" | "share.referenceCopied" | undefined) ?? key];
     }
     if (this.passage) this.code.setAttribute("aria-label", m["share.qrLabel"].replace("{reference}", () => this.passage!.reference));
+    else this.code.removeAttribute("aria-label");
   }
 
   /** Follows the passage input named by passage-input-id, or passage-id while no such field exists. */
@@ -436,7 +437,6 @@ export class ScriptureShare extends LocalizedElement {
     this.cancelQr?.();
     this.svg = undefined;
     this.code.replaceChildren();
-    this.code.removeAttribute("aria-label");
     this.qr.hidden = true;
     this.actions.get("share.qr")!.setAttribute("aria-expanded", "false");
     this.actions.get("share.download")!.disabled = true;
@@ -445,6 +445,7 @@ export class ScriptureShare extends LocalizedElement {
   private renderQr(): void {
     const { url } = this.passage!;
     this.cancelQr?.();
+    this.announce("");
     this.code.innerHTML = ICONS.loading;
     // Keep a four-module white quiet zone even in dark mode.
     this.cancelQr = Effect.runCallback(Effect.tryPromise(async () => {

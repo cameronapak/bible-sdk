@@ -126,6 +126,7 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
   }
 
   function open(target: HTMLElement, byHover = false) {
+    if (!target.isConnected) return;
     // Once a card is showing, the next one swaps in instantly, like a toolbar's tooltips.
     const switching = card !== null;
     close(switching);

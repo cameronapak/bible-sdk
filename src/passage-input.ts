@@ -230,8 +230,8 @@ export class ScripturePassageInput extends LocalizedElement {
     // This element fires its own change, with the passage, instead of the text field's.
     this.input.addEventListener("change", (event) => event.stopPropagation());
     this.input.addEventListener("blur", () => {
-      this.close();
       if (this.input.value !== this.label(this.committed)) this.commit(this.input.value);
+      else this.close();
     });
     // Keep focus in the field while the pointer picks an option.
     this.list.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -379,6 +379,7 @@ export class ScripturePassageInput extends LocalizedElement {
 
   /** Parses `text`. A passage replaces the text with its display form, such as "Romans 8". */
   private commit(text: string, notify = true): void {
+    this.close();
     const trimmed = this.parserText(text.trim());
     const parsed = trimmed ? tryParsePassage(trimmed) : null;
     // The input accepts one chapter at a time, even when the provider supports longer ranges.
@@ -495,6 +496,7 @@ export class ScripturePassageInput extends LocalizedElement {
   }
 
   private close(): void {
+    this.suggestions = [];
     this.list.hidden = true;
     this.input.setAttribute("aria-expanded", "false");
     this.input.removeAttribute("aria-activedescendant");
@@ -509,7 +511,6 @@ export class ScripturePassageInput extends LocalizedElement {
       this.suggest();
       return;
     }
-    this.close();
     this.commit(suggestion.canonical);
   }
 
@@ -529,15 +530,9 @@ export class ScripturePassageInput extends LocalizedElement {
         const typed = tryParsePassage(this.parserText(this.input.value.trim()));
         if (open) event.preventDefault();
         // An empty field has nothing to pick; Enter just closes the book list.
-        if (!this.input.value.trim() && this.active < 0) {
-          this.close();
-          return this.commit("");
-        }
+        if (!this.input.value.trim() && this.active < 0) return this.commit("");
         if (this.active >= 0) return this.accept(this.suggestions[this.active]);
-        if (typed.ok || !count) {
-          this.close();
-          return this.commit(this.input.value);
-        }
+        if (typed.ok || !count) return this.commit(this.input.value);
         return this.accept(this.suggestions[0]);
       }
       case "Tab":

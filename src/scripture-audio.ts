@@ -472,7 +472,7 @@ export class ScriptureAudio extends LocalizedElement {
       yield* listen(media, event, () => {
         if (this.media !== media || !this.checkAccess()) return;
         if (event === "durationchange" && !this.validDuration(media)) return this.fail("unavailable");
-        if (this.start && !media.seeking && (event === "seeked" || event === "playing" || (event === "timeupdate" && !media.paused))) {
+        if (audio.scope.kind === "clip" && !media.seeking && (event === "seeked" || event === "playing" || (event === "timeupdate" && !media.paused))) {
           if (!this.verifyPosition(media)) return;
         }
         if (event === "play" && !media.paused) this.activate(media);
@@ -510,12 +510,13 @@ export class ScriptureAudio extends LocalizedElement {
 
   private seekTo(target: number) {
     const media = this.media!;
-    if (this.start) {
+    const clip = this.recording?.scope.kind === "clip";
+    if (clip) {
       media.muted = true;
       this.seekTarget = { position: target, at: performance.now() };
     }
     media.currentTime = target;
-    return !this.start || !media.readyState || media.seeking || this.verifyPosition(media);
+    return !clip || !media.readyState || media.seeking || this.verifyPosition(media);
   }
 
   private verifyPosition(media: HTMLAudioElement) {
@@ -528,7 +529,8 @@ export class ScriptureAudio extends LocalizedElement {
       return false;
     }
     this.seekTarget = undefined;
-    media.muted = false;
+    // A delayed seeked event can arrive after the requested audio has already passed.
+    media.muted = media.currentTime >= this.end;
     return true;
   }
 
@@ -544,6 +546,7 @@ export class ScriptureAudio extends LocalizedElement {
     const end = this.end;
     const duration = end - this.start;
     if (media && (media.ended || (!media.paused && media.currentTime >= end))) {
+      if (this.recording?.scope.kind === "clip") media.muted = true;
       media.pause();
       this.seekTo(this.start);
     } else if (media && !media.paused && this.recording?.scope.kind === "clip" && Number.isFinite(end)) {

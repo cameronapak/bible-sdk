@@ -5,6 +5,25 @@ import { scriptureInline } from "./index";
 // MutationObserver callbacks run as a microtask after the change.
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
+it("ignores a delayed hover after the reference leaves the document", async () => {
+  document.body.innerHTML = "<main><p>John 3:16</p></main>";
+  const root = document.querySelector("main")!;
+  let requests = 0;
+  const finder = scriptureInline({ root, trigger: "hover", provider: {
+    id: "fixture", defaultVersionId: "ED",
+    async getPassage() { requests++; throw new Error("Detached reference"); },
+  } });
+  try {
+    finder.links[0].dispatchEvent(Object.assign(new Event("pointerover", { bubbles: true }), { pointerType: "mouse" }));
+    root.replaceChildren();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    expect(document.querySelector("scripture-card")).toBeNull();
+    expect(requests).toBe(0);
+  } finally {
+    finder.stop();
+  }
+});
+
 it("changes the open card and its passage in place and remembers the palette for the next card", async () => {
   Object.defineProperty(document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
   document.body.innerHTML = "<p>John 3:16 and Psalm 23:1</p>";

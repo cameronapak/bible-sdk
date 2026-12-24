@@ -12,6 +12,22 @@ HTMLElement.prototype.attachInternals = () => ({ labels: [], setFormValue() {}, 
 definePassageInput();
 afterEach(() => document.body.replaceChildren());
 
+it("discards the highlighted suggestion on form reset", () => {
+  const field = document.createElement("bible-sdk-passage-input");
+  field.setAttribute("value", "JHN.3");
+  document.body.append(field);
+  const input = field.shadowRoot!.querySelector("input")!;
+  input.value = "Romans 8";
+  input.dispatchEvent(new Event("input"));
+  field.shadowRoot!.querySelector<HTMLElement>('[role="option"]')!.scrollIntoView = vi.fn();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+  expect(input.hasAttribute("aria-activedescendant")).toBe(true);
+  field.formResetCallback();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(field.value).toBe("JHN.3");
+  expect(input.value).toBe("John 3");
+});
+
 it("keeps the keyboard selection and accessible focus in sync across a render", async () => {
   const field = document.createElement("bible-sdk-passage-input");
   document.body.append(field);

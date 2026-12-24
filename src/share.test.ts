@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { renderSVG } from "uqr";
+import * as uqr from "uqr";
 import { definePassageInput } from "./passage-input";
 import { BIBLE_SDK_SHARE_TAG, defineShare } from "./share";
 
+vi.mock("uqr", { spy: true });
 defineShare();
 definePassageInput();
 afterEach(() => {
@@ -61,6 +62,19 @@ it("follows late connections and clearing without sharing the fallback behind an
   expect(trigger.disabled).toBe(true);
 });
 
+it("keeps the QR code's accessible name and clears the error on retry", async () => {
+  const { root, action } = mount("JHN.3.16");
+  const code = root.querySelector('[role="img"]')!;
+  const status = root.querySelector('[role="status"]')!;
+  vi.mocked(uqr.renderSVG).mockImplementationOnce(() => { throw new Error("Render failed"); });
+  action("QR code").click();
+  await vi.waitFor(() => expect(status.textContent).not.toBe(""));
+  action("QR code").click();
+  await vi.waitFor(() => expect(code.querySelector(".qr-code")).not.toBeNull());
+  expect(code.getAttribute("aria-label")).toContain("John 3:16");
+  expect(status.textContent).toBe("");
+});
+
 it("discards a rendered or pending QR on passage changes and downloads only the new code", async () => {
   const { share, root, action } = mount();
   const qr = action("QR code");
@@ -79,7 +93,7 @@ it("discards a rendered or pending QR on passage changes and downloads only the 
   download.click();
   const link = click.mock.contexts[0] as HTMLAnchorElement;
   expect(link.download).toBe("psa.23-qr.svg");
-  expect(decodeURIComponent(link.href.split(",")[1])).toBe(renderSVG("https://route.bible/psa.23", { ecc: "M", border: 4 }));
+  expect(decodeURIComponent(link.href.split(",")[1])).toBe(uqr.renderSVG("https://route.bible/psa.23", { ecc: "M", border: 4 }));
 });
 
 it("localizes the compact accessible name and allows action overrides", async () => {
