@@ -1893,8 +1893,15 @@ scripture-card {
             <button type="button" value="loading" aria-pressed="false">Loading</button>
             <button type="button" value="error" aria-pressed="false">Error</button>
             <button type="button" value="unavailable" aria-pressed="false">Unavailable</button>
+            <button type="button" value="unknown" aria-pressed="false">Unverified</button>
+            <button type="button" value="expired" aria-pressed="false">Expired</button>
           </div>
           <div id="audio-preview"></div>
+          <div id="audio-diagnostic" hidden>
+            <strong>Developer preview · simulated permission</strong>
+            <p><output></output></p>
+            <a href="#audio-permissions">Check streaming permission</a> or choose Live to restore the reviewed recording.
+          </div>
           <form class="demo-controls stack" id="audio-settings" aria-label="Player design">
             <div class="cluster" role="group" aria-label="Starting style" id="audio-styles"></div>
             <div class="audio-colors">
@@ -1936,6 +1943,19 @@ scripture-card {
         <sensible-code language="css"><textarea readonly>bible-sdk-audio::part(title), bible-sdk-passage::part(title) {
   font-weight: 700;
 }</textarea></sensible-code>
+        <h2 id="audio-permissions">Check streaming permission</h2>
+        <p>Both players check before the browser loads audio. This trial recognizes AO Lab’s three reviewed BSB recordings for John 3, including the AAB pairing. Other recordings need confirmation from your app. An unavailable recording leaves the passage readable.</p>
+        <p>Listen for <code>scripture-audio-blocked</code> on either element. Its <code>detail</code> identifies the recording, chapter, status and next step. Call <code>preventDefault()</code> to handle the warning yourself. That never enables playback.</p>
+        <sensible-code language="js" data-wrap="true"><textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+
+const client = createScriptureClient();
+const usage = await client.checkUsage({
+  use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david",
+});
+if (!usage.canPlay) console.warn(usage.reason);</textarea></sensible-code>
+        <p>For a private agreement, set <code>streamingPermission</code> on your provider. Ask your server to check the app, territory, provider, edition, recording and whole chapter or section, even for a timed verse. Return <code>{ status: "unknown" }</code>, <code>prohibited</code> or <code>conflicting</code> when you can’t authorize it.</p>
+        <p>For an authorized stream, return the matching request fields with <code>status: "allowed"</code>, <code>expiresAt</code> in Unix milliseconds and an optional <code>withdrawal</code> AbortSignal. Supply <code>copyrightUrl</code> for required HTTPS credit links. API.Bible also needs a licensed server bridge, that link and <code>reportingHandled: true</code> after you implement reporting. The SDK cannot verify private agreements. Never send an agreement or private key to the browser.</p>
+        <p><code>getAudio()</code> still returns playback details separately. Custom players must check the actual resource, expiry and withdrawals themselves.</p>
         <h2 id="audio-credits">Credit the text and recording</h2>
         <p><strong>Check permission before adding a player.</strong> It can preload media metadata and can’t verify your agreement. Neither a copyright notice nor the translation’s <code>getUsage()</code> result grants recording rights. Missing terms mean permission is unknown.</p>
         <p>The player shows the supplied notice. If it’s missing, the player credits the recording by title and names the Free Use Bible API for AO Lab recordings.</p>

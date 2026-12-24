@@ -39,6 +39,8 @@ export type PassageDisplay = {
 export interface BibleProvider {
   readonly id: string;
   readonly defaultVersionId: string;
+  /** Confirm app-specific rights to the actual chapter or section, before loading media. */
+  readonly streamingPermission?: BibleDataProvider["streamingPermission"];
   /** Native Effect operations, supplied by built-ins. Promise-only custom providers remain supported. */
   readonly effects?: BibleDisplayProvider;
   /** Optional host-owned chapter endpoints for Promise-only browser providers. */
@@ -476,7 +478,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
         const passageId = Array.from({ length: last - first + 1 }, (_, offset) => `${chapterId}.${first + offset}`).join("+");
         return { passageId, startMs, endMs: starts[i + 1] ?? null };
       }) };
-    })),
+    }), endpoint),
     crossChapter: true,
     notes: true,
     clearCache: cache.clear,

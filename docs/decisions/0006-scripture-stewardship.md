@@ -18,4 +18,4 @@ On 2026-12-24 the three [AO Lab John 3 streams](https://bible.helloao.org/api/BS
 
 [YouVersion](https://developers.youversion.com/api/audio-bibles) can omit a recording notice. The app must still check [third-party rights](https://platform.youversion.com/terms). [API.Bible audio](https://docs.api.bible/guides/audio-bibles/) requires special licensing. The host must handle [Section 7](https://api.bible/terms-and-conditions), including applicable copyright pages, publisher links and reporting. A component cannot verify a private agreement.
 
-The current player displays credits and can preload metadata. It does not check playback permission. Whether to withhold unverified streams before loading media remains an open decision.
+The experimental player checks the recording before loading media, including metadata. Only the reviewed John 3 streams qualify automatically. An app can confirm its own time-limited agreement for a specific recording and chapter or section. This is an app declaration, not independent verification. The trial does not change text display or restrict catalog and recording discovery.

@@ -1,7 +1,7 @@
 import "@fontsource-variable/geist-mono/index.css";
 import { Effect } from "effect";
 import { contrast } from "../customize/contrast";
-import { createScriptureClient } from "../src/data";
+import { createScriptureClient, type StreamingRequest } from "../src/data";
 import { ScriptureError } from "../src/data-types";
 import { aoLabProvider } from "../src/providers";
 import { defineScripturePassage } from "../src/scripture-passage";
@@ -23,16 +23,34 @@ const presets = {
 };
 
 const states = document.querySelectorAll<HTMLButtonElement>("#audio-states button");
+const diagnostic = document.getElementById("audio-diagnostic")!;
+preview.addEventListener("scripture-audio-blocked", event => {
+  event.preventDefault();
+  const { reason, chapterId, recordingId } = (event as CustomEvent).detail;
+  diagnostic.hidden = false;
+  diagnostic.querySelector("output")!.textContent = `${chapterId} · ${recordingId}: ${reason}`;
+});
 let state = "live";
 function selectState(value: string) {
   state = value;
+  diagnostic.hidden = true;
   for (const button of states) button.setAttribute("aria-pressed", String(button.value === value));
 }
 
-// Only the recording catalog is simulated. The passage and the player's retry path stay live.
+// Exercise the real player with a simulated app decision. The exported example stays live.
 function previewProvider() {
   if (state === "live") return aoLabProvider;
   const audio = aoLabProvider.effects.audio!;
+  if (state === "unknown" || state === "expired") {
+    const expired = state === "expired";
+    const listRecordings: typeof audio.listRecordings = (version, chapter) =>
+      audio.listRecordings(version, chapter).pipe(Effect.map(rows => rows.slice(0, 1)));
+    return {
+      ...aoLabProvider, effects: { ...aoLabProvider.effects, audio: { ...audio, listRecordings } },
+      streamingPermission: async (resource: StreamingRequest) => expired
+        ? { ...resource, status: "allowed" as const, expiresAt: 0 } : { status: "unknown" as const },
+    };
+  }
   let failed = false;
   const listRecordings: typeof audio.listRecordings = (version, chapter) => {
     if (state === "loading") return Effect.never;
@@ -78,6 +96,8 @@ function render() {
     ...Object.entries(properties).map(([name, value]) => `  --bible-sdk-audio-${name}: ${value};`),
     "}",
   ];
+  // The embedded credit sits on the passage background, outside the themed player.
+  if (embedded) css.push(".reading-audio::part(audio-credit) { color: inherit; }");
   if (field("bold").checked) css.push(".reading-audio::part(title) { font-weight: 700; }");
   style.textContent = css.join("\n");
 
@@ -134,7 +154,11 @@ for (const [name, preset] of Object.entries(presets)) {
   styles.append(button);
 }
 form.oninput = event => {
-  if (event.target === field("layout")) resetSize();
+  if (!(event.target instanceof HTMLSelectElement)) render();
+};
+form.onchange = event => {
+  if (!(event.target instanceof HTMLSelectElement)) return;
+  if (event.target.name === "layout") resetSize();
   render();
 };
 styles.querySelector("button")!.click();

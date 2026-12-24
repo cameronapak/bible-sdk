@@ -214,6 +214,7 @@ const STYLES = `
 .scripture-citation > bible-sdk-share { flex: none; margin-block: -0.375rem; margin-inline-start: auto; }
 .scripture-root > bible-sdk-share { margin-block-start: 0.75rem; }
 .scripture-root > bible-sdk-audio { max-width: var(--bible-sdk-passage-max-width, var(--scripture-max-width, 32rem)); margin-block-end: 1rem; }
+.scripture-root > bible-sdk-audio[data-permission-blocked] { display: none; }
 .scripture-root a.scripture-verse-link { color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 0.15em; }
 @media (hover: hover) and (pointer: fine) { .scripture-root a.scripture-verse-link:hover { text-decoration-style: solid; } }
 .scripture-root a.scripture-verse-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

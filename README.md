@@ -339,7 +339,7 @@ An empty list means no matching recording. A listed recording may lack this chap
 - `stream`: select a supported `delivery.sources` entry. [YouVersion](https://developers.youversion.com/api/audio-bibles) requires a public app key for discovery and resolution. Use its MP3 or HLS URL unchanged without API headers. [AO Lab](https://bible.helloao.org/docs/reference/translations/standard.html) links readers by chapter and may supply verse starts.
 - `server`: [API.Bible](https://docs.api.bible/guides/audio-bibles/) requires licensed server delivery. Never forward or directly stream `delivery.resourceUrl()`. Check `delivery.expiresAt` (Unix milliseconds) before acquisition. Confirm delivery and FUMS requirements with the provider and use `audio.reporting` for required reporting. Only the direct adapter requests timecodes. It falls back to chapter or section playback for `null` or malformed timecodes. The injected SDK 2.0.2 accepts omitted timecodes but rejects `null` or malformed entries before fallback, so `getAudio` can fail with `invalid_response`.
 
-Show recording credit alongside translation attribution. Check recording rights separately before use. Text permissions do not grant recording, storage or offline rights. The SDK never fetches media or submits FUMS reports.
+Show recording credit alongside translation attribution. Check recording rights separately before use. Text permissions do not grant recording, storage or offline rights. The data client never fetches media or submits FUMS reports.
 
 </details>
 
@@ -649,6 +649,12 @@ bible-sdk-audio::part(title), bible-sdk-passage::part(title) { font-weight: 700;
 ```
 
 Both elements expose the same audio parts: `player`, `toggle`, `progress`, `title`, `badge`, `narrator`, `voice`, `backward`, `forward`, `speed`, `timeline`, `seek` and `audio-credit`.
+
+**Streaming permission trial.** Both players check before preloading media. Only the three reviewed AO Lab John 3 BSB streams (including the AAB pairing) work automatically. Other streams need an app decision. Listen for `scripture-audio-blocked` on either element for `event.detail.reason`. Calling `event.preventDefault()` suppresses the console warning only. A blocked recording leaves the text readable.
+
+Use `client.checkUsage({ use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david" })` on `/data` or `/data/effect`. Check `canPlay`, not just `status`. `basis` distinguishes publisher evidence from an app declaration. `getAudio()` remains a data operation, so custom players must enforce the decision, expiry and withdrawal themselves.
+
+For a private license, provide an async `streamingPermission` function on the provider. Have your server verify the app and territory for the request’s `provider`, `versionId`, `recordingId`, `use`, `chapterId` and optional `section`. Even timed clips can load a chapter. Return `{ status: "unknown" }`, `{ status: "prohibited" }` or `{ status: "conflicting" }` when applicable. For authorized streams return the matching request fields with `status: "allowed"`, `expiresAt` (Unix milliseconds), optional `withdrawal` (AbortSignal) and any required HTTPS `copyrightUrl`. API.Bible requires that link and `reportingHandled: true` after your app implements reporting. Reassign `bibleProvider` to recheck a renewed agreement. [Try the permission states](https://bible-sdk.com/docs/audio-player/#audio-customizer).
 
 Both players show the selected recording’s `copyright` when supplied. Otherwise they credit the recording by title and name the Free Use Bible API for AO Lab recordings. Read the original notice from `event.detail.copyright` on `scripture-audio-load`. A custom provider can return it in `getAudio()`. **Check permission before adding a player.** It can preload media metadata and cannot verify your agreement. Neither a notice nor the translation’s `getUsage()` result grants recording rights.
 

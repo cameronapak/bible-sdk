@@ -47,8 +47,19 @@ it("binds on-demand audio to the displayed edition and reuses its chapter", asyn
   vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
-  const ready = nextEvent(passage, "scripture-audio-load");
+  const assigned = vi.spyOn(HTMLMediaElement.prototype, "src", "set");
+  const blocked = nextEvent(passage, "scripture-audio-blocked");
+  passage.addEventListener("scripture-audio-blocked", event => event.preventDefault());
   passage.setAttribute("audio", "");
+  expect((await blocked).detail).toMatchObject({ status: "unknown", canPlay: false, chapterId: "JHN.3" });
+  expect(assigned).not.toHaveBeenCalled();
+  expect(passage.shadowRoot!.querySelector("bible-sdk-audio")!.hasAttribute("data-permission-blocked")).toBe(true);
+  expect(passage.shadowRoot!.textContent).toContain("Text");
+  const ready = nextEvent(passage, "scripture-audio-load");
+  const controller = new AbortController();
+  passage.bibleProvider = { ...passage.bibleProvider!, streamingPermission: async resource => ({
+    ...resource, status: "allowed", expiresAt: Date.now() + 60_000, withdrawal: controller.signal,
+  }) };
   expect((await ready).detail).toMatchObject({ versionId: "ALT", recordingId: "reader" });
   const player = passage.shadowRoot!.querySelector("bible-sdk-audio")!;
   const parts = Array.from(player.shadowRoot!.querySelectorAll("[part]"), node => node.getAttribute("part"));
@@ -61,6 +72,11 @@ it("binds on-demand audio to the displayed edition and reuses its chapter", asyn
   passage.setAttribute("layout", "inline");
   expect(player.isConnected).toBe(true);
   expect(player.getAttribute("layout")).toBe("inline");
+  const media = player.shadowRoot!.querySelector("audio")!;
+  controller.abort();
+  expect(media.hasAttribute("src")).toBe(false);
+  expect(media.isConnected).toBe(false);
+  expect(passage.audio).toBeDefined();
   passage.removeAttribute("audio");
   expect(player.isConnected).toBe(false);
   expect(paths).toEqual(["/ALT/JHN/3.json"]);
@@ -120,6 +136,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
   const voices = ["a", "b"].map(recordingId => ({ provider: "custom", versionId: "E", recordingId, title: `voice ${recordingId}` }));
   const provider: BibleProvider = {
     id: "custom", defaultVersionId: "E",
+    streamingPermission: async resource => ({ ...resource, status: "allowed", expiresAt: Date.now() + 60_000 }),
     async getPassage() { return { html: "Text", attribution: "Credit", version: { id: "E", title: "Edition", abbreviation: "E" } }; },
     audio: {
       async listRecordings() { return voices; },
@@ -219,6 +236,36 @@ it("shares playback across elements and keeps seeking and replay relative to the
   expect(paragraph.nextElementSibling).toBeNull();
 });
 
+it("checks the exact AO Lab media source and lets readers choose a permitted alternative", async () => {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  const assigned = vi.spyOn(HTMLMediaElement.prototype, "src", "set");
+  const url = "https://audio.bible.helloao.org/api/BSB/JHN/3/audio/hays.mp3";
+  stubAOLab(() => ({
+    translation: { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/" },
+    book: { name: "John" }, chapter: { number: 3, content: [{ type: "verse", number: 16, content: ["Text"] }] },
+    thisChapterAudioLinks: { david: "https://other.example/david.mp3?secret=hidden", hays: url },
+  }));
+  const player = document.createElement("bible-sdk-audio");
+  player.bibleProvider = createAOLabProvider();
+  player.setAttribute("passage-id", "JHN.3.16");
+  player.setAttribute("narrator-picker", "");
+  const blocked = nextEvent(player, "scripture-audio-blocked");
+  player.addEventListener("scripture-audio-blocked", event => event.preventDefault());
+  document.body.append(player);
+  expect(JSON.stringify((await blocked).detail)).not.toContain("secret");
+  expect(assigned).not.toHaveBeenCalled();
+  const picker = player.shadowRoot!.querySelector("select")!;
+  expect(picker.options[0].disabled).toBe(true);
+  const ready = nextEvent(player, "scripture-audio-load");
+  picker.value = "hays";
+  picker.dispatchEvent(new Event("change"));
+  await ready;
+  expect(assigned).toHaveBeenCalledExactlyOnceWith(url);
+  expect(player.shadowRoot!.querySelector(".credit a")?.getAttribute("href")).toBe("https://berean.bible/terms.htm");
+});
+
 it("uses a Promise bridge for licensed streams and hides audio for cross-chapter passages", async () => {
   const passage = document.createElement("bible-sdk-passage");
   const reader = { provider: "api-bible", versionId: "alt", recordingId: "voice", title: "Reading" };
@@ -243,6 +290,17 @@ it("uses a Promise bridge for licensed streams and hides audio for cross-chapter
   expect(audio.listRecordings).toHaveBeenCalledTimes(1);
   const client = createScriptureClient({ provider });
   expect(client.capabilities.audio).toBe(true);
+  const use = { passageId: "JHN.3.16", recordingId: "voice", use: "stream" } as const;
+  expect((await client.checkUsage(use)).canPlay).toBe(false);
+  const check = (streamingPermission: BibleProvider["streamingPermission"]) =>
+    createScriptureClient({ provider: { ...provider, streamingPermission } }).checkUsage(use);
+  const grant = { status: "allowed", expiresAt: Date.now() + 60_000, copyrightUrl: "https://example.org/rights", reportingHandled: true } as const;
+  expect(await check(async resource => ({ ...resource, ...grant }))).toMatchObject({ basis: "app", canPlay: true, chapterId: "JHN.3" });
+  expect((await check(async resource => ({ ...resource, ...grant, chapterId: "JHN.3.16" }))).canPlay).toBe(false);
+  expect((await check(async resource => ({ ...resource, ...grant, expiresAt: Date.now() }))).canPlay).toBe(false);
+  expect((await check(async resource => ({ ...resource, ...grant, copyrightUrl: undefined }))).reason).toContain("copyright");
+  expect((await check(async resource => ({ ...resource, ...grant, reportingHandled: false }))).reason).toContain("reporting");
+  expect(await check(async () => ({ status: "prohibited" }))).toMatchObject({ canPlay: false, status: "prohibited" });
   await expect(client.getAudio({ passageId: "ROM.8", recordingId: "voice" })).rejects.toMatchObject({ code: "invalid_response" });
   const section = { id: "reading", firstVerseId: "JHN.3.15", lastVerseId: "JHN.3.17" };
   const scope = { kind: "section", ...section } as const;

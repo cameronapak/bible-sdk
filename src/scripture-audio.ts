@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { formatPassageForDisplay, tryParsePassage } from "grab-bcv";
-import { displayAudio, getAudio, listRecordings, type BibleAudio } from "./audio";
+import { displayAudio, expiredPermission, listRecordings, resolvePlayback, type AudioUsage, type BibleAudio } from "./audio";
 import { providerCache } from "./data-helpers";
 import { LocalizedElement } from "./i18n";
 import { componentEdition, providerDefaults, type BibleProvider, type ProviderOptions } from "./providers";
@@ -110,6 +110,9 @@ small { display:block; white-space:pre-wrap; }
 small:empty { display:none; }
 .seek { font-size:.75rem; font-variant-numeric:tabular-nums; direction:ltr; }
 .seek:has(+ .credit:empty) { margin-block-end:-.25rem; }
+.credit a { color:inherit; text-underline-offset:.2em; }
+@media (hover:hover) and (pointer:fine) { .credit a:not(:hover):not(:focus-visible) { text-decoration:none; } }
+:host([data-permission-blocked]) :is(.seek,.playback) { display:none; }
 input { flex:1; min-width:0; margin:0; height:1.4rem; cursor:pointer; accent-color:var(--accent); background:transparent; appearance:none; }
 input::-webkit-slider-runnable-track { height:4px; border-radius:4px; background:linear-gradient(to right,var(--accent) var(--pct),var(--track) var(--pct)); }
 input::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border-radius:50%; background:var(--accent); }
@@ -181,6 +184,8 @@ export class ScriptureAudio extends LocalizedElement {
   private readonly speed: HTMLSelectElement;
   private media?: HTMLAudioElement;
   private recording?: BibleAudio;
+  private usage?: AudioUsage;
+  private expiry?: number;
   private cancel?: () => void;
   private boundary?: number;
   private state: "loading" | "unavailable" | "retry" | "ready" = "loading";
@@ -242,6 +247,7 @@ export class ScriptureAudio extends LocalizedElement {
       const media = this.media;
       if (!media) return;
       if (!media.paused) return media.pause();
+      if (this.usage?.expiresAt !== undefined && Date.now() >= this.usage.expiresAt) return this.withdraw();
       this.activate(media);
       if (media.currentTime < this.start || media.currentTime >= this.end) media.currentTime = this.start;
       void media.play().catch(error => {
@@ -275,6 +281,9 @@ export class ScriptureAudio extends LocalizedElement {
 
   private release() {
     window.clearTimeout(this.boundary);
+    window.clearTimeout(this.expiry);
+    this.usage?.withdrawal?.removeEventListener("abort", this.withdraw);
+    this.usage = undefined;
     const media = this.media;
     this.media = undefined;
     this.recording = undefined;
@@ -292,9 +301,30 @@ export class ScriptureAudio extends LocalizedElement {
     this.localize();
   }
 
+  private block(usage: AudioUsage) {
+    const option = Array.from(this.voice.options).find(item => item.value === usage.recordingId);
+    if (option) option.disabled = true;
+    this.toggleAttribute("data-permission-blocked", !Array.from(this.voice.options).some(item => !item.disabled));
+    this.fail("unavailable");
+    const event = new CustomEvent("scripture-audio-blocked", { detail: usage, bubbles: true, composed: true, cancelable: true });
+    if (this.dispatchEvent(event)) console.warn(`[Bible SDK] ${usage.reason}`);
+  }
+
+  private readonly withdraw = () => {
+    if (this.usage) this.block({ ...this.usage, status: "unknown", reason: expiredPermission, canPlay: false });
+  };
+
+  private readonly watchExpiry = () => {
+    if (this.usage?.expiresAt === undefined) return;
+    const remaining = this.usage.expiresAt - Date.now();
+    if (remaining <= 0 || this.usage.withdrawal?.aborted) return this.withdraw();
+    this.expiry = window.setTimeout(this.watchExpiry, Math.min(remaining, 2_147_483_647));
+  };
+
   private load(selected?: string) {
     this.cancel?.();
     this.release();
+    this.removeAttribute("data-permission-blocked");
     this.state = "loading";
     if (!selected) this.voice.replaceChildren();
     this.localize();
@@ -312,7 +342,8 @@ export class ScriptureAudio extends LocalizedElement {
       this.fail("unavailable");
     });
     yield* Effect.yieldNow;
-    const source = { id: provider.id, defaultVersionId: provider.defaultVersionId, audio: displayAudio(provider) };
+    const source = { id: provider.id, defaultVersionId: provider.defaultVersionId, audio: displayAudio(provider),
+      streamingPermission: provider.streamingPermission ?? provider.effects?.streamingPermission };
     const ref = { versionId, passageId: this.getAttribute("passage-id")?.trim() ?? "" };
     let recordingId = selected ?? this.getAttribute("recording-id");
     if (!selected && (!recordingId || this.hasAttribute("narrator-picker"))) {
@@ -330,10 +361,15 @@ export class ScriptureAudio extends LocalizedElement {
       recordingId ??= rows[0]?.recordingId;
     }
     if (!recordingId) return this.fail("unavailable");
-    const audio = yield* getAudio(source, { ...ref, recordingId });
+    const { audio, usage } = yield* resolvePlayback(source, { ...ref, recordingId, use: "stream" });
+    if (!usage.canPlay) return this.block(usage);
     const media = this.ownerDocument.createElement("audio");
     const stream = audio.delivery.kind === "stream" && audio.delivery.sources.find(s => media.canPlayType(s.format === "mp3" ? "audio/mpeg" : "application/vnd.apple.mpegurl"));
     if (!stream) return this.fail("unavailable");
+    this.usage = usage;
+    usage.withdrawal?.addEventListener("abort", this.withdraw, { once: true });
+    this.watchExpiry();
+    if (!this.usage) return;
     this.recording = audio;
     this.media = media;
     this.shadow.append(media);
@@ -406,7 +442,23 @@ export class ScriptureAudio extends LocalizedElement {
 
   private placeCredit(notice: string) {
     const credit = this[audioCredit];
-    if (credit.textContent !== notice) credit.textContent = notice;
+    const url = this.usage?.copyrightUrl;
+    const publisher = this.usage?.basis === "publisher" && notice.includes("Berean Standard Bible");
+    const label = publisher ? "Berean Standard Bible" : this.ui.messages["attribution.copyright"];
+    const existing = credit.querySelector("a");
+    if (existing?.getAttribute("href") !== url || credit.textContent !== (url && !publisher ? `${notice} · ${label}` : notice)) {
+      credit.textContent = notice;
+      if (url) {
+        const link = this.ownerDocument.createElement("a");
+        link.href = url;
+        link.textContent = label;
+        link.style.color = "inherit";
+        if (publisher) {
+          const start = notice.indexOf(label);
+          credit.replaceChildren(notice.slice(0, start), link, notice.slice(start + label.length));
+        } else credit.append(" · ", link);
+      }
+    }
     if (!this.isConnected || credit.closest(".scripture-attribution")) return;
 
     const paragraph = notice && this.getAttribute("layout") === "inline" && this.closest("p");
@@ -451,16 +503,17 @@ export class ScriptureAudio extends LocalizedElement {
     const badge = this.toggle.querySelector<HTMLElement>(".badge")!;
     badge.hidden = !whole;
     badge.textContent = whole ? m["audio.whole"] : "";
-    this.voice.hidden = !this.hasAttribute("narrator-picker") || (!this.voice.options.length && this.state !== "loading");
+    this.voice.hidden = this.hasAttribute("data-permission-blocked") || !this.hasAttribute("narrator-picker") || (!this.voice.options.length && this.state !== "loading");
     this.voice.setAttribute("aria-label", m["audio.narrator"]);
     const narrator = this.voice.selectedOptions[0]?.textContent;
     this.voice.title = narrator ? `${m["audio.narrator"]}: ${narrator}` : m["audio.narrator"];
     const label = this.getAttribute("narrator-name");
     this.toggle.querySelector(".requested")!.textContent = requested;
     this.toggle.querySelector("#narrator")!.textContent = audio && this.voice.hidden ? label ?? (this.hasAttribute("show-narrator") ? audio.title : "") : "";
-    const source = audio?.provider === "helloao" ? " · Free Use Bible API" : "";
+    const source = audio?.provider === "helloao" && !this[audioCredit].closest(".scripture-attribution") ? " · Free Use Bible API" : "";
+    const title = this.usage?.basis === "publisher" ? `Berean Standard Bible · ${audio?.title}` : audio?.title;
     this.placeCredit(!audio ? "" : audio.copyright?.trim() ? audio.copyright
-      : m["audio.credit"].replace("{title}", () => audio.title) + source);
+      : m["audio.credit"].replace("{title}", () => title!) + source);
     this.speed.disabled = this.state !== "ready";
     this.speed.setAttribute("aria-label", m["audio.speed"]);
     this.seek.setAttribute("aria-label", m["audio.seek"]);

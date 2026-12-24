@@ -9,3 +9,5 @@ Style either player with `--bible-sdk-audio-accent`, other `--bible-sdk-audio-*`
 Recording notices follow the paragraph, sit beside compact controls or join the passage attribution. All passage credit links underline on hover and keyboard focus and stay underlined on touchscreens.
 
 Credit recordings by title when a notice is missing. Keep the edition name visible when AO Lab or fetch.bible supplies a blank text credit.
+
+Check streaming permission before either player loads media. Use `checkUsage` for the decision and `scripture-audio-blocked` for diagnostics. Outside the reviewed AO Lab John 3 recordings, apps must confirm streaming rights through their provider.
