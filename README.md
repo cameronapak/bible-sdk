@@ -143,6 +143,8 @@ console.log(passage.attribution.text);
 
 `getPassage` returns plain text, the credit you must show with it in `attribution`, and the edition’s `instructions`.
 
+Already using Effect? [Load two related passages together](https://bible-sdk.com/docs/native-effect/). The `/data/effect` client gives you the same operations as lazy Effects. The `/data` client runs them for you, so you can use async/await without installing or importing Effect yourself.
+
 HTML and JavaScript share the same passage IDs. Try `JHN.3.16` for one verse, `JHN.3` for the whole chapter or `PSA.119.105` for the verse above.
 
 **Keep the credit with the text.** For a custom layout, use `textContent`, preserve line breaks and text direction, and put the [attribution and links](https://bible-sdk.com/docs/#attribution) below the passage. Read `passage.instructions` for edition-specific requirements. Scripture cards and embedded passages already display the credit.
@@ -249,7 +251,7 @@ Data clients load no CSS. Free Use Bible API displays need no external styleshee
 
 ### Data reference
 
-[Passages and notes](https://bible-sdk.com/docs/data-reference/) · [Errors and caching](https://bible-sdk.com/docs/data-reference/#request-policy) · [Native Effect](https://bible-sdk.com/docs/native-effect/) · [Custom providers](https://bible-sdk.com/docs/data-reference/#advanced-effect)
+[Passages and notes](https://bible-sdk.com/docs/data-reference/) · [Errors and caching](https://bible-sdk.com/docs/data-reference/#request-policy) · [Use Effect](https://bible-sdk.com/docs/native-effect/) · [Custom providers](https://bible-sdk.com/docs/data-reference/#advanced-effect)
 
 <details>
 <summary>Provider capabilities: notes, calendars, search, ranges and audio</summary>
@@ -805,8 +807,7 @@ The field uses the same page style tokens as the passage input. Its parts are `l
 
 </details>
 
-<details>
-<summary>Effect UI (experimental)</summary>
+### Effect UI (experimental)
 
 The Web Components use Effect UI internally. You don't need to import Effect to use them in HTML or JavaScript. If you're building an Effect UI app, install `effect@^4.2.1` alongside `@faith-tools/bible-sdk` and enable `strict` and `exactOptionalPropertyTypes` in TypeScript. Register the elements once before mounting into `<div id="app"></div>`:
 
@@ -838,8 +839,6 @@ BrowserHost.mount(Reader, {}, document.getElementById("app")!).pipe(Layer.launch
 Type `Romans 8:28` and press Enter. The `change` handler receives the decoded detail `{ passageId: "ROM.8.28", label: "Romans 8:28" }` and updates both elements. Clearing the field commits two empty strings. The player checks streaming access, shows the recording credit and labels whole-chapter playback when verse timings are missing. Playback starts only when the reader presses Play.
 
 `defineScripturePassage()` registers both the passage and the player. For audio alone, call `defineScriptureAudio()` instead. To embed the player with the text, omit `Audio(h)` and add `.attr("audio", "")` to `Passage(h)`. Use `.attr()` for the other attributes in the component tables above.
-
-</details>
 
 ## For developers
 

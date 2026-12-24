@@ -57,6 +57,7 @@
               <details open><summary>Start building</summary>
               <ul>
                 <li><a href="#data-sdk">Get your first passage</a></li>
+                <li><a href="#native-effect">Use Effect</a></li>
                 <li><a href="#audio">Audio Bibles</a></li>
                 <li><a href="#capabilities">Provider capabilities</a></li>
                 <li><a href="#search">Search Scripture</a></li>
@@ -87,7 +88,6 @@
                 <li><a href="#data-reference">Data API</a></li>
                 <li><a href="#request-policy">Errors and caching</a></li>
                 <li><a href="#javascript">JavaScript setup</a></li>
-                <li><a href="#native-effect">Native Effect</a></li>
               </ul>
               </details>
               <details><summary>Components</summary>
@@ -145,6 +145,7 @@ const chapters = await scripture.listChapters({ versionId: "BSB", bookId: "JHN" 
         </sensible-code>
         <p>Pass a chapter’s <code>passageId</code> to <code>getPassage</code>. Version IDs belong to the provider.</p>
         </div></details>
+        <p>Already using Effect? <a href="#native-effect">Load two related passages together</a>.</p>
         <p>Working in HTML? <a href="#getting-started">Add a passage without a build step</a>.</p>
 
         <h2 id="attribution">Credit the translation</h2>
@@ -2290,20 +2291,113 @@ const english = versions.filter((version) => version.language === "en");</textar
       </section>
 
       <section class="stack" id="native-effect">
-        <h2>Native Effect API</h2>
-        <p>For an Effect app, install <code>effect@^4</code> and import from <code>/data/effect</code>. For plain async/await, use the <a href="#data-sdk">Promise example</a>.</p>
+        <h2>Use Bible SDK with Effect</h2>
+        <p>Bible SDK runs on <a href="https://effect.website/">Effect</a>. Use <code>/data/effect</code> to combine Scripture requests, handle typed errors and cancel work when a reader changes passages.</p>
+        <p>Prefer async/await? <a href="#data-sdk">Get your first passage</a> without installing or importing Effect yourself.</p>
+
+        <h2 id="effect-reading">Read two related passages</h2>
+        <p>Read how John describes God’s love in John 3:16–18 and 1 John 4:9–11. The default provider, AO Lab’s Free Use Bible API, returns the Berean Standard Bible without an API key.</p>
+        <sensible-code language="sh" data-wrap="true">
+          <textarea readonly>pnpm add @faith-tools/bible-sdk effect@^4.2.1</textarea>
+        </sensible-code>
+        <p>Save this example as <code>reading.mjs</code> and run <code>node reading.mjs</code>.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { Effect } from "effect";
 import { createScriptureClient } from "@faith-tools/bible-sdk/data/effect";
 
-const scripture = createScriptureClient();
-const reading = scripture.getPassage({ passageId: "JHN.3.16-18" });
-const passage = await Effect.runPromise(reading);
-console.log(passage.reference); // "John 3:16-18"
-console.log(passage.attribution.text);</textarea>
+const client = createScriptureClient();
+const reading = Effect.all([
+  client.getPassage({ passageId: "JHN.3.16-18" }),
+  client.getPassage({ passageId: "1JN.4.9-11" }),
+], { concurrency: 2 });
+
+for (const passage of await Effect.runPromise(reading)) {
+  console.log(passage.reference, passage.text, passage.attribution.text);
+}</textarea>
         </sensible-code>
-        <p><code>reading</code> is a lazy Effect. Running it returns the same passage data as the <a href="#data-sdk">Promise client</a>, with text and attribution. The request starts when you run the Effect. Handle expected failures with <code>Effect.catchTag("ScriptureError", ...)</code> before running it.</p>
-        <p>See <a href="#advanced-effect">Layers and custom providers</a> or <a href="#request-policy">errors and retries</a>.</p>
+        <p>You’ll see John 3:16–18 first, then 1 John 4:9–11, each with its text and credit. <a href="#attribution">Keep the credit with the text</a> and review <code>passage.instructions</code> before publishing.</p>
+        <p><code>reading</code> describes the work. Neither request starts until you run it. <a href="https://effect.website/docs/v4/concurrency/basic-concurrency/"><code>concurrency: 2</code></a> lets both run together. <code>Effect.all</code> preserves the input order and fails the whole reading if either request fails.</p>
+        <p>The <code>/data</code> client runs the same operations for you. Both clients share the SDK’s validation, request policies and caching behavior. The examples below reuse <code>Effect</code> and <code>client</code> from <code>reading.mjs</code>.</p>
+
+        <h2 id="effect-errors">Handle an invalid passage ID</h2>
+        <p>Try a book name instead of a passage ID. Catch the <code>ScriptureError</code> tag, then check <code>error.code</code> to decide which failures you can handle.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>const preview = client.getPassage({ passageId: "John" }).pipe(
+  Effect.map(passage => `${passage.text}\n${passage.attribution.text}`),
+  Effect.catchTag("ScriptureError", error =>
+    error.code === "invalid_reference"
+      ? Effect.succeed("Enter a passage ID such as JHN.3.16.")
+      : Effect.fail(error)
+  ),
+);
+console.log(await Effect.runPromise(preview));</textarea>
+        </sensible-code>
+        <p>You’ll see the prompt to enter a passage ID. Other failures, such as a timeout, still reach the caller. See <a href="#request-policy">error codes and retry behavior</a> and <a href="https://effect.website/docs/v4/error-management/expected-errors/">expected errors in Effect</a>.</p>
+
+        <h2 id="effect-cancel">Cancel a request</h2>
+        <p>In a web reader, pass an <code>AbortSignal</code> when you run the reading. For example, cancel it when the reader leaves the page. Replace the first example’s <code>for</code> loop with this browser code:</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>const controller = new AbortController();
+const cancel = () => controller.abort();
+window.addEventListener("pagehide", cancel);
+try {
+  const passages = await Effect.runPromise(reading, {
+    signal: controller.signal,
+  });
+  console.log(passages);
+} catch (error) {
+  if (!controller.signal.aborted) throw error;
+} finally {
+  window.removeEventListener("pagehide", cancel);
+}</textarea>
+        </sensible-code>
+        <p>Calling <code>cancel()</code> interrupts the reading and aborts in-flight downloads from the built-in providers. Interruption is separate from a <code>ScriptureError</code>.</p>
+
+        <h2 id="effect-compose">Read a chapter from the catalog</h2>
+        <p>When one request depends on another, use <a href="https://effect.website/docs/v4/getting-started/using-generators/"><code>Effect.gen</code></a>. Here, <code>yield*</code> gives you the chapter list before you request the first chapter of John.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>const firstChapter = Effect.gen(function* () {
+  const [chapter] = yield* client.listChapters({ bookId: "JHN" });
+  if (!chapter) return "No chapters available.";
+  const passage = yield* client.getPassage({ passageId: chapter.passageId });
+  return `${passage.reference}\n${passage.text}\n${passage.attribution.text}`;
+});
+console.log(await Effect.runPromise(firstChapter));</textarea>
+        </sensible-code>
+        <p>If the catalog request fails, the program stops before requesting the text. In an existing Effect program, use <code>yield* firstChapter</code> and let your application run the program.</p>
+
+        <h2 id="effect-testing">Test without a network request</h2>
+        <p>The client supplies its provider automatically. To choose a provider at runtime, use the exported <code>scripture</code> operations instead. They require a <code>BibleSource</code> service. A Layer supplies that service when you run the program.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { scripture } from "@faith-tools/bible-sdk/data/effect";
+
+const chapters = scripture.listChapters({ bookId: "JHN" });
+const live = chapters.pipe(Effect.provide(client.layer));</textarea>
+        </sensible-code>
+        <p>Leave <code>live</code> unrun. Give the same <code>chapters</code> operation a test provider that returns one chapter. The test fails if it calls any other data method.</p>
+        <sensible-code language="js" data-wrap="true">
+          <textarea readonly>import { Layer } from "effect";
+import { BibleSource } from "@faith-tools/bible-sdk/data/effect";
+
+const unexpected = () => Effect.die("Unexpected provider call");
+const testSource = Layer.succeed(BibleSource, {
+  id: "test",
+  defaultVersionId: "BSB",
+  listChapters: () => Effect.succeed([{ passageId: "JHN.1", number: 1 }]),
+  listVersions: unexpected,
+  listBooks: unexpected,
+  getPassageData: unexpected,
+  clearCache: Effect.void,
+});
+const result = await Effect.runPromise(Effect.provide(chapters, testSource));
+console.log(result); // [{ passageId: "JHN.1", number: 1 }]</textarea>
+        </sensible-code>
+
+        <h2 id="effect-policy">Configure requests and tracing</h2>
+        <p>Use <code>RequestPolicy</code> to set timeouts and retries for eligible requests. Wrap the reading in <code>Effect.withSpan</code> to connect SDK operations to your application’s tracer. See the <a href="#advanced-effect">request policy, tracing and custom provider example</a>.</p>
+
+        <h2 id="effect-ui">Use Effect UI (experimental)</h2>
+        <p>If you build views with Effect UI, <code>/ui/effect</code> exports <code>Passage</code> and <code>PassageInput</code> bindings for the existing web components. <a href="https://github.com/cameronapak/bible-sdk#effect-ui-experimental">Try the Effect UI example</a>. The data clients and standalone web components don’t require Effect UI.</p>
       </section>
 
       <section class="stack" id="interleaf">
