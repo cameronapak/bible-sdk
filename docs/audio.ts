@@ -1,3 +1,4 @@
+import "@fontsource-variable/geist-mono/index.css";
 import { contrast } from "../customize/contrast";
 import { defineScripturePassage } from "../src/scripture-passage";
 import { showCode } from "./code";
@@ -63,8 +64,9 @@ function render() {
     preview.replaceChildren(host);
   }
   const snippet = [`<${tag} ${markup.join(" ")}></${tag}>`, "", "<style>", ...css, "</style>"];
-  if (font.startsWith("Geist Variable")) {
-    snippet.unshift('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5.3.1/index.css">');
+  const fontsource = form.querySelector<HTMLOptionElement>("#audio-font option:checked")!.dataset.fontsource;
+  if (fontsource) {
+    snippet.unshift(`<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/${fontsource}@5.3.1/index.css">`);
   }
   showCode("audio-code", "html", snippet);
 }

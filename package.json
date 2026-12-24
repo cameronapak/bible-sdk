@@ -111,6 +111,7 @@
     "@effect/vitest": "4.2.1",
     "@faith-tools/sensible-ui": "1.11.0",
     "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@types/jsdom": "^30.0.0",
     "@types/sanitize-html": "^2.16.2",
     "@zip.js/zip.js": "2.28.0",

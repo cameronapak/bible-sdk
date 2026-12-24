@@ -1898,7 +1898,11 @@ scripture-card {
             <div class="auto-grid" style="--min-item-size: 10rem">
               <div><label for="audio-placement">Placement</label><select id="audio-placement" name="placement"><option value="standalone">Standalone</option><option value="embedded">In a passage</option></select></div>
               <div><label for="audio-layout">Layout</label><select id="audio-layout" name="layout"><option value="block">Block</option><option value="inline">Inline</option></select></div>
-              <div><label for="audio-font">Typeface</label><select id="audio-font" name="font"><option value="system-ui, sans-serif">System</option><option value="Geist Variable, system-ui, sans-serif">Geist</option><option value="ui-monospace, monospace">Monospace</option></select></div>
+              <div><label for="audio-font">Typeface</label><select id="audio-font" name="font">
+                <option value="system-ui, sans-serif">System</option>
+                <option value="Geist Variable, system-ui, sans-serif" data-fontsource="geist">Geist</option>
+                <option value="Geist Mono Variable, ui-monospace, monospace" data-fontsource="geist-mono">Geist Mono</option>
+              </select></div>
             </div>
             <div class="auto-grid" style="--min-item-size: 12rem">
               <div><label for="audio-radius">Corners <output for="audio-radius"></output></label><input id="audio-radius" name="radius" type="range" min="0" max="32"></div>

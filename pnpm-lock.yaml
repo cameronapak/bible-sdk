@@ -216,6 +216,9 @@ importers:
       '@fontsource-variable/geist':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/geist-mono':
+        specifier: 5.3.1
+        version: 5.3.1
       '@types/jsdom':
         specifier: ^30.0.0
         version: 30.0.0
@@ -333,6 +336,9 @@ packages:
 
   '@faith-tools/sensible-ui@1.11.0':
     resolution: {integrity: sha512-15jnDn1H7x0bA1ei4phQ15coTkvq7rz1fUogqAbVhxbsXV3R24eoLPQbllVR6bXQWXu25Ye7H4GGiO+AiRWRLw==}
+
+  '@fontsource-variable/geist-mono@5.3.1':
+    resolution: {integrity: sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw==}
 
   '@fontsource-variable/geist@5.3.1':
     resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
@@ -1239,6 +1245,8 @@ snapshots:
   '@exodus/bytes@1.16.0': {}
 
   '@faith-tools/sensible-ui@1.11.0': {}
+
+  '@fontsource-variable/geist-mono@5.3.1': {}
 
   '@fontsource-variable/geist@5.3.1': {}
 
