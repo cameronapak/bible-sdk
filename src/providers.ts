@@ -483,7 +483,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
         || !["BSB", "AAB"].includes(versionId) || !["david", "hays", "souer"].includes(recordingId)) return;
       const url = `https://audio.bible.helloao.org/api/BSB/${chapterId.replace(".", "/")}/audio/${recordingId}.mp3`;
       if (delivery.sources.length === 1 && delivery.sources[0].url === url) {
-        return { title: "Berean Standard Bible", url: "https://berean.bible/terms.htm" };
+        return { title: "Berean Standard Bible", url: "https://berean.bible/terms.htm", reason: "AO Lab’s terms cover streaming this BSB recording." };
       }
     }),
     crossChapter: true,
@@ -720,7 +720,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     defaultVersionId: "3034",
     crossChapter: true,
     search: youversionSearch(connection, get),
-    audio: youversionAudio(connection, get),
+    audio: youversionAudio(connection, get, api),
     cacheTimeToLive: Duration.zero,
     notes: true,
     clearCache: Effect.void,

@@ -10,4 +10,4 @@ Recording notices follow the paragraph, sit beside compact controls or join the 
 
 Credit recordings by title when a notice is missing. Keep the edition name visible when AO Lab or fetch.bible supplies a blank text credit.
 
-Check streaming permission before either player loads media. Use `checkUsage` for the decision and `scripture-audio-blocked` for diagnostics. AO Lab’s hosted BSB readings work across chapters for BSB and AAB. Declare a provider agreement once for covered editions or the app’s audio catalog, or supply a callback for narrower rights.
+Check streaming permission before either player loads media. Use `checkUsage` for the decision and `scripture-audio-blocked` for diagnostics. AO Lab’s hosted BSB readings and playable chapters returned for your app by YouVersion’s official API need no additional declaration. For other agreements, declare covered editions or the app’s audio catalog once, or supply a callback for narrower rights.

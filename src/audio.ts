@@ -35,7 +35,7 @@ export type BibleAudio = BibleRecording & Resource & {
 };
 type Recording = Omit<BibleRecording, "provider" | "versionId">;
 export type ProviderAudio = {
-  readonly streamingTerms?: (audio: BibleAudio, chapterId: string) => { title: string; url: string } | undefined;
+  readonly streamingTerms?: (audio: BibleAudio, chapterId: string) => { reason: string; title?: string; url?: string } | undefined;
   listRecordings(versionId: string, chapterId: string): Effect.Effect<readonly Recording[], ScriptureError>;
   getAudio(versionId: string, chapterId: string, recordingId: string): Effect.Effect<Recording & Resource, ScriptureError>;
 };
@@ -232,7 +232,7 @@ export const resolvePlayback = Effect.fn("scripture.checkUsage")(function*(sourc
     if (audio.reporting && grant.reportingHandled !== true) return blocked("conditional", "Set up the provider’s required reporting before streaming.");
     return { ...resource, status: basis === "provider" ? "allowed" : "conditional", basis, canPlay: true,
       expiresAt, withdrawal, copyrightUrl, recordingTitle: terms?.title,
-      reason: basis === "provider" ? "The provider’s terms cover streaming this recording." : "Your app confirmed its streaming agreement for this recording." };
+      reason: basis === "provider" && terms ? terms.reason : "Your app confirmed its streaming agreement for this recording." };
   });
   return { audio, usage: yield* check() };
 });

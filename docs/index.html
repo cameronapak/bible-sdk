@@ -1945,6 +1945,7 @@ scripture-card {
 }</textarea></sensible-code>
         <h2 id="audio-permissions">Check streaming permission</h2>
         <p>Permission can come from a provider or through it. AO Lab’s hosted BSB readings by david, hays and souer work across available chapters for BSB and AAB. Both players check before loading media. If audio is unavailable, the passage stays readable.</p>
+        <p>For <a href="https://developers.youversion.com/api/audio-bibles">YouVersion</a>, configure your public app key as usual. When the official API lists the recording for your app and returns a playable chapter, you don’t need to declare permission again. Your content licenses still apply. Custom hosts don’t inherit this decision.</p>
         <p>Listen for <code>scripture-audio-blocked</code> on either element. Its <code>detail</code> identifies the recording, chapter, status and next step. Call <code>preventDefault()</code> to handle the warning yourself. That never enables playback.</p>
         <sensible-code language="js" data-wrap="true"><textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
@@ -1953,7 +1954,7 @@ const usage = await client.checkUsage({
   use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david",
 });
 if (!usage.canPlay) console.warn(usage.reason);</textarea></sensible-code>
-        <p>If your agreement covers all recordings for specific editions, declare those version IDs once on your app’s provider. This example assumes you already have a configured <code>provider</code>, a <code>player</code> and the covered <code>versionIds</code>.</p>
+        <p>If the provider doesn’t communicate playback permission or your app needs narrower limits, you can declare coverage once for specific editions. This example assumes you already have a configured <code>provider</code>, a <code>player</code> and the covered <code>versionIds</code>.</p>
         <sensible-code language="js" data-wrap="true"><textarea readonly>const licensed = {
   ...provider,
   streamingPermission: { provider: provider.id, use: "stream", versions: versionIds },

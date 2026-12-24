@@ -48,14 +48,32 @@ it("applies one agreement only to the app’s covered and currently available au
   const use = { ...selection, use: "stream" } as const;
   const agreement = { provider: provider.id, use: "stream", versions: ["3034"] } as const;
   const client = createScriptureClient({ provider: { ...provider, streamingPermission: agreement } });
-  expect((await createScriptureClient({ provider }).checkUsage(use)).canPlay).toBe(false);
+  const automatic = createScriptureClient({ provider });
+  expect(await automatic.checkUsage(use)).toMatchObject({ canPlay: true, basis: "provider" });
   expect(await client.checkUsage(use)).toMatchObject({ canPlay: true, basis: "agreement" });
   for (const change of [{ versions: ["303"] }, { provider: "helloao" }, { expiresAt: 0 }, { withdrawal: AbortSignal.abort() }]) {
     const other = createEffectClient({ provider: { ...provider, streamingPermission: { ...agreement, ...change } } });
     expect((await Effect.runPromise(other.checkUsage(use))).canPlay).toBe(false);
   }
   accessible = false;
+  await expect(automatic.checkUsage(use)).rejects.toMatchObject({ code: "unavailable" });
   await expect(client.checkUsage(use)).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("requires an app-specific playable chapter on the official API, even without a notice", async () => {
+  let playable = false;
+  const requests = stubYouVersion(path => path === "/audio-bibles" ? { data: [{ ...item, copyright: null }] }
+    : playable ? chapter : { ...chapter, playback_sources: [] });
+  const use = { ...selection, use: "stream" } as const;
+  const client = createEffectClient({ provider });
+  await expect(Effect.runPromise(client.checkUsage(use))).rejects.toMatchObject({ code: "unavailable" });
+  playable = true;
+  expect(await Effect.runPromise(client.checkUsage(use))).toMatchObject({ basis: "provider", canPlay: true });
+  expect(requests).toHaveLength(4);
+  const mirror = createYouVersionProvider({ yvpPublicAppKey: "test", yvpApiHost: "api.example.test" });
+  expect(await createScriptureClient({ provider: mirror }).checkUsage(use)).toMatchObject({ canPlay: false, basis: "unverified" });
+  const restricted = { ...provider, streamingPermission: async () => ({ status: "prohibited" as const }) };
+  expect(await createScriptureClient({ provider: restricted }).checkUsage(use)).toMatchObject({ canPlay: false, status: "prohibited" });
 });
 
 it("uses AO Lab’s hosted BSB mapping across chapters without extending it to other recordings", async () => {

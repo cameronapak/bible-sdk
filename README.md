@@ -654,7 +654,9 @@ Both elements expose the same audio parts: `player`, `toggle`, `progress`, `titl
 
 Use `client.checkUsage({ use: "stream", versionId: "BSB", passageId: "JHN.3.16", recordingId: "david" })` on `/data` or `/data/effect`. Check `canPlay`, not just `status`. `basis` identifies provider terms (`provider`), a declared agreement (`agreement`), a per-request decision (`app`) or unresolved rights (`unverified`). `getAudio()` remains a data operation, so custom players must enforce the decision, expiry and withdrawal themselves.
 
-If your app’s agreement covers all recordings for specific editions, declare it once on that app’s provider. For example, given a configured `provider` and the `versionIds` covered by your license:
+[YouVersion’s official API](https://developers.youversion.com/api/audio-bibles) returns the recordings the calling app can play. When the app’s catalog includes the recording and the chapter returns a supported stream, no `streamingPermission` declaration is needed. Keep the public app key configured and follow your content licenses. Custom hosts do not inherit this decision.
+
+If the provider doesn’t communicate playback permission or your app needs narrower limits, you can declare coverage once for specific editions. For example, given a configured `provider` and the `versionIds` covered by your license:
 
 ```js
 const licensed = {

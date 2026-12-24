@@ -18,7 +18,7 @@ const chapter = decodeResponse(Schema.Struct({
 }));
 
 type Get = (operation: string, path: string, query?: Record<string, string | undefined>) => Effect.Effect<unknown, ScriptureError>;
-export function youversionAudio(connection: (id: string) => Effect.Effect<string, ScriptureError>, get: Get): ProviderAudio {
+export function youversionAudio(connection: (id: string) => Effect.Effect<string, ScriptureError>, get: Get, api: string): ProviderAudio {
   const catalog = Effect.fn("youversion.recordings")(function*(versionId: string, _chapterId: string, recordingId?: string) {
     yield* connection(versionId);
     const seen = new Set<string>();
@@ -52,5 +52,7 @@ export function youversionAudio(connection: (id: string) => Effect.Effect<string
       durationMs: data.duration_ms,
       timings: (data.timings ?? []).map(t => ({ passageId: t.passage_id, startMs: t.start_ms, endMs: t.end_ms })),
     };
-  }));
+  }), api === "https://api.youversion.com/v1" || api === "https://api-dev.youversion.com/v1"
+    ? () => ({ reason: "YouVersion returned this playable chapter for the current app. Honor the applicable content license." })
+    : undefined);
 }
