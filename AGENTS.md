@@ -9,13 +9,18 @@ Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messa
 Apply [ADR 0006](docs/decisions/0006-scripture-stewardship.md) to Scripture text, audio and every future resource, including defaults, demos and copyable examples.
 
 - Always give credit, even when optional. Preserve supplied notices and links. When a notice is missing, identify the resource and known source without inventing a copyright.
-- Never assume permission. Check the publisher and provider terms for the specific resource and use. Missing or conflicting evidence means unknown. A working URL, a copyright notice or a license for another resource proves nothing about permission.
+- Never assume permission. Missing or conflicting terms mean unknown. A working URL, an API key or a copyright notice alone does not establish permission.
 - Preserve the publisher’s intent through formatting, attribution, reporting, expiry and distribution. Record evidence and unresolved obligations in the provider contract before expanding use.
 - Explain what the SDK handles and what the app must do in plain language next to the example. Before finishing, test supplied and missing notices, changes of resource and any applicable restrictions. Check the rendered credit and the copied example.
 
 ## The complexity belongs in Bible SDK, not in every developer’s application
 
 Handle shared work once in the SDK. Keep the simplest example complete and responsible. Ask the app only for facts or actions the SDK cannot supply, such as its private license scope or a required copyright page. When something is missing, tell the developer what to do and keep technical diagnostics out of the reader’s experience.
+
+## Respect the chain of permission
+
+- Trust providers within their documented authority. When a valid provider agreement covers the app, resource and intended use, honor its requirements without demanding separate publisher proof for each item.
+- Check for exclusions and extra obligations. A catalog-wide streaming license can cover every included recording without granting downloads.
 
 ## Commands
 - `amp orb services ensure` - Start the docs and demo page and print its portal. AO Lab cards and passages need no API key.

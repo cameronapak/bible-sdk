@@ -12,9 +12,15 @@ Readers should know who made a resource available. Developers should know what u
 4. Make permissions understandable. Explain the remaining steps and link to the controlling terms. A translation’s `getUsage()` result cannot authorize a recording, and streaming permission cannot authorize downloads.
 5. Practice what we teach. Use examples whose use we can substantiate. Exercise the copied example, including credit changes when readers switch resources. Use synthetic fixtures for restricted cases.
 
+## Respect the chain of permission
+
+A valid provider agreement can establish permission for an entire catalog. If it covers the app and the intended use, honor its conditions and exclusions without requiring separate publisher approval for every recording. If it covers text alone, audio rights remain unresolved. Access to a catalog alone establishes neither right.
+
+The complexity belongs in Bible SDK, not in every developer’s application. Apply shared terms once in the provider adapter. Ask developers only for information or actions specific to their agreement.
+
 ## What the audio audit established
 
-On 2026-12-24 the three [AO Lab John 3 streams](https://bible.helloao.org/api/BSB/JHN/3.json) shared by BSB and AAB matched the publisher’s original [david](https://openbible.com/audio/david/BSB_43_Jhn_003_D.mp3), [hays](https://openbible.com/audio/hays/BSB_43_Jhn_003_H.mp3) and [souer](https://openbible.com/audio/souer/BSB_43_Jhn_003.mp3) downloads byte for byte. [Berean’s terms](https://berean.bible/terms.htm) put those recordings in the public domain. [AO Lab](https://bible.helloao.org/docs/terms.html) retains individual resource terms. Recheck replacements and other chapters independently.
+On 2026-12-24 the three [AO Lab John 3 streams](https://bible.helloao.org/api/BSB/JHN/3.json) shared by BSB and AAB matched the publisher’s original [david](https://openbible.com/audio/david/BSB_43_Jhn_003_D.mp3), [hays](https://openbible.com/audio/hays/BSB_43_Jhn_003_H.mp3) and [souer](https://openbible.com/audio/souer/BSB_43_Jhn_003.mp3) downloads byte for byte. [Berean’s terms](https://berean.bible/terms.htm) put those recordings in the public domain. [AO Lab](https://bible.helloao.org/docs/terms.html) retains individual resource terms. The file comparison alone establishes nothing about replacements or other chapters.
 
 [YouVersion](https://developers.youversion.com/api/audio-bibles) can omit a recording notice. The app must still check [third-party rights](https://platform.youversion.com/terms). [API.Bible audio](https://docs.api.bible/guides/audio-bibles/) requires special licensing. The host must handle [Section 7](https://api.bible/terms-and-conditions), including applicable copyright pages, publisher links and reporting. A component cannot verify a private agreement.
 

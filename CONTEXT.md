@@ -6,7 +6,7 @@ Bible SDK is the new name for Scripture Inline. The package is `@faith-tools/bib
 
 ## Make responsible Scripture usage the easiest path
 
-[Scripture stewardship](docs/decisions/0006-scripture-stewardship.md) applies to every resource. Credit tells readers where it came from. Permission tells developers what they may do with it. Check the text and each recording separately.
+[Scripture stewardship](docs/decisions/0006-scripture-stewardship.md) applies to every resource. Credit tells readers where it came from. Permission tells developers what they may do with it. Bible SDK handles shared obligations and respects the chain of permission. One provider agreement can cover both text and audio when its terms include both uses.
 
 ## Terms
 
