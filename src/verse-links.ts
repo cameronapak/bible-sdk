@@ -11,11 +11,9 @@ const skip = [
 ].join(",");
 
 /** Decorate the digits inside the original label so its visibility and poetry layout still apply. */
-export function linkVerseNumbers(root: HTMLElement, passageId: string, provider: string): void {
-  const passage = tryParsePassage(passageId);
-  if (!passage.ok) return;
+export function linkVerseNumbers(root: HTMLElement, passage: ReturnType<typeof tryParsePassage>, provider: string): void {
+  if (!passage.ok || !isSingleChapter(passage.value)) return;
   const { start, end } = passage.value;
-  if (!isSingleChapter(passage.value)) return;
 
   let selector: string;
   switch (provider) {

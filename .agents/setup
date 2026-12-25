@@ -23,9 +23,6 @@ if [[ $(dpkg-query -W -f='${Status}\n' "${packages[@]}" 2>/dev/null | grep -cx '
   time sudo apt-get update -qq
   time sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 fi
-for tool in clang wasm-ld; do
-  sudo ln -sfn "/usr/bin/$tool-19" "/usr/local/bin/$tool"
-done
 
 version=0.0.19
 step "Blood $version"
@@ -45,5 +42,22 @@ if [[ ! -x "$prefix/blood" ]]; then
   tar xzf "$tmp/blood.tar.gz" -C "$tmp/release"
   sudo mv "$tmp/release" "$prefix"
 fi
-sudo ln -sfn "$prefix/blood" /usr/local/bin/blood
-blood --version
+
+# Only Blood needs unversioned clang and wasm-ld from LLVM 19.
+wrapper="$HOME/.local/share/bible-sdk/bin/blood"
+mkdir -p "$(dirname "$wrapper")" "$HOME/.local/bin"
+cat > "$wrapper" <<EOF
+#!/bin/sh
+export PATH="/usr/lib/llvm-19/bin:\$PATH"
+exec "$prefix/blood" "\$@"
+EOF
+chmod +x "$wrapper"
+
+# Orb login shells already put ~/.local/bin before /usr/local/bin.
+alias_path="$HOME/.local/bin/blood"
+if [[ ! -e "$alias_path" && ! -L "$alias_path" ]]; then
+  ln -s "$wrapper" "$alias_path"
+elif [[ ! "$alias_path" -ef "$wrapper" ]]; then
+  echo "Keeping $alias_path. Use $wrapper for Blood $version." >&2
+fi
+"$wrapper" --version

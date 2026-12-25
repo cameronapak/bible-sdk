@@ -83,6 +83,13 @@ priv fn scan(data: str, query: str, fragment: bool) -> str fails { Invalid } {
     let seen = Set.new<str>()
     let i: u64 = 2
     let target = query.split(".")
+    let verse: u64 = 0
+    if !query.is_empty() {
+        require(target.len() == (if rich { 2 } else { 3 }) && target[0].len() == 3)?
+        for c in target[0].chars() { require((c >= 65 && c <= 90) || (c >= 48 && c <= 57))? }
+        let _ = number(target[1], 9999)?
+        if !rich { verse = number(target[2], 9999)? }
+    }
     let found = false
     while i < rows.len() {
         let book = fields(rows[i])?
@@ -119,12 +126,7 @@ priv fn scan(data: str, query: str, fragment: bool) -> str fails { Invalid } {
                 end = number(f[3], 9999)?
                 require(end >= first)?
                 let value = text(f[4])?
-                let hit = query.is_empty()
-                if target.len() == 3 && target[0] == code && target[1] == "$ch" {
-                    let v = number(target[2], 9999)?
-                    hit = first <= v && v <= end
-                }
-                if hit {
+                if query.is_empty() || (target[0] == code && target[1] == "$ch" && first <= verse && verse <= end) {
                     out.push("[\"$id.$first\",$end,${std.json.encode(value)}]\n")
                     found = true
                 }

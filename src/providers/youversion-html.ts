@@ -172,24 +172,6 @@ function wrapVerseContent(doc: Document): void {
     }
   }
 
-  function handleParagraphWrapping(
-    doc: Document,
-    currentParagraph: Element | null,
-    nextParagraph: Element | null,
-    verseNum: string,
-  ): void {
-    if (!currentParagraph) return;
-
-    if (!nextParagraph) {
-      wrapParagraphsUntilBoundary(doc, verseNum, currentParagraph);
-      return;
-    }
-
-    if (currentParagraph !== nextParagraph) {
-      wrapParagraphsUntilBoundary(doc, verseNum, currentParagraph, nextParagraph);
-    }
-  }
-
   function processVerseMarker(marker: Element, index: number, markers: Element[]): void {
     const verseNum = marker.getAttribute('v');
     if (!verseNum) return;
@@ -200,11 +182,12 @@ function wrapVerseContent(doc: Document): void {
     if (nodesToWrap.length === 0) return;
 
     const currentParagraph = marker.closest(verseBlockSelector);
-    const nextParagraph = nextMarker?.closest(verseBlockSelector) || null;
-    const doc = marker.ownerDocument;
+    const nextParagraph = nextMarker?.closest(verseBlockSelector);
 
     wrapNodesInVerse(marker, verseNum, nodesToWrap);
-    handleParagraphWrapping(doc, currentParagraph, nextParagraph, verseNum);
+    if (currentParagraph !== nextParagraph) {
+      wrapParagraphsUntilBoundary(doc, verseNum, currentParagraph, nextParagraph);
+    }
   }
 
   function wrapNodesInVerse(marker: Element, verseNum: string, nodes: Node[]): void {
@@ -322,11 +305,14 @@ function fixIrregularTables(doc: Document): void {
   });
 }
 
-function transformDocument(doc: Document, renderNote: RenderNote, expected?: readonly number[]): string {
+function transformDocument(doc: Document, renderNote: RenderNote, expected?: readonly number[], inRange?: (marker: string) => boolean): string {
   sanitizeBibleHtmlTree(doc.body, 'passage');
   // A reference inside a note must neither prove coverage nor start a verse wrapper.
   for (const marker of doc.body.querySelectorAll('.yv-v[v]')) {
     if (marker.closest(footnoteSelector) || marker.closest('.yv-n')) marker.removeAttribute('v');
+    else if (inRange && !inRange(marker.getAttribute('v')!)) {
+      throw new ScriptureError({ code: 'invalid_response', message: 'YouVersion HTML included a verse outside the requested passage.' });
+    }
   }
   if (expected) {
     const markers = Array.from(doc.body.querySelectorAll('.yv-v[v]'), (el) => Number(el.getAttribute('v')));
@@ -351,9 +337,9 @@ const JSDOM_MODULE = "jsdom";
  * Transforms YouVersion passage HTML with the browser's DOMParser, or with jsdom where no
  * DOMParser exists, as YouVersion's SDK does. jsdom stays an optional install for servers.
  */
-export async function transformYouVersionHtml(html: string, renderNote: RenderNote, expected?: readonly number[]): Promise<string> {
+export async function transformYouVersionHtml(html: string, renderNote: RenderNote, expected?: readonly number[], inRange?: (marker: string) => boolean): Promise<string> {
   if (globalThis.DOMParser) {
-    return transformDocument(new DOMParser().parseFromString(html, "text/html"), renderNote, expected);
+    return transformDocument(new DOMParser().parseFromString(html, "text/html"), renderNote, expected, inRange);
   }
   let jsdom: { JSDOM: new (html: string) => { window: { document: Document; close(): void } } };
   try {
@@ -363,7 +349,7 @@ export async function transformYouVersionHtml(html: string, renderNote: RenderNo
   }
   const { window } = new jsdom.JSDOM(`<!DOCTYPE html><html><body>${html}</body></html>`);
   try {
-    return transformDocument(window.document, renderNote, expected);
+    return transformDocument(window.document, renderNote, expected, inRange);
   } finally {
     window.close();
   }

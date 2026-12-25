@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import { reviewedBSB } from "./bsb-snapshot.ts";
+import { tokens } from "./local-index.ts";
 
 export type Catalog = {
   format: 1;
@@ -72,7 +73,7 @@ export function validateBook(value: unknown, entry: Entry): asserts value is Rec
   for (const [i, { numberOfVerses, chapter }] of value.chapters.entries()) {
     const notes = new Set(chapter.footnotes.map(note => note.noteId));
     const invalid = `Invalid BSB chapter: ${entry.id}.${i + 1}.`;
-    if (chapter.number !== i + 1 || notes.size !== chapter.footnotes.length) throw new Error(invalid);
+    if (chapter.number !== i + 1 || chapter.number > 999 || notes.size !== chapter.footnotes.length) throw new Error(invalid);
     let last = 0, count = 0;
     for (const item of chapter.content) {
       if (item.type === "line_break") continue;
@@ -80,7 +81,7 @@ export function validateBook(value: unknown, entry: Entry): asserts value is Rec
       if (item.type !== "verse") continue;
       // BSB omits some verse numbers (e.g. John 5:4), so compare counts, not the last number.
       if (item.number <= last || item.number > 999 ||
-        !item.content.some(p => typeof p === "string" ? p.trim() : "text" in p && p.text.trim())) throw new Error(invalid);
+        !item.content.some(p => tokens(typeof p === "string" ? p : "text" in p ? p.text : "").length)) throw new Error(invalid);
       last = item.number;
       count++;
     }

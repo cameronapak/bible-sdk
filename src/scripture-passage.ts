@@ -9,7 +9,7 @@ import { ScriptureError, ScriptureErrorCode } from "./data-types";
 import { LocalizedElement } from "./i18n";
 import { BIBLE_SDK_SHARE_TAG, defineShare } from "./share";
 import { isSingleChapter, linkVerseNumbers } from "./verse-links";
-import { listen, nextFrame, waitForEvent } from "./dom-runtime";
+import { followPopover, listen, nextFrame, waitForEvent } from "./dom-runtime";
 import { formatPassageForDisplay, toResolverUrl, tryParsePassage, type ParsedPassage } from "grab-bcv";
 
 export const SCRIPTURE_PASSAGE_TAG = "si-passage";
@@ -437,26 +437,11 @@ export class ScripturePassage extends LocalizedElement {
       if (!button || !text || !("popover" in text)) continue;
       text.popover = "auto";
       button.popoverTargetElement = text;
-      // beforetoggle fires before the popover shows. A mouse click opens it after the microtask,
-      // so place again in the next frame, which still runs before the first paint.
       text.addEventListener("beforetoggle", (event) => {
         const open = (event as ToggleEvent).newState === "open";
         button.setAttribute("aria-expanded", String(open));
         this.releaseNote();
-        if (!open) return;
-        const follow = (this.noteFollow = new AbortController());
-        const { signal } = follow;
-        const place = () => { if (!signal.aborted) this.placeNote(text, button); };
-        queueMicrotask(place);
-        const frame = requestAnimationFrame(place);
-        signal.addEventListener("abort", () => cancelAnimationFrame(frame));
-        // Scroll events do not cross shadow boundaries, so also listen in each shadow root
-        // around the passage, such as a Scripture card's scrolling body.
-        for (let root = this.getRootNode(); root instanceof ShadowRoot; root = root.host.getRootNode()) {
-          root.addEventListener("scroll", place, { capture: true, passive: true, signal });
-        }
-        addEventListener("scroll", place, { capture: true, passive: true, signal });
-        addEventListener("resize", place, { passive: true, signal });
+        if (open) this.noteFollow = followPopover(this, () => this.placeNote(text, button));
       });
     }
   }
@@ -627,7 +612,7 @@ export class ScripturePassage extends LocalizedElement {
     const direction = this.getAttribute("direction");
     scripture.setAttribute("dir", direction === "ltr" || direction === "rtl" ? direction : display.direction ?? "auto");
     scripture.innerHTML = display.html;
-    if (this.hasAttribute("verse-links")) linkVerseNumbers(scripture, passageId, providerId);
+    if (this.hasAttribute("verse-links")) linkVerseNumbers(scripture, parsed, providerId);
     this.wireNotes(scripture);
 
     // The citation carries the reference and version; the layout only moves it.
@@ -846,7 +831,7 @@ export class ScripturePassage extends LocalizedElement {
         link.rel = "stylesheet";
         link.href = href;
         target.append(link);
-      } else if (link.sheet || link.dataset.scriptureLoaded) {
+      } else if (link.sheet || link.hasAttribute("data-scripture-loaded")) {
         return Effect.void;
       }
       const pending = link;

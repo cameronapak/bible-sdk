@@ -303,11 +303,8 @@ document.getElementById("replace-version")!.onclick = () => {
 for (const button of document.querySelectorAll<HTMLButtonElement>(".install")) button.onclick = () => {
   const { css, options, missing } = settings();
   if (missing) return install.showModal();
-  // The release workflow moves the shared CDN pin only after jsDelivr serves the build.
-  const local = /@0\.1[6-8]\./.test(cdn);
-  document.getElementById("local")!.hidden = !local;
   showCode("markup", "html", ["<style>", css, "</style>", "<script",
-    `  src="${local ? "./bible-sdk.js" : cdn}"`,
+    `  src="${cdn}"`,
     `  data-theme="${options.theme}"`, `  data-bible-version-id="${version.value}"`,
     `  data-trigger="${options.trigger}"`, `  data-reference="${options.reference}"`,
     ...(!options.notes ? ['  data-notes="hide"'] : []),

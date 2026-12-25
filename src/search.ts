@@ -88,7 +88,7 @@ export interface ProviderSearch {
   run(options: Query, token?: string): Effect.Effect<ProviderResult, ScriptureError>;
 }
 
-const Cursor = Schema.Struct({ cursor: Schema.fromJsonString(Schema.Struct({ provider: text, options: Query, token: text })) });
+const Cursor = Schema.Struct({ cursor: Schema.fromJsonString(Schema.Struct({ provider: text, options: Query, token: Schema.NonEmptyString })) });
 const decode = Schema.decodeUnknownEffect(Schema.Union([Query, Cursor]), { onExcessProperty: "error" });
 const invalid = () => new ScriptureError({ code: "invalid_reference", message: "Check the search query, page size and cursor." });
 export const unsupportedSearch = () => new ScriptureError({ code: "unsupported", message: "The selected provider does not support this search or its options." });
@@ -117,7 +117,7 @@ export const search = Effect.fnUntraced(function*(provider: string, defaultVersi
   };
 });
 
-/** Keep provider identifiers even when they cannot go through getPassage (e.g. cross-chapter ranges). */
+/** Preserve source IDs even when search cannot project them to single-chapter passage IDs. */
 export const passageHit = Effect.fnUntraced(function*(sourceId: string, id = sourceId, reference?: string) {
   const valid = yield* Effect.isSuccess(passageRange(id));
   return { sourceId, ...(valid && { passageId: id }), ...(reference && { reference }) };

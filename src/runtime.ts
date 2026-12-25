@@ -93,6 +93,8 @@ export const httpGetJson = Effect.fn("scripture.request")(function*(operation: s
   const context = yield* Effect.context<never>();
   const fetchImpl = Context.getOrUndefined(context, Fetch) ?? globalThis.fetch;
   const init = Context.getOrUndefined(context, RequestInit) ?? {};
+  // Search terms and continuation tokens belong in the request, not application traces.
+  const traceUrl = url.split(/[?#]/, 1)[0];
   const attempt = Effect.gen(function*() {
     // One signal covers headers and body, so interruption or the deadline also aborts a body still streaming.
     const result = yield* Effect.tryPromise({
@@ -117,7 +119,7 @@ export const httpGetJson = Effect.fn("scripture.request")(function*(operation: s
     // 204 No Content has no body; callers decide whether that is valid. Other empty or malformed bodies are invalid data, never cached or retried.
     if (result.status === 204) return undefined as unknown;
     return yield* Effect.try({ try: (): unknown => JSON.parse(result.text), catch: (cause) => new ScriptureError({ code: "invalid_response", message: "Bible provider returned invalid data.", cause }) });
-  }).pipe(Effect.withSpan("http.client GET", { kind: "client", attributes: { "http.request.method": "GET", "url.full": url } }));
+  }).pipe(Effect.withSpan("http.client GET", { kind: "client", attributes: { "http.request.method": "GET", "url.full": traceUrl } }));
   return yield* withPolicy(operation, attempt, retry);
 });
 

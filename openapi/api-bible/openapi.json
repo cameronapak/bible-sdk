@@ -51,6 +51,9 @@
                 }
               } } }
             } } }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -87,6 +90,9 @@
                 }
               }
             } } }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -493,29 +499,12 @@
                             "limit",
                             "total"
                           ],
+                          "not": { "required": ["passages"] },
                           "properties": {
                             "verses": {
                               "type": "array",
                               "items": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "bibleId"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "bibleId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "reference": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                }
+                                "$ref": "#/components/schemas/SearchHit"
                               }
                             },
                             "offset": {
@@ -537,29 +526,12 @@
                           "required": [
                             "passages"
                           ],
+                          "not": { "required": ["verses"] },
                           "properties": {
                             "passages": {
                               "type": "array",
                               "items": {
-                                "type": "object",
-                                "required": [
-                                  "id",
-                                  "bibleId"
-                                ],
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "bibleId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "reference": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                }
+                                "$ref": "#/components/schemas/SearchHit"
                               }
                             }
                           }
@@ -678,6 +650,15 @@
       }
     },
     "schemas": {
+      "SearchHit": {
+        "type": "object",
+        "required": ["id", "bibleId"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "bibleId": { "type": "string", "minLength": 1 },
+          "reference": { "type": "string", "minLength": 1 }
+        }
+      },
       "Error": {
         "type": "object",
         "properties": {

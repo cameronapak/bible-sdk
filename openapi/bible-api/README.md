@@ -42,7 +42,7 @@ The service has no API versioning, changelog, or version headers. When upstream 
 | `listTranslations` | `/data` | `listVersions` |
 | `listBooks` | `/data/{translationId}` | `listBooks` |
 | `listChapters` | `/data/{translationId}/{bookId}` | `listChapters` |
-| `getChapter` | `/data/{translationId}/{bookId}/{chapter}` | `getPassageData`, `getPassageDisplay` (one chapter request, verses filtered locally) |
+| `getChapter` | `/data/{translationId}/{bookId}/{chapter}` | `getPassageData`, `getPassageDisplay` (one request per uncached chapter, verses filtered locally) |
 
 Documented but deliberately not described: the user-input reference route `/{reference}` with `translation` and `single_chapter_book_matching` (or its `X-Single-Chapter-Book-Matching` header), and the random-verse routes `/data/{translationId}/random[/{bookIds}]`. The adapter uses neither. Their parsing is language- and canon-dependent, and the random routes are not a daily calendar. The reference route's `verse_numbers` parameter, the legacy `/?random` route, and JSONP callbacks (`callback`, `jscallback`, `jsonp`, `jsoncallback`) appear in the source but not in the docs, so they are not described either. `/data` success responses ignore them, but these routes' 404s would come back as `text/javascript` if one were sent. The adapter never sends them.
 
@@ -54,7 +54,7 @@ Documented but deliberately not described: the user-input reference route `/{ref
 - Validate consistency the schema cannot express: the returned `translation.identifier` equals the request, verses ascend, and each verse belongs to the requested book and chapter. The adapter does this and reports `invalid_response`.
 - Treat `language_code` as unnormalized. Live values mix ISO 639-3 (`eng`), 639-2/B (`cze`, `dut`), and region tags (`zh-cn`, `zh-tw`). The adapter's `Intl.Locale` check accepts all 44 current values.
 - Allow empty verse `text`, and do not assume contiguous verse numbers. Open-bibles notes say `blt` keeps empty verse markers and `tftp` keeps combined verse ranges.
-- Accept a self-hosted base URL (origin plus optional path). Response `url` fields use the responding host.
+- Accept a self-hosted base URL (origin plus optional path). Use the final URL: the SDK rejects redirects on mirrors to keep requests, attribution and quota policy on the same host.
 - Percent-encode every path segment. The adapter's `url()` uses `encodeURIComponent`, and the generated client encodes segments too.
 - Do not retry automatically. Independent clients behind one IP share the quota, and retries hasten the abuse block.
 - The [host's limit](https://bible-api.com/) (rechecked 2026-12-21) counts requests, not chapters. Each hosted provider instance counts cache misses across discovery, data and display in a rolling 30-second window. It fails with `rate_limit` before sending a sixteenth request. Cache hits are free and clearing the cache does not reset the window. Other clients sharing an IP may exhaust the quota sooner. Self-hosted instances do not apply this guard.
@@ -82,7 +82,7 @@ None. The public service has no keys, tokens, or accounts, so `openapi.json` dec
 
 ## Privacy
 
-The [privacy policy](https://bible-api.com/) (updated 2026-10-28) says server logs record IP address, request time, URL and query, status, client details, referrer, and error details, and are deleted after 30 days. Nothing else is retained. Requests from a browser therefore reveal the reader's IP address and requested passage to the service. Applications should disclose this, or proxy through their own server or a self-hosted deployment. The adapter sends no cookies, credentials, or identifiers.
+The [privacy policy](https://bible-api.com/) (updated 2026-10-28) says server logs record IP address, request time, URL and query, status, client details, referrer, and error details, and are deleted after 30 days. Nothing else is retained. Requests from a browser therefore reveal the reader's IP address and requested passage to the service. Applications should disclose this, or proxy through their own server or a self-hosted deployment. The adapter adds no credentials or identifiers. Browsers may send same-origin cookies, and a host-supplied `fetch` or `RequestInit` can add credentials.
 
 ## Caching
 
@@ -148,7 +148,7 @@ Ran on 2026-12-17 in a scratch directory outside the package. The only network u
 | Ajv negative controls: string `chapter`, catalog entry without `url` | Both rejected |
 | `@effect/openapi-generator` 4.2.1 (`httpclient`, matching the repo's `effect` 4.2.1) | Generates all four operations; `tsc --strict` passes |
 | Generated client over a stub `HttpClient` serving the captures | Decodes 44 translations, 66 books, 21 chapters, and John 3:16 with `Public Domain`. The 404 becomes a typed `GetChapter404`, a plain-text 429 becomes `StatusCodeError`, and `a/b` is sent as `a%2Fb` |
-| `createBibleApiProvider` with `fetch` stubbed to the captures (before the move to `HttpClient`; `FetchHttpClient` still calls `globalThis.fetch`) | Decodes 44 versions, 66 books, 21 chapters, and John 3:16 with `Public Domain` |
+| `createBibleApiProvider` with `fetch` stubbed to the captures | Decodes 44 versions, 66 books, 21 chapters, and John 3:16 with `Public Domain` |
 | `src/providers/bible-api.test.ts` (runs in `pnpm check`) | Serves each operation's 200 example and answers 418 for any undocumented path. All four adapter operations hit documented routes and decode the examples |
 
 Not checked: live 403 or 429 responses, editions other than `web` and the three in [Portuguese edition fidelity](#portuguese-edition-fidelity), and the open-bibles rights notes beyond the README sections cited.

@@ -59,15 +59,17 @@ Streaming review, 2026-12-24: [AO Lab’s terms](https://bible.helloao.org/docs/
 
 Every operation is a static JSON file served from Amazon S3 through CloudFront. The adapter calls them directly through the shared Effect `httpGetJson` helper on `fetch`, with path segments encoded by `encodeURIComponent` and no trace headers, so browsers send simple GETs without a CORS preflight.
 
+The hosted catalog and structured BSB snapshot both identify the translation with `shortName: "BSB"` and `englishName: "Berean Standard Bible"` (checked 2026-12-25). The spec requires `englishName`, but the SDK accepts older metadata without either field. If a supplied name conflicts, `getUsage` withholds BSB permissions and the offline index builder rejects the snapshot. An explicit commercial prohibition still applies.
+
 | Operation ID | Path | Adapter use |
 | --- | --- | --- |
-| `getAvailableTranslations` | `/api/available_translations.json` | `listVersions`, the translation picker |
+| `getAvailableTranslations` | `/api/available_translations.json` | `listVersions`, `getUsage`, the translation picker |
 | `getTranslationBooks` | `/api/{translation}/books.json` | `listBooks`, `listChapters` |
 | `getTranslationBookChapterAudioTimings` | `/api/{translation}/{book}/{chapter}.{reader}.audioTimings.json` | `getAudio` when the selected reader has timings |
 | `getTranslationBookChapter` | `/api/{translation}/{book}/{chapter}.json` | `getPassageData`, `getPassageDisplay`; a verse or range is cut from the whole chapter |
 | `getDatasetVerses` | `/api/d/{dataset}/verses.json` | `getVerseOfTheDay`, always with `dataset` = `verse-of-the-day` |
 
-The other 26 upstream paths (simple formats, complete downloads, words, commentaries, and other datasets) are left out because the adapter does not call them. The 2026-12-17 document added two of them, `/api/c/{commentary}/complete.json` and `/api/c/{commentary}/complete.simple.json`, from upstream commit `1f7c122` (2026-11-24). The 2026-10-29 document already had the dataset `categories` paths. Missing resources return `404` with an HTML body, which the spec documents for three of the five paths without a body schema.
+The other 26 upstream paths (simple formats, complete downloads, words, commentaries, and other datasets) are left out because the adapter does not call them. The 2026-12-17 document added two of them, `/api/c/{commentary}/complete.json` and `/api/c/{commentary}/complete.simple.json`, from upstream commit `1f7c122` (2026-11-24). The 2026-10-29 document already had the dataset `categories` paths. Missing resources return `404` with an HTML body. Four of the five GETs document `404` without a body schema; only the translation catalog omits it.
 
 **The daily verse is not an HTTP feature.** The endpoint returns the whole calendar dataset (750 verses and 14 holidays). The npm client then picks a verse with its `pickVerseOfTheDay` algorithm in the browser. The spec does not describe that algorithm. Bible SDK ports that algorithm, with AO Lab's MIT notice, in `src/providers/ao-lab-verse-of-the-day.ts`. On the 2026-12-17 calendar it picks the same verse as `free-use-bible-api` 1.16.0 on every day from 1990 through 2060.
 
@@ -147,8 +149,8 @@ Other gaps:
 - Redocly CLI 2.95.0 with the `spec` ruleset: the subset and the full upstream document are both valid. The `recommended` ruleset reports only missing summaries and `security`, one missing `4XX` response, and the missing license.
 - `@apidevtools/swagger-parser` validates both documents.
 - Ajv 2020-12 against ten live responses, rerun on 2026-12-22 with the same results: the catalog; books for `BSB`, `HBOMAS`, and `aab_wft`; chapters `BSB` John 3 and Psalm 3, `HBOMAS` Genesis 1, `ARBNAV` John 1, and `aab_wft` Mark 1; and the calendar. All fail strictly for the reasons above, and all pass with open objects. A malformed verse still fails.
-- `@tim-smart/openapi-gen` 1.0.5 generates an Effect `HttpClient` client that typechecks against Effect 4.2.1. It fetched all four operations live and returned `HttpClientError` for a missing chapter.
+- `@tim-smart/openapi-gen` 1.0.5 generated an Effect `HttpClient` client that typechecked against Effect 4.2.1. It fetched the four operations in the subset at the time and returned `HttpClientError` for a missing chapter. That live check did not cover audio timings.
 - The Bible SDK adapter decodes live `BSB`, `HBOMAS`, `ARBNAV`, and `aab_wft` data and the calendar.
-- `@effect/openapi-generator` 4.2.1 generates a client whose decoders accept all ten live responses, because Effect structs ignore unknown keys. The adapter does not use it: the generated client adds about 30 KB minified (6 KB gzip) plus Effect's HTTP client, makes every upstream field required, and still needs AO Lab's error mapping and the adapter's own validation. The four operations are hand-written GETs instead.
+- `@effect/openapi-generator` 4.2.1 generates a client whose decoders accept all ten live responses, because Effect structs ignore unknown keys. The adapter does not use it: the generated client adds about 30 KB minified (6 KB gzip) plus Effect's HTTP client, makes every upstream field required, and still needs AO Lab's error mapping and the adapter's own validation. The adapter now uses five hand-written GETs.
 - `httpGetJson` calls `fetch` directly rather than through Effect's `HttpClient`, so the script tag stays lean: `bible-sdk.js` is 109.0 KB gzip with the direct adapter and the ported notice, against 109.8 KB with `free-use-bible-api`.
 - The direct adapter matches the former `free-use-bible-api` adapter on saved live responses for 18 passages, the catalog, books, chapters, and nine daily verse dates through the data, display, and Effect surfaces, including errors, retry counts, and request URLs. Malformed JSON now reports the shared message "Bible provider returned invalid data." with the same `invalid_response` code.

@@ -230,8 +230,10 @@ export class ScripturePassageInput extends LocalizedElement {
     // This element fires its own change, with the passage, instead of the text field's.
     this.input.addEventListener("change", (event) => event.stopPropagation());
     this.input.addEventListener("blur", () => {
-      if (this.input.value !== this.label(this.committed)) this.commit(this.input.value);
-      else this.close();
+      if (this.input.value !== this.label(this.committed)) return this.commit(this.input.value);
+      this.close();
+      // Restoring the label after an invalid edit can re-enable Share without changing the ID.
+      this.dispatchEvent(new Event(passageInputCommit));
     });
     // Keep focus in the field while the pointer picks an option.
     this.list.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -378,10 +380,12 @@ export class ScripturePassageInput extends LocalizedElement {
   }
 
   /** Parses `text`. A passage replaces the text with its display form, such as "Romans 8". */
-  private commit(text: string, notify = true): void {
-    this.close();
+  private commit(text: string, notify = true, fallback?: AutocompletePassageSuggestion): void {
     const trimmed = this.parserText(text.trim());
     const parsed = trimmed ? tryParsePassage(trimmed) : null;
+    // Enter completes a partial name, but a typed passage wins over the first suggestion.
+    if (parsed && !parsed.ok && fallback) return this.accept(fallback);
+    this.close();
     // The input accepts one chapter at a time, even when the provider supports longer ranges.
     const spans = parsed?.ok && (parsed.value.start.book !== parsed.value.end.book || parsed.value.start.chapter !== parsed.value.end.chapter);
     if ((parsed && !parsed.ok) || spans) {
@@ -515,6 +519,7 @@ export class ScripturePassageInput extends LocalizedElement {
   }
 
   private onKeydown(event: KeyboardEvent): void {
+    if (event.isComposing) return;
     const open = !this.list.hidden;
     const count = this.suggestions.length;
     switch (event.key) {
@@ -526,14 +531,9 @@ export class ScripturePassageInput extends LocalizedElement {
         return;
       }
       case "Enter": {
-        // Typed text that is already a passage wins, so "Rom 8:28-30" needs no suggestion.
-        const typed = tryParsePassage(this.parserText(this.input.value.trim()));
         if (open) event.preventDefault();
-        // An empty field has nothing to pick; Enter just closes the book list.
-        if (!this.input.value.trim() && this.active < 0) return this.commit("");
         if (this.active >= 0) return this.accept(this.suggestions[this.active]);
-        if (typed.ok || !count) return this.commit(this.input.value);
-        return this.accept(this.suggestions[0]);
+        return this.commit(this.input.value, true, this.suggestions[0]);
       }
       case "Tab":
         // Tab completes a book name; otherwise it moves on, and blur commits.

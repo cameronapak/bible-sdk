@@ -15,9 +15,11 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const bsb = { id: 3034, localized_title: "BSB", localized_abbreviation: "BSB", language_tag: "en", copyright: "Required notice" };
 
+const reviewed = { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/",
+  license: { publicDomain: true, commercialUse: "allowed", attribution: "not-required", derivatives: "allowed", copyleft: false } };
+
 it("checks edition rights lazily from the catalog alone and never infers grants from an ID", async () => {
-  const edition = { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/" };
-  const license = { publicDomain: true, commercialUse: "allowed", attribution: "not-required", derivatives: "allowed", copyleft: false };
+  const { license, ...edition } = reviewed;
   const paths = stubAOLab(() => ({ translations: [
     { ...edition, license }, { ...edition, id: "unknown", licenseUrl: "javascript:alert(1)" },
     { ...edition, id: "NC", license: { commercialUse: "not-allowed" }, licenseNotes: "Contact publisher" },
@@ -42,16 +44,38 @@ it("checks edition rights lazily from the catalog alone and never infers grants 
   expect((await mirror.getUsage()).ai.prompt.status).toBe("unknown");
 });
 
-const reviewed = { id: "BSB", name: "Berean Standard Bible", language: "eng", licenseUrl: "https://berean.bible/",
-  license: { publicDomain: true, commercialUse: "allowed", attribution: "not-required", derivatives: "allowed", copyleft: false } };
 const restricted = { ...reviewed, license: { commercialUse: "not-allowed" }, licenseNotice: "Publisher", licenseNotes: "Noncommercial only" };
 
-it.each([{ language: "spa" }, { languageName: "Español", languageEnglishName: "English" }])("withholds BSB permissions for contradictory language metadata: %j", async (fields) => {
+it("recognizes the hosted BSB names and keeps explicit prohibitions even when names conflict", async () => {
+  const names = { shortName: "BSB", englishName: "Berean Standard Bible" };
+  let edition = { ...reviewed, ...names };
+  stubAOLab(() => ({ translations: [edition] }));
+  const client = createAsyncClient({ provider: createAOLabProvider() });
+  expect((await client.getUsage()).commercial.status).toBe("allowed");
+  edition = { ...edition, shortName: "OTHER", license: { ...edition.license, commercialUse: "not-allowed" } };
+  client.clearCache();
+  expect((await client.getUsage()).commercial.status).toBe("prohibited");
+});
+
+it.each([
+  { shortName: "OTHER" }, { englishName: "Another edition" },
+  { shortName: "" }, { englishName: "" },
+  { language: "spa" }, { languageName: "Español", languageEnglishName: "English" },
+  { name: "Another edition" }, { licenseUrl: "https://other.example/" },
+])("withholds BSB permissions for contradictory edition metadata: %j", async (fields) => {
   stubAOLab(() => ({ translations: [{ ...reviewed, ...fields }] }));
   const client = createAsyncClient({ provider: createAOLabProvider() });
   expect(await client.getUsage()).toMatchObject({
     commercial: { status: "unknown" }, offline: { status: "unknown" }, cache: { status: "unknown" },
     ai: { prompt: { status: "unknown" }, training: { status: "unknown" } }, reporting: { kind: "unknown" },
+  });
+});
+
+it("withholds blanket BSB grants when the license adds a restriction", async () => {
+  stubAOLab(() => ({ translations: [{ ...reviewed, license: { ...reviewed.license, training: "not-allowed" } }] }));
+  const client = createAsyncClient({ provider: createAOLabProvider() });
+  expect(await client.getUsage()).toMatchObject({
+    offline: { status: "unknown" }, ai: { training: { status: "unknown" } },
   });
 });
 
@@ -133,7 +157,7 @@ it("never downloads data or switches sources for providers without native search
 
 it("continues a lazy YouVersion search across a Layer and the Promise boundary without losing intent or page size", async () => {
   const requests = stubYouVersion((_, url) => url.searchParams.has("page_token") ? { verses: [] } : {
-    verses: [{ reference: "ROM.5.8" }], user_intent: "text", did_you_mean: ["love"], search_instead_for: "", next_page_token: "a+b&c",
+    verses: [{ reference: "ROM.5.8" }], user_intent: "text", did_you_mean: ["love"], search_instead_for: "", next_page_token: " a+b&c ",
   });
   const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
   const native = createScriptureClient({ provider });
@@ -146,7 +170,7 @@ it("continues a lazy YouVersion search across a Layer and the Promise boundary w
   expect(await createAsyncClient({ provider }).search({ cursor: page.nextCursor! })).toMatchObject({ kind: "passages", items: [], nextCursor: null });
   expect(requests).toHaveLength(2);
   expect(requests[1].url.pathname).toBe("/v1/search-verses");
-  expect(Object.fromEntries(requests[1].url.searchParams)).toEqual({ query: "lov", bible_id: "111", user_intent: "text", page_size: "9", page_token: "a+b&c" });
+  expect(Object.fromEntries(requests[1].url.searchParams)).toEqual({ query: "lov", bible_id: "111", user_intent: "text", page_size: "9", page_token: " a+b&c " });
   expect(requests[1].headers.get("X-YVP-Sdk")).toMatch(/^BibleSDK=/);
 });
 
@@ -345,9 +369,14 @@ it("recovers a listed YouVersion verse only when matching HTML confirms a footno
   for (content of [marker, marker + "Words" + note, marker.replace('v="21"', 'v="22"') + note, marker + note.replace("yv-n f", "yv-n x")]) {
     await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
   }
+  content = marker + '<span class="yv-v" v="22-23"></span>' + note;
+  for (const includeNotes of [false, true]) {
+    await expect.soft(client.getPassage({ passageId, includeNotes })).rejects.toMatchObject({ code: "unavailable" });
+  }
   content = marker + note;
   id = "MAT.17.22";
   await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "unavailable" });
+  await expect(client.getPassage({ passageId, includeNotes: true })).rejects.toMatchObject({ code: "unavailable" });
   id = passageId;
   status = 403;
   await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "authentication" });
@@ -414,7 +443,7 @@ it.effect("returns clean default-provider text and actionable RTL guidance witho
       { type: "hebrew_subtitle", content: ["Scriptural title"] },
       { type: "verse", number: 1, content: ["Outside before"] },
       { type: "heading", content: ["Editorial heading"] },
-      { type: "verse", number: 2, content: ["Word", { noteId: 1 }, "next", { lineBreak: true }, { text: "Poetry", poem: 1 }, "Selah", { text: "Second line", poem: 2 }, { noteId: 3 }, "After poem. Jesus said,", { text: "“Follow me.”", wordsOfJesus: true }] },
+      { type: "verse", number: 2, content: ["Word", { heading: "Editorial" }, { noteId: 1 }, "next", { lineBreak: true }, { heading: "Section" }, { text: "Poetry", poem: 1 }, "Selah", { text: "Second line", poem: 2 }, { noteId: 3 }, "After poem. Jesus said,", { text: "“Follow me.”", wordsOfJesus: true }] },
       { type: "line_break" },
       { type: "verse", number: 3, content: ["Last selected", { noteId: 2 }, "."] },
       { type: "verse", number: 4, content: ["Outside after"] },
@@ -585,6 +614,24 @@ function fetchResources() {
   }));
   return { counts, txt, html, manifest, failNextBook: () => { failBook = true; } };
 }
+
+it.each(["txt", "html", "both"])("rejects misrouted fetch.bible %s files without caching them", async (wrong) => {
+  const { manifest, txt, html, name } = fetchCollection();
+  const provider = createFetchBibleProvider({ usage: { commercial: true } });
+  let corrected = false;
+  vi.stubGlobal("fetch", async (input: string | URL) => {
+    const url = String(input);
+    if (url.endsWith("manifest.json")) return Response.json(manifest);
+    if (url.endsWith("extra.json")) return Response.json({ book_names: { "3jn": name } });
+    const format = url.includes("/txt/") ? "txt" : "html";
+    const file = format === "txt" ? txt : html;
+    return Response.json(!corrected && (wrong === format || wrong === "both") ? { ...file, book: "jhn" } : file);
+  });
+  const read = () => provider.getPassage("eng_bsb", "3JN.1.2");
+  await expect(read()).rejects.toMatchObject({ code: "invalid_response" });
+  corrected = true;
+  expect((await read()).html).toContain("Selected");
+});
 
 it("labels verified fetch.bible TfTP slots without consuming a populated neighbor or changing mirror numbering", async () => {
   const { manifest, txt, html } = fetchResources();
@@ -860,8 +907,10 @@ it.live("requests fetch.bible files directly: simple GETs, aborts on interruptio
 it.effect("ports fetch.bible's license filter, manifest repair, book-name fallback, and attribution formats", () => Effect.gen(function*() {
   const resources = fetchResources();
   const base = resources.manifest.bibles.eng_bsb;
+  Object.assign(resources.manifest.languages, { "1xx": resources.manifest.languages.eng });
   const restrictions = { forbid_limitless: false, forbid_commercial: true, forbid_derivatives: "same-license", forbid_attributionless: false, forbid_other: true };
   Object.assign(resources.manifest.bibles, {
+    "1xx_bad": base,
     eng_custom: { ...base, books_nt: true, copyright: { attribution: "A&B", attribution_url: 'https://example.com/"owner', licenses: [{ license: restrictions, url: "https://example.com/custom" }] } },
     eng_partial: { ...base, books_ot: ["psa", "zzz"], books_nt: [], partial: ["psa"] },
     eng_nobooks: { ...base, books_ot: ["zzz"], books_nt: [] },
@@ -1140,6 +1189,64 @@ it.live("does not retry YouVersion attribution or schema failures in its display
   expect(requests).toHaveLength(4);
 }));
 
+it("checks single-chapter YouVersion IDs in text, notes and displays", async () => {
+  const passageId = "JHN.3.16";
+  let wrongFormat = "text";
+  stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "16" }] };
+    if (!path.includes("/passages/")) return bsb;
+    const id = url.searchParams.get("format") === wrongFormat ? "ROM.8.28" : passageId;
+    return { id, reference: id, content: "Words" };
+  });
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  const client = createAsyncClient({ provider });
+  await expect(client.getPassage({ passageId })).rejects.toMatchObject({ code: "invalid_response" });
+  wrongFormat = "html";
+  await expect(client.getPassage({ passageId, includeNotes: true })).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(provider.getPassage("3034", passageId)).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it.each(["display", "notes"])("checks explicit single-chapter YouVersion markers in %s even when the ID matches", async (surface) => {
+  let html = "";
+  const requests = stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "15" }, { id: "16" }, { id: "17" }] };
+    if (!path.includes("/passages/")) return bsb;
+    const id = path.split("/").at(-1)!;
+    const text = id === "JHN.3.15-17" ? "First Words" : "Words";
+    return { id, reference: id.replace("JHN.3.", "John 3:"), content: url.searchParams.get("format") === "text" ? text : html };
+  });
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  const client = createAsyncClient({ provider });
+  const read = (passageId: string) => surface === "display" ? provider.getPassage("3034", passageId) : client.getPassage({ passageId, includeNotes: true });
+  const marker = (v: string) => `<span class="yv-v" v="${v}"></span>`;
+  const note = `<span class="yv-n f">Detail${marker("28")}</span>`;
+  html = `<p>${marker("17")}Words${note}</p>`;
+  await expect(read("JHN.3.16")).rejects.toMatchObject({ code: "invalid_response" });
+  for (const outside of [marker("15"), marker("18-19"), marker("17-16"), marker("0-16"), marker("16-9007199254740992"), '<span class="yv-v" v="18"/>']) {
+    html = `<p>${marker("16")}Words${outside}${note}</p>`;
+    await expect(read("JHN.3.16-17")).rejects.toMatchObject({ code: "invalid_response" });
+  }
+  html = `<p>${marker("17–16")}Words${note}</p>`;
+  await expect(read("JHN.3")).rejects.toMatchObject({ code: "invalid_response" });
+  for (const prefix of ["", marker("16"), marker("15-16")]) {
+    requests.length = 0;
+    html = `<p>${prefix}Words${note}</p>`;
+    await expect(read("JHN.3.16-17")).resolves.toMatchObject(surface === "display" ? { html: expect.stringContaining("Detail") } : { text: "Words" });
+    expect(requests).toHaveLength(surface === "display" ? 2 : 4);
+  }
+  for (const preceding of [false, true]) {
+    html = `<p>${preceding ? marker("15") + "First " : ""}${marker("16-17")}Words${note}</p>`;
+    const result = await read(preceding ? "JHN.3.15-17" : "JHN.3.16-17");
+    if ("html" in result) {
+      expect(result.html).toContain('class="yv-v" v="16-17">Words<span class="scripture-note"');
+      expect(result.html).toContain('data-reference="John 3:16-17"');
+      expect(result.html).toContain('role="note">Detail</span>');
+    } else {
+      expect.soft(result.notes).toEqual([{ passageId: "JHN.3.16-17", offset: preceding ? 11 : 5, text: "Detail" }]);
+    }
+  }
+});
+
 it("rejects malformed or mismatched YouVersion metadata before exposing it to displays", async () => {
   let version: unknown;
   const requests = stubYouVersion((path) => path.includes("/passages/")
@@ -1169,9 +1276,8 @@ it("renders YouVersion display through jsdom without sending shared server IDs",
   expect(requests.every(({ headers }) => !headers.has("x-yvp-installation-id") && headers.get("x-yvp-sdk")?.startsWith("BibleSDK="))).toBe(true);
 });
 
-it("keeps display-only custom providers compatible and reports unsupported data operations", async () => {
+it("reports unsupported data operations for display-only custom providers", async () => {
   const provider: BibleProvider = { id: "custom", defaultVersionId: "custom-version", async getPassage() { return { html: "Safe text", version: { id: "custom-version", title: "Custom", abbreviation: "C" }, attribution: "Owner" }; } };
-  expect((await provider.getPassage("custom-version", "JHN.3.16")).html).toBe("Safe text");
   const client = createScriptureClient({ provider });
   expect(await Effect.runPromise(Effect.flip(client.listBooks()))).toMatchObject({ code: "unsupported" });
   expect(await Effect.runPromise(Effect.flip(client.getPassage({ passageId: "JHN.3.16" })))).toMatchObject({ code: "unsupported" });
@@ -1184,7 +1290,8 @@ it.effect("uses YouVersion's text API and fresh attribution, never HTML scraping
     if (path.endsWith("/verses")) return { data: [{ id: "16" }, { id: "17" }] };
     if (path.includes("/passages/")) {
       const plain = url.searchParams.get("format") === "text" && url.searchParams.get("include_headings") === "false" && url.searchParams.get("include_notes") === "false";
-      return { id: "JHN.3.16-17", reference: "John 3:16-17", content: plain ? "Exact words.\nNext line." : "<h1>Editorial heading</h1><p>Wrong representation</p>" };
+      const id = path.split("/").at(-1)!;
+      return { id, reference: id, content: plain ? "Exact words.\nNext line." : "<h1>Editorial heading</h1><p>Wrong representation</p>" };
     }
     return version;
   });
@@ -1214,11 +1321,15 @@ it.effect("injects a DOM-free source with a Layer and rejects invalid provider o
   const provider: BibleDataProvider = {
     id: "fixture", defaultVersionId: "fixture",
     listVersions: () => Effect.succeed([{ id: "fixture", title: "Fixture", abbreviation: "F" }]),
-    listBooks: unsupported, listChapters: unsupported, getPassageData: unsupported, clearCache: Effect.void,
+    listBooks: unsupported, listChapters: unsupported, clearCache: Effect.void,
+    getVerseOfTheDay: () => Effect.succeed({ passageId: "JHN.3.16", sourceUrl: "https://example.org/calendar" }),
+    // @ts-expect-error A JavaScript provider can return malformed passage data.
+    getPassageData: () => Effect.succeed(null),
   };
   expect(yield* scripture.listVersions().pipe(Effect.provide(Layer.succeed(BibleSource, provider)))).toEqual([{ id: "fixture", title: "Fixture", abbreviation: "F" }]);
   let id = "";
   const client = createScriptureClient({ provider: { ...provider, listVersions: () => Effect.sync(() => [{ id, title: "Fixture", abbreviation: "F" }]) } });
+  expect(yield* Effect.flip(client.getVerseOfTheDay())).toMatchObject({ code: "invalid_response" });
   expect(yield* Effect.flip(client.listVersions())).toMatchObject({ _tag: "ScriptureError", code: "invalid_response", retryable: false });
   id = "recovered";
   expect(yield* client.listVersions()).toEqual([{ id: "recovered", title: "Fixture", abbreviation: "F" }]);
@@ -1235,9 +1346,11 @@ it.effect("reports malformed upstream structures as invalid responses rather tha
   expect(yield* Effect.flip(client.listBooks())).toMatchObject({ code: "invalid_response" });
   payload = { books: [{ id: "JHN", name: "John" }] };
   expect(yield* Effect.flip(client.listChapters({ bookId: "JHN" }))).toMatchObject({ code: "invalid_response" });
+  payload = { books: [{ id: "JHN", name: "John", firstChapterNumber: 1, lastChapterNumber: 2 ** 32 }] };
+  expect(yield* Effect.flip(client.listChapters({ bookId: "JHN" }))).toMatchObject({ code: "invalid_response" });
   payload = { books: [{ id: "JHN", name: "John", firstChapterNumber: 2, lastChapterNumber: 3 }] };
   expect(yield* client.listChapters({ bookId: "JHN" })).toHaveLength(2);
-  expect(transport).toHaveBeenCalledTimes(3);
+  expect(transport).toHaveBeenCalledTimes(4);
   payload = { translations: null };
   expect(yield* Effect.flip(client.listVersions())).toMatchObject({ code: "invalid_response" });
   payload = { translations: [{ id: "bad", name: "Bad", language: "not_valid" }] };

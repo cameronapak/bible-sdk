@@ -86,8 +86,7 @@ it("supports single verses and whole chapters without including the next section
   expect(single.html).toContain("Last selected");
   expect(single.html).not.toMatch(/Outside|Selected section|One and only/);
   const whole = await helloaoProvider.getPassage("test", "JHN.3");
-  // Headings and Psalm titles keep their chapter order.
-  expect(whole.html.indexOf("First section")).toBeLessThan(whole.html.indexOf("A psalm"));
+  expect(whole.html).toMatch(/First section[\s\S]*A psalm/);
   expect(whole.html).toContain("Outside before");
   expect(whole.html).toContain("Outside after");
 });
@@ -390,6 +389,8 @@ it("keeps catalogs scoped to provider identity and lets failed loads retry", asy
 });
 
 it("expires browser catalogs/displays and clears shared client discovery and displays by provider identity", async () => {
+  const start = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start);
   let title = "First";
   const provider: BibleProvider = {
     id: "custom", defaultVersionId: "edition", cacheTimeToLive: "40 millis",
@@ -404,8 +405,10 @@ it("expires browser catalogs/displays and clears shared client discovery and dis
   expect((await fetchDisplay(provider, "edition", "JHN.3.16")).html).toBe("First");
   await fetchDisplay(other, "edition", "JHN.3.16");
   title = "Updated";
+  clock.mockReturnValue(start + 39);
   expect((await second.listVersions())[0].title).toBe("First");
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect((await fetchDisplay(provider, "edition", "JHN.3.16")).html).toBe("First");
+  clock.mockReturnValue(start + 40);
   expect((await listBibleVersions({ provider }))[0].title).toBe("Updated");
   expect((await fetchDisplay(provider, "edition", "JHN.3.16")).html).toBe("Updated");
   title = "After purge";
@@ -419,14 +422,16 @@ it("expires browser catalogs/displays and clears shared client discovery and dis
 it("does not renew source expiry on hits, rejects stale replacements, and bypasses zero-TTL displays", async () => {
   let text = "Original";
   const expiresAt = Date.now() + 40;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(expiresAt - 40);
   const provider: BibleProvider = {
     id: "deadline", defaultVersionId: "edition", cacheTimeToLive: "1 hour",
     async getPassage() { return { html: text, version: { id: "edition", title: "Test", abbreviation: "T" }, attribution: "Owner", cache: { expiresAt } }; },
   };
   expect((await fetchDisplay(provider, "edition", "JHN.3.16")).cache?.expiresAt).toBe(expiresAt);
   text = "Updated";
+  clock.mockReturnValue(expiresAt - 1);
   expect((await fetchDisplay(provider, "edition", "JHN.3.16")).html).toBe("Original");
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  clock.mockReturnValue(expiresAt);
   await expect(fetchDisplay(provider, "edition", "JHN.3.16")).rejects.toMatchObject({ code: "invalid_response" });
   const uncached: BibleProvider = { ...provider, cacheTimeToLive: 0, async getPassage() {
     return { html: text, version: { id: "edition", title: "Test", abbreviation: "T" }, attribution: "Owner" };

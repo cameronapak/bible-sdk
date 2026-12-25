@@ -46,7 +46,7 @@
           { note: "typed", typed: "Romans 8" },
         ],
         "Worst case": [
-          { note: "typed, no spaces between parts", typed: "Jn 3 16" },
+          { note: "typed, no spaces between parts", typed: "Jn3:16" },
           { note: "typed, chapter range", typed: "Matthew 5-7" },
           { note: "typed, reversed range", typed: "John 3:18-16" },
           { note: "typed, longest book, 260px", typed: "Song of Solomon 8:", width: 260 },
@@ -103,7 +103,7 @@
             cell.append(caption, input);
             if (typed !== undefined) {
               queueMicrotask(() => {
-                const field = input.querySelector("input");
+                const field = input.shadowRoot.querySelector("input");
                 field.value = typed;
                 field.dispatchEvent(new Event("input"));
               });

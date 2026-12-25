@@ -9,7 +9,6 @@ export default defineConfig(({ mode, command }) => ({
   // Bible SDK reports its own version to YouVersion in X-YVP-Sdk.
   define: { __BIBLE_SDK_VERSION__: JSON.stringify(pkg.version) },
   publicDir: mode === "site" || command === "serve" ? "public" : false,
-  envPrefix: ["VITE_", "YVP_"],
   server: { host: true, allowedHosts: true },
   plugins: [(mode === "site" || command === "serve") && site, {
     name: "distribution-notices",

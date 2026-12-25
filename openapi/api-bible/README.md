@@ -72,7 +72,7 @@ Every content response carries `meta.fumsToken`. Discovery responses carry no `m
 - `copyright`, `info`, and `html` content are untrusted HTML. The adapter sanitizes passage display HTML from `getPassageDisplay` and reduces the passage notice to plain text. It returns `publisher.copyrightHtml` and `publisher.infoHtml` raw, so hosts must sanitize them before rendering.
 - Only `getPassageDisplay` requires `copyrightUrl`. Passage data and discovery work without it.
 - Content integrity: do not modify text. Copyrighted text stays text (no TTS without the holder's consent). Direct publisher agreements take precedence over API.Bible's minimums.
-- Passages return at most 200 verses, and `data.id` reports the range actually returned. For cross-chapter JSON and HTML, `verseCount` must match either the distinct ordered records or the verse numbers they cover. Adjacent fragments of one record count once. Single-chapter calls still accept an omitted count.
+- Passages return at most 200 verses, and `data.id` reports the range actually returned. In JSON and HTML, a supplied `verseCount` must match either the distinct ordered records or the verse numbers they cover. Adjacent fragments of one record count once. Only single-chapter responses may omit the count.
 
 ## Privacy
 
@@ -104,7 +104,7 @@ Each item below was confirmed against the official spec, the SDK, or the public-
 3. **Official spec says `content` is always a string.** With `content-type=json` it is an array of nodes. Decoding a node array through a client generated from the official spec fails (`Expected string at data.content`). The node structure (`type`, `name`, `attrs.style`, `attrs.verseId`, `items`, `text`) is not specified anywhere official. The adapter's own Effect Schema is the only definition, and this subset deliberately types nodes as open objects.
 4. **Official spec makes `Bible.relatedDbl` a required string.** Live responses return `null`, so the official-spec client fails to decode the BSB `GET /bibles` and `GET /bibles/{id}` recordings. This subset omits the field.
 5. **Official spec over-requires fields** (`orgId`, `chapterIds`, `verseCount`, `Language.script`, `nameLocal`, …). The SDK makes most of them optional. This subset requires only the fields the adapter validates.
-6. **Undocumented errors.** The official spec documents no error body schema and omits 403 on `GET /bibles`. The SDK guidance documents `{ statusCode, error, message }` and says 403 can occur on any request, so both are included here.
+6. **Undocumented errors.** The official spec documents no error body schema and omits 403 on `GET /bibles`. The SDK guidance documents `{ statusCode, error, message }` and says 403 can occur on any request. This subset includes that response on all nine operations, including both audio routes.
 7. **`meta` in fixtures.** The SDK recordings have FUMS tokens stripped (`meta: {}`), so they cannot confirm `meta.fumsToken`. Both the official spec and SDK guidance say content responses carry it, so this subset requires it, as the adapter does.
 8. **Official spec lint.** Redocly reports 2 errors (a leftover Swagger 2 `host`, and an invalid security scheme name `"API Key"`) and 3 warnings (no license, `$ref` siblings). The generator still accepts it.
 
@@ -117,17 +117,18 @@ Credential boundary, as implemented:
 - The key is wrapped in Effect `Redacted` at construction (a caller may pass one) and unwrapped only into the outgoing `api-key` header.
 - The URL origin is fixed to `https://rest.api.bible/v1`; there is no base URL option. `FetchHttpClient.RequestInit` is replaced with `{ redirect: "manual" }`, so a host's `RequestInit` cannot add `redirect: "follow"`, credentials, or headers.
 - `TracerPropagationEnabled` is off, so no `traceparent` or `b3` goes to API.Bible. `api-key` is added to `Headers.CurrentRedactedNames`, so request spans and logged `Headers` show `<redacted>` (Effect's defaults cover only `authorization`, `cookie`, `set-cookie` and `x-api-key`).
-- A host that provides its own `FetchHttpClient.Fetch`, or replaces global `fetch`, runs code that receives the key. Treat it like any other server code that handles secrets.
+- Turning off propagation does not hide search terms from local spans. The adapter adds `query` to `UrlParams.CurrentRedactedNames` so `url.full` and `url.query` show `query=REDACTED` while the path and response status remain visible.
+- A host that provides its own `FetchHttpClient.Fetch`, or replaces global `fetch`, runs code that receives the key and the reader's search terms. Do not log the raw headers or URL.
 - Every failure is rebuilt by the same `upstreamError` classifier as the SDK path, with a fixed message and no cause, so no URL, body, header, or key leaves in an error.
 - Construction throws `unsupported` when `window` or `importScripts` exists, for both options, before any request. The `./providers/api-bible` export maps `browser` to `null` and resolves only under `node`.
 
-Results of the earlier offline comparison, now covered by the repository tests:
+The earlier offline comparison covered the original six operations. The prototype allowed a loopback base URL for testing. The shipped `apiKey` transport accepts only the fixed API.Bible endpoint above.
 
 | Check | Official SDK 2.0.2 | Direct prototype |
 | --- | --- | --- |
 | Requests for all six operations | Path, query (compared regardless of order), `api-key` and `Accept: application/json` | Identical |
 | Redirects | `redirect: "manual"`, never followed | Same, through `FetchHttpClient.RequestInit` |
-| Base URL and key | HTTPS only, except loopback; rejects a blank key | Same |
+| Base URL and key | HTTPS only, except loopback; rejects a blank key | Same in the prototype |
 | Body limits | 10 MiB by `Content-Length` and while streaming; rejects non-JSON 2xx and empty bodies | Same |
 | Trace headers to API.Bible | None | None after `TracerPropagationEnabled` is set to `false` (Effect's default sends `traceparent` and `b3`) |
 | Key in logged requests | Not applicable | Effect redacts `x-api-key` but not `api-key` by default; the prototype adds it |

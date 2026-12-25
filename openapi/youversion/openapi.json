@@ -749,7 +749,7 @@
           "bibles"
         ],
         "summary": "Get a passage's text or HTML",
-        "description": "The adapter makes three kinds of call: plain text with include_headings=false and include_notes=false; HTML with include_notes=true only when a caller asks for notes; and display HTML with headings and notes, which the SDK transforms locally. Ranges cannot cross chapters.",
+        "description": "The adapter requests plain text without headings or notes. It also requests marked HTML with notes but no headings when the caller asks for notes, to verify verse boundaries, or to check for a note-only verse after a single-verse text request returns 404. Display HTML includes headings and notes and is transformed locally. Each request stays within one chapter.",
         "parameters": [
           {
             "$ref": "#/components/parameters/BibleId"

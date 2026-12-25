@@ -16,7 +16,7 @@ const content = [
 const books = [{ id: "JHN", name: "John", numberOfChapters: 1, chapters: [{ chapter: { number: 3, content } }] }];
 
 it("builds a text-free, revision-bound index consumable as bundled JSON", async () => {
-  const { index } = buildBSBIndex({ translation, books });
+  const { index } = buildBSBIndex({ translation: { ...translation, shortName: "BSB", englishName: "Berean Standard Bible" }, books });
   expect(index).not.toHaveProperty("text");
   expect(index.postings.son).toEqual([0, 1]);
   expect(index.postings.heading).toBeUndefined();
@@ -32,6 +32,16 @@ it("follows the supplied book list, including additional USFM books in a synthet
     "TOB.3.16", "JHN.3.16", "TOB.3.17", "JHN.3.17",
   ]);
   expect((await client.search({ query: "Tobit 3:16" })).items[0].passageId).toBe("TOB.3.16");
+});
+
+it.each([
+  { shortName: "OTHER" }, { englishName: "Another edition" },
+  { shortName: "" }, { englishName: "" },
+  { languageName: "Español", languageEnglishName: "English" },
+  { languageName: "English", languageEnglishName: "Spanish" },
+  { license: { ...translation.license, offline: "not-allowed" } },
+])("requires review before indexing disputed BSB evidence: %j", change => {
+  expect(() => buildBSBIndex({ translation: { ...translation, ...change }, books })).toThrow(/Review the BSB edition and license/);
 });
 
 it("rejects incorrect editions, unknown permissions and truncated data", () => {

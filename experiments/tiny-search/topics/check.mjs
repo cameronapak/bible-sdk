@@ -7,6 +7,7 @@ import { combine, createRetriever, reference } from './retrieve.mjs'
 import { createHash } from 'node:crypto'
 import { decodeModel } from './model.mjs'
 import { compress, openFile, serialize } from './portable.mjs'
+import './check-offline.mjs'
 
 test('Q3 keeps scales, row boundaries and low-nibble-first Blood weights', () => {
   const bytes = new Uint8Array(50)
@@ -28,6 +29,20 @@ test('portable files need a trusted release for the right source, including all 
   assert.deepEqual(copy.scripture, data)
   assert.deepEqual(copy.entries, entries)
   assert.equal(copy.credit, 'Berean Standard Bible · Public domain')
+  assert.match(copy.topicCredit, /adapted.*bereanbible\.com\/bsb_topical_index.xlsx.*openbible\.info\/topics\/.*creativecommons\.org\/licenses\/by\/4\.0\//)
+  const { topicCredit, ...legacy } = JSON.parse(json)
+  const old = await compress(JSON.stringify(legacy))
+  const oldHash = createHash('sha256').update(JSON.stringify(legacy)).digest('hex')
+  await assert.rejects(openFile(old, { ao: hash }), /Unrecognized/)
+  await assert.rejects(openFile(old, { stream: oldHash }), /Unrecognized/)
+  await assert.rejects(openFile(old, {}, { channel: 'berean', hash: oldHash }), /Unsupported/)
+  const saved = await openFile(old, { ao: hash }, { channel: 'ao', hash: oldHash })
+  assert.equal(saved.file, old)
+  assert.equal(saved.hash, oldHash)
+  assert.equal((await openFile(saved.download, {}, saved)).hash, hash)
+  await assert.rejects(openFile(await compress(json.replace('Hope', 'Changed')), {}, saved), /Unrecognized/)
+  const migrated = await openFile(old, { previous: { ao: oldHash } })
+  assert.equal((await openFile(migrated.download, { ao: hash })).topicCredit, topicCredit)
   await assert.rejects(openFile(file, { berean: hash }), /Unsupported/)
   await assert.rejects(openFile(await compress(json.replace('"a"', '"z"')), { ao: hash }), /Unrecognized/)
   await assert.rejects(openFile(file.slice(0, -5), { ao: hash }))

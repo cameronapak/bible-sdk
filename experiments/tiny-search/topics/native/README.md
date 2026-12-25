@@ -18,7 +18,7 @@ The model suggests topics, never text. A weak or ambiguous match can print topic
 
 First build the Q3 preview described in the parent README. From `experiments/tiny-search`, with Blood and Clang on PATH, install `g++`, `jq`, `libssl-dev`, `libzip-dev`, `rapidjson-dev` and `zlib1g-dev`. Use a trusted, locally generated preview, since the builder embeds its manifest digests.
 
-The extracted kit already has the data. To rebuild just the binary there, run `sh topics/native/build.sh ../..` from `src/tiny-search`. The full comparison below needs the repository and its generated preview.
+The extracted kit already has the data. To rebuild just the binary there, run `sh topics/native/build.sh ../..` from `src/tiny-search`. Use the builder shipped with that kit. The current builder requires a preview with both `stream.hash` and `stream.reader`, and checks the workbook, weights and vocabulary before compiling. Rebuild older previews from source to get those pins. The full comparison below needs the repository and its generated preview.
 
 ```sh
 preview=../../dist/berean-preview

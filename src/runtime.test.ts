@@ -1,6 +1,6 @@
 import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Tracer } from "effect";
 import { Fetch, RequestInit } from "effect/http/FetchHttpClient";
 import { ScriptureError } from "./data-types.js";
 import { httpGetJson, RequestPolicy } from "./runtime.js";
@@ -13,6 +13,19 @@ const dropped = () => new Response(new ReadableStream({ start(controller) {
 } }));
 const fast = { timeout: "1 second", retries: 2 } as const;
 const run = (effect: Effect.Effect<unknown, ScriptureError>) => Effect.runPromise(Effect.flip(effect.pipe(Effect.provideService(RequestPolicy, fast))));
+
+it.effect("sends search terms and page tokens to fetch but not the application tracer", () => Effect.gen(function*() {
+  const spans: Tracer.Span[] = [];
+  const tracer = Tracer.make({ span(options) { const span = Tracer.nativeTracer.span(options); spans.push(span); return span; } });
+  const transport = vi.fn(async () => Response.json({}));
+  vi.stubGlobal("fetch", transport);
+  const path = "https://example.test/search-bible";
+  const url = `${path}?query=sentinel-search&page_token=sentinel-token`;
+  yield* httpGetJson("youversion.search", url).pipe(Effect.withTracer(tracer));
+  expect(transport).toHaveBeenCalledWith(url, expect.anything());
+  expect(spans.find((span) => span.name === "http.client GET")?.attributes.get("url.full")).toBe(path);
+  expect(JSON.stringify(spans.map((span) => [...span.attributes]))).not.toContain("sentinel-");
+}));
 
 it("retries a body dropped after 200 headers as network, but not malformed JSON", async () => {
   const transport = vi.fn(async () => dropped());

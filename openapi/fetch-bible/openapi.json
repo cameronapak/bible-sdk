@@ -388,7 +388,7 @@
           {
             "type": "object",
             "required": ["type"],
-            "properties": { "type": { "type": "string" } }
+            "properties": { "type": { "type": "string", "not": { "enum": ["heading", "note"] } } }
           }
         ]
       },

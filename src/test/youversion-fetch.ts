@@ -1,10 +1,9 @@
 import { vi } from "vitest";
 
 /**
- * Answers YouVersion API requests on any `*.youversion.com` or `api.example.test` origin with
- * `route(path, url)`, where path follows `/v1`, such as `/bibles/3034`. A Response or pending
- * Promise is returned as is; `undefined` answers 204; any other value is served as JSON. Other
- * origins reach the fetch already in place. Returns each request's URL and headers.
+ * Awaits route(path, url, signal) for api.youversion.com and api.example.test, stripping /v1.
+ * Passes responses through, maps undefined to 204 and serves other values as JSON.
+ * Other hosts use the existing fetch. Records matched URLs and headers.
  */
 export function stubYouVersion(route: (path: string, url: URL, signal: AbortSignal | undefined) => unknown) {
   const current = globalThis.fetch;

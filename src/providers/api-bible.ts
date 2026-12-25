@@ -1,5 +1,5 @@
 import { Clock, Effect, Option, Redacted, Schema, Stream } from "effect";
-import { FetchHttpClient, Headers, HttpClient } from "effect/http";
+import { FetchHttpClient, Headers, HttpClient, UrlParams } from "effect/http";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
 import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
@@ -86,20 +86,15 @@ const Node: Schema.Codec<Node> = Schema.suspend(() => Schema.Union([
   Schema.Struct({ type: Schema.Literal("text"), text: Schema.String, attrs: Schema.optional(attrs) }),
   Schema.Struct({ type: Schema.Literal("tag"), name: Schema.String, attrs: Schema.optional(attrs), items: Schema.Array(Node) }),
 ]));
-const Content = Schema.Struct({
+const passageEnvelope = <S extends Schema.Constraint>(content: S) => Schema.Struct({
   data: Schema.Struct({
     id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.NonEmptyString,
-    copyright: Schema.NonEmptyString, content: Schema.Array(Node), verseCount: Schema.optional(Schema.Int),
+    copyright: Schema.NonEmptyString, content, verseCount: Schema.optional(Schema.Int),
   }),
   meta: Schema.Struct({ fumsToken: Schema.NonEmptyString }),
 });
-const HtmlContent = Schema.Struct({
-  data: Schema.Struct({
-    id: Schema.NonEmptyString, bibleId: Schema.NonEmptyString, reference: Schema.NonEmptyString,
-    copyright: Schema.NonEmptyString, content: Schema.NonEmptyString, verseCount: Schema.optional(Schema.Int),
-  }),
-  meta: Schema.Struct({ fumsToken: Schema.NonEmptyString }),
-});
+const Content = passageEnvelope(Schema.Array(Node));
+const HtmlContent = passageEnvelope(Schema.NonEmptyString);
 const scriptureStyles = "https://cdn.jsdelivr.net/gh/americanbible/scripture-styles@c82a1c7aa888963259bb925c4a61a082a54b6c9e/dist/css/scripture-styles.css";
 const plainNotice = (html: string, links?: Set<string>) => sanitizeHtml(html, {
   allowedTags: [], allowedAttributes: {},
@@ -229,6 +224,7 @@ const viaHttp = (apiKey: Redacted.Redacted<string>) => (call: Call) => requestEf
   Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
   Effect.provideService(HttpClient.TracerPropagationEnabled, false),
   Effect.updateService(Headers.CurrentRedactedNames, (names) => [...names, "api-key"]),
+  Effect.updateService(UrlParams.CurrentRedactedNames, (names) => [...names, "query"]),
 ), retry);
 
 // The same rule Effect uses internally to tell browsers from servers: a window, or a worker's importScripts.
@@ -282,8 +278,8 @@ const validateCoverage = Effect.fnUntraced(function*(verseIds: readonly string[]
     }
   }
   // A combined verse can count as one record even though it covers several numbers.
-  if (chapters.size !== endChapter - chapter + 1 || !starts || !ends || covered > 200
-    || (endChapter !== chapter && covered !== verseCount && records !== verseCount)) {
+  const countMatches = verseCount === undefined ? endChapter === chapter : verseCount === records || verseCount === covered;
+  if (chapters.size !== endChapter - chapter + 1 || !starts || !ends || covered > 200 || !countMatches) {
     return yield* new ScriptureError({ code: "unavailable", message: "API.Bible did not return the requested coverage; passages may be limited to 200 verses." });
   }
 });
@@ -474,18 +470,19 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       const { text, verseIds, notes } = scriptureText(data.content, params.includeNotes);
       yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
       const usage = apiBibleUsage();
+      const edition = version(bible);
       return {
         provider: "api-bible", source: { url: sourceUrl, versionId: id }, ...(params.includeNotes && { notes }),
         requestedPassageId: passageId, passageId: compactId(data.id), reference: data.reference, text,
-        version: { ...version(bible), sourceLanguage: bible.language.id },
-        attribution: { text: `${plainNotice(data.copyright)} · ${version(bible).abbreviation} · Source: API.Bible`, urls: [sourceUrl, termsUrl] },
+        version: { ...edition, sourceLanguage: bible.language.id },
+        attribution: { text: `${plainNotice(data.copyright)} · ${edition.abbreviation} · Source: API.Bible`, urls: [sourceUrl, termsUrl] },
         publisher: { copyrightHtml: bible.copyright!, infoHtml: bible.info ?? "" },
         reporting: { kind: "api-bible-fums", token: meta.fumsToken }, cache: { expiresAt },
         licenses: [{ url: termsUrl }], numbering: "unknown",
         display: {
           format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage",
           direction: direction(bible),
-          language: version(bible).language,
+          language: edition.language,
         },
         instructions: [
           ...textInstructions(),
@@ -512,13 +509,14 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       if (conflictingVerses) return yield* invalid();
       yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
       const notice = plainNotice(data.copyright);
-      const label = version(bible).abbreviation || version(bible).title;
+      const edition = version(bible);
+      const label = edition.abbreviation || edition.title;
       return {
-        html, reference: data.reference, version: version(bible),
+        html, reference: data.reference, version: edition,
         attribution: `${notice} · ${label} · Copyright information · Source: API.Bible`,
         ...displayCredit(`${escapeHtml(notice)} · ${escapeHtml(label)} · <a data-credit="copyright" href="${escapeHtml(copyrightUrl)}">Copyright information</a>`, attributionLink("API.Bible", sourceUrl, "provider")),
         direction: direction(bible),
-        containerAttributes: { class: "scripture-bible api-bible scripture-styles", lang: version(bible).language },
+        containerAttributes: { class: "scripture-bible api-bible scripture-styles", lang: edition.language },
         stylesheets: [{ kind: "bible", href: scriptureStyles }],
         reporting: { kind: "api-bible-fums", token: meta.fumsToken }, cache: { expiresAt },
       };

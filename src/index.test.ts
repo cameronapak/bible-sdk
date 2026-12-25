@@ -18,6 +18,37 @@ it("links new prose without intercepting clicks and restores it on stop", async 
   expect(root.innerHTML).toBe("John 3:16 and Psalm 23");
 });
 
+it("tracks a directly restored reference once and unwraps it on stop", async () => {
+  document.body.innerHTML = "<main>John 3:16</main>";
+  const root = document.querySelector("main")!;
+  const finder = linkReferences({ root });
+  const { links } = finder;
+  const clone = links[0].cloneNode(true);
+  root.append(clone);
+  await settle();
+  expect(links).toEqual([root.firstElementChild, clone]);
+  root.append(" and Psalm 23", " and Romans 8:28");
+  await settle();
+  expect(links).toEqual([...root.querySelectorAll("a")]);
+  finder.stop();
+  expect(root.innerHTML).toBe("John 3:16John 3:16 and Psalm 23 and Romans 8:28");
+});
+
+it("leaves a clone moved outside the watched article before observer delivery alone", async () => {
+  document.body.innerHTML = "<article>John 3:16</article><aside></aside>";
+  const root = document.querySelector("article")!;
+  const outside = document.querySelector("aside")!;
+  const finder = linkReferences({ root });
+  const clone = finder.links[0].cloneNode(true);
+  root.append(clone);
+  outside.append(clone);
+  await settle();
+  finder.stop();
+  expect(root.innerHTML).toBe("John 3:16");
+  expect(outside.firstChild).toBe(clone);
+  expect(finder.links).toHaveLength(1);
+});
+
 it("ignores a delayed hover after the reference leaves the document", async () => {
   document.body.innerHTML = "<main><p>John 3:16</p></main>";
   const root = document.querySelector("main")!;

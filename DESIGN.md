@@ -36,7 +36,7 @@ Compare the illustration with Home at 390px and desktop width in both themes. Ca
 3. Reuse labeled fields, pill actions and the ghost theme button. For related choices, see [segmented.css](src/segmented.css) in docs and Explorer. Preserve `aria-pressed` for toggle buttons and `aria-selected` plus keyboard navigation for tabs. Styling alone supplies neither behavior.
 4. Keep a one-page exception in its page stylesheet. When another page needs it, check the installed library again before sharing local CSS. Record the task that needs the exception and link its working example here if it becomes a precedent.
 
-Scope preview colors and `--scripture-*` properties to the sample. A visitor choosing Paper should still recognize the controls in dark mode. Published components must work on someone else’s page without Sensible UI or our site styles.
+Scope preview colors and `--bible-sdk-*` properties to the sample, including any legacy `--scripture-*` fallbacks. A visitor choosing Paper should still recognize the controls in dark mode. Published components must work on someone else’s page without Sensible UI or our site styles.
 
 ## Check a new page against its example
 

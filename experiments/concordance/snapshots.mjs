@@ -63,12 +63,16 @@ export function open(mode, json, wasm) {
   const index = source ? buildBSBIndex(source).index : data
   check(index.format === 1 && index.edition === 'BSB' && index.provider === 'helloao'
     && /^[a-f0-9]{64}$/.test(index.revision), 'Wrong snapshot')
-  const words = Object.keys(index.postings)
-  const scores = new Uint8Array(words.length)
-  const lookup = wasm ? openIndex(new WebAssembly.Module(wasm), index) : createLookup(index, term => {
-    for (let i = 0; i < words.length; i++) scores[i] = rankWord(words[i], term)
-    return scores
-  })
+  let lookup
+  if (wasm) lookup = openIndex(new WebAssembly.Module(wasm), index)
+  else {
+    const words = Object.keys(index.postings)
+    const scores = new Uint8Array(words.length)
+    lookup = createLookup(index, term => {
+      for (let i = 0; i < words.length; i++) scores[i] = rankWord(words[i], term)
+      return scores
+    })
+  }
   return { source, index, search: query => lookup.search(query).rows }
 }
 
@@ -95,11 +99,12 @@ export function benchmark(full, prebuilt, wasm) {
     const expected = engines.prebuilt.search(query).map(i => engines.prebuilt.index.refs[i])
     counts[query] = expected.length
     for (const [name, engine] of Object.entries(engines)) {
+      if (name === 'prebuilt') continue
       const results = engine.search(query).map(i => engine.index.refs[i])
       check(JSON.stringify(results) === JSON.stringify(expected), `${name}: ${query}`)
     }
   }
-  check(counts['love your enemeis'] === counts['love your enemies'] && counts.faith > 0
+  check(counts['love your enemeis'] > 0 && counts['love your enemeis'] === counts['love your enemies'] && counts.faith > 0
     && counts['JHN.11.999'] === 0, 'Unexpected BSB corpus')
   for (let round = 0; round < 14; round++) {
     for (const name of rotate(round % names.length)) {

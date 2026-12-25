@@ -22,10 +22,8 @@
 #intro #status, #count { font-size: 14px; }
 #examples, #choices { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 14px 0; }
 #examples button, #choices button { border-radius: 24px; padding-inline: 16px; min-height: 40px; max-width: 100%; white-space: normal; height: auto; text-align: left; }
-#choices button[aria-pressed=true] { background: var(--foreground); color: var(--background); }
-#choices button[aria-pressed=false], #examples button { background: transparent; border: 1px solid var(--border); }
+#examples button { background: transparent; border: 1px solid var(--border); }
 #passages .related button { height: auto; white-space: normal; text-align: left; margin-right: 14px; }
-#passages .source { margin: 0 0 8px; }
 #passages .trial { padding: 0 0 20px; }
 #passages .trial h2 { margin-top: 10px; }
 #passages .trial article { padding: 12px 0; }

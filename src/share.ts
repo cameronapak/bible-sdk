@@ -2,7 +2,7 @@ import { Effect, Schema as S } from "effect";
 import { BrowserHost, Html } from "effect/ui/html";
 import { mountView, snapshot } from "./views";
 import { formatPassageForDisplay, toResolverUrl, tryParsePassage } from "grab-bcv";
-import { passageInputCommit, passageInputConnection } from "./dom-runtime";
+import { followPopover, passageInputCommit, passageInputConnection } from "./dom-runtime";
 import { LocalizedElement } from "./i18n";
 import type { ScripturePassageInput } from "./passage-input";
 import { isSingleChapter } from "./verse-links";
@@ -241,12 +241,9 @@ export class ScriptureShare extends LocalizedElement {
     this.panel.addEventListener("beforetoggle", (event) => {
       this.interaction?.root.send((event as ToggleEvent).newState === "open" ? "Open" : "Close");
       this.trigger.setAttribute("aria-expanded", String(this.open));
-      if (this.open) this.startFollowing();
-      else {
-        this.stopFollowing();
-        this.cancelAction?.();
-        this.announce("");
-      }
+      this.stopFollowing();
+      if (this.open) this.follow = followPopover(this, () => this.place());
+      else this.cancelAction?.();
     });
     this.panel.addEventListener("toggle", () => {
       if (this.open) this.panel.querySelector<HTMLElement>(".action:not([hidden])")?.focus({ preventScroll: true });
@@ -338,23 +335,6 @@ export class ScriptureShare extends LocalizedElement {
     const focused = this.shadowRoot!.activeElement;
     this.panel.hidePopover();
     if (focused && this.panel.contains(focused)) this.trigger.focus({ preventScroll: true });
-  }
-
-  private startFollowing(): void {
-    this.stopFollowing();
-    const follow = (this.follow = new AbortController());
-    const { signal } = follow;
-    const place = () => { if (!signal.aborted) this.place(); };
-    // Beforetoggle comes before the panel has a size. Measure again before the first paint.
-    queueMicrotask(place);
-    const frame = requestAnimationFrame(place);
-    signal.addEventListener("abort", () => cancelAnimationFrame(frame));
-    // Scroll events stay inside shadow roots, such as a Scripture card's scrolling body.
-    for (let root = this.getRootNode(); root instanceof ShadowRoot; root = root.host.getRootNode()) {
-      root.addEventListener("scroll", place, { capture: true, passive: true, signal });
-    }
-    addEventListener("scroll", place, { capture: true, passive: true, signal });
-    addEventListener("resize", place, { passive: true, signal });
   }
 
   private stopFollowing(): void {

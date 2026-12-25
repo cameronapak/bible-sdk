@@ -20,15 +20,22 @@
     const page = new DOMParser().parseFromString(home, "text/html");
     const footer = page.querySelector("footer");
     if (worst) {
-      const labels = [
-        "Aleksandra Wiśniewska-Kowalczyk", "faith.tools",
-        "Entwicklerdokumentation", "Composants pour navigateur", "探索", "تخصيص",
-        "GitHub", "@faith-tools/bible-sdk", "Veröffentlichungshinweise", "Signaler un problème",
-        "MIT-0", "Traductions de la Bible et autorisations de publication", "Drittanbieterbibliotheken",
-      ];
-      footer.querySelectorAll("a:not(.brand, :has(img))").forEach((link, i) => {
-        link.firstChild.textContent = labels[i];
-      });
+      const labels = {
+        "https://cameronpak.com/": "Aleksandra Wiśniewska-Kowalczyk",
+        "/docs/": "Entwicklerdokumentation",
+        "/docs/getting-started/": "Composants pour navigateur",
+        "/playground/": "探索",
+        "/customize/": "تخصيص",
+        "/why/": "Warum wir Bible SDK entwickelt haben",
+        "https://www.npmjs.com/package/@faith-tools/bible-sdk": "@faith-tools/bible-sdk",
+        "https://github.com/cameronapak/bible-sdk/releases": "Veröffentlichungshinweise",
+        "https://github.com/cameronapak/bible-sdk/issues": "Signaler un problème",
+        "/permissions/": "Traductions de la Bible et autorisations de publication",
+        "/THIRD_PARTY_NOTICES.md": "Drittanbieterbibliotheken",
+      };
+      for (const [href, label] of Object.entries(labels)) {
+        footer.querySelector(`a[href="${href}"]`).firstChild.textContent = label;
+      }
     }
     const mark = page.querySelector(".brand svg");
     mark.setAttribute("hidden", "");

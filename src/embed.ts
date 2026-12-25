@@ -22,7 +22,7 @@ defineShare();
 
 const run = () =>
   scriptureInline({
-    mode: (data.mode as Mode | undefined) ?? "card",
+    mode: data.mode as Mode | undefined,
     trigger: data.trigger as Trigger | undefined,
     theme: data.theme as CardTheme | undefined,
     ...providerOptions,

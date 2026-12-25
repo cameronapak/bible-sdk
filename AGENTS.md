@@ -58,7 +58,7 @@ Handle shared work once in the SDK. Keep the simplest example complete and respo
 - Keep the existing JavaScript exports, `si-*` tags, attributes, `scripture-*` events, CSS names, and Effect service keys compatible with Scripture Inline.
 - YouVersion-specific parameters start with `yvp-` (`yvp-public-app-key`, `yvp-bible-version-id`). USFM passage IDs (`passage-id`) have no prefix.
 - Always call the app key "public", in names and in docs.
-- Attributes control content. CSS custom properties (`--scripture-*`) control typography.
+- Attributes control content. Use `--bible-sdk-*` for typography and keep `--scripture-*` fallbacks.
 - Use native event names when a component acts like a native element (`change` on `<si-passage-input>`). Use `scripture-*` names only when no native event fits.
 - No React. No skeleton loaders. Use the circle spinner.
 - Motion follows Emil Kowalski's standards. Never shift layout while content loads, links get wrapped, or popovers open.
@@ -72,6 +72,6 @@ Handle shared work once in the SDK. Keep the simplest example complete and respo
 - Merging a PR with a changeset opens or updates the Version Packages PR. Merging that PR publishes to npm with trusted publishing. There is no npm token.
 - Rebrand release gate: `@faith-tools/scripture-inline` used owner `cameronapak`, repo `scripture-inline`, workflow `release.yml`. Before publishing `@faith-tools/bible-sdk`, verify first-package setup and its trusted publisher against the final repository identity. Keep `release.yml`. Repository and domain metadata here describe the target state, not proof that external changes have happened.
 - Keep Wrangler's internal Worker name `scripture-inline` until an approved deployment migration preserves the old workers.dev URL. Do not rename deployment identity with a branding replacement.
-- After publishing, the Release workflow waits until jsDelivr serves the new version, then bumps the pinned CDN URLs in `docs/index.html` and `README.md` through `scripts/sync-cdn-version.ts` and pushes that commit to main. The Version Packages PR leaves them alone, so the site never deploys copy/paste URLs for an unpublished version. Keep new CDN URLs in that `@faith-tools/bible-sdk@X.Y.Z` form so the script finds them.
+- After publishing, the Release workflow waits until jsDelivr serves the new version, then bumps the pinned CDN URLs in `docs/index.html`, `docs/examples.ts` and `README.md` through `scripts/sync-cdn-version.ts` and pushes that commit to main. The Version Packages PR leaves them alone, so the site never deploys copy/paste URLs for an unpublished version. Keep new CDN URLs in that `@faith-tools/bible-sdk@X.Y.Z` form so the script finds them.
 - If that step fails, purge jsDelivr once the version exists (`https://purge.jsdelivr.net/npm/@faith-tools/bible-sdk@VERSION/dist/bible-sdk.js`, and the same for `scripture-inline.js`), then run the script and push its result.
 - Before changing `exports` or the build, run `pnpm pack` and install the tarball into a scratch Vite app with `npm install <tarball>`. pnpm 12 can't add a local tarball by path.

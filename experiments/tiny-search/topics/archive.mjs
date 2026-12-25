@@ -1,5 +1,6 @@
 import { ZipWriter, Uint8ArrayWriter, Uint8ArrayReader } from '@zip.js/zip.js/lib/zip-core-native.js'
 import { encodeVerses } from './compact.mjs'
+import { topicCredit } from './portable.mjs'
 
 export async function packSearch(source, scripture, titles, workbook, model, vectors) {
   const { revision, refs, names, text, credit } = scripture
@@ -28,5 +29,5 @@ export async function packSearch(source, scripture, titles, workbook, model, vec
   await add('search.json', encode(JSON.stringify({ format: 2, revision, workbook, model, names, refs, titles, dictionary })))
   await add('titles.i8', new Uint8Array(vectors.buffer, vectors.byteOffset, vectors.byteLength))
   await add('tokens.u16', data)
-  return zip.close(encode('Berean Standard Bible via AO Lab (public domain). Topic links adapted to this edition from the Berean Bible Index (https://bereanbible.com/bsb_topical_index.xlsx), which credits Torrey, Nave, BibleHub and OpenBible.info Topical Bible (https://www.openbible.info/topics/, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/).'))
+  return zip.close(encode(`Berean Standard Bible via AO Lab (public domain). ${topicCredit}`))
 }

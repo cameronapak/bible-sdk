@@ -1,12 +1,13 @@
 import { openArchive } from './readers/seek.ts'
 import { verseText } from '../../../src/bsb-snapshot.ts'
-import { releaseId } from './digest.mjs'
+import { readerId, releaseId } from './digest.mjs'
 import { directoryFor } from './topics.mjs'
 
 export async function openStream(file, expected, catalog) {
   if (file.size > 5_000_000) throw Error('Oversized release')
   const hash = await releaseId(file)
-  if (!expected.includes(hash)) throw Error('Unrecognized ZIP release')
+  const reader = await readerId(catalog)
+  if (!expected.some(pin => pin?.hash === hash && pin.reader === reader)) throw Error('Unrecognized ZIP release')
   const archive = await openArchive(file)
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const metadata = await archive.bytes('search.json', 2_000_000)

@@ -149,8 +149,6 @@ small { display: block; color: var(--sub); font-size: 14px; }
 .setup-guides a { justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 500; border-top: 1px solid var(--border); }
 .setup-guides span { color: var(--sub); font-weight: 400; text-align: right; }
 sensible-code {
-  --code-surface: var(--sheet);
-  --code-foreground: var(--foreground);
   border: 0;
   border-block: 1px solid var(--border);
   border-radius: 0;
@@ -210,7 +208,6 @@ html:not(.dark) .badges .dark-only { display: none; }
   .grid span { display: grid; grid-template-columns: 95px 1fr; gap: 8px; }
   .grid span:before { content: attr(data-key); font-weight: 520; color: var(--foreground); }
   .head { display: none; }
-  .actions a.button { font-size: 14px; padding-inline: 14px; }
   .install code { font-size: 12px; }
   .panel small { min-height: 86px; }
   .verse { width: 100%; }

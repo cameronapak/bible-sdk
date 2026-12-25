@@ -1,3 +1,14 @@
+export function targetIndices(refs, target) {
+  const matches = new Set()
+  for (const part of target.split(' ')) {
+    const [first, end] = part.split('-')
+    const from = refs.indexOf(first), to = end ? refs.indexOf(first.replace(/\d+$/, end)) : from
+    if (from < 0 || to < from) throw Error(part)
+    for (let i = from; i <= to; i++) matches.add(i)
+  }
+  return matches
+}
+
 // First 18: original single-verse checks. Next 24: blind prompts with proxy
 // passages, not reader judgments. A hit is any verse in a listed range.
 export const cases = [

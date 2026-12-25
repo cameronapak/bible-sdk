@@ -140,10 +140,11 @@ export class ScriptureVersionInput extends LocalizedElement {
     });
     this.language.addEventListener("change", (event) => {
       event.stopPropagation();
-      this.input.focus();
-      this.suggest();
+      if (this.shadowRoot!.activeElement === this.input) this.suggest();
+      else this.input.focus();
     });
     this.input.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
       if (event.key === "Escape") { this.close(); this.input.value = this.selected ? labelOf(this.selected) : ""; }
       else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -224,7 +225,7 @@ export class ScriptureVersionInput extends LocalizedElement {
     if (name === "value") this.value = value ?? "";
     else if (name === "placeholder") this.input.placeholder = value ?? this.ui.messages["versionInput.search"];
     else if (name === "disabled") this.updateDisabled();
-    else if (name === "language") { this.language.value = value ?? "all"; this.close(); this.showStatus(); }
+    else if (name === "language") { this.setLanguage(this.selected); this.close(); this.showStatus(); }
     else if (name === "passage-input-id") this.syncBooks();
     else if (this.isConnected) this.scheduleLoad();
   }
@@ -253,6 +254,11 @@ export class ScriptureVersionInput extends LocalizedElement {
       ? providerDefaults.bibleVersionId ?? (provider.id === "youversion" ? providerDefaults.yvpBibleVersionId?.toString() : undefined)
       : undefined;
     return this.getAttribute("value") ?? pageVersion ?? provider.defaultVersionId;
+  }
+
+  private setLanguage(selected?: BibleVersion): void {
+    this.language.value = this.getAttribute("language") || selected?.language || new Intl.Locale(navigator.language).language;
+    if (!this.language.value) this.language.value = "all";
   }
 
   private updateDisabled(): void {
@@ -381,9 +387,7 @@ export class ScriptureVersionInput extends LocalizedElement {
       for (const version of versions) if (version.language) languages.set(version.language, version.languageName || version.language);
       this.language.replaceChildren(new Option(this.ui.messages["versionInput.all"], "all"), ...[...languages].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
       const wanted = this.requestedId ?? this.defaultValue(provider);
-      const selected = versions.find((version) => version.id === wanted);
-      const language = this.getAttribute("language") || selected?.language || new Intl.Locale(navigator.language).language;
-      this.language.value = languages.has(language) ? language : "all";
+      this.setLanguage(versions.find((version) => version.id === wanted));
       this.loading = false;
       this.commit(wanted, false);
       this.updateDisabled();

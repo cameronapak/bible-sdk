@@ -346,15 +346,21 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         </div>
         </details>
         <h2 id="audio-passage">Play a verse with a narrator you choose</h2>
+        <p>For a narrator menu beside the passage, add <code>audio narrator-picker</code>. The <a href="/docs/audio-player/">built-in player</a> checks access, labels the available audio and updates the recording credit when you switch voices.</p>
+        <sensible-code language="html" data-wrap="true">
+          <textarea readonly><bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" audio narrator-picker></bible-sdk-passage>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js">&lt;/script></textarea>
+        </sensible-code>
+        <h3>Build custom controls to compare verse timings</h3>
         <p><strong>A verse request can return a whole chapter.</strong> If the recording includes start and end times for the verse, your player can play just that part of the recording (a clip). Otherwise, label the player with the chapter or section that <code>scope</code> identifies.</p>
-        <p>Compare John 3:16 in two translations. Narrators and verse timings can change. Use the label from the current recording to decide what to play.</p>
+        <p>This custom example compares John 3:16 in two translations using AO Lab’s <a href="https://berean.bible/terms.htm">public-domain BSB recordings</a>. It assumes access to the whole recording without expiry or withdrawal. For other sources, use the built-in player or <a href="/docs/audio-player/#audio-permissions">enforce access changes</a> yourself.</p>
         <ol class="stack">
           <li>Save the example as <code>index.html</code> beside <code>dist/bible-sdk.js</code> from a Bible SDK build that includes the audio player. Open the HTML file in a browser.</li>
           <li>Under <strong>Narrator</strong>, choose <code>david</code> if available or another reader for the Accessible Ancients Bible (<code>AAB</code>).</li>
           <li>Select <strong>Play</strong>. <code>Clip JHN.3.16</code> uses verse timings within the recording. <code>Chapter JHN.3</code> plays the whole chapter.</li>
           <li>Change <code>bible-version-id</code> to <code>BSB</code> in the file. Save it, reload the page and compare the label for the same narrator if available.</li>
         </ol>
-        <details><summary>Copy a complete HTML page with a narrator picker</summary>
+        <details><summary>Copy a complete HTML page with custom narrator controls</summary>
         <sensible-code id="passage-audio-code" language="html" data-wrap="true">
           <textarea readonly>&lt;!doctype html>
 &lt;html lang="en">
@@ -470,12 +476,12 @@ voices.onchange = async () => {
         <h2 id="audio-server">Deliver API.Bible recordings from your server</h2>
         <p>When <code>delivery.kind</code> is <code>server</code>, only your server can use <code>delivery.resourceUrl()</code> to fetch the recording. Never send this URL to the browser or stream it directly. If <code>Date.now() &gt;= delivery.expiresAt</code>, call <code>getAudio</code> again before you fetch the recording.</p>
         <p>Confirm delivery and reporting requirements with <a href="https://docs.api.bible/guides/audio-bibles/">API.Bible</a>. Your app must fetch the media and use <code>audio.reporting</code> for any required reports to <a href="https://care.api.bible/article/417-understanding-fums">FUMS, API.Bible’s usage tracker</a>. The SDK does neither automatically.</p>
-        <p>For a <a href="#api-bible-components">Promise-only browser provider</a>, add <code>audio: { listRecordings, getAudio }</code> with the data client’s options. Your server must authorize the requested edition, recording and chapter. Return matching recordings and your licensed HTTPS stream with copyright and reporting token. Set <code>scope</code> to the requested chapter or the actual section it covers. If you also return <code>section</code>, it must match. The SDK resolves verse clips locally.</p>
+        <p>For a <a href="#api-bible-components">Promise-only browser provider</a>, add <code>audio: { listRecordings, getAudio }</code> with the data client’s options. Your server must authorize the requested edition, recording and entire delivered chapter or section. Follow the <a href="/docs/audio-player/#audio-custom-provider">custom provider requirements</a>: return <code>playback.status: "allowed"</code> only for an authorized HTTPS stream, include the publisher notice, HTTPS copyright link and FUMS token, and set <code>playback.reportingHandled</code> only after implementing reporting. Set <code>scope</code> to the requested chapter or the actual section it covers. If you also return <code>section</code>, it must match. The SDK resolves verse clips locally.</p>
       </section>
 
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
-        <p>Call <code>client.search</code> with a query to get matching references. Search needs a provider with native search: YouVersion with a public app key, or <a href="#api-bible">API.Bible on your server</a>.</p>
+        <p>Call <code>client.search</code> with a query to get matching references. Remote search needs YouVersion with a public app key or <a href="#api-bible">API.Bible on your server</a>. For AO Lab’s BSB, opt into <a href="#offline-search">offline search</a>.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
@@ -966,16 +972,21 @@ console.log(page.feedback); // Optional, for example { resolvedIntent: "topical"
 <bible-sdk-version-input id="edition" passage-input-id="reading" value="BSB"></bible-sdk-version-input>
 <label for="reading">Passage</label>
 <bible-sdk-passage-input id="reading" value="JHN.3.16"></bible-sdk-passage-input>
-<bible-sdk-passage passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-passage>
+<div id="reader-output">
+  <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-passage>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js">&lt;/script>
 <script>
-  const passage = document.querySelector("bible-sdk-passage");
+  const output = document.getElementById("reader-output");
+  const passage = output.querySelector("bible-sdk-passage");
   document.getElementById("edition").addEventListener("change", (event) => {
     passage.setAttribute("bible-version-id", event.detail.bibleVersionId);
   });
   document.getElementById("reading").addEventListener("change", (event) => {
-    if (event.detail.passageId) passage.setAttribute("passage-id", event.detail.passageId);
+    const { passageId } = event.detail;
+    output.hidden = !passageId;
+    if (passageId) passage.setAttribute("passage-id", passageId);
   });
 &lt;/script></textarea>
         </sensible-code>
@@ -1092,11 +1103,12 @@ console.log(passage.text, passage.attribution, passage.instructions);</textarea>
 
 defineScripturePassage({ provider });
 defineVersionInput({ provider });
-scriptureInline({ root: document.querySelector("article"), provider });</textarea>
+const root = document.querySelector("article");
+if (root) scriptureInline({ root, provider });</textarea>
             </sensible-code>
-            <p>Individual passage and translation-picker elements accept <code>element.bibleProvider = provider</code>. Remove any <code>provider</code> attribute because it takes precedence. There is no <code>provider="bible-api"</code> script-tag option. The passage input remains the existing local English reference input, not a localized provider catalog.</p>
+            <p>Individual passage and translation-picker elements accept <code>element.bibleProvider = provider</code>. Remove any <code>provider</code> attribute because it takes precedence. There is no <code>provider="bible-api"</code> script-tag option. A standalone passage input defaults to English. Link the translation picker with <code>passage-input-id</code> to use the selected edition’s book titles.</p>
             <p><strong>Plain-text extract:</strong> this service does not supply the publisher's full text/layout. Psalm superscriptions, headings, notes, translator emphasis, poetry structure and red-letter markers may be missing. Verse-number controls cannot recover missing content.</p>
-            <p>The adapter preserves received Unicode, punctuation and internal line breaks and adds one line break between verses in data and escaped display HTML. An empty source verse keeps its number in displays but adds no line to <code>text</code>. <code>tftp</code> combined verses show their range, such as 6-8, with a matching <code>data-scripture-passage-id</code> such as <code>JHN.4.6-8</code>. A request that starts or ends inside one resolves to the whole range, and <code>passageId</code> says so. When an edition skips other verse numbers, the verse before the gap gets no <code>data-scripture-passage-id</code>, and a <code>bible-api-verse-gap</code> instruction names the missing numbers. This is SDK verse-per-line formatting, not restored publisher layout. A visible source-format notice sits below Scripture and is also in attribution and the <code>bible-api-source</code> instruction for data/agent consumers. Preserve it when rendering.</p>
+            <p>The adapter preserves received Unicode, punctuation and internal line breaks and adds one line break between verses in data and escaped display HTML. An empty source verse keeps its number in displays but adds no line to <code>text</code>. <code>tftp</code> combined verses show their range, such as 6-8, with a matching <code>data-scripture-passage-id</code> such as <code>JHN.4.6-8</code>. A request that starts or ends inside one resolves to the whole range, and <code>passageId</code> says so. When an edition skips other verse numbers, the verse before the gap gets no <code>data-scripture-passage-id</code>, and a <code>bible-api-verse-gap</code> instruction names the missing numbers. This is SDK verse-per-line formatting, not restored publisher layout. The general format notice appears only in the <code>bible-api-source</code> instruction, not in visible attribution.</p>
             <p><strong>Source rights:</strong> keep the exact returned creator/copyright/license notices. CC editions visibly link both the license and <a href="https://github.com/seven1m/open-bibles#translation-details">imported source/rights notices</a>. Newer publisher revisions do not silently replace an older import's text or rights. A Public Domain label is the source's assertion, not a worldwide rights guarantee; unknown license wording is not unrestricted permission.</p>
             <p><a href="https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0001-bible-api-plain-text.md">ADR 0001</a> records the evidence, alternatives and limits. No headings, poetry or Hebrew word boundaries are inferred, and no other provider is fetched to fill gaps.</p>
             <p role="note"><strong>Hebrew source warning:</strong> <code>leningrad</code> contains joined words and slash markers. The adapter returns it unchanged with RTL direction, a <code>bible-api-hebrew-source</code> instruction, and a visible source-text warning below Scripture. It is not a verified reader-quality Hebrew edition. The adapter does not repair spaces, call it WLC, hide the edition, or substitute another source. Choose a Hebrew-capable font through <code>--bible-sdk-passage-font-family</code>; the adapter does not supply fonts.</p>
@@ -1111,6 +1123,8 @@ scriptureInline({ root: document.querySelector("article"), provider });</textare
             <p>Use Node 22.12.0+, Bun or a runtime that resolves the <code>node</code> export. Pass either your private key as <code>apiKey</code> or your <a href="https://api.bible/sdk">official SDK client</a> as <code>client</code>.</p>
             <sensible-code language="sh" data-wrap="true">
               <textarea readonly>pnpm add @faith-tools/bible-sdk
+# Only for the server route below, which imports Effect directly:
+pnpm add effect@^4.2.1
 # Only for the client option:
 pnpm add @americanbible/api-bible-sdk</textarea>
             </sensible-code>
@@ -1314,7 +1328,7 @@ console.log(usage.commercial);
   "attribution": "Publisher credit is optional. Bible SDK shows the edition and Free Use Bible API source.",
   "reporting": { "kind": "none", "text": "No view reports required." },
   "privacy": "Direct requests reveal IP, edition and chapter to the host infrastructure. …",
-  "sources": [{ "label": "Provider terms", "url": "https://bible.helloao.org/docs/terms.html" }, …],
+  "sources": [{ "label": "Provider terms", "url": "https://bible.helloao.org/docs/terms.html" }],
   "reviewedAt": "2026-12-22"
 }</textarea>
         </sensible-code>
@@ -1370,7 +1384,7 @@ console.log(usage.commercial);
         <p><strong>For offline fetch.bible displays, host the stylesheet too.</strong> Bundle the SDK, serve a copy of <code>@gracious.tech/fetch-client@2.6.0/dist/client.css</code> locally and set <code>stylesheetUrl</code> to its absolute HTTP(S) URL without credentials. Omitting it keeps jsDelivr even with a local collection. Browsers follow stylesheet redirects, so serve CSS directly without redirects or external dependencies. If the stylesheet fails, text still appears without the full formatting. Data clients load no CSS. Keep attribution and license links.</p>
         <ul class="stack">
           <li><a href="https://bible.helloao.org/docs/guide/downloads.html">Free Use Bible API downloads</a> and <a href="https://fetch.bible/access/">fetch.bible collections</a> can support local reading. Verify each edition’s storage and distribution rights first.</li>
-          <li><a href="#bible-api">bible-api.com</a> supports self-hosting from source data. The local server must remain reachable. Don’t bulk-download the hosted API.</li>
+          <li><a href="#bible-api">bible-api.com</a> supports self-hosting from source data. Set <code>baseUrl</code> to the final server URL because the SDK rejects redirects on mirrors. The local server must remain reachable. Don’t bulk-download the hosted API.</li>
           <li><a href="#youversion">YouVersion</a> requires respecting cache headers and prohibits permanent copies and bulk downloads.</li>
           <li><a href="#api-bible">API.Bible</a> requires refresh within 30 days or earlier if your terms require it, and recommends 14 days. Its official SDK guidance also says to cache fewer than 500 consecutive verses per translation, separate from the 200-verse limit on each passage. Honor removal requests and reporting even when serving cached text.</li>
         </ul>
@@ -1403,7 +1417,8 @@ const scripture = createScriptureClient();
 const daily = await scripture.getVerseOfTheDay();
 console.log(daily.date, daily.passage.reference); // "2026-12-25" "Isaiah 9:6"
 console.log(daily.passage.text);                  // "For unto us a child is born, …"
-console.log(daily.passage.attribution.text);</textarea>
+console.log(daily.passage.attribution.text);
+for (const url of daily.passage.attribution.urls) console.log(url);</textarea>
         </sensible-code>
         <p>The comments show what it returned for December 25, 2026. <code>daily.passage</code> is the same <a href="#passage-data">passage data</a> that <code>getPassage</code> returns, with its credit. <code>daily.calendarSource</code> names the calendar, here <code>{ provider: "helloao", sourceUrl: "https://bible.helloao.org/api/d/verse-of-the-day/verses.json" }</code>.</p>
         <p>Today means the local date where the code runs. On a server, pass the reader’s date as <code>YYYY-MM-DD</code>. Invalid dates return <code>invalid_reference</code>.</p>
@@ -1499,6 +1514,8 @@ console.log(daily.passage.attribution.text);</textarea>
               <tr><td><code>display-attribution</code>, <code>preserve-scripture</code></td><td>Follow attribution and display fields when rendering text.</td></tr>
               <tr><td><code>verify-license</code>, <code>translation-license-notes</code></td><td>Review licenses and any translation-specific notes.</td></tr>
               <tr><td><code>plain-text-limits</code></td><td>Account for omitted rich formatting.</td></tr>
+              <tr><td><code>bible-api-source</code>, <code>bible-api-verse-gap</code>, <code>bible-api-hebrew-source</code></td><td>Respect source formatting and numbering gaps. Keep the Hebrew source warning visible.</td></tr>
+              <tr><td><code>bible-api-hosted-limits</code>, <code>bible-api-license</code></td><td>Follow hosted request and download limits and preserve edition notices and links.</td></tr>
               <tr><td><code>fetch-bible-normalization</code>, <code>fetch-bible-license</code></td><td>Check numbering, source limitations, and translation terms.</td></tr>
               <tr><td><code>youversion-commercial-use</code>, <code>youversion-ai-use</code>, <code>youversion-terms</code></td><td>Review paid-use disclosure, AI restrictions, and account/content agreements.</td></tr>
               <tr><td><code>api-bible-fums</code>, <code>api-bible-publisher</code>, <code>api-bible-cache</code>, <code>api-bible-usage</code>, <code>api-bible-ai</code></td><td>Implement actual-view reporting, safe publisher notices, downstream refresh/removal, account/plan/license/DRM controls, and AI restrictions.</td></tr>
@@ -1631,7 +1648,9 @@ const passage = await Effect.runPromise(program);</textarea>
             <p>If you use the npm package, call <code>scriptureInline</code> instead of loading the embed script. Pass the element to scan as <code>root</code>.</p>
             <sensible-code language="js" data-wrap="true"><textarea readonly>import { scriptureInline } from "@faith-tools/bible-sdk";
 
-const finder = scriptureInline({ root: document.querySelector(".post-body") });
+const root = document.querySelector(".post-body");
+if (!root) throw new Error("Missing .post-body");
+const finder = scriptureInline({ root });
 // { links, setTheme, stop }</textarea></sensible-code>
             <p>For links to route.bible without cards, import <code>linkReferences</code> instead. Call <code>linkReferences({ root: document.body })</code> to watch new content without bundling the card renderer or providers. Call <code>stop()</code> on the result to restore plain text.</p>
             <p>Both finders scan new content inside <code>root</code>. Read <code>finder.links</code> for the links they created. Only <code>scriptureInline()</code> supports cards and <code>finder.setTheme("dark")</code>. Its <code>stop()</code> method also closes any open card.</p>
@@ -2000,7 +2019,7 @@ const usage = await client.checkUsage({
 });
 if (!usage.canPlay) console.warn(usage.reason);</textarea></sensible-code>
         <p>If you build your own player, check <code>usage.canPlay</code> on the <code>getAudio()</code> result that contains the stream. Stop playback if access expires or the provider withdraws permission.</p>
-        <h3>Connect a custom provider</h3>
+        <h3 id="audio-custom-provider">Connect a custom provider</h3>
         <p>If your license covers only John 3:16, return an authorized stream containing only that verse. Use your provider’s section ID in <code>scope</code>. If you only have the chapter stream, withhold it. Changing the label or adding timestamps doesn’t limit the audio a browser can play.</p>
         <sensible-code language="js"><textarea readonly>const scope = {
   kind: "section",
@@ -2091,7 +2110,7 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
           <table>
             <thead><tr><th scope="col">Attribute</th><th scope="col">Default</th><th scope="col">Purpose</th></tr></thead>
             <tbody>
-              <tr><td><code>passage-id</code></td><td>None</td><td>A verse, range or chapter ID.</td></tr>
+              <tr><td><code>passage-id</code></td><td>None</td><td>A verse, a range within one chapter or a whole chapter ID.</td></tr>
               <tr><td><code>passage-input-id</code></td><td>None</td><td>Follow a <a href="#passage-input">passage input</a> in the same document or shadow root.</td></tr>
               <tr><td><code>compact</code></td><td>Off</td><td>Show only the share icon.</td></tr>
               <tr><td><code>lang</code></td><td>Inherited</td><td>Language of the sharing controls.</td></tr>
@@ -2108,9 +2127,10 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
           <textarea readonly><form>
   <label for="passage">Passage</label>
   <bible-sdk-passage-input id="passage" name="passage"></bible-sdk-passage-input>
+  <button type="submit">Submit passage</button>
 </form></textarea>
         </sensible-code>
-        <p>Type <code>Romans 8:28</code> and press Enter. The form submits <code>passage=ROM.8.28</code>, <code>input.value</code> becomes <code>"ROM.8.28"</code>, and the element fires <code>change</code> with this <code>detail</code>:</p>
+        <p>Type <code>Romans 8:28</code> and press Enter to select it without submitting. Select <strong>Submit passage</strong> to send <code>passage=ROM.8.28</code>. On selection, <code>input.value</code> becomes <code>"ROM.8.28"</code> and the element fires <code>change</code> with this <code>detail</code>:</p>
         <sensible-code language="json" data-wrap="true">
           <textarea readonly>{ "passageId": "ROM.8.28", "label": "Romans 8:28" }</textarea>
         </sensible-code>
@@ -2169,10 +2189,13 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
         <h2>Translation picker</h2>
         <p>Add the field to let readers choose from the provider’s translations. It reports the selected version ID. <a href="/permissions/#publishers">Can I use this translation in my app?</a></p>
         <sensible-code language="html" data-wrap="true">
-          <textarea readonly><label for="translation">Translation</label>
-<bible-sdk-version-input id="translation" name="translation" value="BSB"></bible-sdk-version-input></textarea>
+          <textarea readonly><form>
+  <label for="translation">Translation</label>
+  <bible-sdk-version-input id="translation" name="translation" value="BSB"></bible-sdk-version-input>
+  <button type="submit">Submit translation</button>
+</form></textarea>
         </sensible-code>
-        <p>The field loads the Free Use Bible API catalog and starts on the Berean Standard Bible. Choose the World English Bible, and the form submits <code>translation=ENGWEBP</code>. The element fires <code>change</code> with this <code>detail</code>:</p>
+        <p>The field loads the Free Use Bible API catalog and starts on the Berean Standard Bible. Choose the World English Bible, then select <strong>Submit translation</strong> to send <code>translation=ENGWEBP</code>. Choosing the translation fires <code>change</code> with this <code>detail</code>:</p>
         <sensible-code language="json" data-wrap="true">
           <textarea readonly>{
   "provider": "helloao",
@@ -2252,11 +2275,8 @@ defineScripturePassage();</textarea>
 defineScripturePassage();
 definePassageInput();
 defineVersionInput();
-scriptureInline({
-  mode: "card",
-  trigger: "hover",
-  root: document.querySelector("article"),
-});</textarea>
+const root = document.querySelector("article");
+if (root) scriptureInline({ root, mode: "card", trigger: "hover" });</textarea>
         </sensible-code>
           </div>
         </details>
@@ -2424,7 +2444,7 @@ console.log(result); // [{ passageId: "JHN.1", number: 1 }]</textarea>
         </p>
         <p>
           Bible SDK is an independent community project. It is not affiliated with, endorsed by, or supported
-          by YouVersion or Life.Church. Free Use Bible API is the default Bible data source; YouVersion, fetch.bible, bible-api.com, and server-only API.Bible are optional.
+          by YouVersion or Life.Church.
         </p>
         <p>Default Bible text from AO Lab’s <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>, with optional <a href="https://developers.youversion.com/">YouVersion Platform</a>, <a href="https://fetch.bible/">fetch.bible</a>, <a href="https://bible-api.com/">bible-api.com</a>, and server-only <a href="https://api.bible/">API.Bible</a> support. References parsed by <a href="https://github.com/dpshde/grab-bcv">grab-bcv</a>, and links open <a href="https://route.bible">route.bible</a>, both by <a href="https://github.com/dpshde">Dylan Shade</a>. Styled with <a href="https://sensibleui.com">Sensible UI</a>.</p>
         </div></details>

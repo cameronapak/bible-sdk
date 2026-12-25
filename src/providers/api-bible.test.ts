@@ -239,6 +239,26 @@ it("accepts a resolved range only when the verse markers confirm the expansion",
   await expect(client.getPassage({ passageId: "JHN.4.9" })).rejects.toMatchObject({ code: "invalid_response" });
 });
 
+it.each(["json", "html"])("checks supplied single-chapter %s counts without filling numbering gaps", async (format) => {
+  const { client, upstream, provider } = setup({ copyrightUrl: "/copyright" });
+  const ids = ["PSA.3.1-3", "PSA.3.1-3", "PSA.3.5"];
+  for (const passageId of ["PSA.3", "PSA.3.1-5"]) {
+    const endpoint = passageId === "PSA.3" ? upstream.chapters : upstream.passages;
+    const load = (count?: number) => {
+      const response = content(passageId, [para("p", ...ids.map(id => text("Part", id)))], count);
+      endpoint.get.mockResolvedValueOnce(format === "json" ? response : {
+        ...response, data: { ...response.data, content: ids.map(id => `<span data-verse-id="${id}">Part</span>`).join("") },
+      });
+      return format === "json" ? client.getPassage({ passageId }) : Effect.runPromise(provider.getPassageDisplay("edition", passageId));
+    };
+    await expect(load()).resolves.toBeDefined();
+    await expect(load(2)).resolves.toBeDefined();
+    await expect(load(4)).resolves.toBeDefined();
+    await expect(load(3)).rejects.toMatchObject({ code: "unavailable" });
+    await expect(load(5)).rejects.toMatchObject({ code: "unavailable" });
+  }
+});
+
 it("checks cross-chapter counts against distinct records when the edition combines verses", async () => {
   const { client, upstream } = setup();
   const nodes = [para("p", text("A", "JHN.3.36")), para("p", text("B", "JHN.4.1-JHN.4.2"), text("C", "JHN.4.1-JHN.4.2"), text("D", "JHN.4.3"))];
@@ -290,11 +310,12 @@ it("accepts 16 chapters or exactly 200 verses but fails a shortened HTTP 200 wit
 
 it("rejects missing reporting data, string content and missing copyright instead of discarding obligations", async () => {
   const { client, upstream } = setup();
+  const chapter = content("PSA.3", [para("p", text("First", "PSA.3.1"))]);
   for (const response of [
-    { ...content("PSA.3", []), meta: {} },
-    { ...content("PSA.3", []), data: { ...content("PSA.3", []).data, content: "Unexpected HTML" } },
+    { ...chapter, meta: {} },
+    { ...chapter, data: { ...chapter.data, content: "Unexpected HTML" } },
   ]) {
-    upstream.chapters.get.mockResolvedValue(response as ReturnType<typeof content>);
+    upstream.chapters.get.mockResolvedValueOnce(response);
     const error = await client.getPassage({ passageId: "PSA.3" }).catch((error) => error);
     expect(error).toMatchObject({ code: "invalid_response" });
     expect(error.cause).toBeUndefined();
@@ -302,6 +323,7 @@ it("rejects missing reporting data, string content and missing copyright instead
   await client.clearCache();
   upstream.bibles.get.mockResolvedValue({ data: { ...bible, copyright: "" } });
   await expect(client.getPassage({ passageId: "PSA.3" })).rejects.toMatchObject({ code: "invalid_response" });
+  expect(upstream.chapters.get).toHaveBeenCalledTimes(2);
 });
 
 it.effect("expires outer discovery and publisher caches, and exposes the earliest refresh deadline", () => Effect.gen(function*() {
@@ -408,11 +430,6 @@ it.effect("propagates interruption to the upstream AbortSignal", () => Effect.ge
   expect(aborted).toBe(true);
 }));
 
-it("refuses browser construction without making requests", () => {
-  vi.stubGlobal("window", {});
-  expect(() => setup()).toThrow("API.Bible requires a server-side client");
-});
-
 const displayContent = (html = '<p class="s1">Editorial</p><p class="d">Scriptural title</p><p class="q1"><span class="verse-span" data-verse-id="PSA.3.1"><span class="v">1</span>First <span class="nd">Lord</span>.</span></p><p class="q2"><span data-verse-id="PSA.3.2"><span class="v">2</span>Second <span class="add">line</span>.</span></p><table><tbody><tr><td class="tc1">Cell A</td><td class="tc2">Cell B</td></tr></tbody></table>') => ({
   ...content("PSA.3.1-PSA.3.2", []),
   data: { ...content("PSA.3.1-PSA.3.2", []).data, copyright: '<p>Publisher &amp; partners <a href="https://example.com">notice</a></p>', content: html },
@@ -476,6 +493,14 @@ it("returns safe native Scripture HTML, official styles, copyright links and rep
   expect(display.attributionHtml).toContain('href="/copyright/bible"');
   expect(display).toMatchObject({ direction: "rtl", containerAttributes: { class: "scripture-bible api-bible scripture-styles", lang: "he" }, reporting: { kind: "api-bible-fums", token: "invented-reporting-token" }, cache: { expiresAt: expect.any(Number) } });
   expect(display.stylesheets?.[0]).toMatchObject({ kind: "bible", href: expect.stringContaining("americanbible/scripture-styles@") });
+});
+
+it("rejects JSON nodes on the HTML path without exposing decoder diagnostics", async () => {
+  const { provider, upstream } = setup({ copyrightUrl: "/copyright" });
+  upstream.passages.get.mockResolvedValue(content("PSA.3.1-PSA.3.2", [para("p", text("First", "PSA.3.1"), text("Second", "PSA.3.2"))]));
+  const error = await Effect.runPromise(Effect.flip(provider.getPassageDisplay("edition", "PSA.3.1-2")));
+  expect(error.code).toBe("invalid_response");
+  expect(error.cause).toBeUndefined();
 });
 
 it("requires an app copyright page and rejects truncated native HTML or missing FUMS", async () => {
@@ -700,7 +725,7 @@ it("classifies every failure like the official client, with the same retries and
       const { fetch } = upstreamFetch(respond);
       const provider = both(fetch)[kind];
       const error = await Effect.runPromise(Effect.flip(createEffectClient({ provider }).listBooks().pipe(policy)));
-      expect([label, kind, JSON.stringify(error) + String(error) + error.stack]).not.toContain(key);
+      expect(JSON.stringify(error) + String(error) + error.stack, `${label} ${kind}`).not.toContain(key);
       expect(error.cause).toBeUndefined();
       results.push([error.code, error.message, fetch.mock.calls.length]);
     }
@@ -723,6 +748,28 @@ it("redacts the key from logged requests, spans and the provider, and sends no t
   expect(client?.attributes.get("http.request.header.api-key")).toBe("<redacted>");
   const rendered = spans.map((span) => JSON.stringify([...span.attributes])).join() + JSON.stringify(provider) + String(Object.values(provider));
   expect(rendered).not.toContain(key);
+});
+
+it("sends reader search terms to API.Bible but redacts both HTTP span URL attributes", async () => {
+  const { seen } = upstreamFetch(() => Response.json({ data: { passages: [] } }));
+  const spans: Tracer.Span[] = [];
+  const tracer = Tracer.make({ span(options) { const span = Tracer.nativeTracer.span(options); spans.push(span); return span; } });
+  const provider = createApiBibleProvider({ apiKey: key, defaultVersionId: "edition" });
+  const query = "sentinel-search & hope";
+  await Effect.runPromise(createEffectClient({ provider }).search({ query }).pipe(
+    Effect.withTracer(tracer), Effect.provideService(HttpClient.TracerHeaderFilter, () => true),
+  ));
+  expect(seen[0].url.searchParams.get("query")).toBe(query);
+  expect(seen[0].headers.get("api-key")).toBe(key);
+  expect(seen[0].headers.has("traceparent")).toBe(false);
+  expect(seen[0].headers.has("b3")).toBe(false);
+  const attributes = spans.find(span => span.attributes.has("url.full"))?.attributes;
+  expect(attributes?.get("url.path")).toBe("/v1/bibles/edition/search");
+  expect(attributes?.get("http.response.status_code")).toBe(200);
+  expect(attributes?.get("http.request.header.api-key")).toBe("<redacted>");
+  expect(JSON.stringify(spans.map(span => [...span.attributes]))).not.toContain("sentinel-search");
+  expect(attributes?.get("url.full")).toContain("query=REDACTED");
+  expect(attributes?.get("url.query")).toContain("query=REDACTED");
 });
 
 it("decodes multibyte text split across body chunks", async () => {
@@ -755,7 +802,7 @@ it("refuses browsers and web workers for both options before any request, and re
     vi.stubGlobal(browserGlobal, browserGlobal === "window" ? {} : () => {});
     for (const options of [{ apiKey: key }, { client }]) {
       const error = (() => { try { createApiBibleProvider({ ...options, defaultVersionId: "edition" } as Parameters<typeof createApiBibleProvider>[0]); } catch (e) { return e; } })();
-      expect(error).toMatchObject({ code: "unsupported", message: expect.stringContaining("Never expose its private key in a browser") });
+      expect(error).toMatchObject({ code: "unsupported", message: expect.stringContaining("API.Bible requires a server-side client. Never expose its private key in a browser") });
       expect(String(error)).not.toContain(key);
     }
     vi.unstubAllGlobals();

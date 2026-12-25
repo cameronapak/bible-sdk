@@ -9,7 +9,6 @@ import { readBSB } from '../../../src/bsb-snapshot.ts'
 import { compileBerean } from './berean.mjs'
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
-const encode = value => gzipSync(JSON.stringify(value), { level: 9 })
 const aliases = new Map()
 function verse(id) {
   if (!/^[1-4]?[A-Za-z]+\.[1-9]\d{0,2}\.[1-9]\d{0,2}$/.test(id)) throw Error(`Invalid OSIS ID: ${id}`)
@@ -64,7 +63,7 @@ export function generate(source, directory, modelDir) {
   const { index, text } = readBSB(JSON.parse(gunzipSync(readFileSync(snapshot))), () => {})
   mkdirSync(directory, { recursive: true })
   function store(data) {
-    const bytes = Buffer.isBuffer(data) ? gzipSync(data, { level: 9 }) : encode(data), digest = hash(bytes)
+    const bytes = gzipSync(Buffer.isBuffer(data) ? data : JSON.stringify(data), { level: 9 }), digest = hash(bytes)
     writeFileSync(join(directory, `${digest}.gz`), bytes)
     return { hash: digest, bytes: bytes.length }
   }

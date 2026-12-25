@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import html from "./index.html?raw";
+import { cdn } from "../docs/examples";
 import type { Preview } from "./editor";
 
 let preview: Preview;
@@ -96,6 +97,7 @@ it("keeps catalog selections in embeds and shared designs before checking previe
   expect(document.querySelector("#version-title")!.textContent).toBe("Berean Standard Bible");
   visit("#version=spa_r09");
   click(".install");
+  expect(install.textContent).toContain(`src="${cdn}"`);
   expect(install.textContent).toContain('data-bible-version-id="spa_r09"');
   visit("#version=BSB%22%20onload%3D%22bad");
   click(".install");

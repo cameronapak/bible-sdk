@@ -67,18 +67,25 @@ it("requires an app-specific playable chapter on the official API, even without 
 });
 
 it("uses AO Lab’s hosted BSB mapping across chapters without extending it to other recordings", async () => {
-  stubAOLab(path => ({
-    translation: { id: path.split("/")[1], name: "Edition", language: "eng", licenseUrl: "https://berean.bible/" },
-    book: { name: "Romans" }, chapter: { number: 8, content: [{ type: "verse", number: 1, content: ["Text"] }] },
-    thisChapterAudioLinks: {
-      souer: "https://audio.bible.helloao.org/api/BSB/ROM/8/audio/souer.mp3",
-      david: "https://audio.bible.helloao.org/api/BSB/ROM/9/audio/david.mp3",
-    },
-  }));
+  stubAOLab(path => {
+    const number = path.endsWith("/9.json") ? 9 : 8;
+    return {
+      translation: { id: path.split("/")[1], name: "Edition", language: "eng", licenseUrl: "https://berean.bible/" },
+      book: { name: "Romans" }, chapter: { number, content: [{ type: "verse", number: 1, content: ["Text"] }] },
+      thisChapterAudioLinks: {
+        souer: `https://audio.bible.helloao.org/api/BSB/ROM/${number}/audio/souer.mp3`,
+        david: "https://audio.bible.helloao.org/api/BSB/ROM/9/audio/david.mp3",
+      },
+    };
+  });
   const use = { passageId: "ROM.8", recordingId: "souer", use: "stream" } as const;
   const client = createScriptureClient();
   for (const versionId of ["BSB", "AAB"]) {
     expect(await client.checkUsage({ ...use, versionId })).toMatchObject({ canPlay: true, basis: "provider", recordingTitle: "Berean Standard Bible" });
+    expect(await client.getAudio({ versionId, passageId: "ROM.9", recordingId: "souer" })).toMatchObject({
+      usage: { canPlay: true, basis: "provider" },
+      delivery: { kind: "stream", sources: [{ url: "https://audio.bible.helloao.org/api/BSB/ROM/9/audio/souer.mp3" }] },
+    });
   }
   expect((await client.checkUsage({ ...use, versionId: "OTHER" })).canPlay).toBe(false);
   expect((await client.checkUsage({ ...use, recordingId: "david" })).canPlay).toBe(false);

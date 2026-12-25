@@ -73,7 +73,7 @@ Each manifest item has `copyright.attribution` (the minimum its licenses require
 The adapter builds attribution in the client's formats, not straight from the manifest. It uses the translation's first license that passes the usage filter:
 
 - **Text:** `[<license name> - <attribution>]`, such as `[Public domain - BSB Publishing, LLC]`. The adapter appends ` · Source: fetch.bible`.
-- **HTML:** a `div.fb-attribution` that links the owner name to `attribution_url` and the license name to the license URL. The adapter sanitizes it and appends a fetch.bible link.
+- **HTML:** the adapter sanitizes the client's `div.fb-attribution` into text and links, removing the wrapper. It links the owner and license when URLs are available and adds a separate fetch.bible credit. If the owner credit is missing, it uses the translation name.
 - **Custom licenses** get the name "Custom license".
 
 ## Privacy
@@ -103,12 +103,12 @@ The four files are only the transport. To return what the official client return
 1. **Usage defaults:** `commercial`, `attributionless`, and `derivatives` default to `false`, and `limitless` defaults to `true`.
 2. **License filter:** `forbid_other` is ignored. `derivatives: "same-license"` allows only licenses whose `forbid_derivatives` is `"same-license"` or `false`. A translation with no allowed license disappears.
 3. **Manifest repair, one entry at a time:** drop an item that lacks a name, a numeric year, any books, or a usable license, or whose ID prefix is not a known language. Drop unknown tags and book codes. Treat a direction other than `rtl` as `ltr`, a non-number `pop` as null, and missing strings or maps as empty. Use the bundled 66-book order instead of `books_ordered`. Decoding the whole manifest as one value would let one bad entry hide all 1,465 translations.
-4. **Language and books:** a translation's language is the first three letters of its ID. `books_ot: true` or `books_nt: true` expands to the bundled 39 or 27 books. Availability ignores `partial`.
+4. **Language and books:** a translation's language is the first three letters of its ID. Ignore malformed language tags and their editions without discarding the rest of the catalog. `books_ot: true` or `books_nt: true` expands to the bundled 39 or 27 books. Availability ignores `partial`. Before caching either a TXT or HTML file, check that its `book` matches the requested lowercase book code.
 5. **Book names:** prefer local `normal` names from `extra.json`. Unlike the upstream client, use the collection’s `book_names_english` fallback rather than bundling names. If neither source has a name, show the uppercase book ID.
 6. **Verse ranges:** index 0 is a placeholder at both levels of `contents`, and empty verse slots stay. An omitted end verse means the end of the chapter. HTML ranges join the first verse's opening, every verse's contents, and the last verse's closing, inside the chapter wrapper described above.
 7. **Attribution strings** in the formats above.
 8. **Composite IDs:** the client accepts `ot_id|nt_id` and resolves each book to one real ID before building a URL. The adapter does not use them.
-9. **Errors:** unknown translations and books fail before any request. A non-2xx status maps to `unavailable` for 4xx. A network failure maps to `network`.
+9. **Errors:** the adapter checks the manifest, fetching it if uncached, and rejects unknown translations and books before requesting a book file. HTTP 401 and 403 map to `authentication`, 429 to `rate_limit`, and other 4xx responses to `unavailable`. A network failure maps to `network`.
 
 ## ADR 0002 obligations allow a direct adapter
 

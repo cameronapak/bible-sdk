@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { tokens } from "./local-index.ts";
+import { disputedBSB } from "./usage.ts";
 
 type Part = string | { text?: string };
 export type Book = {
@@ -10,6 +11,8 @@ type Source = { translation: Record<string, unknown>; books: Book[] };
 
 const matchesEdition = Schema.is(Schema.Struct({
   id: Schema.Literal("BSB"), name: Schema.Literal("Berean Standard Bible"), language: Schema.Literal("eng"),
+  shortName: Schema.optional(Schema.String), englishName: Schema.optional(Schema.String),
+  languageName: Schema.optional(Schema.String), languageEnglishName: Schema.optional(Schema.String),
   licenseUrl: Schema.Literal("https://berean.bible/"),
   license: Schema.Struct({
     attribution: Schema.Literal("not-required"), commercialUse: Schema.Literal("allowed"),
@@ -18,7 +21,7 @@ const matchesEdition = Schema.is(Schema.Struct({
 }));
 
 export function reviewedBSB(translation: unknown) {
-  return matchesEdition(translation) && Object.keys(translation.license).length === 5 &&
+  return matchesEdition(translation) && !disputedBSB(translation) &&
     !("licenseNotice" in translation) && !("licenseNotes" in translation);
 }
 

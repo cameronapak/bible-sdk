@@ -64,7 +64,6 @@ dialog { margin: auto; width: min(94%, 620px); padding-block: 12px; max-height: 
 dialog .bar { position: sticky; top: -12px; background: var(--sheet); z-index: 2; }
 dialog::backdrop { background: #1118; }
 dialog p { font-size: 14px; margin: 12px 0; }
-#local { padding: 12px; border-radius: 8px; background: var(--tint); }
 @media (max-width: 840px) {
   main { margin: 22px auto; max-width: 580px; }
   .masthead { padding-block: 12px; }

@@ -19,6 +19,7 @@ export function passageCode(passageId: string, versionId: string, effect: boolea
     "", "const client = createScriptureClient();",
     `const passage = await ${effect ? `Effect.runPromise(${call})` : call};`,
     "", "console.log(passage.text);", "console.log(passage.attribution.text);",
+    "for (const url of passage.attribution.urls) console.log(url);",
   ];
 }
 

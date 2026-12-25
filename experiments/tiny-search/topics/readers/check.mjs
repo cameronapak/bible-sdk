@@ -23,6 +23,7 @@ function compare(input, query = '', status = 0) {
 }
 
 const sample = readFileSync('../example.pbible', 'utf8')
+for (const id of ['JHN.5.003', 'JHN.3.016', 'TOB.01.7', 'TOB.1', 'tob.1.7']) compare(sample, id, 2)
 assert.equal(compare(sample.replace('مثال', '\\ud83d\\udcd6'), 'TOB.1.6').at(-1)[2], '📖')
 for (const input of [sample, gzipSync(sample, { level: 1 }), gzipSync(sample, { level: 9 })]) {
   assert.deepEqual(compare(input, 'TOB.1.7').at(-1), ['TOB.1.6', 7, 'مثال'])
@@ -42,6 +43,8 @@ const fixture = lines([['pchapter', 1, 'https://example.org/test', 'test', 'en',
   JSON.parse(sample.split('\n')[1]), ['book', 'JOL', 'Test', 1], ['chapter', 3, alternate]])
 assert.deepEqual(compare(fixture, 'JOL.3').at(-1), ['JOL.3', 0, alternate])
 compare(fixture, 'JOL.2', 1)
+compare(fixture, 'JOL.03', 2)
+compare(fixture, 'JOL.3.1', 2)
 compare(fixture.replace('"number":3', '"number":2'), '', 2)
 compare(fixture.replace('"footnotes"', '"missing"'), '', 2)
 

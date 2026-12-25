@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { prepare } from '../tiny.mjs'
+import { kernel, prepare } from '../tiny.mjs'
 import { openTopics, normalize } from './topics.mjs'
 import { decodeModel } from './model.mjs'
 import { createRetriever } from './retrieve.mjs'
@@ -13,14 +13,9 @@ for (const dir of process.argv.slice(2)) {
   const scripture = JSON.parse(unpack(m.scripture))
   const { titles } = openTopics(m, scripture, JSON.parse(unpack(m.all)))
   const module = new WebAssembly.Module(read('tiny.wasm'))
-  function kernel() {
-    const api = new WebAssembly.Instance(module).exports
-    api.__wasm_call_ctors()
-    return api
-  }
   const vocabulary = unpack(m.model.vocabulary).toString(), weights = unpack(m.model.weights)
-  const model = prepare(kernel(), titles.map(t => t.title), vocabulary, decodeModel(weights, m.model.bits))
-  const search = createRetriever(scripture.text, prepare(kernel(), scripture.text), model)
+  const model = prepare(kernel(module), titles.map(t => t.title), vocabulary, decodeModel(weights, m.model.bits))
+  const search = createRetriever(scripture.text, prepare(kernel(module), scripture.text), model)
   console.log(m.model.name, m.model.weights.bytes + m.model.vocabulary.bytes, 'bytes', vocabulary.split('\n').length, 'tokens')
   for (const [name, cases] of Object.entries({ paraphrases, holdout, misses })) {
     const ranks = [], opened = [], suggested = []

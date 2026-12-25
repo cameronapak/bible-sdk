@@ -1,5 +1,6 @@
 import "@faith-tools/sensible-ui/code";
-import type { createScriptureClient, ScripturePassage } from "../src/data";
+import type { createScriptureClient, ScripturePassage, VersionUsage } from "../src/data";
+import { renderAttribution } from "../src/attribution";
 import { passageError } from "../src/passage-error";
 import { showCode } from "../docs/code";
 import { passageCode as passageExample } from "../docs/examples";
@@ -170,7 +171,7 @@ document.getElementById("search-style")!.addEventListener("click", event => {
 });
 passageCode();
 
-function display(passage: ScripturePassage) {
+function display(passage: ScripturePassage, usage: VersionUsage | undefined) {
   const heading = reading.querySelector("h2")!;
   const edition = document.createElement("small");
   edition.textContent = passage.version.title;
@@ -179,29 +180,17 @@ function display(passage: ScripturePassage) {
   text.textContent = passage.text;
   text.lang = passage.display.language ?? "";
   text.dir = passage.display.direction ?? "auto";
-  const credit = reading.querySelector("p")!;
-  credit.textContent = passage.attribution.text;
-  for (const url of new Set(passage.attribution.urls)) {
-    if (!/^https?:\/\//i.test(url)) continue;
-    const link = document.createElement("a");
-    link.href = url;
-    const node = [...credit.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.includes(url));
-    if (node) {
-      const [before, after] = node.textContent!.split(url);
-      link.textContent = url;
-      node.replaceWith(before, link, after);
-    } else {
-      link.textContent = link.hostname;
-      credit.append(" · ", link);
-    }
-  }
+  renderAttribution(reading.querySelector("p")!, passage.attribution);
   const rules = passage.licenses[0]?.restrictions;
-  const guidance = [rules?.publicDomain === true ? "Free Use Bible API lists this edition as public domain." : "Check the publisher’s license for this edition."];
-  for (const [key, label] of [["commercialUse", "Commercial use"], ["derivatives", "Adaptations"]]) {
-    if (rules?.[key] === "allowed") guidance.push(`${label}: allowed by the listed license.`);
-    if (rules?.[key] === "not-allowed") guidance.push(`${label}: not allowed by the listed license.`);
-  }
-  for (const note of passage.instructions) if (note.code === "translation-license-notes") guidance.push(note.text);
+  const notes = passage.instructions.filter(note => note.code === "translation-license-notes");
+  // A chapter notice can restrict use even when the catalog and structured fields agree.
+  const guidance = ["Check the publisher’s license for this edition."];
+  if (usage?.commercial.status === "prohibited" || rules?.commercialUse === "not-allowed") guidance.push("Commercial use is not allowed.");
+  if (rules?.derivatives === "not-allowed") guidance.push("Adaptations are not allowed.");
+  // The catalog and the chapter can supply different notes.
+  const catalogNotice = usage?.commercial.status === "allowed" ? undefined : usage?.attribution;
+  if (catalogNotice) guidance.push(catalogNotice);
+  for (const note of notes) if (!catalogNotice?.includes(note.text)) guidance.push(note.text);
   document.getElementById("license")!.textContent = guidance.join(" ");
   reading.querySelector("summary")!.textContent = `Using ${passage.version.abbreviation}`;
   reading.hidden = false;
@@ -231,9 +220,12 @@ async function lookup() {
   if (current !== revision) return;
   try {
     client ??= createScriptureClient();
-    const passage = await client.getPassage({ versionId, passageId });
+    const [passage, usage] = await Promise.all([
+      client.getPassage({ versionId, passageId }),
+      client.getUsage({ versionId }).catch(() => undefined),
+    ]);
     if (current !== revision) return;
-    display(passage);
+    display(passage, usage);
     status.textContent = "";
   } catch (error) {
     if (current === revision) status.textContent = error instanceof ScriptureError

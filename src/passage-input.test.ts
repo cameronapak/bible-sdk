@@ -12,6 +12,22 @@ HTMLElement.prototype.attachInternals = () => ({ labels: [], setFormValue() {}, 
 definePassageInput();
 afterEach(() => document.body.replaceChildren());
 
+it("leaves composing keys to the IME before committing a typed reference", () => {
+  const field = document.createElement("bible-sdk-passage-input");
+  document.body.append(field);
+  const input = field.shadowRoot!.querySelector("input")!;
+  input.value = "Romans 8";
+  input.dispatchEvent(new Event("input"));
+  for (const key of ["Enter", "ArrowDown", "Escape"]) {
+    expect(input.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing: true, cancelable: true }))).toBe(true);
+  }
+  expect(field.value).toBe("");
+  expect(input.getAttribute("aria-expanded")).toBe("true");
+  expect(input.hasAttribute("aria-activedescendant")).toBe(false);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  expect(field.value).toBe("ROM.8");
+});
+
 it("discards the highlighted suggestion on form reset", () => {
   const field = document.createElement("bible-sdk-passage-input");
   field.setAttribute("value", "JHN.3");

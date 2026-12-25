@@ -180,6 +180,21 @@ it("adds in catalog order, refreshes changed installed books only and restores a
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("keeps the searchable generation when a correctly hashed update has an unindexable verse", async () => {
+  const { data, publish } = resources();
+  await publish("GEN");
+  const original = await installBooks(url, ["GEN"]);
+  data.revision = data.translation.sha256 = "b".repeat(64);
+  const changed = book("GEN");
+  changed.chapters[0].chapter.content[1].content = ["…", "—"];
+  await publish("GEN", changed);
+  const library = offlineBible({ catalog: url });
+  await expect(library.update()).rejects.toThrow(/Invalid BSB chapter/);
+  expect(await loadSnapshot()).toEqual(original);
+  const client = createScriptureClient(await library.open());
+  expect((await client.search({ query: "Third" })).items).toMatchObject([{ passageId: "GEN.1.3" }]);
+});
+
 it("keeps the prior generation on incomplete, corrupt, invalid or cancelled downloads", async () => {
   const { data, publish } = resources();
   await publish("GEN");

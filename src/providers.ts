@@ -73,18 +73,24 @@ const helloaoBooks = decodeResponse(Schema.Struct({ books: Schema.Array(Schema.S
   id: Schema.NonEmptyString, name: Schema.String,
   firstChapterNumber: Schema.Int.check(Schema.isGreaterThan(0)),
   lastChapterNumber: Schema.Int.check(Schema.isGreaterThan(0)),
-}).check(Schema.makeFilter((book) => book.lastChapterNumber >= book.firstChapterNumber))) }));
+}).check(Schema.makeFilter(({ firstChapterNumber, lastChapterNumber }) => {
+  // Bound catalog allocation independently of the per-request passage limit.
+  const count = lastChapterNumber - firstChapterNumber + 1;
+  return count > 0 && count <= 1_000;
+}))) }));
 const editionRights = {
   licenseNotice: Schema.optional(Schema.NullOr(Schema.String)), licenseNotes: Schema.optional(Schema.NullOr(Schema.String)),
   license: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.Union([Schema.Boolean, Schema.String])))),
 };
 const catalogRights = decodeResponse(Schema.Struct({
   ...editionRights, licenseUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  shortName: Schema.optional(Schema.String), englishName: Schema.optional(Schema.String),
   languageName: Schema.optional(Schema.String), languageEnglishName: Schema.optional(Schema.String),
   website: Schema.optional(Schema.NullOr(Schema.String)),
 }));
 const catalogTranslation = Schema.Struct({
   // Validate publisher metadata only for the selected edition, independently of discovery.
+  englishName: Schema.optional(Schema.Unknown),
   license: Schema.optional(Schema.Unknown), licenseUrl: Schema.optional(Schema.Unknown), website: Schema.optional(Schema.Unknown),
   licenseNotice: Schema.optional(Schema.Unknown), licenseNotes: Schema.optional(Schema.Unknown),
   id: Schema.NonEmptyString, name: Schema.String, language: SourceLanguage,
@@ -269,9 +275,11 @@ export const noteHtml = (label: string, text: string, reference?: string) =>
 
 export const publisherNote = (reference: string, text: string) => noteHtml(`Note for ${reference}`, text, reference);
 
+const youversionMarker = /^(\d+)(?:[-–](\d+))?$/;
+
 // Only replace a recognized numeric suffix. A publisher may use a completely different reference format.
 export function noteReference(reference: string, chapter: number, verse: string) {
-  if (!/^\d+$/.test(verse)) return reference;
+  if (!youversionMarker.test(verse)) return reference;
   const suffix = new RegExp(` (?:\\d+:\\d+[-–]\\d+:\\d+|${chapter}(:\\d+([-–]\\d+)?)?)$`);
   return suffix.test(reference) ? reference.replace(suffix, ` ${chapter}:${verse}`) : `${reference} (${chapter}:${verse})`;
 }
@@ -299,14 +307,14 @@ function noteText(html: string): string {
  * text by counting the Scripture characters before it, ignoring whitespace. Verse labels and
  * cross references are not Scripture. If the HTML and text disagree, no note is placed.
  */
-function youversionNotes(html: string, text: string, book: string, chapter: number, expected?: readonly number[]) {
-  const found: { verse: number; before: number; html: string }[] = [];
+function youversionNotes(html: string, text: string, book: string, chapter: number, expected?: readonly number[], inRange?: (marker: string) => boolean) {
+  const found: { verse: string; before: number; html: string }[] = [];
   const markers: number[] = [];
   const open: string[][] = [];
-  let verse = 0, depth = 0;
+  let verse = "", depth = 0;
   // The Scripture the HTML contains, without whitespace. A note's position is its length so far.
   let scripture = "";
-  let note: { verse: number; before: number; html: string; keep: boolean } | undefined;
+  let note: { verse: string; before: number; html: string; keep: boolean } | undefined;
   for (const token of html.split(/(<[^>]*>)/)) {
     if (!token) continue;
     if (note) {
@@ -319,19 +327,25 @@ function youversionNotes(html: string, text: string, book: string, chapter: numb
       }
     } else if (token.startsWith("</")) open.pop();
     else if (token.startsWith("<")) {
-      if (isVoidTag(token)) continue;
+      const empty = isVoidTag(token);
       const classes = classesOf(token);
       const number = attribute(token, "v");
       if (classes.includes("yv-n") || (attribute(token, "data-verse-footnote") !== undefined && attribute(token, "data-verse-footnote-content") !== undefined)) {
+        if (empty) continue;
         note = { verse, before: scripture.length, html: "", keep: classes.includes("f") };
         depth = 1;
         continue;
       }
-      if (classes.includes("yv-v") && number && /^\d+$/.test(number)) {
-        verse = Number(number);
-        markers.push(verse);
+      if (classes.includes("yv-v") && number) {
+        const marker = decodeEntities(number).trim();
+        if (inRange && !inRange(marker)) return undefined;
+        const match = youversionMarker.exec(marker);
+        // Cross-chapter slices and text 404s require exact, individual verse markers.
+        if (expected && (!match || match[2])) return undefined;
+        verse = match ? marker.replace("–", "-") : "";
+        if (expected) markers.push(Number(verse));
       }
-      open.push(classes);
+      if (!empty) open.push(classes);
     } else if (!open.some((classes) => classes.includes("yv-vlbl") || classes.includes("va"))) scripture += withoutSpace(decodeEntities(token));
   }
   // Place notes only when the HTML holds exactly the plain text's Scripture, character for character.
@@ -529,7 +543,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
           if (item.type === "hebrew_subtitle") titles.push(joinParts(item.content));
           else if (item.type === "line_break") paragraph = true;
           else if (item.type === "verse") {
-            const lines = verseLines(item.content);
+            const lines = verseLines(item.content.filter(part => typeof part === "string" || !("heading" in part)));
             if (includes(item.number) && lines.length) {
               const verse = markVerse(lines.map((line, index) => (index ? lineBreak(lines[index - 1]!, line) ?? "\n" : "") + joinParts(line.parts)).join(""), item.number);
               const words = unmarked(verse);
@@ -683,7 +697,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
   );
   const passage = (versionId: string, passageId: string, format: "text" | "html", headings: boolean, notes: boolean) =>
     get(`youversion.${format}`, `/bibles/${versionId}/passages/${encodeURIComponent(passageId)}`, { format, include_headings: String(headings), include_notes: String(notes) })
-      .pipe(Effect.flatMap(decodeResponse(YouVersionPassage)));
+      .pipe(Effect.flatMap(decodeResponse(YouVersionPassage.check(Schema.makeFilter((passage) => passage.id === passageId)))));
   const missingAttribution = () => new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
   const selection = Effect.fnUntraced(function*(versionId: string, passageId: string, display: boolean) {
     const range = yield* passageRange(passageId, true);
@@ -707,9 +721,17 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       const name = label.match(/^(.+) \d+:\d+(?:[-–]\d+)?$/)?.[1];
       return passageReference(name ?? book, range);
     };
-    return { appKey, book, parts, reference };
+    // A single chapter may omit markers or combine verses. Reject only explicit contradictions.
+    const { first, last } = range;
+    const inRange = endChapter ? undefined : (marker: string) => {
+      const match = youversionMarker.exec(marker.trim());
+      if (!match) return true;
+      const start = Number(match[1]), end = Number(match[2] ?? match[1]);
+      if (match[1].startsWith("0") || match[2]?.startsWith("0") || !Number.isSafeInteger(end) || end < start) return false;
+      return first === undefined || (start <= last! && end >= first);
+    };
+    return { appKey, book, parts, reference, inRange };
   });
-  const wrongPassage = () => new ScriptureError({ code: "invalid_response", message: "YouVersion returned a different passage than requested." });
   const effects: BibleDisplayProvider & { readonly id: "youversion" } = {
     id: "youversion",
     defaultVersionId: "3034",
@@ -753,26 +775,29 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       return chapters.data.map((chapter) => ({ number: Number(chapter.id), passageId: chapter.passage_id }));
     }),
     getPassageData: Effect.fn("youversion.getPassageData")(function*(versionId, passageId, options) {
-      const { appKey, book, parts, reference } = yield* selection(versionId, passageId, false);
+      const { appKey, book, parts, reference, inRange } = yield* selection(versionId, passageId, false);
       const [chapters, version] = yield* Effect.all([
         Effect.forEach(parts, ({ chapter, id, expected }) => Effect.gen(function*() {
+          const markup = Effect.result(passage(versionId, id, "html", false, true));
           const [plain, noted] = yield* Effect.all([
             Effect.result(passage(versionId, id, "text", false, false)),
             // Plain text carries no verse boundaries. Verify each chapter against marked HTML.
-            expected || options?.includeNotes ? passage(versionId, id, "html", false, true) : Effect.succeed(undefined),
+            expected || options?.includeNotes ? markup : Effect.succeed(undefined),
           ], { concurrency: 2 });
           if (plain._tag === "Failure") {
             // A listed single verse can have a footnote in HTML but no text resource (BLT Matthew 17:21).
             const error = plain.failure;
             if (!/^[^.]+\.\d+\.\d+$/.test(id) || !Schema.is(Schema.Struct({ status: Schema.Literal(404) }))(error.cause)) return yield* error;
-            const html = noted ?? (yield* passage(versionId, id, "html", false, true));
-            const notes = html.id === id && youversionNotes(html.content, "", book, chapter, [Number(id.split(".")[2])]);
+            const result = noted ?? (yield* markup);
+            if (result._tag === "Failure") return yield* (result.failure.code === "invalid_response" ? error : result.failure);
+            const html = result.success;
+            const notes = youversionNotes(html.content, "", book, chapter, [Number(id.split(".")[2])], inRange);
             if (!notes || !notes.length) return yield* error;
             return { text: { ...html, content: "" }, notes: options?.includeNotes ? notes : [] };
           }
           const text = plain.success;
-          if (expected && (text.id !== id || (noted && noted.id !== id))) return yield* wrongPassage();
-          const notes = noted ? youversionNotes(noted.content, text.content, book, chapter, expected) : [];
+          if (noted?._tag === "Failure") return yield* noted.failure;
+          const notes = noted ? youversionNotes(noted.success.content, text.content, book, chapter, expected, inRange) : [];
           if (!notes) return yield* new ScriptureError({ code: "invalid_response", message: "YouVersion text and verse markers do not confirm the requested range." });
           return { text, notes: options?.includeNotes ? notes : [] };
         })),
@@ -832,11 +857,9 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
       return versions;
     }),
     getPassageDisplay: Effect.fn("youversion.getPassageDisplay")(function*(versionId, passageId) {
-      const { appKey, book, parts, reference } = yield* selection(versionId, passageId, true);
+      const { appKey, book, parts, reference, inRange } = yield* selection(versionId, passageId, true);
       const [chapters, version] = yield* Effect.all([
-        Effect.forEach(parts, ({ id, expected }) => passage(versionId, id, "html", true, true).pipe(
-          Effect.tap((raw) => expected && raw.id !== id ? Effect.fail(wrongPassage()) : Effect.void),
-        )),
+        Effect.forEach(parts, ({ id }) => passage(versionId, id, "html", true, true)),
         bible(versionId),
       ], { concurrency: 2 });
       const attribution = youversionAttribution(version);
@@ -846,7 +869,7 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
         try: () => transformYouVersionHtml(raw.content, (key, text) => {
           const { chapter } = parts[index];
           return publisherNote(noteReference(raw.reference || `${book} ${chapter}`, chapter, key), text);
-        }, parts[index].expected),
+        }, parts[index].expected, inRange),
         catch: (cause) => cause instanceof ScriptureError ? cause : new ScriptureError({ code: "invalid_response", message: "YouVersion HTML could not be displayed.", cause }),
       }));
       return {

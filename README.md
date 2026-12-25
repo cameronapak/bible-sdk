@@ -139,6 +139,7 @@ console.log(passage.reference); // "John 3:16-18"
 console.log(passage.text);      // "For God so loved the world that He gave …"
 console.log(passage.attribution.text);
 // "Berean Standard Bible. https://berean.bible/ · Translation website · Source: Free Use Bible API"
+for (const url of new Set(passage.attribution.urls)) console.log(url);
 ```
 
 `getPassage` returns plain text, the credit you must show with it in `attribution`, and the edition’s `instructions`.
@@ -158,7 +159,7 @@ Free Use Bible API and bible-api.com load each uncached chapter (`source.urls` l
 
 Missing chapters, missing endpoints, conflicting credits or detected truncation fail the whole request. The SDK rejects spans over 150 chapters with `unsupported` before loading data. The passage input still accepts only single-chapter references.
 
-The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns `rate_limit` before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.
+The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns `rate_limit` before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers. Set `baseUrl` to the final server URL because the SDK rejects redirects on mirrors.
 
 </details>
 
@@ -194,7 +195,7 @@ console.log(usage.commercial);
 // { status: "allowed", reason: "The publisher dedicated BSB to the public domain." }
 ```
 
-`getUsage` reads catalog or edition metadata without retrieving Scripture. The result has one decision each for `commercial`, `offline`, `cache`, `ai.prompt` and `ai.training`, plus `attribution`, `reporting`, `privacy`, `sources` and `reviewedAt`. For BSB, every decision is `allowed`. Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
+`getUsage` reads catalog or edition metadata without retrieving Scripture. The result has one decision each for `commercial`, `offline`, `cache`, `ai.prompt` and `ai.training`, plus `attribution`, `reporting`, `privacy`, `sources` and `reviewedAt`. All five decisions are `allowed` only when the hosted BSB edition and its license match the reviewed evidence. Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
 
 </details>
 
@@ -291,9 +292,9 @@ All five adapters read verses, whole chapters and ranges within or across chapte
 
 ### Play an audio Bible
 
-Get the MP3 URL for John 3 in the Berean Standard Bible (`BSB`). This Node.js example uses the Free Use Bible API. You don’t need an API key.
+To listen to John 3, use the [built-in player](https://bible-sdk.com/docs/audio-player/). The Node.js example below discovers a Berean Standard Bible (`BSB`) recording through the Free Use Bible API without a key. It doesn’t load or play media.
 
-Install Bible SDK **0.18.0 or later** in your project:
+Install Bible SDK **0.19.0 or later** for playback checks:
 
 ```sh
 npm install @faith-tools/bible-sdk
@@ -314,18 +315,19 @@ if (first) {
   const audio = await client.getAudio({
     ...ref, recordingId: first.recordingId,
   });
-  const { title, copyright, scope, delivery } = audio;
+  const { title, copyright, scope, usage } = audio;
   console.log(JSON.stringify({
-    title, copyright: copyright ?? null, scope, delivery,
+    title, copyright: copyright ?? null, scope,
+    canPlay: usage.canPlay, copyrightUrl: usage.copyrightUrl,
   }, null, 2));
 } else {
   console.log("No recording available.");
 }
 ```
 
-Run `node audio.mjs`. Look for `JHN.3` in `scope.passageId` and the MP3 URL in `delivery.sources`. Your app plays the audio. [Listen to John 3 and copy the browser demo](https://bible-sdk.com/docs/audio/#audio-player).
+Run `node audio.mjs`. Look for `JHN.3` in `scope.passageId`. For a [custom player](https://bible-sdk.com/docs/audio/#audio-player), load a stream only if `audio.usage.canPlay` is true on the **same result** as `audio.delivery`. Stop and unload it at `usage.expiresAt` (Unix milliseconds) or when `usage.withdrawal` aborts. A previous check doesn’t authorize a new request.
 
-**Credit the recording and the translation.** Display the full `audio.copyright` notice beside the player and keep the translation attribution and links with the passage. The example prints `null` if the recording has no notice. A narrator ID doesn’t replace a copyright notice, and a missing notice doesn’t grant permission.
+**Credit the recording and the translation.** Show the full `audio.copyright` beside the player and link `usage.copyrightUrl` when supplied. If the notice is missing (`null` here), identify the recording by title and name its source. Keep the translation attribution and links with the passage. Missing credit doesn’t grant permission.
 
 [Compare setup, recording discovery and playback by provider](https://bible-sdk.com/docs/audio/#audio-providers). Check `client.capabilities.audio` before offering audio. YouVersion needs a public app key and permission for browser use. API.Bible needs licensed delivery and a private key on your server. The fetch.bible and bible-api.com adapters don’t support audio. Check recording rights separately, including streaming and offline use.
 
@@ -336,7 +338,7 @@ Run `node audio.mjs`. Look for `JHN.3` in `scope.passageId` and the MP3 URL in `
 
 Both `/data` and `/data/effect` support chapters, verses and ranges within one chapter. After `scripture-load`, `passage.audio?.listRecordings()` and `passage.audio?.getAudio(recordingId)` use the displayed provider, version and passage. Read `audio` again after each load. It’s undefined for cross-chapter passages, providers without audio, or a display that returns a different edition than requested. Rendering text doesn't request or play audio.
 
-For a Promise-only `BibleProvider`, supply `audio: { listRecordings, getAudio }` using the same options as the data client. The bridge receives a whole chapter ID and explicit version. Return matching recordings and a `BibleAudio` with your authorized HTTPS stream. Set `scope` to the requested chapter or the actual section it covers. If you also return `section`, it must match the section in `scope`. The SDK calculates clips locally. For API.Bible, enforce access on the server, keep acquisition details private and preserve `copyright` and `reporting`.
+For a Promise-only `BibleProvider`, supply `audio: { listRecordings, getAudio }` using the same options as the data client. The bridge receives a whole chapter ID and explicit version. Return matching recordings and a `BibleAudio` with your authorized HTTPS stream. Set `scope` to the requested chapter or the actual section it covers. If you also return `section`, it must match the section in `scope`. The SDK calculates clips locally. For API.Bible, enforce access on the server and keep acquisition details private. Follow the [custom provider requirements](https://bible-sdk.com/docs/audio-player/#audio-custom-provider) for `playback.status`, the publisher notice, HTTPS copyright link and FUMS reporting.
 
 An empty list means no matching recording. A listed recording may lack this chapter. Handle `unavailable` and keep the text visible. A recording’s `hasTimings` is a hint. On resolved audio it means validated cues exist, even if they don’t cover the requested verse. Invalid timings fall back to chapter or section playback. For `scope.kind === "clip"`, seek to `scope.startMs` and stop at the exclusive `scope.endMs` (`null` means end of media). Divide by 1,000 for HTML audio. Use `timings` for highlighting. Otherwise offer the actual `chapter` or `section`, never label it as a verse.
 
@@ -356,6 +358,8 @@ import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 const daily = await createScriptureClient().getVerseOfTheDay();
 console.log(daily.date, daily.passage.reference); // "2026-12-25" "Isaiah 9:6"
 console.log(daily.passage.text);                  // "For unto us a child is born, …"
+console.log(daily.passage.attribution.text);
+for (const url of daily.passage.attribution.urls) console.log(url);
 ```
 
 The comments show what it returned for December 25, 2026. `daily.passage` holds the same fields as `getPassage`, including `attribution`.
@@ -418,6 +422,7 @@ const bible = createScriptureClient(snapshot);
 const page = await bible.search({ query: "Jesus wept" });
 const passage = await bible.getPassage({ passageId: "JHN.11.35", includeNotes: true });
 console.log(snapshot.books, page.total, passage.text, passage.attribution.text);
+for (const url of new Set(passage.attribution.urls)) console.log(url);
 ```
 
 `open()` searches installed books only. It matches exact words by default. Pass `{ fuzzy: true }` for typo tolerance. Missing passages fail locally. `status()` returns the installed revision, generation and book IDs or `null`. `check()` downloads a fresh catalog. `update()` refreshes installed books. Adding a book also updates existing ones to the same revision. Pass `{ signal, onProgress(completed, total) {} }` to `install` or `update` to cancel or track verified books. `remove(["JHN"])` or `remove("all")` changes storage. Reopen and replace the client after any change. Existing clients retain their original data in memory.
@@ -627,6 +632,12 @@ The passage renders in a shadow root, so page CSS can't change it by accident. T
 | `scripture-load` | `provider`, `passageId`, `bibleVersionId`, `bibleVersion`, optional `reference` | The passage has rendered, not necessarily become visible. `reference` is the edition’s display text. `bibleVersion` has `id`, `abbreviation`, and `title`. API.Bible also supplies `reporting` and `cache`. YouVersion includes the original `yvpBibleVersionId` and `yvpBibleVersion`. |
 | `scripture-error` | The error | The passage could not load. |
 
+Passages and cards use the reference returned by the selected Bible source. Custom display providers can return `PassageDisplay.reference` as plain text. Providers that omit it keep the original reference formatting.
+
+**Addressing verses.** In `PassageDisplay.html`, Free Use Bible API and bible-api.com add an optional `data-scripture-passage-id` to each verse wrapper with Scripture text. In your own rendered passage, use `root.querySelectorAll('[data-scripture-passage-id="JHN.3.16"]')` and collect every matching fragment in document order. The ID follows the selected edition's numbering. Keep the provider and version ID with your app's annotations.
+
+The marker locates a container, not a text offset. Skip `.scripture-verse-number`, `.scripture-heading`, `.scripture-subtitle` and `.scripture-note` when matching text. Other providers may omit markers. If a source joins verses without separate boundaries, only the whole bridge can be addressed, never its individual verses. Leave missing or ambiguous targets unmarked rather than guessing from labels or neighboring verses. Preserve the display's formatting, attribution and provider requirements.
+
 </details>
 
 <details>
@@ -701,7 +712,7 @@ Readers can copy the link or reference, download an SVG QR code or use the syste
 
 | Attribute | Default | Purpose |
 | --- | --- | --- |
-| `passage-id` | None | A verse, range or chapter ID. |
+| `passage-id` | None | A verse, a range within one chapter or a whole chapter ID. |
 | `passage-input-id` | None | Follow a passage input in the same document or shadow root. |
 | `compact` | Off | Show only the share icon. |
 | `lang` | Inherited | Language of the sharing controls. |
@@ -716,16 +727,11 @@ Readers can copy the link or reference, download an SVG QR code or use the syste
 <form>
   <label for="passage">Passage</label>
   <bible-sdk-passage-input id="passage" name="passage" placeholder="Romans 8 or John 3:16"></bible-sdk-passage-input>
+  <button type="submit">Submit passage</button>
 </form>
 ```
 
-Use the field to choose a book, chapter, verse, or range. Focus the empty field to browse every book. Type `Romans 8:28` and press Enter. The form submits `passage=ROM.8.28`, and the element fires `change` with `{ passageId: "ROM.8.28", label: "Romans 8:28" }`. Clearing the field fires `change` with an empty `passageId`.
-
-Passages and cards use the reference returned by the selected Bible source. Custom display providers can return `PassageDisplay.reference` as plain text. Providers that omit it keep the original reference formatting.
-
-**Addressing verses.** In `PassageDisplay.html`, Free Use Bible API and bible-api.com add an optional `data-scripture-passage-id` to each verse wrapper with Scripture text. In your own rendered passage, use `root.querySelectorAll('[data-scripture-passage-id="JHN.3.16"]')` and collect every matching fragment in document order. The ID follows the selected edition's numbering. Keep the provider and version ID with your app's annotations.
-
-The marker locates a container, not a text offset. Skip `.scripture-verse-number`, `.scripture-heading`, `.scripture-subtitle` and `.scripture-note` when matching text. Other providers may omit markers. If a source joins verses without separate boundaries, only the whole bridge can be addressed, never its individual verses. Leave missing or ambiguous targets unmarked rather than guessing from labels or neighboring verses. Preserve the display's formatting, attribution and provider requirements.
+Focus the empty field to browse every book. Type `Romans 8:28` and press Enter to select it without submitting. The element fires `change` with `{ passageId: "ROM.8.28", label: "Romans 8:28" }`. Select **Submit passage** to send `passage=ROM.8.28`. Clearing the field fires `change` with an empty `passageId`.
 
 Link the translation picker to a passage input by ID. The picker loads the selected edition’s book names on startup, selection changes and form reset. The passage ID stays the same.
 
@@ -770,11 +776,14 @@ To show the picked passage, set a passage’s `passage-id` to `event.detail.pass
 <summary>Translation picker: attributes and selection</summary>
 
 ```html
-<label for="translation">Translation</label>
-<bible-sdk-version-input id="translation" name="translation" value="BSB"></bible-sdk-version-input>
+<form>
+  <label for="translation">Translation</label>
+  <bible-sdk-version-input id="translation" name="translation" value="BSB"></bible-sdk-version-input>
+  <button type="submit">Submit translation</button>
+</form>
 ```
 
-Choose the World English Bible, and the form submits `translation=ENGWEBP`. The element fires `change` with `{ provider: "helloao", bibleVersionId: "ENGWEBP", bibleVersion: { id: "ENGWEBP", abbreviation: "WEB", title: "World English Bible", … } }`.
+Choose the World English Bible. The element fires `change` with `{ provider: "helloao", bibleVersionId: "ENGWEBP", bibleVersion: { id: "ENGWEBP", abbreviation: "WEB", title: "World English Bible", … } }`. Select **Submit translation** to send `translation=ENGWEBP`.
 
 Search translations by name or abbreviation and filter by language. The field starts with the selected translation's language, or the browser's language. Typing does not change the selection until you choose a translation.
 

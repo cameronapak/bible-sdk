@@ -1,15 +1,11 @@
 import { compileBerean } from './berean.mjs'
+import { digest } from './digest.mjs'
 import { publisherText } from './portable.mjs'
 
 // Only the verified publisher release below is supported, not arbitrary XLSX uploads.
 const bibleHash = '2ac3af1de52d4e68261cba91d85c320b7eadc6560e830d99e591767b8ff5ca96'
 const workbookHash = '7de7a0d688bf4fc89d6087b12d94e47e091b5e3ac0146362da13819bbfd9ad6f'
 const decoder = new TextDecoder()
-
-async function digest(data) {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
-}
 
 async function download(name, expected) {
   const response = await fetch(new URL(`../${name}`, self.location.href))

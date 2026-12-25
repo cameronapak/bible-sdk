@@ -1,8 +1,9 @@
 import { openTopics } from './topics.mjs'
 import { combine, reference } from './retrieve.mjs'
 import { startTrial } from './trial.mjs'
-import { compress, openFile, serialize } from './portable.mjs'
+import { compress, installedFile, openFile, saveFile, serialize } from './portable.mjs'
 import { openStream } from './stream.mjs'
+import { digest } from './digest.mjs'
 
 const get = id => document.getElementById(id)
 const load = get('load'), query = get('query'), choices = get('choices'), results = get('passages')
@@ -18,8 +19,7 @@ async function request(path, options) {
 async function unpack({ hash, bytes }, type = 'json') {
   if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('Invalid digest')
   const data = await (await request(`./${hash}.gz`)).arrayBuffer()
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
-  if (data.byteLength !== bytes || Array.from(digest, b => b.toString(16).padStart(2, '0')).join('') !== hash) {
+  if (data.byteLength !== bytes || await digest(data) !== hash) {
     throw Error('Download failed integrity check')
   }
   return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')))[type]()
@@ -28,6 +28,7 @@ async function unpack({ hash, bytes }, type = 'json') {
 get(BEREAN ? 'berean' : 'openbible').hidden = false
 const blind = BEREAN && new URLSearchParams(location.search).get('blind') === '1'
 if (BEREAN) {
+  for (const link of document.querySelectorAll('footer a[href$=".txt"], footer a[href$=".md"]')) link.search = `?reader=${READER}`
   get('model-link').href = `https://huggingface.co/${CATALOG.model.name}`
   get('model-link').textContent = `${CATALOG.model.name.split('/')[1]} · ${CATALOG.model.bits}-bit`
   get('raw').textContent = `Build from source files · ${SOURCE_MB} MB`
@@ -50,13 +51,13 @@ function run(worker, input, transfer = []) {
 
 const raw = get('raw')
 const save = get('save'), update = get('update'), notice = get('notice')
-const storage = 'bsb-library-v1', key = './installed-bible'
 let active, installed, pending
 
-async function release(channel, hash) {
+async function release(channel, pin) {
+  const hash = channel === 'stream' ? pin.hash : pin
   const extension = channel === 'stream' ? 'zip' : 'json.gz'
   const file = await (await request(`./${hash}.${extension}`, { cache: 'no-store' })).blob()
-  return channel === 'stream' ? openStream(file, [hash], CATALOG) : openFile(file, { [channel]: hash })
+  return channel === 'stream' ? openStream(file, [pin], CATALOG) : openFile(file, { [channel]: hash })
 }
 
 function busy(value) {
@@ -64,7 +65,8 @@ function busy(value) {
 }
 
 function reflectInstallation() {
-  const saved = active.hash === installed
+  const saved = active.hash === installed?.hash && active.channel === installed.channel &&
+    (active.channel !== 'stream' || installed.reader === READER)
   get('network').textContent = saved ? 'BSB · Installed offline' : 'BSB · This tab only'
   save.hidden = saved
   save.textContent = installed ? 'Replace offline copy' : 'Install offline'
@@ -74,10 +76,11 @@ function reflectInstallation() {
 }
 
 // The metadata and bytes replace the old release together, after indexing succeeds.
-async function install({ file, hash, channel }) {
-  const cache = await caches.open(storage)
-  await cache.put(key, new Response(file, { headers: { 'X-Hash': hash, 'X-Source': channel } }))
-  installed = hash
+async function install(snapshot) {
+  await saveFile(caches, snapshot, READER, installed)
+  const { hash, channel, downloadHash } = snapshot
+  installed = { hash, channel, downloadHash, reader: READER }
+  if (new URLSearchParams(location.search).get('upgrade') === '1') history.replaceState(null, '', './')
 }
 
 save.onclick = async () => {
@@ -98,8 +101,9 @@ save.onclick = async () => {
     await install(active)
     reflectInstallation()
     notice.textContent = 'Installed. Reopen this page in the same browser, even offline.'
-  } catch {
-    notice.textContent = 'Could not save offline. Check your connection and browser storage, then try again.'
+  } catch (error) {
+    notice.textContent = error.name === 'InvalidStateError' ? 'Could not save this version. Reload the reader online and try again.' :
+      'Could not save offline. Check your connection and browser storage, then try again.'
   } finally {
     busy(false)
   }
@@ -112,13 +116,15 @@ update.onclick = async () => {
     if (!pending) {
       notice.textContent = 'Checking for a new Bible file…'
       const releases = await (await request('./releases.json', { cache: 'no-store' })).json()
-      const hash = releases[channel]
+      const pin = releases[channel]
+      if (channel === 'stream' && pin?.reader !== READER) throw Error('Different reader')
+      const hash = channel === 'stream' ? pin.hash : pin
       if (!/^[a-f0-9]{64}$/.test(hash)) throw Error('Missing release')
-      if (hash === installed) {
+      if (hash === installed.hash) {
         notice.textContent = 'Your Bible and topics are up to date.'
         return
       }
-      pending = hash
+      pending = pin
       notice.textContent = `Release ${hash.slice(0, 8)} is available. Update to replace the installed Bible and topics.`
       update.textContent = 'Install update'
       return
@@ -129,6 +135,11 @@ update.onclick = async () => {
   } catch {
     reflectInstallation()
     notice.textContent = 'Could not verify the update. Your installed Bible is unchanged.'
+    if (active.channel === 'stream') {
+      const link = element('a', 'Try the latest reader')
+      link.href = '?upgrade=1'
+      notice.append(' ', link)
+    }
   } finally {
     busy(false)
   }
@@ -146,10 +157,10 @@ get('file').onchange = async event => {
   if (!file) return
   busy(true)
   try {
-    const releases = installed && active?.hash === installed ? { ...RELEASES, saved: installed } : RELEASES
     const zip = (await file.slice(0, 2).text()) === 'PK'
-    const snapshot = zip ? await openStream(file, [RELEASES.stream, installed], CATALOG) : await openFile(file, releases)
-    if (snapshot.channel === 'saved') snapshot.channel = active.channel
+    const expected = [RELEASES.stream]
+    if (installed?.channel === 'stream') expected.push(installed)
+    const snapshot = zip ? await openStream(file, expected, CATALOG) : await openFile(file, RELEASES, installed)
     await display({ snapshot })
   } catch {
     get(active ? 'notice' : 'status').textContent = 'Unrecognized or damaged Bible file. Choose a verified BSB export from this preview.'
@@ -161,13 +172,19 @@ get('file').onchange = async event => {
 if (BEREAN && 'caches' in window) {
   busy(true)
   get('intro').hidden = true
-  caches.match(key, { cacheName: storage }).then(async response => {
+  installedFile(caches).then(async response => {
     if (!response) return
     const hash = response.headers.get('X-Hash')
     const channel = response.headers.get('X-Source')
+    const reader = response.headers.get('X-Reader')
+    installed = { hash, channel, reader }
+    if (new URLSearchParams(location.search).get('upgrade') === '1') {
+      get('status').textContent = 'Load a preview, then choose Replace offline copy to switch readers.'
+      return
+    }
     const file = await response.blob()
-    const snapshot = channel === 'stream' ? await openStream(file, [hash], CATALOG) : await openFile(file, { [channel]: hash })
-    installed = hash
+    const snapshot = channel === 'stream' ? await openStream(file, [installed], CATALOG) : await openFile(file, { [channel]: hash })
+    installed.downloadHash = snapshot.downloadHash
     await display({ snapshot })
   }).catch(() => {
     get('status').textContent = 'Could not read the offline copy. Load again or open a verified file.'
@@ -199,7 +216,7 @@ async function display({ snapshot, updating = false, direct = false } = {}) {
     }
     const [data, wasm, vocabulary, weights] = await Promise.all([
       read(),
-      request('./tiny.wasm').then(r => r.arrayBuffer()),
+      request(BEREAN ? `./tiny.wasm?reader=${READER}` : './tiny.wasm').then(r => r.arrayBuffer()),
       BEREAN && unpack(manifest.model.vocabulary, 'text'), BEREAN && unpack(manifest.model.weights, 'arrayBuffer'),
     ])
     importer?.terminate()
@@ -216,16 +233,17 @@ async function display({ snapshot, updating = false, direct = false } = {}) {
       get('provider').textContent = channel === 'berean' ? 'Berean source files' : 'AO Lab Free Use Bible API'
       get('provider').href = data.source
       active?.worker.terminate()
-      active = { worker, file, hash, channel }
+      active = { worker, file, hash, channel, downloadHash: data.downloadHash }
       get('library').hidden = blind
       get('edition').textContent = `${get('provider').textContent} · Release ${hash.slice(0, 8)}`
       const download = get('download')
       if (download.href) URL.revokeObjectURL(download.href)
-      download.href = URL.createObjectURL(file)
+      const exported = data.download ?? file
+      download.href = URL.createObjectURL(exported)
       download.download = index ? 'bsb-search.zip' : 'berean-bsb.json.gz'
-      download.textContent = `Download Bible + topics · ${(file.size / 1e6).toFixed(2)} MB`
+      download.textContent = `Download Bible + topics · ${(exported.size / 1e6).toFixed(2)} MB`
       if (!blind) reflectInstallation()
-      notice.textContent = installed && installed !== hash ? 'Preview only. Replace the offline copy to keep this file.' : ''
+      notice.textContent = installed && !save.hidden ? 'Preview only. Replace the offline copy to keep this file.' : ''
       if (updating) notice.textContent = 'Updated. Your new Bible and topics are ready offline.'
     }
     const links = directory.titles.reduce((n, topic) => n + topic.links.length, 0)
@@ -364,6 +382,10 @@ function start(scripture, directory, worker) {
   }
   worker.onmessage = ({ data }) => {
     if (data.id !== id) return
+    if (data.error) {
+      count.textContent = 'Could not search. Try a Bible reference or reopen the Bible file.'
+      return
+    }
     const { rows, matches, corrections, preview, exact, alternatives } = data
     const topics = matches.map(i => directory.titles[i])
     const words = rows.map(start => ({ start, end: start }))

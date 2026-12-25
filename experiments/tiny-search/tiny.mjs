@@ -22,6 +22,12 @@ export const groups = [
   'help helps rescue aid deliver',
 ].map(group => group.split(' '))
 
+export function kernel(module) {
+  const api = new WebAssembly.Instance(module).exports
+  api.__wasm_call_ctors()
+  return api
+}
+
 export const words = s => s.toLowerCase().match(/[a-z0-9]+/g) ?? []
 
 // Stable row order resolves ties. Full ranks are needed only for fusion.

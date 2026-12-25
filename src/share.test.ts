@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import * as uqr from "uqr";
+import { passageInputCommit } from "./dom-runtime";
 import { definePassageInput } from "./passage-input";
 import { BIBLE_SDK_SHARE_TAG, defineShare } from "./share";
 
@@ -24,12 +25,17 @@ function mount(id = "ROM.8.28-30") {
 }
 
 it("shares only the reference and neutral URL and handles canceled native shares quietly", async () => {
-  const share = vi.fn().mockRejectedValue(new DOMException("Canceled", "AbortError"));
+  const share = vi.fn().mockRejectedValueOnce(new DOMException("Canceled", "AbortError"))
+    .mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { languages: ["en"], share, clipboard: { writeText } });
   const { root, action } = mount();
   action("Share via…").click();
   await vi.waitFor(() => expect(share).toHaveBeenCalledWith({ title: "Romans 8:28-30", url: "https://route.bible/rom.8.28-30" }));
+  // Let a later rejection render without interrupting the canceled share on the first element.
+  const denied = mount();
+  denied.action("Share via…").click();
+  await vi.waitFor(() => expect(denied.root.querySelector('[role="status"]')!.textContent).toBe("Couldn’t share. Try another option."));
   expect(root.querySelector('[role="status"]')!.textContent).toBe("");
   action("Copy link").click();
   await vi.waitFor(() => expect(action("Link copied")).toBeDefined());
@@ -55,6 +61,24 @@ it("follows late connections and clearing without sharing the fallback behind an
   field.value = "wrong";
   expect(trigger.disabled).toBe(true);
   field.formResetCallback();
+  expect(trigger.getAttribute("aria-label")).toBe("Share Romans 8");
+  const input = field.shadowRoot!.querySelector("input")!;
+  const change = vi.fn();
+  field.addEventListener("change", change);
+  input.focus();
+  input.value = "wrong";
+  input.dispatchEvent(new Event("input"));
+  input.blur();
+  expect(trigger.disabled).toBe(true);
+  const commit = vi.fn();
+  field.addEventListener(passageInputCommit, commit);
+  input.focus();
+  input.value = "Romans 8";
+  input.dispatchEvent(new Event("input"));
+  input.blur();
+  expect(commit).toHaveBeenCalledTimes(1);
+  expect(change).not.toHaveBeenCalled();
+  expect(trigger.disabled).toBe(false);
   expect(trigger.getAttribute("aria-label")).toBe("Share Romans 8");
   field.remove();
   expect(trigger.getAttribute("aria-label")).toBe("Share Romans 8:28-30");

@@ -4,7 +4,7 @@ The Q3 preview opens a [seekable ZIP](readers/streaming.md) with search data. Q4
 
 `pnpm build:site` builds both experiments without fetching Scripture or training a model. Serve `dist-site` over HTTPS or localhost. Start at `/docs/portable-search/`. The portable reader lives at `/portable-search/` and the independent keyword reader at `/offline/`. Install both, disconnect and reload each URL to check their separate service worker scopes.
 
-`site-data` pins the Q3 ZIP, two compressed model files, Wasm, notices and metadata from the build below. When refreshing it, copy only the `stream` entry from `releases.json`, the corresponding ZIP and matching model files. Check the full generated preview with `check-stream.mjs` before replacing the set. Recheck the paper’s sizes and examples on every revision.
+`site-data` pins the Q3 ZIP, two compressed model files, Wasm, notices and metadata from the build below. When refreshing it, copy the complete `stream` entry from `releases.json` together with the corresponding ZIP and matching model files. Check the full generated preview with `check-stream.mjs` before replacing the set. Recheck the paper’s sizes and examples on every revision.
 
 ## Berean preview with local AI
 
@@ -26,7 +26,7 @@ The Q3 build validates links against the snapshot and embeds the sorted titles o
 
 The browser downloads the complete ZIP once. It inflates four-chapter blocks locally as results need them, parses only the requested chapter and caches up to eight chapters. The archive retains AO Lab chapter objects, including headings and notes. Search results show numbered plain text. The [native Blood search experiment](native/README.md) uses the same ZIP and model without JavaScript.
 
-`releases.json` maps `stream` to the lowercase hex SHA-256 of the concatenated binary SHA-256 digests of consecutive 256 KiB ZIP slices, including the last short slice. Serve `<digest>.zip`. This checks every byte before opening, even on restart. It does not do network range requests or verify publisher signatures. The index and Scripture activate together in one cache entry. Only the experimental reader persists this index. ADR 0005 still applies to the published SDK.
+In `releases.json`, `stream.hash` is the lowercase hex SHA-256 of the concatenated binary SHA-256 digests of consecutive 256 KiB ZIP slices, including the last short slice. Serve `<digest>.zip`. `stream.reader` is the SHA-256 of the comma-separated workbook, weights and vocabulary hashes, in that order. Older readers expect a bare string and reject this update rather than install incompatible vectors. This checks every byte before opening, even on restart. It does not do network range requests or verify publisher signatures. The index and Scripture activate together in one cache entry. Only the experimental reader persists this index. ADR 0005 still applies to the published SDK.
 
 ## Full Chromium baseline before the native comparison
 
@@ -44,7 +44,11 @@ Before claiming support, require ten consecutive cold cycles with no kills, cras
 
 ## File compatibility and updates
 
-Under **Manage offline Bible**, download the ZIP and use **Open Bible file** in the Q3 preview. The vectors require the matching model and workbook. For comparisons across Q3 and Q4, open the legacy `.json.gz` file from Q4 in either preview. It contains plain BSB text, references, credits, revision and ordered topic links. The browser needs the reader and model once. A previously installed reader can import a recognized file offline. Opening another file previews it until you choose **Replace offline copy**. Browser eviction or clearing site data can remove the installation.
+Under **Manage offline Bible**, download the ZIP and use **Open Bible file** in the Q3 preview. The ZIP alone cannot identify the vocabulary. Full local builds also recognize their own `.json.gz` releases, including the exact earlier serialization without topic credit. For Q3/Q4 comparisons use builds with matching sources. Legacy JSON contains plain BSB text, references, credits, revision and ordered topic links. Downloads add the topic adaptation and license notice to older files without overwriting the installed copy.
+
+An installed reader can import a recognized file offline, including its saved release while previewing another file. Opening a file previews it until you choose **Replace offline copy**. If the workbook or model changes, the installed ZIP keeps its compatible reader. After the new service worker activates, open `?upgrade=1` online to preview the latest reader, load its Bible, then choose **Replace offline copy**. Return to the original URL without replacing to keep reading the old edition. Browser eviction or clearing site data can remove the installation.
+
+Use that same upgrade link for installations made before reader IDs. Their original reader stays in place even if the ZIP is unchanged. Saving requires Web Locks and a complete cached reader, including its scripts and notices. If another tab replaces the installation first, reload before trying again.
 
 Use **Check for updates** online, then **Install update** to accept a different release. The reader fetches `releases.json` from its own host, never the reader’s query or a passage. The catalog maps `ao` and `berean` to separate SHA-256 digests of the uncompressed JSON. Publish each `<digest>.json.gz` before the catalog. Rebuild the reader to recognize the new files for offline imports. Only the current trusted hashes and saved copy are supported, not arbitrary historical files. This trusts the host, does not authenticate the publisher and cannot distinguish a rollback from a newer release. No automatic polling or incremental patches.
 

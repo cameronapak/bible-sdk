@@ -18,7 +18,23 @@ export const nextFrame = Effect.callback<void>((resume) => {
 });
 
 export const waitForEvent = (target: EventTarget, types: readonly string[]) => Effect.callback<void>((resume) => {
-  const done = () => resume(Effect.void);
+  const cleanup = () => { for (const type of types) target.removeEventListener(type, done); };
+  const done = () => { cleanup(); resume(Effect.void); };
   for (const type of types) target.addEventListener(type, done);
-  return Effect.sync(() => { for (const type of types) target.removeEventListener(type, done); });
+  return Effect.sync(cleanup);
 });
+
+export function followPopover(host: HTMLElement, measure: () => void): AbortController {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const place = () => { if (!signal.aborted) measure(); };
+  // A mouse click can show the popover after the microtask. Measure again before paint.
+  queueMicrotask(place);
+  const frame = requestAnimationFrame(place);
+  signal.addEventListener("abort", () => cancelAnimationFrame(frame));
+  const onScroll = (target: EventTarget) => target.addEventListener("scroll", place, { capture: true, passive: true, signal });
+  for (let root = host.getRootNode(); root instanceof ShadowRoot; root = root.host.getRootNode()) onScroll(root);
+  onScroll(window);
+  addEventListener("resize", place, { passive: true, signal });
+  return controller;
+}

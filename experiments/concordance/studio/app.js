@@ -10,11 +10,11 @@ definePassageInput()
 const $ = id => document.getElementById(id)
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 const mobile = matchMedia('(max-width: 820px)')
-let state, pending, missing, page, passageId, reopen, shellReady = false
+let state, pending, missing, page, passageId, reopen, queuedRead, shellReady = false
 const selected = new Set()
 const bytes = n => n < 1e6 ? `${(n / 1000).toFixed(1)} KB` : `${(n / 1e6).toFixed(2)} MB`
 const size = books => bytes(books.reduce((n, book) => n + book.bytes, 0))
-const installed = book => state.installed.includes(book.id)
+const installed = book => state.installed.includes(book?.id)
 const bookOf = id => state.catalog.books.find(book => book.id === id.split('.')[0])
 
 function network() {
@@ -381,12 +381,24 @@ function send(message, pane = false) {
   worker.postMessage(message)
 }
 function finish(message = '') {
+  if (message && pending?.type === 'open') {
+    // The worker may still hold the last snapshot. Require a successful reopen before using it.
+    reopen = false
+    state = null
+    queuedRead ??= passageId
+    display()
+    search()
+    network()
+  }
   pending = null
   $('status').textContent = message && !state ? `${message} Retry or use Downloads → Remove all to reset local books.` : message
   $('progress').hidden = true
   controls()
   if (message) $('status').scrollIntoView({ block: 'nearest' })
-  if (reopen) { reopen = false; send({ type: 'open' }) }
+  if (reopen) {
+    reopen = false
+    send({ type: 'open' })
+  }
 }
 function refresh(data) {
   const type = pending?.type
@@ -399,21 +411,25 @@ function refresh(data) {
   }
   renderBooks(type === 'check')
   if (changed) {
+    // Keep only the address across generations, even if another tab queued a reopen.
+    const target = missing && installed(bookOf(missing)) ? missing : queuedRead || passageId
+    if (target === missing) missing = null
+    const first = data.catalog.books.find(installed)
+    queuedRead = !first ? null : target && installed(bookOf(target)) ? target
+      : data.installed.includes('JHN') ? 'JHN.3.16' : `${first.id}.1`
+    display()
     picker.books = data.catalog.books.map(({ id, name }) => ({ id, title: name }))
     resetResults()
     search()
     $('timings').textContent = ''
   }
-  finish()
-  const target = missing && installed(bookOf(missing)) ? missing : null
-  if (target) missing = null
   promptBook()
-  if (!data.installed.length) display()
-  else if (target || (changed && (!passageId || !installed(bookOf(passageId))))) {
-    const first = data.catalog.books.find(installed)
-    const id = target || (data.installed.includes('JHN') ? 'JHN.3.16' : `${first.id}.1`)
+  finish()
+  if (!pending && queuedRead) {
+    const id = queuedRead
+    queuedRead = null
     send({ type: 'read', passageId: id }, $('reader').inert)
-  } else if (changed) send({ type: 'read', passageId }, $('reader').inert)
+  }
 }
 worker.onmessage = ({ data }) => {
   switch (data.type) {

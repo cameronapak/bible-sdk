@@ -130,12 +130,16 @@ it("localizes counts and controls without changing the filter, query, submitted 
   input.value = "World";
   input.dispatchEvent(new Event("input"));
   const active = input.getAttribute("aria-activedescendant");
+  const activeOption = () => root.getElementById(active ?? "");
+  expect(activeOption()?.getAttribute("role")).toBe("option");
+  expect(activeOption()?.textContent).toContain("World English Bible");
   setFormValue.mockClear();
   picker.lang = "es";
   await vi.waitFor(() => expect(status.textContent).toBe("1 traducción"));
   expect(input.placeholder).toBe("Buscar traducciones");
   expect(input.getAttribute("aria-label")).toBe("Host label");
   expect(input.getAttribute("aria-activedescendant")).toBe(active);
+  expect(activeOption()?.textContent).toContain("World English Bible");
   expect(input.value).toBe("World");
   expect(root.querySelector("select")?.value).toBe("en");
   expect(picker.value).toBe("BSB");
@@ -169,6 +173,48 @@ it("resets to the configured page version while keeping same-ID providers isolat
   picker.setAttribute("value", "spa_rv");
   picker.value = "BSB";
   picker.formResetCallback();
+  expect(picker.value).toBe("spa_rv");
+});
+
+it("applies the same language fallbacks after loading the catalog", async () => {
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.bibleProvider = provider(async () => versions);
+  const loaded = nextEvent(picker);
+  document.body.append(picker);
+  await loaded;
+  const language = picker.shadowRoot!.querySelector("select")!;
+  picker.value = "spa_rv";
+  picker.setAttribute("language", "fr");
+  expect(language.value).toBe("all");
+  picker.focus();
+  expect(picker.shadowRoot!.querySelector("[role=option]")!.textContent).toContain("English");
+  picker.removeAttribute("language");
+  expect(language.value).toBe("es");
+  expect(picker.value).toBe("spa_rv");
+});
+
+it("keeps the suggestions built on focus and leaves composing keys to the IME", async () => {
+  const picker = document.createElement("bible-sdk-version-input");
+  picker.bibleProvider = provider(async () => versions);
+  const loaded = nextEvent(picker);
+  document.body.append(picker);
+  await loaded;
+  const root = picker.shadowRoot!;
+  const input = root.querySelector("input")!;
+  const language = root.querySelector("select")!;
+  let first: Element | null = null;
+  input.addEventListener("focus", () => { first = root.querySelector("[role=option]"); });
+  language.focus();
+  language.value = "es";
+  language.dispatchEvent(new Event("change"));
+  expect(root.activeElement).toBe(input);
+  expect(root.querySelector("[role=option]") === first).toBe(true);
+  for (const key of ["Enter", "ArrowUp", "Escape"]) {
+    expect(input.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing: true, cancelable: true }))).toBe(true);
+  }
+  expect(picker.value).toBe("BSB");
+  expect(input.getAttribute("aria-expanded")).toBe("true");
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   expect(picker.value).toBe("spa_rv");
 });
 

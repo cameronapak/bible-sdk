@@ -82,8 +82,9 @@ export const scripture = {
     const selected = yield* calendar.getVerseOfTheDay(calendarDate).pipe(Effect.flatMap(response(DailyVerseReference)));
     const range = yield* passageRange(selected.passageId).pipe(Effect.mapError((cause) => new ScriptureError({ code: "invalid_response", message: "The daily verse calendar returned an invalid passage ID.", cause })));
     if (range.first === undefined) return yield* new ScriptureError({ code: "invalid_response", message: "The daily verse calendar must select a verse or same-chapter range." });
-    const passage = withoutNotes(yield* source.getPassageData(id, selected.passageId));
-    return yield* response(VerseOfTheDay)({ date: calendarDate, calendarSource: { provider: calendar.id, sourceUrl: selected.sourceUrl }, passage });
+    const passage = yield* source.getPassageData(id, selected.passageId);
+    const daily = yield* response(VerseOfTheDay)({ date: calendarDate, calendarSource: { provider: calendar.id, sourceUrl: selected.sourceUrl }, passage });
+    return { ...daily, passage: withoutNotes(daily.passage) };
   }),
   clearCache: Effect.gen(function*() { yield* (yield* BibleSource).clearCache; }),
 };

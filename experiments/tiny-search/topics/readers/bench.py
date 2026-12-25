@@ -1,4 +1,5 @@
 """Run in the readers directory. Requires Node 26, GNU time and a built Blood CLI."""
+from collections import Counter
 import gzip
 import json
 from pathlib import Path
@@ -24,16 +25,19 @@ def source(path):
     return header, rights, chapters
 
 
-def verify(command, ids, expected):
+def verify(command, ids, expected, width):
     header, rights, chapters = expected
+    blocks = {key: (book[0], (chapter['number'] - 1) // width) for key, (book, chapter) in chapters.items()}
+    counts = Counter(blocks.values())
     data = subprocess.check_output([*command, *ids])
     lines = data.split(b'\n')
     assert len(lines) == 4 * len(ids) + 1 and not lines[-1]
     for i, key in enumerate(ids):
         h, r, b, row = map(json.loads, lines[4*i:4*i+4])
         book, chapter = chapters[key]
-        assert h == header[:7] + ['fragment', 1, b[3]] and r == rights
-        assert b[1:3] == book and row == [key, 0, chapter]
+        count = counts[blocks[key]]
+        assert h == header[:7] + ['fragment', 1, count] and r == rights
+        assert b == ['book', *book, count] and row == [key, 0, chapter]
     return data
 
 
@@ -84,7 +88,7 @@ def main():
             sizes = [z.getinfo(f'{width}/{ref[:3]}.{(int(ref[4:])-1)//width+1}').compress_size for ref in ids]
             largest = max(entry.file_size for entry in z.infolist())
         test_damage(archive, width, commands.values())
-        outputs = [verify([*cmd, archive], ids, expected) for cmd in commands.values()]
+        outputs = [verify([*cmd, archive], ids, expected, width) for cmd in commands.values()]
         assert outputs[0] == outputs[1]
         for name, cmd in commands.items():
             single = [measure([*cmd, archive, 'REV.22']) for _ in range(7)]
@@ -97,7 +101,7 @@ def main():
         for width in (1, 4, 16, 9999):
             archive = pack(joel, width)
             for cmd in commands.values():
-                verify([*cmd, archive], list(hebrew[2]), hebrew)
+                verify([*cmd, archive], list(hebrew[2]), hebrew, width)
                 reject([*cmd, archive, 'JOL.5'], 1)
 
 

@@ -1,5 +1,5 @@
-import { cases } from './cases.mjs'
-import { prepare, rank, words } from './tiny.mjs'
+import { cases, targetIndices } from './cases.mjs'
+import { kernel, prepare, rank, words } from './tiny.mjs'
 import * as ort from './ort.wasm.min.mjs'
 import { Tokenizer } from './tokenizers.min.mjs'
 
@@ -8,15 +8,10 @@ const bytes = file => fetch(file).then(r => r.bytes())
 const [refs, text] = await json('verses.json')
 const n = refs.length
 const wasm = await WebAssembly.compile(await bytes('tiny.wasm'))
-function kernel() {
-  const api = new WebAssembly.Instance(wasm).exports
-  api.__wasm_call_ctors()
-  return api
-}
 const vocabulary = await fetch('words.txt').then(r => r.text())
 const table = await bytes('potion.q4')
 const start = performance.now()
-const tiny = prepare(kernel(), text, vocabulary, table)
+const tiny = prepare(kernel(wasm), text, vocabulary, table)
 export const prepMs = performance.now() - start
 
 // Reproduce the blind test with the same top-ten selection on every path.
@@ -45,7 +40,7 @@ function lexical(s, full = false) {
 ort.env.wasm.numThreads = 1
 const tokenizer = new Tokenizer(await json('tokenizer.json'), await json('tokenizer_config.json'))
 const model = await ort.InferenceSession.create(await bytes('model_quantized.onnx'), { executionProviders: ['wasm'] })
-const api = kernel(), dim = 384, len = n * dim
+const api = kernel(wasm), dim = 384, len = n * dim
 const base = api.blood_alloc(len + dim + 4 * n, 16) >>> 0
 const corpus = await bytes('verses.i8')
 if (!base || corpus.length !== len) throw Error('Wrong corpus size')
@@ -72,16 +67,7 @@ const { bm25, concepts, semantic, hybrid } = tiny
 export const engines = { lexical, mini, fusion, bm25, concepts, semantic, hybrid }
 
 export async function bench() {
-  const rows = cases.map(([query, target]) => {
-    const matches = new Set()
-    for (const part of target.split(' ')) {
-      const [first, end] = part.split('-')
-      const from = refs.indexOf(first), to = end ? refs.indexOf(first.replace(/\d+$/, end)) : from
-      if (from < 0 || to < from) throw Error(part)
-      for (let i = from; i <= to; i++) matches.add(i)
-    }
-    return { query, target, matches, hits: {} }
-  })
+  const rows = cases.map(([query, target]) => ({ query, target, matches: targetIndices(refs, target), hits: {} }))
   const names = Object.keys(engines), times = Object.fromEntries(names.map(k => [k, []]))
   for (const name of names) await engines[name]('grace and truth')
   for (let pass = 0; pass < 3; pass++) {

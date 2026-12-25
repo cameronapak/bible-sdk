@@ -85,13 +85,15 @@ export function wrapReferences(root: Node): HTMLAnchorElement[] {
 
 /** Turns links from wrapReferences back into the plain text they replaced. */
 export function unwrapReferences(links: HTMLAnchorElement[]): void {
+  const parents = new Set<Node>();
   for (const link of links) {
     const parent = link.parentNode;
     if (!parent) continue;
     link.replaceWith(link.textContent ?? "");
-    // Merge the text back into one node, as it was before wrapping.
-    parent.normalize();
+    parents.add(parent);
   }
+  // Merge the text back into one node, as it was before wrapping.
+  for (const parent of parents) parent.normalize();
 }
 
 const linkStyles = `
@@ -131,24 +133,31 @@ export function scan(root: Node | undefined, watch: boolean, afterScan?: () => v
   const links = wrapReferences(root ?? document.body);
 
   const observer = new MutationObserver((records) => {
+    // Resolve the current body after a router swap. Added nodes may already have moved out.
+    const boundary = root ?? document.body;
+    const scopes = new Set<Node>();
     for (const record of records) {
       for (const node of record.addedNodes) {
-        // For the whole page, only the body has prose. Skip what lands in <head>.
-        if (!node.isConnected || (!root && !document.body?.contains(node))) continue;
+        if (!node.isConnected || !boundary?.contains(node)) continue;
         // A tree walker never visits its own root, so scan a new text node from its parent.
         const scope = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
-        if (!scope) continue;
-        links.push(...wrapReferences(scope));
-        // Track links that come back already wrapped, as when Turbo restores a cached page, so stop() unwraps them.
-        if (scope instanceof Element) {
-          for (const link of scope.querySelectorAll<HTMLAnchorElement>(`a.${REF_CLASS}`)) if (!links.includes(link)) links.push(link);
-        }
+        if (scope) scopes.add(scope);
+      }
+    }
+    const tracked = new Set(links);
+    for (const scope of scopes) {
+      for (const link of wrapReferences(scope)) tracked.add(link);
+      // Turbo can restore either an already wrapped link or a page containing links.
+      if (scope instanceof HTMLAnchorElement && scope.classList.contains(REF_CLASS)) tracked.add(scope);
+      if (scope instanceof Element) {
+        for (const link of scope.querySelectorAll<HTMLAnchorElement>(`a.${REF_CLASS}`)) tracked.add(link);
       }
     }
     // Drop the mutations the wrapping just made, so they don't trigger another pass.
     observer.takeRecords();
-    // Forget links the page removed, so old pages can be garbage collected.
-    for (let i = links.length - 1; i >= 0; i--) if (!links[i].isConnected) links.splice(i, 1);
+    // Keep the public array live without retaining links from old pages.
+    links.length = 0;
+    for (const link of tracked) if (link.isConnected && boundary?.contains(link)) links.push(link);
     afterScan?.();
   });
   if (watch) observer.observe(root ?? document.documentElement, { childList: true, subtree: true });

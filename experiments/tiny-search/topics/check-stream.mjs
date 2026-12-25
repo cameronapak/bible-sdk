@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { prepare } from '../tiny.mjs'
+import { kernel, prepare } from '../tiny.mjs'
 import { compactIndex } from './compact.mjs'
 import { decodeModel } from './model.mjs'
 import { holdout, paraphrases } from './queries.mjs'
@@ -15,9 +15,12 @@ const read = path => readFileSync(`${process.argv[2]}/${path}`)
 const unpack = asset => gunzipSync(read(`${asset.hash}.gz`))
 const catalog = JSON.parse(read('topics.json'))
 const { stream } = JSON.parse(read('releases.json'))
-const bytes = read(`${stream}.zip`)
+assert.doesNotMatch(String(stream), /^[a-f0-9]{64}$/, 'legacy readers must reject reader-bound updates')
+const bytes = read(`${stream.hash}.zip`)
 const file = new Blob([bytes])
 const { index, scripture, directory } = await openStream(file, [stream], catalog)
+const wrongVocabulary = { ...catalog, model: { ...catalog.model, vocabulary: { hash: '0'.repeat(64) } } }
+await assert.rejects(openStream(file, [stream], wrongVocabulary), /Unrecognized/)
 bytes[300000] ^= 1
 await assert.rejects(openStream(new Blob([bytes]), [stream], catalog), /Unrecognized/)
 await assert.rejects(openStream(file.slice(0, -1), [stream], catalog), /Unrecognized/)
@@ -31,17 +34,12 @@ const chapter = await scripture.page(reference('John 5:3–5', scripture.refs))
 assert.deepEqual(Object.keys(chapter.text).map(i => scripture.refs[i]), original.refs.filter(r => r.startsWith('JHN.5.')))
 
 const module = new WebAssembly.Module(read('tiny.wasm'))
-function kernel() {
-  const api = new WebAssembly.Instance(module).exports
-  api.__wasm_call_ctors()
-  return api
-}
 const { vocabulary, weights, bits } = catalog.model
 const model = [titles.map(t => t.title), unpack(vocabulary).toString(), decodeModel(unpack(weights), bits)]
-const live = prepare(kernel(), ...model)
+const live = prepare(kernel(module), ...model)
 assert.deepEqual(index.vectors, live.vectors)
-const baseline = createRetriever(original.text, prepare(kernel(), original.text), live)
-const search = createRetriever(undefined, compactIndex(index), prepare(kernel(), ...model, index.vectors))
+const baseline = createRetriever(original.text, prepare(kernel(module), original.text), live)
+const search = createRetriever(undefined, compactIndex(index), prepare(kernel(module), ...model, index.vectors))
 const queries = [...paraphrases, ...holdout].map(([q]) => q)
 queries.push('Love', 'love your enemies', 'enemies love your', 'forgivness', 'holy holy holy', 'the', 'zzzzzz')
 for (const q of queries) assert.deepEqual(search(q), baseline(q), q)

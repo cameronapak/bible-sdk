@@ -5,7 +5,7 @@ import { decodeResponse, httpGetJson, providerBaseUrl, withPromises } from "../r
 import { bibleApiUsage, localUsage } from "../usage.js";
 
 export type BibleApiOptions = {
-  /** HTTP(S) origin and optional path of a self-hosted Bible API deployment. */
+  /** HTTP(S) origin and optional path of a self-hosted Bible API deployment. Use its final URL; mirror redirects are rejected. */
   baseUrl?: string;
 };
 
@@ -54,7 +54,7 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
       if (requestStarts.length >= 15) return yield* new ScriptureError({ code: "rate_limit", message: "bible-api.com allows 15 requests per 30 seconds per IP. Try again later." });
       requestStarts.push(now);
     }
-    const value = yield* httpGetJson("bibleApi.fetch", sourceUrl, { retry: false, check: denied });
+    const value = yield* httpGetJson("bibleApi.fetch", sourceUrl, { retry: false, check: denied, redirect: hosted ? undefined : "error" });
     const data = yield* decode(value);
     return { data, expiresAt: (yield* Clock.currentTimeMillis) + ttlMillis };
   }));

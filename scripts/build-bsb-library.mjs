@@ -1,9 +1,19 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { readBSB } from "../src/bsb-snapshot.ts";
 import { validateBook, validateCatalog } from "../src/offline-library.ts";
+
+function publish(path, bytes) {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, bytes, { flag: "wx" });
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
 
 // Serve the immutable books before replacing catalog.json. Old manifests can still finish installing.
 export function buildLibrary(source, directory) {
@@ -20,10 +30,8 @@ export function buildLibrary(source, directory) {
   });
   const catalog = { format: 1, revision: translation.sha256, translation, books: books.map(b => b.entry) };
   validateCatalog(catalog);
-  for (const { entry, bytes } of books) writeFileSync(join(directory, `${entry.hash}.gz`), bytes);
-  const path = join(directory, "catalog.json");
-  writeFileSync(`${path}.tmp`, JSON.stringify(catalog));
-  renameSync(`${path}.tmp`, path);
+  for (const { entry, bytes } of books) publish(join(directory, `${entry.hash}.gz`), bytes);
+  publish(join(directory, "catalog.json"), JSON.stringify(catalog));
   return catalog;
 }
 

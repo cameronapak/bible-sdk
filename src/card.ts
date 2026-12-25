@@ -112,7 +112,7 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
     card = null;
     preview = undefined;
     anchor = null;
-    removeListeners();
+    cancelListeners?.();
 
     const dispose = release!;
     release = undefined;
@@ -215,10 +215,6 @@ export function createScriptureCard({ reference, theme = "auto", referenceLink =
       yield* listen(window, "resize", onMove, { passive: true });
       yield* Effect.never;
     }).pipe(Effect.scoped));
-  }
-
-  function removeListeners() {
-    cancelListeners?.();
   }
 
   /** Opens the card for `target` after a short delay, unless the pointer leaves first. */

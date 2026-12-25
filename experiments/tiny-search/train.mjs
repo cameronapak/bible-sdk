@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { readBSB } from '../../src/bsb-snapshot.ts'
-import { prepare } from './tiny.mjs'
+import { kernel, prepare } from './tiny.mjs'
 import { candidates, covers, features, predict, protect } from './rerank.mjs'
-import { cases } from './cases.mjs'
+import { cases, targetIndices } from './cases.mjs'
 import { fresh } from './fresh.mjs'
 
 const dir = process.argv[2]
@@ -28,9 +28,7 @@ const trainTitles = new Set(sections.filter(s => !s.test).map(s => s.title.toLow
 const held = sections.filter(s => s.test && !trainTitles.has(s.title.toLowerCase()))
 const wasm = new WebAssembly.Module(readFileSync(`${dir}/tiny.wasm`))
 function open(refs, lines) {
-  const api = new WebAssembly.Instance(wasm).exports
-  api.__wasm_call_ctors()
-  const engine = prepare(api, lines, readFileSync(`${dir}/words.txt`, 'utf8'), readFileSync(`${dir}/potion.q4`))
+  const engine = prepare(kernel(wasm), lines, readFileSync(`${dir}/words.txt`, 'utf8'), readFileSync(`${dir}/potion.q4`))
   return (s, vectors) => candidates(engine, refs, lines, s, vectors)
 }
 
@@ -92,13 +90,7 @@ function evaluate(name, queries) {
   return records
 }
 const prompts = [...cases, ...fresh].map(([title, ids]) => {
-  const targets = new Set()
-  for (const part of ids.split(' ')) {
-    const [first, last] = part.split('-')
-    const start = index.refs.indexOf(first), end = last ? index.refs.indexOf(first.replace(/\d+$/, last)) : start
-    if (start < 0 || end < start) throw Error(part)
-    for (let i = start; i <= end; i++) targets.add(index.refs[i])
-  }
+  const targets = new Set(Array.from(targetIndices(index.refs, ids), i => index.refs[i]))
   return { title, targets }
 })
 console.log('training titles', sections.filter(s => !s.test).length)

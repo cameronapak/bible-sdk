@@ -7,6 +7,7 @@ const index = JSON.parse(readFileSync(process.argv[2], 'utf8'))
 const words = Object.keys(index.postings)
 const dictionary = Buffer.from(words.join('\n'))
 const scores = new Uint8Array(words.length)
+const nativeScores = new Uint8Array(words.length)
 const { symbols } = dlopen('.blood/search.so', {
   blood_thread_enter: { args: [], returns: 'i32' },
   blood_thread_leave: { args: [], returns: 'void' },
@@ -15,11 +16,14 @@ const { symbols } = dlopen('.blood/search.so', {
 })
 symbols.blood_thread_enter()
 try {
+  let validating = true
   const native = createLookup(index, term => {
     const query = Buffer.from(term)
-    symbols.rank_words(ptr(dictionary), dictionary.length, ptr(query), query.length, ptr(scores), scores.length)
+    if (validating) nativeScores.fill(255)
+    symbols.rank_words(ptr(dictionary), dictionary.length, ptr(query), query.length, ptr(nativeScores), nativeScores.length)
     check(symbols.blood_last_trap_code() === 0, 'Blood trap')
-    return scores
+    if (validating) check(!nativeScores.includes(255), `Unwritten native scores: ${term}`)
+    return nativeScores
   })
   const js = createLookup(index, term => {
     for (let i = 0; i < words.length; i++) scores[i] = rankWord(words[i], term)
@@ -28,6 +32,8 @@ try {
   for (const query of queries) {
     check(JSON.stringify(js.search(query).rows) === JSON.stringify(native.search(query).rows), query)
   }
+  check(native.search('love your enemeis').rows.length > 0, 'Missing BSB typo match')
+  validating = false
   for (const query of ['love your enemeis', 'jesys wept']) {
     const times = [[], []]
     for (let n = 0; n < 36; n++) {

@@ -39,21 +39,24 @@ export function startTrial({ scripture, directory, worker, passage, get, button,
   }
   worker.onmessage = async ({ data }) => {
     if (data.id !== id) return
-    const topics = data.matches.map(i => directory.titles[i])
     const skip = button('Skip round', next)
+    function unavailable(reason) {
+      if (data.id !== id) return
+      count.textContent = `${reason} Change the prompt or skip this round.`
+      results.append(skip)
+    }
+    if (data.error) return unavailable('Could not search.')
+    const topics = data.matches.map(i => directory.titles[i])
     const single = topics[0]?.links.slice(0, 3) ?? [], merged = combine(topics).slice(0, 3)
     if (topics.length < 2 || single.length !== 3 || merged.length !== 3 ||
         single.every((l, i) => l.start === merged[i].start && l.end === merged[i].end)) {
-      count.textContent = 'No distinct pair of three passages. Change the prompt or skip this round.'
-      results.append(skip)
-      return
+      return unavailable('No distinct pair of three passages.')
     }
     let source = scripture
     try {
       if (scripture.page) source = await scripture.page([...single, ...merged])
     } catch {
-      if (data.id === id) count.textContent = 'Could not read the passages. Reopen a verified Bible file.'
-      return
+      return unavailable('Could not read the passages.')
     }
     if (data.id !== id) return
     count.textContent = 'Rate each list separately. Would you share it with someone in this situation?'

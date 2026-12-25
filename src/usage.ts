@@ -31,10 +31,21 @@ export function localUsage(provider: keyof typeof reviewedAt, version: BibleVers
   };
 }
 
-export function aoUsage(version: BibleVersion, item: {
+type EditionEvidence = {
+  shortName?: string; englishName?: string;
   languageName?: string; languageEnglishName?: string;
-  licenseUrl?: string | null; licenseNotice?: string | null; licenseNotes?: string | null; website?: string | null;
   license?: Readonly<Record<string, string | boolean>> | null;
+};
+
+export function disputedBSB(item: EditionEvidence) {
+  return (item.shortName !== undefined && item.shortName !== "BSB")
+    || (item.englishName !== undefined && item.englishName !== "Berean Standard Bible")
+    || [item.languageName, item.languageEnglishName].some(name => name && name !== "English")
+    || Object.keys(item.license ?? {}).some(key => !["attribution", "commercialUse", "derivatives", "copyleft", "publicDomain"].includes(key));
+}
+
+export function aoUsage(version: BibleVersion, item: EditionEvidence & {
+  licenseUrl?: string | null; licenseNotice?: string | null; licenseNotes?: string | null; website?: string | null;
 }, hosted: boolean): VersionUsage {
   const { license, licenseUrl, licenseNotice, licenseNotes } = item;
   const links = [...(licenseUrl ? [source("Edition license", licenseUrl)] : []),
@@ -43,16 +54,15 @@ export function aoUsage(version: BibleVersion, item: {
   const attribution = ["Keep the edition notice and license links below the text.", licenseNotice, licenseNotes].filter(Boolean).join(" ");
   if (!hosted) return localUsage("helloao", version, attribution, links, "", restriction);
   // Only the reviewed publisher edition with matching live evidence gets the BSB answers.
-  const languageMismatch = version.id === "BSB" && (version.language !== "en"
-    || [item.languageName, item.languageEnglishName].some(name => name && name !== "English"));
-  const bsb = version.id === "BSB" && !languageMismatch && version.title === "Berean Standard Bible" && licenseUrl === "https://berean.bible/"
+  const bsb = version.id === "BSB" && version.language === "en" && !disputedBSB(item)
+    && version.title === "Berean Standard Bible" && licenseUrl === "https://berean.bible/"
     && license?.publicDomain === true && license.commercialUse === "allowed" && license.attribution === "not-required"
     && license.derivatives === "allowed" && license.copyleft === false && !licenseNotice && !licenseNotes;
   const review = decision("unknown", "Free Use Bible API permits this, but check the edition’s license first.");
   return {
     provider: "helloao", version, reviewedAt: reviewedAt.helloao,
     commercial: restriction ?? (bsb ? decision("allowed", "The publisher dedicated BSB to the public domain.")
-      : !languageMismatch && license?.commercialUse === "allowed" && licenseUrl && usableSource(licenseUrl) && !licenseNotes && !licenseNotice
+      : version.id !== "BSB" && license?.commercialUse === "allowed" && licenseUrl && usableSource(licenseUrl) && !licenseNotes && !licenseNotice
         ? decision("conditional", "The catalog permits commercial use. Check all edition conditions.") : review),
     offline: bsb ? decision("allowed", "Download or self-host the translation.") : review,
     cache: bsb ? decision("allowed", `No provider expiry. ${refreshCatalog}`)

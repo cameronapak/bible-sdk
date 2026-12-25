@@ -32,7 +32,9 @@ for arg in sys.argv[3:]:
             ok = result.returncode == 0 and result.stdout == expected and events['oom_kill'] == '0'
             print(json.dumps({'limit': limit, 'run': run, 'ok': ok, 'oom': int(events['oom_kill']),
                               'peak': int((group / 'memory.peak').read_text()), 'timings': lines}), flush=True)
-            if not ok:
+            if events['oom_kill'] != '0':
                 break
+            if not ok:
+                raise SystemExit('Native search failed or output differed from the baseline')
         finally:
             subprocess.run(['sudo', 'rmdir', group], check=True)

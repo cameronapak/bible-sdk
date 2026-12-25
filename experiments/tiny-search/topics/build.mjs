@@ -4,6 +4,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { publisherText, serialize } from './portable.mjs'
 import { build } from 'vite'
 import { generate } from './generate.mjs'
+import { readerId, releaseId } from './digest.mjs'
 
 const site = process.argv[2] === '--site'
 const base = site ? '/portable-search/' : '/'
@@ -24,11 +25,17 @@ if (bible) {
 }
 const hash = data => createHash('sha256').update(data).digest('hex')
 const releases = site ? JSON.parse(readFileSync(`${dir}/releases.json`)) : {}
+const reader = modelDir && await readerId(manifest)
+if (site && releases.stream.reader !== reader) throw Error('The pinned ZIP needs its matching reader')
+const previous = {}
 if (modelDir && !site) {
   const unpack = asset => JSON.parse(gunzipSync(readFileSync(`${dir}/${asset.hash}.gz`)))
   const entries = unpack(manifest.all)
   function publish(channel, scripture) {
     const json = serialize(manifest, scripture, entries, channel)
+    // Recognize only the exact pre-credit serialization of this same build.
+    const { topicCredit, ...legacy } = JSON.parse(json)
+    previous[channel] = hash(JSON.stringify(legacy))
     releases[channel] = hash(json)
     writeFileSync(`${dir}/${releases[channel]}.json.gz`, gzipSync(json, { level: 9 }))
   }
@@ -36,7 +43,6 @@ if (modelDir && !site) {
   publish('ao', ao)
   if (manifest.model.bits === 3) {
     const { packSearch } = await import('./archive.mjs')
-    const { releaseId } = await import('./digest.mjs')
     const { openTopics } = await import('./topics.mjs')
     const { decodeModel } = await import('./model.mjs')
     const { prepare } = await import('../tiny.mjs')
@@ -48,8 +54,9 @@ if (modelDir && !site) {
     const { vectors } = prepare(instance.exports, titles.map(t => t.title), inflate(vocabulary).toString(), decodeModel(inflate(weights), 3))
     const source = JSON.parse(gunzipSync(readFileSync('experiments/concordance/studio/bsb.json.gz')))
     const zip = await packSearch(source, ao, titles, manifest.sha256, weights.hash, vectors)
-    releases.stream = await releaseId(new Blob([zip]))
-    writeFileSync(`${dir}/${releases.stream}.zip`, zip)
+    // Old pages only accept a bare digest. They cannot safely install a new vocabulary.
+    releases.stream = { hash: await releaseId(new Blob([zip])), reader }
+    writeFileSync(`${dir}/${releases.stream.hash}.zip`, zip)
   }
   if (bible) {
     const data = readFileSync(bible)
@@ -59,11 +66,12 @@ if (modelDir && !site) {
   }
   writeFileSync(`${dir}/releases.json`, JSON.stringify(releases))
 }
-const filename = releases.stream ? `${releases.stream}.zip` : `${releases.ao}.json.gz`
+const filename = releases.stream ? `${releases.stream.hash}.zip` : `${releases.ao}.json.gz`
 const bytes = modelDir ? statSync(`${dir}/${filename}`).size + modelBytes : manifest.scripture.bytes + manifest.all.bytes
 const { output } = await build({ base, configFile: false, publicDir: false,
   define: { DATA_MB: JSON.stringify((bytes / 1e6).toFixed(2)), BEREAN: JSON.stringify(!!modelDir), SOURCES: JSON.stringify(!!bible),
-    SOURCE_MB: JSON.stringify((sourceBytes / 1e6).toFixed(2)), CATALOG: JSON.stringify(modelDir ? manifest : null), RELEASES: JSON.stringify(releases) },
+    READER: JSON.stringify(reader ?? ''), SOURCE_MB: JSON.stringify((sourceBytes / 1e6).toFixed(2)),
+    CATALOG: JSON.stringify(modelDir ? manifest : null), RELEASES: JSON.stringify({ ...releases, previous }) },
   build: { outDir: dir, emptyOutDir: false, rolldownOptions: { input } } })
 renameSync(`${dir}/${input}`, `${dir}/index.html`)
 if (!site) copyFileSync(wasm, `${dir}/tiny.wasm`)
@@ -76,7 +84,8 @@ if (modelDir) {
   const paths = ['/', '/tiny.wasm', '/POTION.txt', '/BLOOD-LICENSE.txt', '/THIRD_PARTY_NOTICES.md',
     ...[manifest.model.weights, manifest.model.vocabulary].map(item => `/${item.hash}.gz`),
     ...output.filter(file => file.fileName.startsWith('assets/')).map(file => '/' + file.fileName)]
-  const version = hash(paths.map(path => hash(readFileSync(dir + (path === '/' ? '/index.html' : path)))).join())
+  const integrity = paths.map(path => 'sha256-' + createHash('sha256').update(readFileSync(dir + (path === '/' ? '/index.html' : path))).digest('base64'))
+  const version = hash(integrity.join())
   const sw = readFileSync(new URL('./offline-worker.js', import.meta.url), 'utf8')
-  writeFileSync(`${dir}/sw.js`, `const paths = ${JSON.stringify(paths.map(path => base + path.slice(1)))}, name = 'bsb-shell-${version}'\n${sw}`)
+  writeFileSync(`${dir}/sw.js`, `const paths = ${JSON.stringify(paths.map(path => base + path.slice(1)))}, integrity = ${JSON.stringify(integrity)}, reader = '${reader}', name = 'bsb-shell-${reader}-${version}'\n${sw}`)
 }

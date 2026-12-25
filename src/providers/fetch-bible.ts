@@ -99,7 +99,7 @@ function readManifest(raw: unknown, usage: Usage) {
   for (const [code, value] of entries(manifest.languages)) {
     const language: { [key: string]: unknown } = Predicate.isObject(value) ? value : {};
     const local = stringOr(language.local) || stringOr(language.english);
-    if (local) languages.set(code, stringOr(language.english) || local);
+    if (local && Schema.is(SourceLanguage)(code)) languages.set(code, stringOr(language.english) || local);
     else ignored.push(`languages/${code}`);
   }
   const bibles: Bible[] = [];
@@ -164,20 +164,17 @@ function htmlPassage(
   return scriptureInHtml(html) === expected ? Effect.succeed({ html, noteAddresses }) : Effect.fail(mismatchedSlots());
 }
 const htmlAttribution = (bible: Bible, license: License) => `
-            <div class="fb-attribution">
-                ${bible.attributionUrl.trim() ? `<a href="${escapeHtml(bible.attributionUrl)}" target="_blank">${escapeHtml(bible.attribution)}</a>` : escapeHtml(bible.attribution)}
-                (<a href="${escapeHtml(license.url)}" target="_blank">${escapeHtml(license.name)}</a>)
-            </div>
-        `;
+                ${bible.attributionUrl.trim() ? `<a href="${escapeHtml(bible.attributionUrl)}">${escapeHtml(bible.attribution)}</a>` : escapeHtml(bible.attribution)}
+                (<a href="${escapeHtml(license.url)}">${escapeHtml(license.name)}</a>)`;
 
 const textPart = Schema.Union([Schema.String, Schema.Struct({ type: Schema.Literals(["heading", "note"]), contents: Schema.String })]);
 // A book needs at least one chapter after the placeholder; the client failed on `[[]]` too.
-const chapters = <S extends Schema.Top>(verse: S) => Schema.Array(Schema.Array(verse)).check(Schema.isMinLength(2));
-const textBookResponse = decodeResponse(Schema.Struct({ contents: chapters(Schema.Array(textPart)) }));
-const htmlBookResponse = decodeResponse(Schema.Struct({ contents: chapters(Schema.Array(Schema.String)) }));
+const bookResponse = <S extends Schema.Top & { DecodingServices: never }>(book: string, part: S) => decodeResponse(Schema.Struct({
+  book: Schema.Literal(book),
+  contents: Schema.Array(Schema.Array(Schema.Array(part))).check(Schema.isMinLength(2)),
+}));
 // A malformed name must not fail the whole book list.
 const extraResponse = decodeResponse(Schema.Struct({ book_names: Schema.Record(Schema.String, Schema.Unknown) }));
-const languagesResponse = decodeResponse(Schema.Array(SourceLanguage));
 const invalidManifest = () => new ScriptureError({ code: "invalid_response", message: "fetch.bible returned an invalid manifest." });
 // fetch.bible serves its HTML collection browser with status 200 for any path it lacks.
 const missingFile: HttpGetOptions["check"] = ({ status, headers }) =>
@@ -204,7 +201,6 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
       const manifest = readManifest(yield* get("fetchBible.collection", "manifest.json"), usage);
       if (!manifest) return yield* invalidManifest();
       if (manifest.ignored.length) yield* Effect.logWarning(`fetch.bible: ignored ${manifest.ignored.length} invalid manifest entries: ${manifest.ignored.slice(0, 10).join(", ")}${manifest.ignored.length > 10 ? "…" : ""}`);
-      yield* languagesResponse([...manifest.bibles.values()].map((bible) => bible.language));
       return manifest;
     }));
   });
@@ -219,12 +215,15 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
   const bookPath = (versionId: string, book: string, format: "txt" | "html") => `bibles/${encodeURIComponent(versionId)}/${format}/${book}.json`;
   const textBook = Effect.fn("fetchBible.textBook")(function*(versionId: string, book: string) {
     const bible = yield* availableBible(versionId, book);
-    const { contents } = yield* cache.get(JSON.stringify([versionId, book, "txt"]), () => get("fetchBible.textBook", bookPath(versionId, book, "txt")).pipe(Effect.flatMap(textBookResponse)));
+    const { contents } = yield* cache.get(JSON.stringify([versionId, book, "txt"]), () =>
+      get("fetchBible.textBook", bookPath(versionId, book, "txt")).pipe(Effect.flatMap(bookResponse(book, textPart))));
     return { bible, contents };
   });
   const htmlBook = Effect.fnUntraced(function*(versionId: string, book: string) {
     yield* availableBible(versionId, book);
-    return (yield* cache.get(JSON.stringify([versionId, book, "html"]), () => get("fetchBible.htmlBook", bookPath(versionId, book, "html")).pipe(Effect.flatMap(htmlBookResponse)))).contents;
+    const { contents } = yield* cache.get(JSON.stringify([versionId, book, "html"]), () =>
+      get("fetchBible.htmlBook", bookPath(versionId, book, "html")).pipe(Effect.flatMap(bookResponse(book, Schema.String))));
+    return contents;
   });
   // Use only names supplied by the edition or the source collection.
   const bookList = (versionId: string) => cache.get(JSON.stringify([versionId, "books"]), () => Effect.gen(function*() {

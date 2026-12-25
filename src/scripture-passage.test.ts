@@ -28,6 +28,12 @@ function nextEvent(element: HTMLElement, name = "scripture-load"): Promise<Custo
   return new Promise((resolve) => element.addEventListener(name, (event) => resolve(event as CustomEvent), { once: true }));
 }
 
+function stubMedia() {
+  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+}
+
 it("binds on-demand audio to the displayed edition and reuses its chapter", async () => {
   const paths = stubAOLab(() => ({
     translation: { id: "ALT", name: "Edition", language: "eng", textDirection: "ltr", licenseUrl: "https://example.org/" },
@@ -46,9 +52,7 @@ it("binds on-demand audio to the displayed edition and reuses its chapter", asyn
   expect(await passage.audio?.getAudio("reader")).toMatchObject({ requestedPassageId: "JHN.3.16", scope: { kind: "chapter", passageId: "JHN.3" } });
   expect(paths).toEqual(["/ALT/JHN/3.json"]);
   expect(passage.shadowRoot!.querySelector("bible-sdk-audio")).toBeNull();
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const assigned = vi.spyOn(HTMLMediaElement.prototype, "src", "set");
   const blocked = nextEvent(passage, "scripture-audio-blocked");
   passage.addEventListener("scripture-audio-blocked", event => event.preventDefault());
@@ -101,9 +105,7 @@ function fixtureProvider(getAudio: NonNullable<BibleProvider["audio"]>["getAudio
 }
 
 it("keeps the replacement recording when a load listener clears the first provider", async () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const provider = (copyright: string) => fixtureProvider(async () => ({ ...chapter, copyright, playback: { status: "allowed" } }));
   const first = provider("First studio");
   const client = createScriptureClient({ provider: first });
@@ -120,9 +122,7 @@ it("keeps the replacement recording when a load listener clears the first provid
 });
 
 it("loads only the authorized verse stream, never a prohibited chapter with matching cues", async () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const assigned = vi.spyOn(HTMLMediaElement.prototype, "src", "set");
   const player = document.createElement("bible-sdk-audio");
   player.setAttribute("passage-id", "JHN.3.16");
@@ -147,9 +147,7 @@ it("loads only the authorized verse stream, never a prohibited chapter with matc
 });
 
 it("reconnects one player and ignores withdrawal of the previous recording", async () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const player = document.createElement("bible-sdk-audio");
   const previous = new AbortController();
   const current = new AbortController();
@@ -214,9 +212,7 @@ it("keeps passage text but withholds both audio paths for a conflicting provider
 });
 
 it.each(["pageshow", "timeupdate"])("rechecks the provider deadline on %s before the timer runs", async event => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const expiresAt = Date.now() + 60_000;
   const el = document.createElement("bible-sdk-audio");
   el.bibleProvider = fixtureProvider(async () => ({ ...chapter, copyright: "  ", playback: { status: "allowed", expiresAt } }));
@@ -237,9 +233,7 @@ it.each(["pageshow", "timeupdate"])("rechecks the provider deadline on %s before
 });
 
 it.each(["ignored", "clamped", "async clamp", "truncated"])("rejects a clip with %s media positioning", async kind => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   const el = document.createElement("bible-sdk-audio");
   el.bibleProvider = fixtureProvider(async () => ({ ...chapter, playback: { status: "allowed" } }));
@@ -283,9 +277,7 @@ it("keeps the text but hides audio when a bridge returns another edition", async
 });
 
 it("clears the narrator list and retry action even after a media failure", async () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const getAudio = vi.fn(async () => ({ ...chapter, playback: { status: "allowed" as const } }));
   const provider = fixtureProvider(getAudio);
   const players = await Promise.all([0, 1].map(async () => {
@@ -468,9 +460,7 @@ it("shares playback across elements and keeps seeking and replay relative to the
 });
 
 it("checks the exact AO Lab media source and lets readers choose a permitted alternative", async () => {
-  vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("probably");
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  stubMedia();
   const assigned = vi.spyOn(HTMLMediaElement.prototype, "src", "set");
   const url = "https://audio.bible.helloao.org/api/BSB/JHN/3/audio/hays.mp3";
   stubAOLab(() => ({
@@ -652,6 +642,24 @@ it("renders Bible API credits without SDK commentary and preserves verse boundar
   ]);
 });
 
+it("waits for a stylesheet once and reuses it after an error without another event", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = { id: "custom", defaultVersionId: "edition", async getPassage() { return {
+    html: "Text", version: { id: "edition", title: "Test Bible", abbreviation: "TB" },
+    attribution: "Owner", stylesheets: [{ kind: "bible", href: "https://example.com/scripture.css" }],
+  }; } };
+  const loaded = vi.fn();
+  passage.addEventListener("scripture-load", loaded);
+  passage.setAttribute("passage-id", "JHN.3.16");
+  document.body.append(passage);
+  await vi.waitFor(() => expect(passage.shadowRoot!.querySelector("link")).not.toBeNull());
+  expect(loaded).not.toHaveBeenCalled();
+  passage.shadowRoot!.querySelector("link")!.dispatchEvent(new Event("error"));
+  await vi.waitFor(() => expect(loaded).toHaveBeenCalledOnce());
+  passage.setAttribute("passage-id", "JHN.3.17");
+  await vi.waitFor(() => expect(loaded).toHaveBeenCalledTimes(2));
+});
+
 it("exposes reporting only after a styled display loads, including cached displays, without reporting layout changes", async () => {
   const reporting = { kind: "api-bible-fums" as const, token: "invented-view-token" };
   const provider: BibleProvider = {
@@ -664,6 +672,7 @@ it("exposes reporting only after a styled display loads, including cached displa
       stylesheets: [{ kind: "bible", href: "https://example.com/scripture.css" }],
     }; },
   };
+  const getPassage = vi.spyOn(provider, "getPassage");
   for (const tag of ["bible-sdk-passage", "bible-sk-passage", "si-passage"] as const) {
     const passage = document.createElement(tag);
     passage.bibleProvider = provider;
@@ -685,6 +694,7 @@ it("exposes reporting only after a styled display loads, including cached displa
     expect(passage.shadowRoot!.querySelector('[part="attribution"]')?.textContent).toBe("Owner");
     expect(observed).toHaveLength(1);
   }
+  expect(getPassage).toHaveBeenCalledTimes(1);
 });
 
 it.each(["bible-sdk-passage", "si-passage", "bible-sk-passage"] as const)("%s loads AO Lab/BSB without a key and emits provider-neutral metadata", async (tag) => {

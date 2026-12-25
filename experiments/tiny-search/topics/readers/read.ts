@@ -68,6 +68,11 @@ export function scan(raw: Uint8Array, query: string, fragment: boolean) {
   let total = 0
   let found = false
   const parts = query.split('.')
+  if (query) {
+    check(parts.length === (rich ? 2 : 3) && /^[A-Z0-9]{3}$/.test(parts[0]))
+    for (const part of parts.slice(1)) check(/^[1-9][0-9]{0,3}$/.test(part))
+  }
+  const verse = Number(parts[2])
   while (seen.size < books) {
     const book = next()
     const [tag, code, name, count] = book
@@ -99,8 +104,7 @@ export function scan(raw: Uint8Array, query: string, fragment: boolean) {
         label(value)
         check(first <= end && (chapter > previous || (chapter === previous && first > last)))
         last = end
-        const v = Number(parts[2])
-        if (!query || (query === `${id}.${v}` && Number.isInteger(v) && first <= v && v <= end)) {
+        if (!query || (query === `${id}.${verse}` && first <= verse && verse <= end)) {
           output.push([`${id}.${first}`, end, value])
           found = true
         }

@@ -1,6 +1,7 @@
 import { afterEach, expect, vi } from "vitest";
 import { it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
+import { RequestInit as FetchInit } from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
 import { stubAOLab } from "../test/ao-lab-fetch";
 import { createScriptureClient } from "../data.js";
@@ -426,6 +427,20 @@ it("aborts the upstream request when interrupted or past the request deadline, w
   expect((await client.getPassage({ passageId: "JHN.3.1" })).text).toBe("First.\nSecond line.");
 });
 
+it.effect("blocks mirror redirects even when the host follows them, without changing hosted requests", () => Effect.gen(function*() {
+  const { transport, provider } = setup();
+  const mirror = createBibleApiProvider({ baseUrl: "https://mirror.example" });
+  transport.mockImplementationOnce(async (_, init) => {
+    if (init?.redirect === "error") throw new TypeError("Redirect blocked");
+    return Response.json(chapter());
+  });
+  const read = (source: typeof provider) => source.effects.getPassageDisplay("web", "JHN.3.1").pipe(Effect.provideService(FetchInit, { redirect: "follow" }));
+  expect(yield* Effect.flip(read(mirror))).toMatchObject({ code: "network" });
+  expect(transport).toHaveBeenCalledTimes(1);
+  yield* read(provider);
+  expect(transport.mock.lastCall![1]?.redirect).toBe("follow");
+}));
+
 it("preserves self-hosted base paths, tolerates catalogs without urls and isolates provider instances", async () => {
   const { transport, client } = setup();
   const provider = createBibleApiProvider({ baseUrl: "https://example.com/mount/" });
@@ -442,6 +457,7 @@ it("preserves self-hosted base paths, tolerates catalogs without urls and isolat
   expect(Object.keys(init!.headers!)).toEqual([]);
   expect(await hosted.listVersions()).toHaveLength(3);
   expect(String(transport.mock.lastCall![0])).toBe("https://example.com/mount/data");
+  expect(transport.mock.lastCall![1]?.redirect).toBe("error");
   transport.mockResolvedValue(Response.json({ ...chapter(), verses: [{ ...chapter().verses[0], text: "A separate source." }] }));
   expect((await client.getPassage({ passageId: "JHN.3.1" })).text).toBe("A separate source.");
   expect((await hosted.getPassage({ passageId: "JHN.3.1" })).text).toBe("First.\nSecond line.");
