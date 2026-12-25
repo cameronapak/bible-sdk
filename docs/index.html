@@ -355,7 +355,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <p><strong>A verse request can return a whole chapter.</strong> If the recording includes start and end times for the verse, your player can play just that part of the recording (a clip). Otherwise, label the player with the chapter or section that <code>scope</code> identifies.</p>
         <p>This custom example compares John 3:16 in two translations using AO Lab’s <a href="https://berean.bible/terms.htm">public-domain BSB recordings</a>. It assumes access to the whole recording without expiry or withdrawal. For other sources, use the built-in player or <a href="/docs/audio-player/#audio-permissions">enforce access changes</a> yourself.</p>
         <ol class="stack">
-          <li>Save the example as <code>index.html</code> beside <code>dist/bible-sdk.js</code> from a Bible SDK build that includes the audio player. Open the HTML file in a browser.</li>
+          <li>Save the example as <code>index.html</code> and open it in a browser. It loads Bible SDK from jsDelivr.</li>
           <li>Under <strong>Narrator</strong>, choose <code>david</code> if available or another reader for the Accessible Ancients Bible (<code>AAB</code>).</li>
           <li>Select <strong>Play</strong>. <code>Clip JHN.3.16</code> uses verse timings within the recording. <code>Chapter JHN.3</code> plays the whole chapter.</li>
           <li>Change <code>bible-version-id</code> to <code>BSB</code> in the file. Save it, reload the page and compare the label for the same narrator if available.</li>
@@ -466,7 +466,7 @@ voices.onchange = async () => {
   }
 };
 &lt;/script>
-&lt;script src="./bible-sdk.js">&lt;/script>
+&lt;script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script>
 &lt;/html></textarea>
         </sensible-code>
         <p>To try a different chapter or range, set <code>passage-id</code> to <code>ROM.8</code> or <code>JHN.3.16-18</code>. A busy browser can delay <code>timeupdate</code> and play past the end of the verse. Use this example only with permission to stream the entire recording.</p>
@@ -1755,9 +1755,10 @@ scripture-card {
 
       <section class="stack" id="passage">
         <h2>Passage</h2>
-        <p>Set <code>passage-id</code> to show a verse, range or chapter with its translation credit. Load <code>bible-sdk.js</code> or call <code>defineScripturePassage()</code> once first.</p>
+        <p>Set <code>passage-id</code> to show a verse, range or chapter with its translation credit. Keep one copy of the script per page. With a bundler, call <code>defineScripturePassage()</code> instead.</p>
         <sensible-code language="html" data-wrap="true">
-          <textarea readonly><bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
+          <textarea readonly><bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
         <p>The element shows John 3:16 in the Berean Standard Bible with the Free Use Bible API credit below it. When the text renders, it fires <code>scripture-load</code> with this <code>detail</code>:</p>
         <sensible-code language="json" data-wrap="true">
@@ -1827,7 +1828,8 @@ scripture-card {
         <div id="layout-code"><sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-passage
   passage-id="JHN.3.16"
   reference="heading"
-></bible-sdk-passage></textarea></sensible-code></div>
+></bible-sdk-passage>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea></sensible-code></div>
         <details>
           <summary>Attributes, styling, and events</summary>
           <div class="stack">
@@ -1925,17 +1927,20 @@ scripture-card {
         <p>To change the narrator or playback speed with a keyboard, press <kbd>Tab</kbd> to focus the headphones or speed menu. Press <kbd>Space</kbd> or <kbd>Enter</kbd> to open it. Use the arrow keys to choose an option, then press <kbd>Enter</kbd> to confirm or <kbd>Esc</kbd> to cancel.</p>
         <h2>Add a player to your page</h2>
         <p>Load <code>bible-sdk.js</code> once to register both elements. If you use a bundler instead, import and call <code>defineScripturePassage()</code> from <code>@faith-tools/bible-sdk</code>. For audio alone, call <code>defineScriptureAudio()</code> instead.</p>
-        <p>Choose one of the following examples. They use AO Lab’s Free Use Bible API without an API key. The player waits for the reader to start playback.</p>
+        <p>Paste the whole block or keep just the player you want and the script. The examples use AO Lab’s Free Use Bible API without an API key. The player waits for the reader to start playback.</p>
         <sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-audio passage-id="JHN.3" skip-buttons narrator-picker></bible-sdk-audio>
 
 <p>Listen to <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="AAB" layout="inline"></bible-sdk-audio>.</p>
 
-<bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage></textarea></sensible-code>
+<bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" reference="citation" audio recording-id="david" show-narrator></bible-sdk-passage>
+
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea></sensible-code>
         <p>AO Lab pairs both the Berean Standard Bible (BSB) and the Accessible Ancients Bible (AAB) with the same <a href="https://berean.bible/terms.htm">public-domain BSB recordings</a> for John 3. Before you change recordings, <a href="#audio-credits">check the recording terms</a>.</p>
         <h2 id="audio-fallback">Why a verse can play the whole chapter</h2>
         <p>The player needs verse timings to play a single verse. For John 3:16, AO Lab provides timings for AAB but not for BSB. The BSB player below shows <strong>John 3</strong> and <strong>Whole chapter</strong> before playback. The line below the title identifies the verse you requested.</p>
         <bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio>
-        <sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio></textarea></sensible-code>
+        <sensible-code language="html" data-wrap="true"><textarea readonly><bible-sdk-audio passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-audio>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea></sensible-code>
         <h2 id="audio-customizer">Customize the player</h2>
         <p>Choose a starting style, then adjust the colors, layout, and controls. Select <strong>Loading</strong> or <strong>Error</strong> to preview a delay or a failed request. Copy the HTML and CSS below the preview. The code always uses live audio.</p>
         <div class="demo stack">
@@ -2089,7 +2094,8 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
         <h2>Share a passage</h2>
         <p>Add a Share button for a passage. Readers can copy the reference or a route.bible link, download a QR code or use the system share sheet where available.</p>
         <sensible-code language="html" data-wrap="true">
-          <textarea readonly><bible-sdk-share passage-id="JHN.3.16"></bible-sdk-share></textarea>
+          <textarea readonly><bible-sdk-share passage-id="JHN.3.16"></bible-sdk-share>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
         <p>For John 3:16 the link is <code>https://route.bible/jhn.3.16</code>. The SDK builds links and QR codes locally. No Bible provider or API key is required. The browser script registers the element. With a bundler, call <code>defineShare()</code> from <code>@faith-tools/bible-sdk</code>.</p>
         <h2 id="share-input">Share what the reader picks</h2>
@@ -2103,7 +2109,8 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
         </div>
         <sensible-code language="html" data-wrap="true">
           <textarea readonly><bible-sdk-passage-input id="pick" value="ROM.8.28-30"></bible-sdk-passage-input>
-<bible-sdk-share passage-input-id="pick"></bible-sdk-share></textarea>
+<bible-sdk-share passage-input-id="pick"></bible-sdk-share>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
         <p>Opening <a href="https://route.bible/rom.8.28-30" rel="noreferrer" target="_blank">route.bible/rom.8.28-30</a> sends the passage to route.bible. The link leaves the translation up to the reader and includes no Scripture text or credentials.</p>
         <div class="table-scroll">
@@ -2128,13 +2135,14 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
   <label for="passage">Passage</label>
   <bible-sdk-passage-input id="passage" name="passage"></bible-sdk-passage-input>
   <button type="submit">Submit passage</button>
-</form></textarea>
+</form>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
         <p>Type <code>Romans 8:28</code> and press Enter to select it without submitting. Select <strong>Submit passage</strong> to send <code>passage=ROM.8.28</code>. On selection, <code>input.value</code> becomes <code>"ROM.8.28"</code> and the element fires <code>change</code> with this <code>detail</code>:</p>
         <sensible-code language="json" data-wrap="true">
           <textarea readonly>{ "passageId": "ROM.8.28", "label": "Romans 8:28" }</textarea>
         </sensible-code>
-        <p>Clearing the field fires <code>change</code> with an empty <code>passageId</code>. Load <code>bible-sdk.js</code> or call <code>definePassageInput()</code> once first. To show the chosen passage, <a href="#reader">connect it to a passage</a>.</p>
+        <p>Clearing the field fires <code>change</code> with an empty <code>passageId</code>. With a bundler, call <code>definePassageInput()</code> instead of loading the script. To show the chosen passage, <a href="#reader">connect it to a passage</a>.</p>
         <h2 id="passage-input-try">Try the passage input</h2>
         <p>Type “Romans 8” to find a chapter or “Ps 119:” to browse verses.</p>
         <div class="demo stack">
@@ -2193,7 +2201,8 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
   <label for="translation">Translation</label>
   <bible-sdk-version-input id="translation" name="translation" value="BSB"></bible-sdk-version-input>
   <button type="submit">Submit translation</button>
-</form></textarea>
+</form>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
         <p>The field loads the Free Use Bible API catalog and starts on the Berean Standard Bible. Choose the World English Bible, then select <strong>Submit translation</strong> to send <code>translation=ENGWEBP</code>. Choosing the translation fires <code>change</code> with this <code>detail</code>:</p>
         <sensible-code language="json" data-wrap="true">
@@ -2203,7 +2212,7 @@ renderAttribution(document.getElementById("credits"), passage.attribution);</tex
   "bibleVersion": { "id": "ENGWEBP", "abbreviation": "WEB", "title": "World English Bible", "language": "en", "languageName": "English" }
 }</textarea>
         </sensible-code>
-        <p>Load <code>bible-sdk.js</code> or call <code>defineVersionInput()</code> once first. Pass <code>bibleVersionId</code> to a passage’s <code>bible-version-id</code> or to <a href="#data-sdk"><code>getPassage</code></a> with the same provider. <a href="#reader">See the reader example</a>.</p>
+        <p>With a bundler, call <code>defineVersionInput()</code> instead of loading the script. Pass <code>bibleVersionId</code> to a passage’s <code>bible-version-id</code> or to <a href="#data-sdk"><code>getPassage</code></a> with the same provider. <a href="#reader">See the reader example</a>.</p>
         <h2 id="version-input-try">Try the translation picker</h2>
         <p>Search by name or abbreviation, or filter by language.</p>
         <div class="demo stack">

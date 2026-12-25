@@ -6,6 +6,7 @@ import { ScriptureError } from "../src/data-types";
 import { aoLabProvider } from "../src/providers";
 import { defineScripturePassage } from "../src/scripture-passage";
 import { showCode } from "./code";
+import { browserScript } from "./examples";
 
 defineScripturePassage();
 const examples = document.getElementById("audio-examples")!;
@@ -138,7 +139,7 @@ function render() {
     host.setAttribute("theme", document.documentElement.classList.contains("dark") ? "dark" : "light");
     preview.replaceChildren(host);
   }
-  const snippet = [`<${tag} ${markup.join(" ")}></${tag}>`, "", "<style>", ...css, "</style>"];
+  const snippet = [`<${tag} ${markup.join(" ")}></${tag}>`, "", "<style>", ...css, "</style>", browserScript];
   const fontsource = form.querySelector<HTMLOptionElement>("#audio-font option:checked")!.dataset.fontsource;
   if (fontsource) {
     snippet.unshift(`<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/${fontsource}@5.3.1/index.css">`);

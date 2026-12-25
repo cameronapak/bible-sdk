@@ -1,4 +1,5 @@
 import { showCode } from "./code";
+import { browserScript } from "./examples";
 
 const liveExample = document.getElementById("live-example");
 const demo = liveExample.content.querySelector("#layout-demo");
@@ -42,6 +43,7 @@ const showPassageCode = () => {
       .map((name) => demo.getAttribute(name) ? `  ${name}="${demo.getAttribute(name)}"` : `  ${name}`),
     ...(demo.style.length ? [`  style="${demo.style.cssText}"`] : []),
     "></bible-sdk-passage>",
+    browserScript,
   ]);
 };
 const layouts = document.getElementById("layout-picker");

@@ -1,14 +1,15 @@
 export const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js";
+export const browserScript = `<script src="${cdn}"></script>`;
 
 export const john316 = ["For God so loved the world that He gave", " His one and only", " Son, that everyone who believes in Him shall not perish but have eternal life."];
 export const hope = ["ROM.15.13", "HEB.11.1", "ROM.12.12"];
 
 export function inputCode(alphabetical = false) {
-  return [`<bible-sdk-passage-input name="passage"${alphabetical ? ' book-order="alphabetical"' : ""}></bible-sdk-passage-input>`];
+  return [`<bible-sdk-passage-input name="passage"${alphabetical ? ' book-order="alphabetical"' : ""}></bible-sdk-passage-input>`, browserScript];
 }
 
 export function versionCode(id = "BSB") {
-  return [`<bible-sdk-version-input name="translation" value="${id}"></bible-sdk-version-input>`];
+  return [`<bible-sdk-version-input name="translation" value="${id}"></bible-sdk-version-input>`, browserScript];
 }
 
 export function passageCode(passageId: string, versionId: string, effect: boolean) {

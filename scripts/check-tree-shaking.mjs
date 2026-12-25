@@ -72,6 +72,13 @@ for (const loc of urls) {
   assert.ok(styles.some(css => /--sheet\s*:/.test(css)),
     `Missing shared site theme on ${url.pathname}. Import src/site.css after Sensible UI.`);
   pages.set(url.pathname, document);
+  for (const block of document.querySelectorAll('sensible-code[language="html"] pre code')) {
+    if (!block.textContent.includes("<bible-sdk-")) continue;
+    const example = JSDOM.fragment(block.textContent);
+    const scripts = example.querySelectorAll('script[src$="/bible-sdk.js"]');
+    assert.equal(scripts.length, 1, `Expected one Bible SDK script on ${url.pathname}`);
+    assert.match(scripts[0].getAttribute("src"), /^https:\/\/cdn\.jsdelivr\.net\/npm\/@faith-tools\/bible-sdk@\d+\.\d+\.\d+\/dist\/bible-sdk\.js$/);
+  }
   if (!url.pathname.startsWith("/docs/")) continue;
   assert.equal(document.querySelectorAll("main > section").length, 1);
   assert.equal(document.querySelector("#contents [aria-current=page]").href, url.href);
