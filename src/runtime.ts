@@ -72,6 +72,8 @@ export function providerBaseUrl(value: string) {
 }
 
 export type HttpGetOptions = {
+  /** Keep protected response fragments and transport errors out of traces and caches. */
+  sensitive?: boolean;
   /** A self-hosted collection must not redirect reads to a public service. */
   redirect?: RequestRedirect;
   /** Default true. false disables retries; a predicate narrows which retryable errors retry. */
@@ -89,7 +91,7 @@ export type HttpGetOptions = {
  * It adds no trace headers. Custom headers can trigger a browser CORS preflight.
  */
 // Plain fetch instead of HttpClient keeps Effect's HTTP client out of the script tag (about 11 KB gzip).
-export const httpGetJson = Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check, setHeaders, redirect }: HttpGetOptions = {}) {
+export const httpGetJson = Effect.fn("scripture.request")(function*(operation: string, url: string, { retry = true, check, setHeaders, redirect, sensitive }: HttpGetOptions = {}) {
   const context = yield* Effect.context<never>();
   const fetchImpl = Context.getOrUndefined(context, Fetch) ?? globalThis.fetch;
   const init = Context.getOrUndefined(context, RequestInit) ?? {};
@@ -101,7 +103,7 @@ export const httpGetJson = Effect.fn("scripture.request")(function*(operation: s
       try: async (signal): Promise<{ status: number; failure: ScriptureError } | { status: number; text: string }> => {
         const headers = new Headers(init.headers);
         setHeaders?.(headers);
-        const response = await fetchImpl(url, { ...init, redirect: redirect ?? init.redirect, method: "GET", headers, body: undefined, signal });
+        const response = await fetchImpl(url, { ...init, ...(sensitive && { cache: "no-store" }), redirect: redirect ?? init.redirect, method: "GET", headers, body: undefined, signal });
         const responseHeaders: Record<string, string> = {};
         response.headers.forEach((value, key) => { responseHeaders[key] = value; });
         const failure = check?.({ status: response.status, headers: responseHeaders }) ?? (response.status >= 200 && response.status < 300 ? undefined : requestError({ status: response.status }));
@@ -112,13 +114,13 @@ export const httpGetJson = Effect.fn("scripture.request")(function*(operation: s
         return { status: response.status, text: await response.text() };
       },
       // Failures while sending or reading the body are network errors, even after a 200.
-      catch: (cause) => new ScriptureError({ code: "network", message: "Bible provider request failed (network).", cause }),
+      catch: (cause) => new ScriptureError({ code: "network", message: "Bible provider request failed (network).", cause: sensitive ? undefined : cause }),
     });
     yield* Effect.annotateCurrentSpan({ "http.response.status_code": result.status, ...(result.status >= 400 ? { "error.type": String(result.status) } : {}) });
     if ("failure" in result) return yield* Effect.fail(result.failure);
     // 204 No Content has no body; callers decide whether that is valid. Other empty or malformed bodies are invalid data, never cached or retried.
     if (result.status === 204) return undefined as unknown;
-    return yield* Effect.try({ try: (): unknown => JSON.parse(result.text), catch: (cause) => new ScriptureError({ code: "invalid_response", message: "Bible provider returned invalid data.", cause }) });
+    return yield* Effect.try({ try: (): unknown => JSON.parse(result.text), catch: (cause) => new ScriptureError({ code: "invalid_response", message: "Bible provider returned invalid data.", cause: sensitive ? undefined : cause }) });
   }).pipe(Effect.withSpan("http.client GET", { kind: "client", attributes: { "http.request.method": "GET", "url.full": traceUrl } }));
   return yield* withPolicy(operation, attempt, retry);
 });

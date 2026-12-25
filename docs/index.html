@@ -196,6 +196,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
               <tr><td>bible-api.com</td><td>No</td><td>No</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Plain text</td></tr>
               <tr><td>YouVersion</td><td>MP3 or HLS</td><td>Yes</td><td>Current year</td><td>All kinds</td><td>SDK-assembled</td><td>Native HTML</td></tr>
               <tr><td>API.Bible</td><td>Server only</td><td>Yes</td><td>No</td><td>Passages if configured</td><td>Native (200 verses max)</td><td>Native HTML on your server</td></tr>
+              <tr><td><a href="#esv">Crossway ESV</a></td><td>No</td><td>No</td><td>No</td><td>Passages</td><td>Native (500 verses or half a book)</td><td>Native HTML on your server</td></tr>
             </tbody>
           </table>
         </div>
@@ -207,7 +208,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
           <li><a href="#audio"><code>audio</code> supports recording discovery</a> on AO Lab, YouVersion and API.Bible (direct or with an audio-capable client). It doesn’t guarantee a recording for this chapter.</li>
         </ul>
         <p>Display source describes how the SDK renders a passage. <a href="#api-bible-components">API.Bible display</a> requires <code>copyrightUrl</code>. YouVersion needs a public app key and, for server-side HTML display, <code>jsdom</code>.</p>
-        <p>All five adapters read verses, whole chapters and ranges within or across chapters of one book. <code>listVersions()</code>, <code>listBooks({ versionId })</code> and <code>listChapters({ versionId, bookId })</code> can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.</p>
+        <p>All adapters read verses, whole chapters and ranges within or across chapters of one book, subject to provider limits. <code>listVersions()</code>, <code>listBooks({ versionId })</code> and <code>listChapters({ versionId, bookId })</code> can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.</p>
       </section>
 
       <section class="stack" id="audio">
@@ -481,7 +482,7 @@ voices.onchange = async () => {
 
       <section class="stack" id="search">
         <h2>Search Scripture</h2>
-        <p>Call <code>client.search</code> with a query to get matching references. Remote search needs YouVersion with a public app key or <a href="#api-bible">API.Bible on your server</a>. For AO Lab’s BSB, opt into <a href="#offline-search">offline search</a>.</p>
+        <p>Call <code>client.search</code> with a query to get matching references. Use YouVersion with a public app key, or run <a href="#api-bible">API.Bible</a> or <a href="#esv">Crossway ESV</a> on your server. For AO Lab’s BSB, opt into <a href="#offline-search">offline search</a>.</p>
         <sensible-code language="js" data-wrap="true">
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";
@@ -524,6 +525,7 @@ console.log(page.feedback); // Optional, for example { resolvedIntent: "topical"
               <select id="search-provider">
                 <option>YouVersion</option>
                 <option>API.Bible</option>
+                <option>ESV</option>
                 <option value="AO Lab">Free Use Bible API</option>
                 <option>fetch.bible</option>
                 <option>bible-api.com</option>
@@ -545,7 +547,10 @@ console.log(page.feedback); // Optional, for example { resolvedIntent: "topical"
             <button type="button" value="peace">Peace</button>
             <button type="button" value="love">Love</button>
           </div>
-          <p id="search-server" hidden>API.Bible searches passages on your server. Keep its private key there. <a href="#api-bible">See server setup</a>.</p>
+          <p id="search-server" hidden>
+            <span data-provider="API.Bible">API.Bible searches passages on your server. Keep its private key there. <a href="#api-bible">See server setup</a>.</span>
+            <span data-provider="ESV">Example references only. Use your own private Crossway key on the server. Keep queries, cursors and responses out of logs and AI. <a href="#esv">ESV terms and setup</a></span>
+          </p>
           <fieldset id="search-settings" class="demo-controls stack" disabled hidden>
             <div>
               <label for="search-key">YouVersion public app key</label>
@@ -588,6 +593,7 @@ console.log(page.feedback); // Optional, for example { resolvedIntent: "topical"
           <div class="stack">
             <p>Read <code>page.items</code> for a single result type. Pass <code>page.nextCursor</code> to fetch more when present. TypeScript preserves the item type across pages. Results that span chapters have a <code>sourceId</code> and any available reference, but no passage ID.</p>
             <p>YouVersion pages passages, images and videos. Choose <strong>All kinds</strong> for a grouped preview that also includes topics. API.Bible pages keyword matches and returns recognized references in one response.</p>
+            <p>Crossway ESV returns references for keywords and double-quoted phrases. Each page counts against the same quota as passage requests. The SDK requests 25 results by default, up to 100, and discards verse excerpts. Cursors contain the query.</p>
             <p>Check <code>client.capabilities.search</code> first. By default, Free Use Bible API, fetch.bible and bible-api.com return <code>unsupported</code> without a request. For AO Lab’s Berean Standard Bible, you can opt into <a href="https://github.com/cameronapak/bible-sdk#search-the-selected-provider">experimental local search</a> with your own index.</p>
           </div>
         </details>
@@ -1116,6 +1122,34 @@ if (root) scriptureInline({ root, provider });</textarea>
             <p>No native daily calendar is supplied: <code>capabilities.verseOfTheDay</code> is <code>false</code>. Random is not daily. Explicitly set <code>calendarSource: "ao-lab"</code> to reuse the Free Use Bible API's reference calendar while fetching Scripture from this provider; missing content still fails rather than substitute a translation.</p>
           </div>
         </details>
+        <details id="esv">
+          <summary>Crossway ESV · Server only (ESV)</summary>
+          <div class="stack">
+            <h3>Before you use the ESV</h3>
+            <p>Bible SDK distributes code, not ESV access. <a href="https://api.esv.org/account/create-application/">Register your own application</a> and check all <a href="https://api.esv.org/">eligibility and API terms</a>. Standard use is non-commercial only. Ads and sponsorships count as commercial. <a href="https://www.crossway.org/permissions/digital/">Get a formal license</a> for commercial use. Never share, publish, log or bundle a key.</p>
+            <ul>
+              <li><strong>Do</strong> use invented text in tests and examples. AI can help write code using synthetic data. Only a human outside AI sessions should run live checks. Report pass/fail or structural facts only.</li>
+              <li><strong>Do not</strong> let AI access ESV text for any purpose, including debugging, prompts, training, summaries, interpretation or answers. Keep responses out of fixtures, snapshots, logs and traces. No text-to-speech or <a href="https://www.crossway.org/permissions/">synthetic audio</a>.</li>
+            </ul>
+            <p>Use one provider per application process. This Node example returns <a href="https://api.esv.org/docs/passage-html/">Crossway’s HTML</a> with headings, verse numbers and linked credit. The SDK sanitizes the markup and omits footnotes, cross-references, audio links and external styles. Add the <a href="https://api.esv.org/">standard notice to your copyright page</a> before serving it.</p>
+            <sensible-code language="js" data-wrap="true">
+              <textarea readonly>import { createEsvProvider } from "@faith-tools/bible-sdk/providers/esv";
+
+const provider = createEsvProvider({ apiKey: process.env.ESV_API_KEY });
+
+export async function GET() {
+  const passage = await provider.getPassage("ESV", "JHN.3.16");
+  return new Response(`${passage.html}&lt;footer&gt;${passage.attributionHtml}&lt;/footer&gt;`, {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}</textarea>
+            </sensible-code>
+            <p><strong>Keep the credit.</strong> Preserve every supplied notice, mark each quotation ESV and link to <a href="https://www.esv.org/">www.esv.org</a> on every page using it. Never change the words. Mark omissions with an ellipsis (…) without changing meaning. Check separate redistribution terms before sharing.</p>
+            <p><strong>Count across your app.</strong> The SDK limits each request to 500 verses or half a book, whichever is less, even for short books. Apply the same limits across each page and across all local storage. The SDK does not cache passages or retry. Clear any host caches regularly. Each provider limits requests to 60 per minute, 1,000 per hour and 5,000 per day. Coordinate the same limits across processes sharing a key.</p>
+            <p>For data, pass the provider to <code>createScriptureClient({ provider })</code> on the server. Use <code>getUsage({ versionId: "ESV" })</code> without retrieving text. Keep <code>attribution</code> and its links with plain text. Book and chapter lists use local reference data. If numbering differs or credit is missing, the SDK rejects the passage.</p>
+            <p><a href="/docs/search/?provider=ESV#search-try">Search by keyword or quoted phrase</a> on your server. Crossway receives the query. The SDK discards excerpts and returns verse references. Keep queries and cursors private. Fetch only the passage a reader selects, with its credit. Never build an offline index from results.</p>
+          </div>
+        </details>
         <details id="api-bible">
           <summary id="api-bible-server-title">API.Bible · Server only, choose a licensed edition</summary>
           <div class="stack">
@@ -1452,7 +1486,7 @@ for (const url of daily.passage.attribution.urls) console.log(url);</textarea>
         <p>Pass <code>getPassage</code> an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>). The returned <a href="#passage-data">passage fields</a> are listed below.</p>
         <p>For audio Bibles, see the <a href="#audio-data">recording and playback fields</a> or <a href="#audio">play a chapter</a>.</p>
         <p>Before requesting a passage, call <a href="#permissions"><code>client.getUsage({ versionId })</code></a> for edition guidance. Omit the ID to check the provider’s default. <code>usage.cache.refreshWithinDays</code> describes a contractual refresh interval when known. If <code>followResponseHeaders</code> is true, check each response. Missing limits do not mean unlimited storage.</p>
-        <p>All five built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
+        <p>All built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
         <p>Free Use Bible API and bible-api.com load each uncached chapter (<code>source.urls</code> lists them in order; <code>source.url</code> points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching <code>verseCount</code> for cross-chapter requests.</p>
         <p>Valid empty verses stay empty. Missing chapters, missing endpoints, conflicting credits or detected truncation fail the entire request. The SDK rejects spans over 150 chapters with <code>unsupported</code> before loading data. The passage input still accepts only single-chapter references.</p>
         <p>The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns <code>rate_limit</code> before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.</p>
