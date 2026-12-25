@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a fresh orb: the pinned pnpm and the locked dependencies.
+# Prepare the SDK and the native search experiments in a fresh orb.
 # The docs page runs as a declared service (.amp/services.yaml), not here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,3 +16,34 @@ pnpm --version
 
 step "Dependencies"
 time pnpm install --frozen-lockfile
+
+step "Native search dependencies"
+packages=(clang-19 lld-19 g++ jq libssl-dev libzip-dev rapidjson-dev zlib1g-dev time)
+if [[ $(dpkg-query -W -f='${Status}\n' "${packages[@]}" 2>/dev/null | grep -cx 'install ok installed') != "${#packages[@]}" ]]; then
+  time sudo apt-get update -qq
+  time sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+fi
+for tool in clang wasm-ld; do
+  sudo ln -sfn "/usr/bin/$tool-19" "/usr/local/bin/$tool"
+done
+
+version=0.0.19
+step "Blood $version"
+arch=$(uname -m)
+case "$arch" in
+  x86_64) sha=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8 ;;
+  aarch64) arch=arm64; sha=248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90 ;;
+  *) echo "Unsupported Blood architecture: $arch" >&2; exit 1 ;;
+esac
+prefix="/opt/blood-$version"
+if [[ ! -x "$prefix/blood" ]]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  time curl --compressed -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-linux-$arch.tar.gz" -o "$tmp/blood.tar.gz"
+  echo "$sha  $tmp/blood.tar.gz" | sha256sum -c -
+  mkdir "$tmp/release"
+  tar xzf "$tmp/blood.tar.gz" -C "$tmp/release"
+  sudo mv "$tmp/release" "$prefix"
+fi
+sudo ln -sfn "$prefix/blood" /usr/local/bin/blood
+blood --version
