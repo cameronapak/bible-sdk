@@ -33,7 +33,7 @@ for (const chunk of [...chunks, ...data.output, ...scan.output]) {
 // Search must be reachable from both sites without loading a provider at startup.
 const site = await build({ mode: "site", build: { write: false } });
 const scripts = site.output.filter((file) => file.type === "chunk");
-for (const page of ["docs/index.html", "playground/index.html", "docs/passage.js", "docs/input.js", "docs/version.js", "docs/references.js"]) {
+for (const page of ["docs/index.html", "playground/index.html", "docs/passage.js", "docs/input.js", "docs/version.js", "docs/references.js", "docs/audio.ts"]) {
   const pageEntry = scripts.find((file) => file.facadeModuleId?.endsWith(`/${page}`));
   assert.ok(pageEntry, `Missing ${page} entry`);
   const startup = new Set([pageEntry.fileName]);
@@ -42,6 +42,11 @@ for (const page of ["docs/index.html", "playground/index.html", "docs/passage.js
     for (const dependency of chunk.imports) startup.add(dependency);
   }
   const initial = scripts.filter(file => startup.has(file.fileName));
+  if (page === "docs/audio.ts") {
+    assert.ok(initial.some(file => file.moduleIds.some(id => id.endsWith("/src/scripture-passage.ts"))),
+      "The audio player demo must retain passage and audio registration");
+    continue;
+  }
   assert.deepEqual(initial.flatMap(file => file.moduleIds).filter(id => /\/(docs\/search|src\/(providers|data|runtime|version-input|passage-input|scripture-passage|card))\.ts$/.test(id)), []);
   if (!page.endsWith(".html")) continue;
   const lazy = initial.flatMap(file => file.dynamicImports);
