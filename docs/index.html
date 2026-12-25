@@ -186,6 +186,7 @@ console.log(verseOfTheDay); // true
 console.log(client.capabilities.crossChapter); // true
 console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         </sensible-code>
+        <h2>Compare provider features</h2>
         <div class="table-scroll">
           <table>
             <thead><tr><th scope="col">Provider</th><th scope="col">Audio</th><th scope="col">Notes</th><th scope="col">Native calendar</th><th scope="col">Search</th><th scope="col">Cross-chapter ranges</th><th scope="col">Display source</th></tr></thead>
@@ -1029,6 +1030,7 @@ console.log(passage.text);
 console.log(passage.attribution.text);
 // "World English Bible. Public Domain · Source: Bible API"</textarea>
         </sensible-code>
+        <h2>Check the new translation and credit</h2>
         <p>The passage has the same fields as one from the Free Use Bible API. The text, credit and <code>instructions</code> now come from the new provider. bible-api.com returns one line per verse and adds instructions such as <code>plain-text-limits</code> and <code>bible-api-hosted-limits</code>. Read them before you display the text.</p>
         <p>Call <code>scripture.listVersions()</code> to find other IDs. Confirm the edition and <a href="#permissions">its permissions</a> before requesting the text.</p>
       </section>
@@ -1346,6 +1348,7 @@ console.log(usage.commercial);
       <section class="stack" id="reader-privacy">
         <h2>Protect reader privacy</h2>
         <p>Bible SDK collects no analytics of its own. Direct browser requests reveal the reader’s IP address and what they requested to the host.</p>
+        <h2>What providers receive</h2>
         <ul class="stack">
           <li>By default, <a href="#ao-lab">Free Use Bible API</a> receives chapter requests and <a href="#fetch-bible">fetch.bible</a> serves whole books. Check your chosen host’s logging policy.</li>
           <li>Hosted <a href="#bible-api">bible-api.com</a> logs IP addresses and URLs for 30 days. Self-hosting puts you in charge of your own logs.</li>
@@ -2405,6 +2408,7 @@ console.log(result); // [{ passageId: "JHN.1", number: 1 }]</textarea>
       <section class="stack" id="interleaf">
         <h2>Interleaf</h2>
         <p><a href="https://interleaf.bible/">Interleaf</a> lets you write Bible study notes, highlights and cross-references in plain text. Its embed shows them alongside Scripture in the reader’s chosen translation.</p>
+        <h2>How Interleaf uses Bible SDK</h2>
         <p>Interleaf uses Bible SDK to load passages with attribution and show previews when readers open a cross-reference. Readers can check a related verse without leaving the study.</p>
         <p><a href="https://interleaf.bible/docs/automate/embed">Read Interleaf’s embed guide ↗</a></p>
       </section>

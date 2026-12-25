@@ -139,8 +139,7 @@ async function render(name: string, view: (h: Html.H<never>) => View.Content<nev
 }
 
 function pageOutline(section: HTMLElement) {
-  const headings = section.querySelectorAll<HTMLElement>(":scope > :is(h2,h3), :scope > div > h2");
-  if (headings.length < 3) return;
+  const headings = section.querySelectorAll<HTMLElement>(":scope > :is(h2,h3,details), :scope > div > h2");
 
   const document = section.ownerDocument;
   const nav = document.createElement("nav");
@@ -151,7 +150,8 @@ function pageOutline(section: HTMLElement) {
   nav.append(label);
   for (const heading of [section, ...headings]) {
     const link = document.createElement("a");
-    link.textContent = heading === section ? "Overview" : heading.textContent.trim();
+    const title = heading.querySelector(":scope > summary") ?? heading;
+    link.textContent = heading === section ? "Overview" : title.textContent.trim();
     if (!heading.id) {
       const slug = link.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
       let id = slug;
@@ -308,7 +308,7 @@ const client = createScriptureClient({ provider });`, "edition", `kind: delivery
     }
     pager.before(section);
     const outline = pageOutline(section);
-    if (outline) document.getElementById("content")!.before(outline);
+    document.getElementById("content")!.before(outline);
     // Old bookmarks use /docs/#section. Redirect in the head, before the first
     // page can paint, and keep query strings and nested disclosure targets.
     const redirect = path === "/docs/" ? `<script>
@@ -326,7 +326,7 @@ const client = createScriptureClient({ provider });`, "edition", `kind: delivery
       addEventListener("hashchange", followBookmark);
     </script>` : "";
     result.set(path, socialPreview(dom.serialize().replace("<!--legacy-bookmarks-->", () => redirect)));
-    outline?.remove();
+    outline.remove();
     section.remove();
     link.removeAttribute("aria-current");
   }

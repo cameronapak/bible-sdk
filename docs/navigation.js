@@ -30,13 +30,18 @@ const outline = document.querySelector(".page-outline");
 if (outline) {
   const links = [...outline.querySelectorAll("a")];
   const headings = links.map(link => document.getElementById(link.hash.slice(1)));
+  // A reader can collapse a section and follow its link again without a hash change.
+  outline.addEventListener("click", event => {
+    if (event.target.closest("a")?.hash === location.hash) showTarget();
+  });
   let current;
   const markSection = () => {
     if (!outline.offsetWidth) return;
-    // The final heading may never reach the top of a tall viewport.
+    // Several headings can share the last screen, or the whole page may fit.
     const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
     const index = headings.findLastIndex(heading => heading.getBoundingClientRect().top <= 80);
-    const link = atEnd ? links.at(-1) : links[Math.max(0, index)];
+    const selected = atEnd && links.find((link, i) => link.hash === location.hash && headings[i].getBoundingClientRect().top >= 0);
+    const link = selected || (atEnd && window.scrollY > 0 ? links.at(-1) : links[Math.max(0, index)]);
     if (link === current) return;
     current?.removeAttribute("aria-current");
     current = link;
@@ -47,6 +52,7 @@ if (outline) {
   };
   window.addEventListener("scroll", markSection);
   window.addEventListener("resize", markSection);
+  window.addEventListener("hashchange", markSection);
   new ResizeObserver(markSection).observe(page);
 }
 const showTarget = () => {

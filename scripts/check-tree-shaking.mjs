@@ -75,6 +75,11 @@ for (const loc of urls) {
   if (!url.pathname.startsWith("/docs/")) continue;
   assert.equal(document.querySelectorAll("main > section").length, 1);
   assert.equal(document.querySelector("#contents [aria-current=page]").href, url.href);
+  const outline = document.querySelectorAll('nav[aria-label="On this page"] a');
+  assert.ok(outline.length > 1, `Missing section links on ${url.pathname}`);
+  for (const link of outline) {
+    assert.ok(document.querySelector("main").contains(document.getElementById(link.hash.slice(1))), `Broken outline link ${link.href}`);
+  }
   const subheading = document.querySelector("main > section > :is(h2,h3)");
   if (subheading) assert.equal(subheading.tagName, "H2", `Skipped heading level on ${url.pathname}`);
 }
