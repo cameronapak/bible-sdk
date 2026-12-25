@@ -2396,8 +2396,10 @@ console.log(result); // [{ passageId: "JHN.1", number: 1 }]</textarea>
         <h2 id="effect-policy">Configure requests and tracing</h2>
         <p>Use <code>RequestPolicy</code> to set timeouts and retries for eligible requests. Wrap the reading in <code>Effect.withSpan</code> to connect SDK operations to your application’s tracer. See the <a href="#advanced-effect">request policy, tracing and custom provider example</a>.</p>
 
-        <h2 id="effect-ui">Use Effect UI (experimental)</h2>
-        <p>If you build views with Effect UI, <code>/ui/effect</code> exports <code>Passage</code> and <code>PassageInput</code> bindings for the existing web components. <a href="https://github.com/cameronapak/bible-sdk#effect-ui-experimental">Try the Effect UI example</a>. The data clients and standalone web components don’t require Effect UI.</p>
+        <h2 id="effect-ui">Use web components in Effect UI</h2>
+        <p>Bible SDK uses Effect UI internally to manage state and render views. For example, Effect UI updates the <a href="#audio-player">audio player’s controls</a>, while the custom element starts playback when the reader presses Play. You can <a href="#getting-started">use the components in HTML</a> or JavaScript without importing Effect.</p>
+        <p>If your app already uses Effect UI, import the experimental <code>PassageInput</code>, <code>Passage</code> and <code>Audio</code> bindings from <code>@faith-tools/bible-sdk/ui/effect</code>. They let you use the same elements in a typed view. Register them once before mounting: <code>definePassageInput()</code> registers the input, and <code>defineScripturePassage()</code> registers both the passage and the player.</p>
+        <p><a href="https://github.com/cameronapak/bible-sdk#effect-ui-experimental">Try the Effect UI reader example</a>. Selecting a passage updates the text and the player together without starting playback.</p>
       </section>
 
       <section class="stack" id="interleaf">
