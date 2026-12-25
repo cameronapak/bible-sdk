@@ -6,15 +6,16 @@ Checked against `origin/main` at `1b02ea7` on 2026-12-17; the bible-api.com note
 
 | Provider and evidence | HTTP coverage | Recommendation |
 | --- | --- | --- |
+| [Crossway ESV](esv/README.md) | [3 GETs](esv/openapi.json), independent text, HTML and search subset. Synthetic tests only. | Server only. Each app registers separately. Keep ESV text out of AI, logs and fixtures. |
 | [bible-api.com](bible-api/README.md) | [4 GETs](bible-api/openapi.json), independent. Live catalog, books, chapters, chapter text and two 404s matched. | Start here. No key or SDK to displace. The hosted limit is 15 requests per 30 seconds per IP. Use offline examples by default. |
 | [AO Lab](ao-lab/README.md) | [5 GETs](ao-lab/openapi.json), including reader timings, official subset with [MIT notice](ao-lab/LICENSE-AO-Lab.txt). All 10 sampled responses failed strict validation because of extra fields. | Keep the upstream snapshot unchanged for comparison. Tolerate extra fields in the adapter and keep the SDK's local daily verse selection. |
 | [fetch.bible](fetch-bible/README.md) | [4 static GETs](fetch-bible/openapi.json), independent. Three documented paths plus `extra.json` confirmed in the official client and on the CDN. All 16 samples matched. | Replaced: the adapter calls the files directly and ports the client's usage filtering, manifest repair, and passage extraction. A missing file returns HTML with status 200, which the adapter reports as `unavailable`. |
 | [API.Bible](api-bible/README.md) | [9 GETs](api-bible/openapi.json), including audio discovery and chapter acquisition. Independent description. No redistribution grant found for the official spec. | Direct Effect transport from a server-only `apiKey`, or each application's own official client. Keep the private key and audio acquisition URLs on the server. Hosts report actual web views through FUMS, including cache hits. |
 | [YouVersion](youversion/README.md) | [14 JSON routes and a font stylesheet](youversion/openapi.json), including audio discovery and chapter playback. Independent MIT-0 description. Examples, mocks, unauthenticated 401 and live search. No reusable official spec found. | Direct. Reports `X-YVP-Sdk: BibleSDK=<version>` and the installation ID on Cam's confirmation; ports YouVersion's Apache-2.0 HTML transform. Retain the source credit. Check browser policy for the public app key and disclose installation ID storage and transmission. |
 
-## Native search across the five providers
+## Native search across providers
 
-On 2026-12-20, only YouVersion and API.Bible accepted remote Scripture search queries. The contracts above describe the routes the SDK calls. Lookups by known ID stay separate from keyword search on every provider.
+YouVersion, API.Bible and Crossway ESV accept remote Scripture search queries. The contracts above describe the routes the SDK calls. Lookups by known ID stay separate from keyword search on every provider.
 
 - [AO Lab's full OpenAPI](https://bible.helloao.org/openapi.json) lists 31 paths, including chapter word files and datasets by ID, with no query endpoint. HelloAO is the same adapter.
 - [fetch.bible's client](https://www.npmjs.com/package/@gracious.tech/fetch-client/v/2.6.0) downloads `search/{id}/{format}.json` in `fetch_search`. `SearchWords.search` scans the testament locally for Strong's codes or original words. It is not a remote search API.

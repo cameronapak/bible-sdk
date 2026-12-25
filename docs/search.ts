@@ -69,6 +69,13 @@ function samplePage(): SearchResult {
   };
   const base = { query, nextCursor: null, provider: "youversion" };
   const versionId = input("version").defaultValue;
+  if (provider.value === "ESV") {
+    const items = example.ids.map(id => {
+      const passageId = id.split("-")[0];
+      return { sourceId: passageId, passageId, reference: reference(passageId) };
+    });
+    return { ...base, provider: "esv", kind: "passages", versionId: "ESV", items, total: items.length };
+  }
   switch (kind.value) {
     case "all": return { ...base, kind: "all", versionId, ...samples };
     case "topics": return { ...base, kind: "topics", items: samples.topics };
@@ -126,7 +133,8 @@ function render(page?: SearchResult) {
         row.append(hit.text, subtopics);
       } else if ("sourceId" in hit) {
         row.append(hit.reference ?? (hit.passageId ? reference(hit.passageId) : hit.sourceId));
-        if (hit.passageId) row.dataset.passageId = hit.passageId;
+        // Explorer adds BSB excerpts to marked rows. ESV examples show references only.
+        if (hit.passageId && page.provider !== "esv") row.dataset.passageId = hit.passageId;
       } else if ("passageId" in hit) {
         row.append(`Image · ${reference(hit.passageId)}`);
       } else {
@@ -153,8 +161,10 @@ function update(event?: Event) {
   cursor = null;
   next.hidden = true;
   const youversion = provider.value === "YouVersion";
-  const server = provider.value === "API.Bible";
-  form.querySelector<HTMLElement>("#search-server")!.hidden = !server;
+  const server = provider.value === "API.Bible" || provider.value === "ESV";
+  const notice = form.querySelector<HTMLElement>("#search-server")!;
+  notice.hidden = !server;
+  for (const message of notice.querySelectorAll<HTMLElement>("[data-provider]")) message.hidden = message.dataset.provider !== provider.value;
   if (!youversion) {
     live.checked = false;
     kind.value = "passages";
@@ -174,7 +184,7 @@ function update(event?: Event) {
     key.value = "";
     showSearchCode();
     if (!youversion && !server) {
-      status.textContent = `${provider.selectedOptions[0].label} doesn’t support keyword search. Choose YouVersion for browser search or API.Bible for server search. No request was sent.`;
+      status.textContent = `${provider.selectedOptions[0].label} doesn’t support keyword search. Choose YouVersion for browser search or API.Bible or ESV for server search. No request was sent.`;
       return;
     }
     const count = render(samplePage());
@@ -216,6 +226,14 @@ function showSearchCode() {
       lines.push('import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youversion";', "",
         'const provider = createYouVersionProvider({ yvpPublicAppKey: "YOUR_PUBLIC_APP_KEY" });');
       break;
+    case "ESV":
+      options = { query: topic, pageSize: Number(input("size").defaultValue) };
+      lines.unshift("// Server only. Keep queries, cursors and responses out of logs and AI.");
+      lines.push('import { createEsvProvider } from "@faith-tools/bible-sdk/providers/esv";', "",
+        'const apiKey = process.env.ESV_API_KEY;',
+        'if (!apiKey) throw new Error("Set your private Crossway key.");',
+        'const provider = createEsvProvider({ apiKey });');
+      break;
     case "API.Bible":
       options = { query: topic, pageSize: Number(input("size").defaultValue) };
       lines.unshift("// Server only. Use an edition licensed for your app.");
@@ -248,12 +266,12 @@ function showSearchCode() {
     for (const [name, value] of Object.entries(options)) {
       body.push(`  ${name}: ${JSON.stringify(value).replaceAll("<", "\\u003c")},`);
     }
-    body.push("});", options.kind === "all"
+    body.push("});", provider.value === "ESV" ? "const references = page.items.map(hit => hit.reference);" : options.kind === "all"
       ? "console.log(page.passages, page.images, page.videos, page.topics);"
       : "console.log(page.items);");
     if ("pageSize" in options) {
       body.push("", "if (page.nextCursor) {", `  const more = ${run} client.search({ cursor: page.nextCursor });`,
-        "  console.log(more.items);", "}");
+        provider.value === "ESV" ? "  references.push(...more.items.map(hit => hit.reference));" : "  console.log(more.items);", "}");
     }
     if (effect) {
       lines.push("const program = Effect.gen(function*() {", ...body.map(line => line && `  ${line}`), "});", "", "await Effect.runPromise(program);");

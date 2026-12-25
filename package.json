@@ -68,6 +68,11 @@
       "browser": null,
       "node": "./dist/providers/api-bible.js"
     },
+    "./providers/esv": {
+      "types": "./dist/types/providers/esv.d.ts",
+      "browser": null,
+      "node": "./dist/providers/esv.js"
+    },
     "./embed": "./dist/bible-sdk.js"
   },
   "types": "./dist/types/index.d.ts",

@@ -34,7 +34,7 @@ type SearchKey = Keys<Query> | "cursor";
 type Exclusive<T> = T extends unknown ? T & Partial<Record<Exclude<SearchKey, keyof T>, never>> : never;
 type Requests<Id extends string> =
   Id extends "helloao" | "fetch-bible" | "bible-api" ? never :
-  Id extends "api-bible" ? Omit<Extract<Query, { kind?: "passages" }>, "youversion"> | { cursor: SearchCursor<"passages"> | SerializedCursor } :
+  Id extends "api-bible" | "esv" ? Omit<Extract<Query, { kind?: "passages" }>, "youversion" | (Id extends "esv" ? "apiBible" : never)> | { cursor: SearchCursor<"passages"> | SerializedCursor } :
   Id extends "youversion" ? (Query & { apiBible?: never }) | { cursor: string } :
   Query | { cursor: string };
 export type SearchOptions<Id extends string = string> = Exclusive<Requests<Id>>;
@@ -77,7 +77,7 @@ export type SearchResult<K extends SearchKind = SearchKind> = K extends SearchKi
 
 type CursorResult<C extends string> = C extends SearchCursor<infer K> ? K : PagedKind;
 export type SearchResponse<Q, Id extends string = string> = SearchResult<
-  Q extends { cursor: infer C extends string } ? Id extends "api-bible" ? "passages" : CursorResult<C> :
+  Q extends { cursor: infer C extends string } ? Id extends "api-bible" | "esv" ? "passages" : CursorResult<C> :
   Q extends { kind: infer K extends SearchKind } ? K : "passages"
 >;
 
