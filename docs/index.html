@@ -349,7 +349,7 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <p>For a narrator menu beside the passage, add <code>audio narrator-picker</code>. The <a href="/docs/audio-player/">built-in player</a> checks access, labels the available audio and updates the recording credit when you switch voices.</p>
         <sensible-code language="html" data-wrap="true">
           <textarea readonly><bible-sdk-passage passage-id="JHN.3.16" bible-version-id="AAB" audio narrator-picker></bible-sdk-passage>
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js">&lt;/script></textarea>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
         <h3>Build custom controls to compare verse timings</h3>
         <p><strong>A verse request can return a whole chapter.</strong> If the recording includes start and end times for the verse, your player can play just that part of the recording (a clip). Otherwise, label the player with the chapter or section that <code>scope</code> identifies.</p>
@@ -946,7 +946,7 @@ console.log(page.feedback); // Optional, for example { resolvedIntent: "topical"
         <p>Already have Bible references in your text? <a href="/customize/">Customize Scripture cards</a> to choose a translation, match your site’s colors and fonts, and get the embed code.</p>
         <p>Paste these two lines into <code>&lt;body&gt;</code> to show John 3:16 with attribution. No build step or API key required.</p>
         <sensible-code language="html" data-wrap="true">
-          <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js">&lt;/script>
+          <textarea readonly><script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script>
 <bible-sdk-passage passage-id="JHN.3.16"></bible-sdk-passage></textarea>
         </sensible-code>
         <p>The element loads John 3:16 in the Berean Standard Bible from the Free Use Bible API. It shows the reference, the verse and the translation credit, with a spinner while the text loads. Change <code>passage-id</code> to show another verse, range or chapter. <a href="#passage">Try different layouts</a>.</p>
@@ -976,7 +976,7 @@ console.log(page.feedback); // Optional, for example { resolvedIntent: "topical"
   <bible-sdk-passage passage-id="JHN.3.16" bible-version-id="BSB"></bible-sdk-passage>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js">&lt;/script>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script>
 <script>
   const output = document.getElementById("reader-output");
   const passage = output.querySelector("bible-sdk-passage");
@@ -1274,7 +1274,7 @@ scriptureInline({ provider });</textarea>
             <p>Script tags support Free Use Bible API by default and YouVersion through explicit settings:</p>
             <sensible-code language="html" data-wrap="true">
               <textarea readonly><script
-  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js"
+  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js"
   data-provider="youversion"
   data-yvp-public-app-key="YOUR_PUBLIC_APP_KEY"
   data-bible-version-id="3034"
@@ -1602,7 +1602,7 @@ const passage = await Effect.runPromise(program);</textarea>
         <p>Load the script once. It finds Bible references in your page text and turns each one into a link that opens a Scripture card. No API key required.</p>
         <sensible-code language="html" data-wrap="true">
           <textarea readonly><p>Read John 3:16 and Rom 8:28-30 together.</p>
-<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js">&lt;/script></textarea>
+<script src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js">&lt;/script></textarea>
         </sensible-code>
         <p>“John 3:16” and “Rom 8:28-30” become links. Selecting one opens a card with the passage and its credit from the Free Use Bible API. The script skips links, form fields and code, and also links references in content you add later.</p>
         <h2 id="references-try">Try click, hover and link modes</h2>
@@ -1631,7 +1631,7 @@ const passage = await Effect.runPromise(program);</textarea>
         </div>
         <div id="references-code"><sensible-code language="html" data-wrap="true">
           <textarea readonly>&lt;script
-  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.0/dist/bible-sdk.js"
+  src="https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.1/dist/bible-sdk.js"
   data-mode="card"
 &gt;&lt;/script&gt;</textarea>
         </sensible-code></div>
