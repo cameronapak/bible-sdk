@@ -14,6 +14,10 @@ Readers should know who made a resource available. Developers should know what u
 
 ## Respect the chain of permission
 
+**Bible SDK should communicate the permissions a provider establishes, preserve the conditions that accompany them, and make uncertainty explicit. It shouldn't attempt to become a licensing authority itself.**
+
+A copyright notice identifies a claim. A working endpoint establishes access. Neither establishes permission. Preserve credit even when optional, and never infer rights from the wording of an attribution. Consumers, including a future CLI, should use the SDK’s decisions before fetching Scripture rather than maintain separate licensing rules.
+
 A valid provider agreement can establish permission for an entire catalog. If it covers the app and the intended use, honor its conditions and exclusions without requiring separate publisher approval for every recording. If it covers text alone, audio rights remain unresolved. Access to a catalog alone establishes neither right.
 
 The complexity belongs in Bible SDK, not in every developer’s application. Apply shared terms once in the provider adapter. Ask developers only for information or actions specific to their agreement.

@@ -46,6 +46,159 @@ it("checks edition rights lazily from the catalog alone and never infers grants 
 
 const restricted = { ...reviewed, license: { commercialUse: "not-allowed" }, licenseNotice: "Publisher", licenseNotes: "Noncommercial only" };
 
+const openEdition = { id: "spa_fixture", name: "Edición de prueba", language: "spa",
+  licenseUrl: "https://publisher.example/license", license: reviewed.license };
+
+it("distinguishes territorial checks from unresolved notices without interpreting credit text", async () => {
+  const paths = stubAOLab(() => ({ translations: [openEdition,
+    { ...openEdition, id: "credited", licenseNotice: "Example Translation Society" },
+    { ...openEdition, id: "renamed", licenseNotice: "Example Translators", licenseNotes: "Edition note" },
+  ] }));
+  const provider = createAOLabProvider();
+  const client = createAsyncClient({ provider });
+  for (const versionId of [openEdition.id, "credited", "renamed"]) {
+    const usage = await client.getUsage({ versionId });
+    expect(await Effect.runPromise(createScriptureClient({ provider }).getUsage({ versionId }))).toEqual(usage);
+    for (const use of [usage.commercial, usage.offline, usage.cache, usage.ai.prompt, usage.ai.training]) {
+      expect(use.status).toBe(versionId === openEdition.id ? "conditional" : "unknown");
+      expect(use.reason).toMatch(versionId === openEdition.id ? /territor/i : /notice/i);
+    }
+    expect(usage.attribution).toContain(openEdition.name);
+    if (versionId === "credited") expect(usage.attribution).toContain("Example Translation Society");
+    if (versionId === "renamed") expect(usage.attribution).toContain("Example Translators Edition note");
+    expect(usage.sources.map(s => s.url)).toContain(openEdition.licenseUrl);
+    expect(JSON.stringify(usage)).not.toMatch(/BSB|berean\.bible/);
+  }
+  expect(paths).toEqual(["/available_translations.json"]);
+});
+
+it.each([
+  { license: null }, { license: { publicDomain: true } }, { licenseUrl: null },
+  { license: { ...reviewed.license, training: "not-allowed" } },
+  { licenseNotice: "Written permission required" }, { licenseNotes: "Regional restrictions" },
+])("does not infer grants from incomplete or unresolved evidence: %j", async fields => {
+  stubAOLab(() => ({ translations: [{ ...openEdition, ...fields }] }));
+  const usage = await createAsyncClient().getUsage({ versionId: openEdition.id });
+  expect(usage).toMatchObject({
+    commercial: { status: "unknown" }, offline: { status: "unknown" }, cache: { status: "unknown" },
+    ai: { prompt: { status: "unknown" }, training: { status: "unknown" } }, reporting: { kind: "unknown" },
+  });
+});
+
+it.each([
+  { license: { ...reviewed.license, copyleft: true } },
+  { license: { ...reviewed.license, derivatives: "not-allowed" } },
+  { license: { ...reviewed.license, attribution: "required" } },
+  { licenseUrl: "https://creativecommons.org/licenses/by-nc/4.0/" },
+])("reports conflicts with the public-domain declaration: %j", async fields => {
+  stubAOLab(() => ({ translations: [{ ...openEdition, ...fields }] }));
+  const usage = await createAsyncClient().getUsage({ versionId: openEdition.id });
+  for (const use of [usage.commercial, usage.offline, usage.cache, usage.ai.prompt, usage.ai.training]) {
+    expect(use.status).toBe("conflicting");
+  }
+});
+
+it("rejects redirected catalogs without requiring Workers support for redirect: error", async () => {
+  let redirect = false;
+  vi.stubGlobal("fetch", async (_input: string, init: globalThis.RequestInit) => {
+    if (init.redirect === "error") throw new TypeError("Unsupported redirect mode");
+    if (redirect && init.redirect === "manual") return Response.redirect("https://mirror.example/", 302);
+    return Response.json({ translations: [reviewed] });
+  });
+  const client = createAsyncClient();
+  expect((await client.getUsage()).commercial.status).toBe("allowed");
+  client.clearCache();
+  redirect = true;
+  await expect(client.getUsage()).rejects.toBeInstanceOf(ScriptureError);
+});
+
+it("recognizes the AO Lab dedication only for matching AAB metadata", async () => {
+  const name = "Accessible Ancients Bible";
+  const edition = { ...reviewed, id: "AAB", name, englishName: name, shortName: "AAB",
+    licenseUrl: "https://github.com/HelloAOLab/bibles/blob/main/AAB/LICENSE" };
+  let item = edition;
+  stubAOLab(() => ({ translations: [item] }));
+  const client = createAsyncClient();
+  const options = { versionId: "AAB" };
+  const usage = await client.getUsage(options);
+  expect(usage.commercial).toMatchObject({ status: "allowed", reason: expect.stringContaining("CC0") });
+  expect(usage.ai.training.status).toBe("allowed");
+  expect(usage.sources.some(s => s.url.endsWith("/translations/AAB/LICENSE"))).toBe(true);
+  for (const fields of [{ shortName: "Other" }, { licenseUrl: openEdition.licenseUrl }, { language: "spa" }, { licenseNotice: "New terms" }]) {
+    item = { ...edition, ...fields };
+    client.clearCache();
+    expect((await client.getUsage(options)).commercial.status).toBe("unknown");
+  }
+});
+
+it.each(["by-nc", "by-nd", "by-sa"])("flags incompatible CC %s links even on copyrighted editions", async code => {
+  const license = { ...reviewed.license, publicDomain: false, attribution: "required" };
+  stubAOLab(() => ({ translations: [{ ...openEdition, license, licenseUrl: `https://creativecommons.org/licenses/${code}/4.0/` }] }));
+  expect((await createAsyncClient().getUsage({ versionId: openEdition.id })).commercial.status).toBe("conflicting");
+});
+
+it("carries edition conditions into unchanged copies without assuming AI rights", async () => {
+  const license = { ...reviewed.license, publicDomain: false, attribution: "required", copyleft: true };
+  stubAOLab(() => ({ translations: [{ ...openEdition, license, licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/" }] }));
+  const usage = await createAsyncClient().getUsage({ versionId: openEdition.id });
+  expect(usage.commercial).toMatchObject({ status: "conditional", reason: expect.stringMatching(/attribution.*same license/) });
+  expect(usage.attribution).toMatch(/rename/i);
+  expect(usage.cache.status).toBe("conditional");
+  expect(usage.offline.reason).toMatch(/unchanged/);
+  expect(usage.ai.training.status).toBe("unknown");
+});
+
+it("keeps known conditions visible when another permission is prohibited or unresolved", async () => {
+  const license = { ...reviewed.license, publicDomain: false, attribution: "required", derivatives: "not-allowed" };
+  stubAOLab(() => ({ translations: [
+    { ...openEdition, license },
+    { ...openEdition, id: "limited", license: { ...license, commercialUse: "not-allowed" } },
+    { ...openEdition, id: "notice", licenseNotice: "Example Society", license: { ...license, derivatives: "allowed", copyleft: true } },
+  ] }));
+  const client = createAsyncClient();
+  const unchanged = await client.getUsage({ versionId: openEdition.id });
+  for (const use of [unchanged.commercial, unchanged.offline, unchanged.cache]) {
+    expect(use.status).toBe("conditional");
+    expect(use.reason).toContain("creating or distributing adaptations");
+  }
+  const limited = await client.getUsage({ versionId: "limited" });
+  expect(limited.commercial.status).toBe("prohibited");
+  expect(limited.attribution).toMatch(/attribution.*creating or distributing adaptations/);
+  const notice = await client.getUsage({ versionId: "notice" });
+  expect(notice.commercial.status).toBe("unknown");
+  expect(notice.attribution).toContain("Example Society");
+  expect(notice.attribution).toContain("same license");
+});
+
+it("applies UK reproduction guidance only to the identified Authorized Version editions", async () => {
+  const paths = stubAOLab(() => ({ translations: [
+    ...["eng_kjv", "eng_kja", "eng_cpb"].map(id => ({ ...openEdition, id })),
+    { ...openEdition, id: "tha_kjv", shortName: "KJV" },
+  ] }));
+  const client = createAsyncClient();
+  for (const versionId of ["eng_kjv", "eng_kja", "eng_cpb"]) {
+    const usage = await client.getUsage({ versionId });
+    expect(usage.commercial).toMatchObject({ status: "conditional", reason: expect.stringContaining("United Kingdom") });
+    for (const use of [usage.offline, usage.cache, usage.ai.prompt, usage.ai.training]) {
+      expect(use.status).toBe("conditional");
+      expect(use.reason).toMatch(/reproduction by any means/i);
+    }
+  }
+  expect((await client.getUsage({ versionId: "tha_kjv" })).sources.some(s => s.url.includes("cambridge.org"))).toBe(false);
+  expect(paths).toEqual(["/available_translations.json"]);
+});
+
+it("rechecks a changed edition license after clearing the catalog", async () => {
+  let license = openEdition.license;
+  stubAOLab(() => ({ translations: [{ ...openEdition, license }] }));
+  const client = createAsyncClient();
+  const options = { versionId: openEdition.id };
+  expect((await client.getUsage(options)).ai.prompt.status).toBe("conditional");
+  license = { ...license, commercialUse: "not-allowed" };
+  client.clearCache();
+  expect(await client.getUsage(options)).toMatchObject({ commercial: { status: "prohibited" }, ai: { prompt: { status: "conflicting" } } });
+});
+
 it("recognizes the hosted BSB names and keeps explicit prohibitions even when names conflict", async () => {
   const names = { shortName: "BSB", englishName: "Berean Standard Bible" };
   let edition = { ...reviewed, ...names };

@@ -1325,13 +1325,14 @@ console.log(usage.commercial);
     "prompt": { "status": "allowed", "reason": "Use BSB in model context. Rename any altered translation." },
     "training": { "status": "allowed", "reason": "Free Use Bible API permits model development with this public-domain text." }
   },
-  "attribution": "Publisher credit is optional. Bible SDK shows the edition and Free Use Bible API source.",
+  "attribution": "Publisher credit is optional. Bible SDK shows Berean Standard Bible and the Free Use Bible API source. Rename any altered translation.",
   "reporting": { "kind": "none", "text": "No view reports required." },
   "privacy": "Direct requests reveal IP, edition and chapter to the host infrastructure. …",
   "sources": [{ "label": "Provider terms", "url": "https://bible.helloao.org/docs/terms.html" }],
-  "reviewedAt": "2026-12-22"
+  "reviewedAt": "2026-12-26"
 }</textarea>
         </sensible-code>
+        <p>For the hosted Free Use Bible API, Bible SDK checks <a href="https://bible.helloao.org/docs/terms.html">AO Lab’s terms</a> and the <a href="https://bible.helloao.org/docs/reference/translations/#licenses">edition’s license fields</a>. BSB and AAB have verified public-domain dedications. For other editions, check the listed territorial or license conditions before fetching text. Permission to store unchanged copies doesn’t establish AI rights. Keep supplied credits and links, and rename any altered translation. Mirrors don’t inherit hosted permissions.</p>
         <p>The result also names the <code>provider</code> and <code>version</code>. Read each decision’s <code>reason</code> with its <code>status</code>. Respect the scope of <code>allowed</code>, meet all <code>conditional</code> requirements and stop for <code>prohibited</code>. Both <code>unknown</code> and <code>conflicting</code> require review. Missing information never grants permission.</p>
         <p>The <a href="#advanced-effect">Effect client</a> returns the same <code>VersionUsage</code> lazily. Custom providers without guidance return <code>unsupported</code>. A capability means the SDK can perform an operation. A passage’s <code>cache.expiresAt</code> tells you when to refresh it. Neither grants rights.</p>
         <h2 id="usage-compare">Compare translations and providers</h2>
