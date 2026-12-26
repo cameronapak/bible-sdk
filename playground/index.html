@@ -94,13 +94,16 @@
             <button type="button" value="love"><svg viewBox="0 0 24 24"><path d="M12 21 4 13C-2 6 6 0 12 7 18 0 26 6 20 13Z"/></svg>Love</button>
           </div>
           <p class="hint">Choose an example or use a YouVersion public app key for live search.</p>
-          <p id="search-server" hidden>Examples only. Keep API.Bible keys on your server. Check edition rights and report actual web views through FUMS. <a href="/docs/providers/#api-bible">Server setup</a></p>
+          <p id="search-server" hidden>
+            <span data-provider="API.Bible">Examples only. Keep API.Bible keys on your server. Check edition rights and report actual web views through FUMS. <a href="/docs/providers/#api-bible">Server setup</a></span>
+            <span data-provider="ESV">Example references only. Use your own private Crossway key on the server. Keep queries, cursors and responses out of logs and AI. <a href="/docs/providers/#esv">ESV terms and setup</a></span>
+          </p>
           <details id="options" open>
           <script>if (matchMedia("(max-width: 820px)").matches) document.getElementById("options").open = false</script>
           <summary>YouVersion · Passages</summary>
           <div class="controls">
             <label><span>Provider</span><select id="search-provider">
-              <option>YouVersion</option><option>API.Bible</option><option value="AO Lab">Free Use Bible API</option><option>fetch.bible</option><option>bible-api.com</option>
+              <option>YouVersion</option><option>API.Bible</option><option>ESV</option><option value="AO Lab">Free Use Bible API</option><option>fetch.bible</option><option>bible-api.com</option>
             </select></label>
             <label><span>Results</span><select id="search-kind">
               <option value="passages">Passages</option><option value="images">Images</option><option value="videos">Videos</option><option value="topics">Topics</option><option value="all">All kinds</option>

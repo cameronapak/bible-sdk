@@ -54,6 +54,7 @@ export default defineConfig(({ mode, command }) => ({
                 "providers/fetch-bible": "src/providers/fetch-bible.ts",
                 "providers/bible-api": "src/providers/bible-api.ts",
                 "providers/api-bible": "src/providers/api-bible.ts",
+                "providers/esv": "src/providers/esv.ts",
               },
               formats: ["es"], fileName: (_format, name) => `${name}.js`,
             },

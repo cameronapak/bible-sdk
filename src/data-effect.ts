@@ -30,7 +30,7 @@ export const scripture = {
   }),
   search: Effect.fn("scripture.search")(function*<Q extends SearchOptions>(options: SearchInput<Q>) {
     const source = yield* BibleSource;
-    if (!source.search) return yield* new ScriptureError({ code: "unsupported", message: `${source.id} has no native search. Select YouVersion or API.Bible for search.` });
+    if (!source.search) return yield* new ScriptureError({ code: "unsupported", message: `${source.id} has no native search. Select YouVersion, API.Bible or Crossway ESV for search.` });
     const page = yield* search(source.id, source.defaultVersionId, source.search, options);
     // The adapter's kind is checked against the decoded request, including resumed cursors.
     return page as SearchResponse<Q>;

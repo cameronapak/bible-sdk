@@ -10,6 +10,7 @@ import { createYouVersionProvider } from "@faith-tools/bible-sdk/providers/youve
 import { createFetchBibleProvider } from "@faith-tools/bible-sdk/providers/fetch-bible";
 import { createBibleApiProvider } from "@faith-tools/bible-sdk/providers/bible-api";
 import { createApiBibleProvider } from "@faith-tools/bible-sdk/providers/api-bible";
+import { createEsvProvider } from "@faith-tools/bible-sdk/providers/esv";
 import { createBibleClient } from "@americanbible/api-bible-sdk";
 
 export async function checkOffline() {
@@ -37,6 +38,12 @@ export function checkDataTypes(error: unknown) {
   const regular = createScriptureClient({ provider: fetchBible });
   const native = createEffectClient({ provider: aoLab });
   const server = createScriptureClient({ provider: apiBible });
+  const esv = createScriptureClient({ provider: createEsvProvider({ apiKey: "compile-only-placeholder" }) });
+  const resumed: Promise<SearchResult<"passages">> = esv.search({ cursor: "serialized" });
+  // @ts-expect-error ESV search accepts no API.Bible filters.
+  esv.search({ query: "hope", apiBible: { range: "ROM" } });
+  // @ts-expect-error ESV only searches passages.
+  esv.search({ query: "hope", kind: "images" });
   const yv = createEffectClient({ provider: youversion });
   const search: Promise<SearchResult<"passages">> = server.search({ query: "hope", apiBible: { range: "ROM" } });
   const preview: Effect.Effect<SearchResult<"all">, ScriptureError> = yv.search({ query: "hope", kind: "all", language: "en" });

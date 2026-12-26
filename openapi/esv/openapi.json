@@ -1,0 +1,74 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Bible SDK subset of Crossway ESV v3", "version": "2026-12-25" },
+  "servers": [{ "url": "https://api.esv.org" }],
+  "components": { "securitySchemes": { "token": { "type": "apiKey", "in": "header", "name": "Authorization", "description": "Token followed by a space and the application's private key" } } },
+  "security": [{ "token": [] }],
+  "paths": {
+    "/v3/passage/search/": {
+      "get": {
+        "parameters": [
+          { "in": "query", "name": "q", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "page", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "in": "query", "name": "page-size", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Verse references and pagination. Discard verse content.", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["page", "total_pages", "total_results", "results"],
+            "properties": {
+              "page": { "type": "integer", "minimum": 1 },
+              "total_pages": { "type": "integer", "minimum": 0 },
+              "total_results": { "type": "integer", "minimum": 0 },
+              "results": { "type": "array", "maxItems": 100, "items": { "type": "object", "required": ["reference"], "properties": { "reference": { "type": "string" } } } }
+            }
+          } } } },
+          "default": { "description": "Do not retain or expose error bodies" }
+        }
+      }
+    },
+    "/v3/passage/html/": {
+      "get": {
+        "parameters": [
+          { "in": "query", "name": "q", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "include-passage-references", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-verse-numbers", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-headings", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-footnotes", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-short-copyright", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-copyright", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-audio-link", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-css-link", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "inline-styles", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": { "$ref": "#/paths/~1v3~1passage~1text~1/get/responses/200" },
+          "default": { "description": "Do not retain or expose error bodies" }
+        }
+      }
+    },
+    "/v3/passage/text/": {
+      "get": {
+        "parameters": [
+          { "in": "query", "name": "q", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "include-passage-references", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-verse-numbers", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-headings", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-footnotes", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-short-copyright", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "include-copyright", "schema": { "type": "boolean" } },
+          { "in": "query", "name": "line-length", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "One resolved range and its credited passage in the requested format", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["parsed", "passages"],
+            "properties": {
+              "parsed": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer" } } },
+              "passages": { "type": "array", "items": { "type": "string" } }
+            }
+          } } } },
+          "default": { "description": "Do not retain or expose error bodies" }
+        }
+      }
+    }
+  }
+}
