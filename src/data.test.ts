@@ -148,12 +148,32 @@ it("carries edition conditions into unchanged copies without assuming AI rights"
   expect(usage.ai.training.status).toBe("unknown");
 });
 
-it("keeps territorial and AI restrictions even against permissive catalog flags", async () => {
+it("keeps known conditions visible when another permission is prohibited or unresolved", async () => {
+  const license = { ...reviewed.license, publicDomain: false, attribution: "required", derivatives: "not-allowed" };
+  stubAOLab(() => ({ translations: [
+    { ...openEdition, license },
+    { ...openEdition, id: "limited", license: { ...license, commercialUse: "not-allowed" } },
+    { ...openEdition, id: "notice", licenseNotice: "Example Society", license: { ...license, derivatives: "allowed", copyleft: true } },
+  ] }));
+  const client = createAsyncClient();
+  const unchanged = await client.getUsage({ versionId: openEdition.id });
+  for (const use of [unchanged.commercial, unchanged.offline, unchanged.cache]) {
+    expect(use.status).toBe("conditional");
+    expect(use.reason).toContain("creating or distributing adaptations");
+  }
+  const limited = await client.getUsage({ versionId: "limited" });
+  expect(limited.commercial.status).toBe("prohibited");
+  expect(limited.attribution).toMatch(/attribution.*creating or distributing adaptations/);
+  const notice = await client.getUsage({ versionId: "notice" });
+  expect(notice.commercial.status).toBe("unknown");
+  expect(notice.attribution).toContain("Example Society");
+  expect(notice.attribution).toContain("same license");
+});
+
+it("applies UK reproduction guidance only to the identified Authorized Version editions", async () => {
   const paths = stubAOLab(() => ({ translations: [
     ...["eng_kjv", "eng_kja", "eng_cpb"].map(id => ({ ...openEdition, id })),
     { ...openEdition, id: "tha_kjv", shortName: "KJV" },
-    { ...openEdition, englishName: "English Standard Version" },
-    { ...openEdition, id: "ESVUK" }, { ...openEdition, id: "ENGESV" }, { ...openEdition, id: "other", shortName: "ESV2016" },
   ] }));
   const client = createAsyncClient();
   for (const versionId of ["eng_kjv", "eng_kja", "eng_cpb"]) {
@@ -165,17 +185,7 @@ it("keeps territorial and AI restrictions even against permissive catalog flags"
     }
   }
   expect((await client.getUsage({ versionId: "tha_kjv" })).sources.some(s => s.url.includes("cambridge.org"))).toBe(false);
-  for (const versionId of [openEdition.id, "ESVUK", "ENGESV", "other"]) {
-    const usage = await client.getUsage({ versionId });
-    expect(usage.ai).toMatchObject({ prompt: { status: "prohibited" }, training: { status: "prohibited" } });
-    expect(usage.privacy).toContain("AO Lab");
-    expect(usage.sources.map(s => s.label)).toEqual(expect.arrayContaining(["Provider terms", "Crossway permissions"]));
-  }
   expect(paths).toEqual(["/available_translations.json"]);
-  vi.stubGlobal("fetch", async () => Response.json({ translations: [{ ...restricted, id: "ESV" }] }));
-  const mirror = createAsyncClient({ provider: createAOLabProvider({ baseUrl: "https://mirror.example" }) });
-  expect(await mirror.getUsage({ versionId: "ESV" })).toMatchObject({ commercial: { status: "prohibited" },
-    ai: { prompt: { status: "prohibited" }, training: { status: "prohibited" } } });
 });
 
 it("rechecks a changed edition license after clearing the catalog", async () => {

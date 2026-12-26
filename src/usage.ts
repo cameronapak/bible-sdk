@@ -61,16 +61,16 @@ export function aoUsage(version: BibleVersion, item: EditionEvidence & {
     ...(item.website && item.website !== licenseUrl ? [source("Publisher", item.website)] : [])];
   // Even an incomplete record can establish an explicit prohibition.
   const restriction = item.license?.commercialUse === "not-allowed" ? decision("prohibited", "The edition excludes commercial use.") : undefined;
+  const noDerivatives = item.license?.derivatives === "not-allowed";
+  const obligations = [
+    item.license?.attribution === "required" && "Give attribution.",
+    item.license?.copyleft === true && "Share adaptations under the same license.",
+    noDerivatives && "Use unchanged copies. Check the edition license before creating or distributing adaptations.",
+  ].filter(Boolean).join(" ");
   const attribution = [`Credit ${version.title.trim() || version.id} and ${hosted ? "the Free Use Bible API" : "the configured host"}.`,
-    "Keep the edition notice and license links below the text.", hosted && "Rename any altered translation.", licenseNotice, licenseNotes].filter(Boolean).join(" ");
-  const names = [version.id, version.abbreviation, version.title, item.englishName].join(" ").replaceAll("_", " ");
-  const esv = /\b((?:eng)?esv(?:uk|\d{4})?|English Standard Version)\b/i.test(names);
-  const blocked = decision("prohibited", "Crossway prohibits AI access to or processing of ESV text.");
-  if (esv) links.push(source("Crossway permissions", "https://www.crossway.org/permissions/"));
-  if (!hosted) {
-    const usage = localUsage("helloao", version, attribution, links, "", restriction);
-    return esv ? { ...usage, ai: { prompt: blocked, training: blocked } } : usage;
-  }
+    "Keep the edition notice and license links below the text.", obligations,
+    hosted && !noDerivatives && "Rename any altered translation.", licenseNotice, licenseNotes].filter(Boolean).join(" ");
+  if (!hosted) return localUsage("helloao", version, attribution, links, "", restriction);
   const kjv = ["eng_kjv", "eng_kja", "eng_cpb"].includes(version.id);
   if (kjv) links.push(source("KJV permissions", "https://www.cambridge.org/gb/bibles/about/rights-and-permissions/rights-and-permissions-kjv"));
 
@@ -89,7 +89,7 @@ export function aoUsage(version: BibleVersion, item: EditionEvidence & {
   const cc = url && /^(www\.)?creativecommons\.org$/.test(url.hostname)
     ? /^\/licenses\/(by(?:-nc)?(?:-nd|-sa)?)(?:\/|$)/i.exec(url.pathname)?.[1].toLowerCase() : undefined;
   const conflict = license && (license.publicDomain
-    ? cc || restriction || license.attribution === "required" || license.derivatives === "not-allowed" || license.copyleft || esv
+    ? cc || restriction || license.attribution === "required" || noDerivatives || license.copyleft
     : cc && (license.attribution !== "required" || cc.includes("-nc") !== !!restriction
       || cc.includes("-nd") !== (license.derivatives === "not-allowed") || cc.includes("-sa") !== license.copyleft));
   const shared = {
@@ -125,19 +125,15 @@ export function aoUsage(version: BibleVersion, item: EditionEvidence & {
   if (kjv) review = decision(review.status, `${review.reason} In the United Kingdom, check Cambridge’s conditions for reproduction by any means. Obtain written permission outside those terms.`);
   let storage = review;
   let ai = review;
-  if (documented && license && !license.publicDomain && !conflict && !restriction && !bsb && !aab && !kjv) {
-    const obligations = [license.attribution === "required" && "give attribution", license.copyleft && "share adaptations under the same license",
-      license.derivatives === "not-allowed" && "do not distribute adaptations"].filter(Boolean).join("; ");
-    if (obligations) {
-      review = decision("conditional", `AO Lab lists commercial use as permitted. Follow the edition license: ${obligations}.`);
-      storage = decision("conditional", `AO Lab permits storing unchanged copies under the edition license: ${obligations}.`);
-      ai = decision("unknown", "AO Lab permits AI use subject to the edition license. Check how its conditions apply to model inputs and outputs.");
-    }
+  if (documented && license && !license.publicDomain && !conflict && !restriction && !bsb && !aab && !kjv && obligations) {
+    review = decision("conditional", `AO Lab lists commercial use as permitted under the edition license. ${obligations}`);
+    storage = decision("conditional", `AO Lab permits storing unchanged copies under the edition license. ${obligations}`);
+    ai = decision("unknown", "AO Lab permits AI use subject to the edition license. Check how its conditions apply to model inputs and outputs.");
   }
   return {
     ...shared, attribution, commercial: restriction ?? review, offline: storage,
     cache: decision(storage.status, `${storage.reason} ${refreshCatalog}`),
-    ai: { prompt: esv ? blocked : ai, training: esv ? blocked : ai },
+    ai: { prompt: ai, training: ai },
     reporting: { kind: "unknown", text: `Free Use Bible API requires no view reports. ${checkReporting.text}` },
   };
 }
