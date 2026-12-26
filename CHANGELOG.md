@@ -1,5 +1,11 @@
 # @faith-tools/bible-sdk
 
+## 0.19.2
+
+### Patch Changes
+
+- 7fc93f1: AO Lab’s `getUsage()` now recognizes AAB’s CC0 dedication, explains territorial and storage conditions, and distinguishes conflicting licenses from missing evidence. Version discovery and usage checks reject redirected catalogs.
+
 ## 0.19.1
 
 ### Patch Changes
