@@ -195,7 +195,11 @@ console.log(usage.commercial);
 // { status: "allowed", reason: "The publisher dedicated BSB to the public domain." }
 ```
 
-`getUsage` reads catalog or edition metadata without retrieving Scripture. The result has one decision each for `commercial`, `offline`, `cache`, `ai.prompt` and `ai.training`, plus `attribution`, `reporting`, `privacy`, `sources` and `reviewedAt`. All five decisions are `allowed` only when the hosted BSB edition and its license match the reviewed evidence. Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
+`getUsage` reads catalog or edition metadata without retrieving Scripture. The result has one decision each for `commercial`, `offline`, `cache`, `ai.prompt` and `ai.training`, plus `attribution`, `reporting`, `privacy`, `sources` and `reviewedAt`.
+
+For the hosted Free Use Bible API, Bible SDK checks [AO Lab’s terms](https://bible.helloao.org/docs/terms.html) and the [edition’s license fields](https://bible.helloao.org/docs/reference/translations/#licenses). BSB and AAB have verified public-domain dedications. For other editions, check the listed territorial or license conditions before fetching text. Permission to store unchanged copies doesn’t establish AI rights. Keep supplied credits and links, and rename any altered translation. Mirrors don’t inherit hosted permissions.
+
+Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
 
 </details>
 

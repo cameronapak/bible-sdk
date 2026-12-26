@@ -415,11 +415,13 @@ export type AOLabOptions = {
 export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: string, book: string, chapter: number) => Effect.Effect<unknown, ScriptureError>) {
   const cache = requestCache();
   const endpoint = baseUrl === undefined ? "https://bible.helloao.org/api" : providerBaseUrl(baseUrl);
+  const hosted = endpoint === "https://bible.helloao.org/api";
   const helloaoGet = (operation: string, url: string) => {
     // encodeURIComponent leaves dot segments intact, and URL parsing would resolve them.
     if (/\/\.{1,2}\//.test(url)) return Effect.fail(new ScriptureError({ code: "unavailable", message: "Use a Free Use Bible API translation identifier." }));
     return httpGetJson(operation, url, {
-      redirect: baseUrl === undefined ? undefined : "error",
+      // Reject redirected catalogs via the status check, including on Workers without redirect: error.
+      redirect: hosted && operation === "helloao.translations" ? "manual" : baseUrl !== undefined ? "error" : undefined,
       check: ({ status }) => status >= 200 && status < 300 ? undefined : requestError(new Error(`Failed request to ${url}. Status: ${status}`)),
     });
   };
@@ -601,7 +603,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
     }),
     getUsage: Effect.fn("helloao.getUsage")(function*(id) {
       const { version, rights } = yield* edition(id);
-      return aoUsage(version, rights, endpoint === "https://bible.helloao.org/api");
+      return aoUsage(version, rights, hosted);
     }),
     listVersions: Effect.fn("helloao.listVersions")(function*() {
       return (yield* catalog()).translations.map(version);
