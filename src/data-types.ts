@@ -32,6 +32,8 @@ export const VersionUsage = Schema.Struct({
   version: BibleVersion,
   commercial: UsageDecision,
   offline: UsageDecision,
+  /** Sharing unchanged text with credit and notices. Missing means unknown. */
+  redistribution: Schema.optional(UsageDecision),
   cache: Schema.Struct({
     ...UsageDecision.fields,
     refreshWithinDays: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),

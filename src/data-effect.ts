@@ -13,6 +13,10 @@ export type { ImageHit, PassageHit, ProviderSearch, SearchCapabilities, SearchCu
 export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay, VersionUsage } from "./data-types.js";
 export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
 export { RequestPolicy } from "./runtime.js";
+export { findReferences, type FoundReference } from "./find.js";
+
+/** Check USFM syntax and range bounds without consulting a provider. */
+export const validatePassageId = (passageId: string) => Effect.asVoid(passageRange(passageId, true));
 
 const VersionId = Schema.NonEmptyString.check(Schema.isTrimmed());
 const version = (provider: BibleDataProvider, value?: string) => Schema.decodeUnknownEffect(VersionId)(value ?? provider.defaultVersionId).pipe(

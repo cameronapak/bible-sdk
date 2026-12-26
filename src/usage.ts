@@ -106,6 +106,9 @@ export function aoUsage(version: BibleVersion, item: EditionEvidence & {
       attribution: `Publisher credit is optional. Bible SDK shows ${version.title} and the Free Use Bible API source. Rename any altered translation.`,
       commercial: decision("allowed", bsb ? "The publisher dedicated BSB to the public domain." : "AO Lab dedicated AAB to the public domain under CC0."),
       offline: decision("allowed", "Download or self-host the translation."),
+      redistribution: item.website && !usableSource(item.website)
+        ? decision("unknown", "Verify the publisher link before sharing unchanged text.")
+        : decision("allowed", "Share unchanged text with its credit and source links."),
       cache: decision("allowed", `No provider expiry. ${refreshCatalog}`),
       ai: {
         prompt: decision("allowed", `Use ${version.abbreviation} in model context. Rename any altered translation.`),
