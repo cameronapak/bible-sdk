@@ -1,0 +1,22 @@
+{
+  "name": "@faith-tools/bible-sdk-cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT-0",
+  "bin": { "bible-sdk": "dist/main.js" },
+  "files": ["dist"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "tsc --ignoreConfig --types node --strict --skipLibCheck --target ES2022 --module NodeNext --outDir dist src/main.ts",
+    "check": "pnpm build && node --test test/cli.mjs"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.2.1",
+    "@faith-tools/bible-sdk": "workspace:^",
+    "effect": "^4.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}

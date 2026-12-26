@@ -89,9 +89,16 @@ jobs:
       - if: steps.changesets.outputs.published == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}
         run: |
           name=$(node -p 'require("./package.json").name')
           version=$(node -p 'require("./package.json").version')
+          # Only SDK releases need a compatibility tag and new CDN pins.
+          published=$(jq -n --argjson packages "$PUBLISHED_PACKAGES" --arg name "$name" --arg version "$version" 'any($packages[]; .name == $name and .version == $version)')
+          if [ "$published" = false ]; then exit 0; fi
+          # Changesets now tags workspace packages as name@version. Keep vX.Y.Z on the same commit.
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" push origin "HEAD:refs/tags/v$version"
           files="bible-sdk.js scripture-inline.js"
           for _ in $(seq 1 30); do
             missing=""
@@ -112,7 +119,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "Point CDN examples at published Bible SDK $version"
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
           # Main may have moved while this job ran.
           git -c http.extraheader="$auth" pull --rebase origin main
           git -c http.extraheader="$auth" push origin HEAD:main
