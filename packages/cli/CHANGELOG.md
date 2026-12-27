@@ -1,5 +1,13 @@
 # @faith-tools/bible-sdk-cli
 
+## 0.1.1
+
+### Patch Changes
+
+- 80f85ad: Link both READMEs to copyable setup instructions and reading rules for asking an agent for Scripture in your own words.
+- Updated dependencies [80f85ad]
+  - @faith-tools/bible-sdk@0.20.1
+
 ## 0.1.0
 
 ### Minor Changes
