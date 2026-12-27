@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
+import { createInterface } from "node:readline";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { createScriptureClient, findReferences, scripture, validatePassageId, type VersionUsage } from "@faith-tools/bible-sdk/data/effect";
@@ -17,20 +18,17 @@ const json = Flag.Boolean("json").pipe(
 const edition = Flag.String("edition").pipe(Flag.withDefault("BSB"), Flag.withDescription("Exact AO Lab edition ID."));
 const uses = ["commercial", "offline", "cache", "ai.prompt", "ai.training", "redistribution"] as const;
 
-function inspect(report: VersionUsage) {
-  const decisions = { commercial: report.commercial, offline: report.offline, cache: report.cache,
+function usageDecisions(report: VersionUsage) {
+  return { commercial: report.commercial, offline: report.offline, cache: report.cache,
     "ai.prompt": report.ai.prompt, "ai.training": report.ai.training,
     redistribution: report.redistribution ?? { status: "unknown", reason: "Sharing unchanged text has not been confirmed." } };
-  const blockers = uses.filter(key => decisions[key].status !== "allowed").map(key => `${key}: ${decisions[key].status}`);
-  if (report.reporting.kind !== "none") blockers.push(`reporting: ${report.reporting.kind}`);
-  if (report.cache.followResponseHeaders || report.cache.refreshWithinDays !== undefined) blockers.push("cache controls required");
-  return { decisions, blockers };
 }
 
 // Strip terminal controls from human output, without changing the structured data.
+const terminalText = (text: string) => text.replace(/[^\P{Cc}\n\t]/gu, "");
 function print(command: string, asJson: boolean, data: unknown, lines: string[]) {
   return Console.log(asJson ? JSON.stringify({ schemaVersion: 1, command, data })
-    : lines.join("\n").replace(/[^\P{Cc}\n\t]/gu, ""));
+    : terminalText(lines.join("\n")));
 }
 
 const versions = Command.make("versions", {
@@ -51,15 +49,14 @@ const usage = Command.make("usage", {
   edition: Argument.String("edition"), use: Flag.Literals("use", uses).pipe(Flag.optional), json,
 }, Effect.fn(function*({ edition, use, json }) {
   const report = yield* scripture.getUsage({ versionId: edition });
-  const { decisions, blockers } = inspect(report);
+  const decisions = usageDecisions(report);
   const selected = Option.getOrUndefined(use);
   const { provider, sources, attribution, reporting, privacy, reviewedAt } = report;
   const data = selected ? { provider, edition, use: selected, ...decisions[selected], sources, attribution, reporting, privacy, reviewedAt }
-    : { ...report, redistribution: decisions.redistribution, cliPassage: { available: !blockers.length, blockers } };
+    : { ...report, redistribution: decisions.redistribution };
   yield* print("usage", json, data, [
     `${report.version.title} (${edition}) · AO Lab`, "",
     ...(selected ? [selected] : uses).map(key => `${key}  ${decisions[key].status}  ${decisions[key].reason}`), "",
-    ...(selected ? [] : [`CLI passage: ${blockers.length ? "blocked" : "available"}`, ""]),
     `Attribution: ${attribution}`, `Reporting: ${reporting.text}`, `Privacy: ${privacy}`, "",
     ...sources.map(s => `${s.label}: ${s.url}`), `Reviewed ${reviewedAt}`,
   ]);
@@ -79,8 +76,17 @@ const chapters = Command.make("chapters", { book: Argument.String("book"), editi
       [`${edition} · AO Lab`, "", ...items.map(c => c.passageId)]);
   })).pipe(Command.withDescription("List chapter IDs for a book such as JHN."));
 
-const passage = Command.make("passage", { reference: Argument.String("reference"), edition, json },
-  Effect.fn(function*({ reference, edition, json }) {
+const passage = Command.make("passage", {
+  reference: Argument.String("reference"), edition, json,
+  require: Flag.String("require").pipe(Flag.atLeast(0),
+    Flag.withDescription(`Read only if every requested use is allowed. Conditional uses stop retrieval. Repeat or separate with commas: ${uses.join(", ")}.`)),
+  noncommercial: Flag.Boolean("noncommercial").pipe(Flag.optional,
+    Flag.withDescription("Declare that this reading is not primarily for commercial advantage or monetary compensation.")),
+},
+  Effect.fn(function*({ reference, edition, json, noncommercial, require }) {
+    const requested = new Set(require.flatMap(value => value.split(",").map(key => key.trim())));
+    const required = uses.filter(key => requested.has(key));
+    if (required.length !== requested.size) return yield* Effect.fail({ code: "invalid_arguments" as const });
     const input = reference.trim();
     const [match] = findReferences(input);
     // Only normalize a complete match. The SDK validates USFM IDs and ranges.
@@ -90,15 +96,42 @@ const passage = Command.make("passage", { reference: Argument.String("reference"
       : parsed?.canonical ?? input;
     yield* validatePassageId(passageId).pipe(Effect.mapError(() => ({ code: "invalid_reference" as const })));
     const usage = yield* scripture.getUsage({ versionId: edition });
-    const { blockers } = inspect(usage);
-    if (blockers.length) {
-      return yield* Effect.fail({ code: "usage_blocked" as const, blockers, edition });
+    // stdout can be captured by an agent. A terminal is not proof of a human-only channel.
+    const blocked = (reason: string) => ({ code: "usage_blocked" as const, edition, reason });
+    const decisions = usageDecisions(usage);
+    const failed = required.filter(key => decisions[key].status !== "allowed");
+    if (failed.length) {
+      return yield* Effect.fail(blocked(failed.map(key => `${key}: ${decisions[key].status}. ${decisions[key].reason}`).join("\n")));
     }
-    const result = yield* scripture.getPassage({ versionId: edition, passageId });
+    if (usage.ai.prompt.status === "prohibited" || usage.ai.prompt.status === "conflicting") {
+      return yield* Effect.fail(blocked("This command cannot keep the text out of AI systems. Check the edition’s AI terms."));
+    }
+    const read = (declared: boolean) => scripture.getPassage({ versionId: edition, passageId, noncommercial: declared });
+    const result = yield* read(Option.getOrElse(noncommercial, () => false)).pipe(
+      Effect.catch(Effect.fnUntraced(function*(error) {
+        if (error.requiredDeclaration !== "noncommercial") return yield* Effect.fail(error);
+        if (Option.isNone(noncommercial) && !json && process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY) {
+          // Keep stdout empty on refusal, including Enter, EOF and cancellation.
+          const confirmed = yield* Effect.callback<boolean>(resume => {
+            const terminal = createInterface({ input: process.stdin, output: process.stderr });
+            let accepted = false;
+            terminal.once("close", () => resume(Effect.succeed(accepted)));
+            terminal.question(`${error.message}\nIs this use noncommercial (not primarily for commercial advantage or payment)? [y/N] `, answer => {
+              accepted = /^(y|yes)$/i.test(answer.trim());
+              terminal.close();
+            });
+            return Effect.sync(() => terminal.close());
+          });
+          if (confirmed) return yield* read(true);
+        }
+        return yield* Effect.fail(blocked(`${error.message} Use --noncommercial only if that applies.`));
+      })),
+      Effect.mapError(error => error.code === "unsupported" ? blocked(error.message) : error),
+    );
     const { provider, source, requestedPassageId, version, text, attribution, licenses, display, instructions, numbering } = result;
     if (provider !== usage.provider || version.id !== edition || source.versionId !== edition || requestedPassageId !== passageId
-      || (!json && /[^\P{Cc}\n\t]/u.test(text))
-      || result.reporting || result.cache || result.sourceLimitations?.some(l => l.appliesToRequest)
+      || (!json && [text, attribution.text, ...attribution.urls].some(value => /[^\P{Cc}\n\t]/u.test(value)))
+      || result.reporting || result.sourceLimitations?.some(l => l.appliesToRequest)
       || instructions.some(i => i.level === "required" && !["display-attribution", "preserve-scripture", "verify-license"].includes(i.code))) {
       return yield* Effect.fail({ code: "passage_withheld" as const });
     }
@@ -131,11 +164,11 @@ const printError = Effect.fnUntraced(function*(code: string, message: string) {
       asJson = yield* Primitive.Boolean.parse(value).pipe(Effect.orElseSucceed(() => bare));
     }
   }
-  yield* Console.error(asJson ? JSON.stringify({ schemaVersion: 1, error: { code, message } }) : message);
+  yield* Console.error(asJson ? JSON.stringify({ schemaVersion: 1, error: { code, message } }) : terminalText(message));
 });
 
 const { version } = createRequire(import.meta.url)("../package.json");
-const provider = createAOLabProvider({ requireRedistribution: true });
+const provider = createAOLabProvider({ verifyPassage: true });
 const program = Command.runWith(cli, { version })(args.length ? args : ["--help"]).pipe(
   Effect.provide(createScriptureClient({ provider }).layer),
   Effect.provide(CliConfig.layer({ builtIns: [GlobalFlag.Help, GlobalFlag.Version] })),
@@ -147,8 +180,8 @@ const program = Command.runWith(cli, { version })(args.length ? args : ["--help"
     const invalid = code === "invalid_arguments" || code === "invalid_reference";
     const blocked = code === "usage_blocked" || code === "passage_withheld";
     process.exitCode = invalid ? 2 : blocked ? 3 : 4;
-    const message = "blockers" in error ? [
-      `Cannot print this edition (${error.blockers.join(", ")}).`,
+    const message = "edition" in error ? [
+      error.reason,
       "No Scripture was requested.",
       `Review the terms: bible-sdk usage ${/^[a-z0-9][a-z0-9_-]*$/i.test(error.edition) ? error.edition : "<edition>"}`,
     ].join("\n")

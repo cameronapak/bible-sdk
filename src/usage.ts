@@ -2,7 +2,7 @@ import { Option, Schema } from "effect";
 import type { BibleVersion, VersionUsage } from "./data-types.js";
 
 const reviewedAt = {
-  helloao: "2026-12-26",
+  helloao: "2026-12-27",
   "fetch-bible": "2026-12-22",
   "bible-api": "2026-12-21",
   youversion: "2026-12-27",
@@ -54,92 +54,127 @@ export function disputedBSB(item: EditionEvidence) {
     || Object.keys(item.license ?? {}).some(key => !Object.hasOwn(aoLicense.fields, key));
 }
 
-export function aoUsage(version: BibleVersion, item: EditionEvidence & {
+type AOLabRights = EditionEvidence & {
   licenseUrl?: string | null; licenseNotice?: string | null; licenseNotes?: string | null; website?: string | null;
-}, hosted: boolean): VersionUsage {
+};
+
+// Remove each exception when AO Lab supplies the qualification (upstream #194).
+const uk = {
+  reason: "In the United Kingdom, check Cambridge’s conditions for reproduction by any means. Obtain written permission outside those terms.",
+  link: source("KJV permissions", "https://www.cambridge.org/gb/bibles/about/rights-and-permissions/rights-and-permissions-kjv"),
+};
+const wordproject = source("AO Lab territorial guidance", "https://github.com/HelloAOLab/bible-api/blob/be9350aa1dbc6d8295dcf89a3d610e57d15f1177/packages/helloao-cli/wordproject-licenses.md#L35-L40");
+const us = { reason: "Check copyright in the United States before using this edition there.", link: wordproject };
+const territories = new Map([
+  ["eng_kjv", uk], ["eng_kja", uk], ["eng_cpb", uk], ["fin_wp", us], ["sin_wp", us],
+  ["ron_wp", { reason: "Check copyright in countries where the term runs from the translator’s death.", link: wordproject }],
+]);
+
+// Evidence and removal criteria: openapi/ao-lab/README.md. Never use IDs to grant rights.
+const unresolved = new Map([
+  ["car_wbt", decision("conflicting", "The linked publisher rights disagree with the catalog license.")],
+  ["ron_bayash", decision("unknown", "The linked edition terms are unavailable.")],
+  ["ARBNAV", decision("unknown", "Verify the required trademark and copyright statements.")],
+  ["amh_amh", decision("unknown", "Obtain the full required copyright statement.")],
+  ["eng_leb", decision("unknown", "Confirm the edition’s attribution and reporting requirements.")],
+]);
+
+export function aoTerms(version: BibleVersion, item: AOLabRights, hosted: boolean): {
+  usage: VersionUsage;
+  licenseLabel?: string;
+  readingConditions?: string;
+  /** A bounded explanation for the verified reader, never raw publisher input. */
+  passageIssue: string | null;
+} {
   const { licenseUrl, licenseNotice, licenseNotes } = item;
   const links = [...(licenseUrl ? [source("Edition license", licenseUrl)] : []),
     ...(item.website && item.website !== licenseUrl ? [source("Publisher", item.website)] : [])];
   // Even an incomplete record can establish an explicit prohibition.
   const restriction = item.license?.commercialUse === "not-allowed" ? decision("prohibited", "The edition excludes commercial use.") : undefined;
   const noDerivatives = item.license?.derivatives === "not-allowed";
+  // A standard identifier can supply a label or contradict the catalog. It isn't the grant.
+  const url = licenseUrl && usableSource(licenseUrl) ? new URL(licenseUrl) : undefined;
+  const ccPath = url && /^(www\.)?creativecommons\.org\.?$/.test(url.hostname) ? url.pathname : "";
+  const cc = /^\/licenses\/(by(?:-nc)?(?:-nd|-sa)?)(?:\/|$)/i.exec(ccPath)?.[1].toLowerCase();
+  const details = cc && /^\/licenses\/[^/]+\/(\d+\.\d+)(?:\/([a-z]{2,3}(?:-[a-z]+)?))?\/?$/i.exec(ccPath);
+  const licenseLabel = details ? `CC ${cc?.toUpperCase()} ${details[1]}${details[2] ? ` ${details[2].toUpperCase()}` : ""}` : undefined;
   const obligations = [
+    restriction && "Noncommercial only.",
     item.license?.attribution === "required" && "Give attribution.",
-    item.license?.copyleft === true && "Share adaptations under the same license.",
+    item.license?.copyleft === true && (licenseLabel === "CC BY-SA 4.0"
+      ? "Share adaptations under the same license, a later CC BY-SA version or a compatible license."
+      : "Share adaptations under the same license."),
     noDerivatives && "Use unchanged copies. Check the edition license before creating or distributing adaptations.",
   ].filter(Boolean).join(" ");
   const attribution = [`Credit ${version.title.trim() || version.id} and ${hosted ? "the Free Use Bible API" : "the configured host"}.`,
     "Keep the edition notice and license links below the text.", obligations,
     hosted && !noDerivatives && "Rename any altered translation.", licenseNotice, licenseNotes].filter(Boolean).join(" ");
-  if (!hosted) return localUsage("helloao", version, attribution, links, "", restriction);
-  const kjv = ["eng_kjv", "eng_kja", "eng_cpb"].includes(version.id);
-  if (kjv) links.push(source("KJV permissions", "https://www.cambridge.org/gb/bibles/about/rights-and-permissions/rights-and-permissions-kjv"));
+  if (!hosted) return { usage: localUsage("helloao", version, attribution, links, "", restriction), passageIssue: "Check the configured host’s terms." };
+  const qualification = territories.get(version.id);
+  if (qualification) links.push(qualification.link);
 
   const license = Option.getOrUndefined(decodeLicense(item.license));
-  const bsb = version.id === "BSB";
-  const aab = version.id === "AAB";
-  const aabLicense = "https://github.com/HelloAOLab/bible-translations/blob/main/translations/AAB/LICENSE";
-  const matchesEdition = version.language === "en" && (bsb
-    ? !disputedBSB(item) && version.title === "Berean Standard Bible" && licenseUrl === "https://berean.bible/"
-    : aab && version.title === "Accessible Ancients Bible" && item.shortName === "AAB" && item.englishName === version.title
-      && [item.languageName, item.languageEnglishName].every(name => !name || name === "English")
-      && (licenseUrl === aabLicense || licenseUrl === "https://github.com/HelloAOLab/bibles/blob/main/AAB/LICENSE"));
-  const url = licenseUrl && usableSource(licenseUrl) ? new URL(licenseUrl) : undefined;
-  const documented = version.title.trim() && url && (!(bsb || aab) || matchesEdition) && !licenseNotice && !licenseNotes;
-  // Compare standardized license identifiers only. Never extract permissions from prose.
-  const cc = url && /^(www\.)?creativecommons\.org$/.test(url.hostname)
-    ? /^\/licenses\/(by(?:-nc)?(?:-nd|-sa)?)(?:\/|$)/i.exec(url.pathname)?.[1].toLowerCase() : undefined;
+  const hold = unresolved.get(version.id);
+  const documented = version.title.trim() && url && !hold;
+  const passageIssue = item.website && !usableSource(item.website) ? "Verify the publisher link before requesting this passage." : null;
+  const incompleteCC = cc && !details;
   const conflict = license && (license.publicDomain
     ? cc || restriction || license.attribution === "required" || noDerivatives || license.copyleft
     : cc && (license.attribution !== "required" || cc.includes("-nc") !== !!restriction
       || cc.includes("-nd") !== (license.derivatives === "not-allowed") || cc.includes("-sa") !== license.copyleft));
   const shared = {
     provider: "helloao", version, reviewedAt: reviewedAt.helloao,
+    reporting: { kind: "none" as const, text: "AO Lab requires no view reports. Follow any separate edition requirements." },
     privacy: "Direct requests reveal IP, edition and chapter to the host infrastructure. AO Lab receives aggregate statistics.",
     sources: [source("Provider terms", "https://bible.helloao.org/docs/terms.html"), source("Privacy", "https://bible.helloao.org/docs/privacy.html"), ...links],
   };
-  if (matchesEdition && documented && license?.publicDomain && !conflict) {
-    if (bsb) shared.sources.push(source("BSB publisher", "https://berean.bible/terms.htm"));
-    else if (licenseUrl !== aabLicense) shared.sources.push(source("AAB dedication", aabLicense));
-    return {
-      ...shared, reporting: noReports(),
-      attribution: `Publisher credit is optional. Bible SDK shows ${version.title} and the Free Use Bible API source. Rename any altered translation.`,
-      commercial: decision("allowed", bsb ? "The publisher dedicated BSB to the public domain." : "AO Lab dedicated AAB to the public domain under CC0."),
-      offline: decision("allowed", "Download or self-host the translation."),
-      redistribution: item.website && !usableSource(item.website)
-        ? decision("unknown", "Verify the publisher link before sharing unchanged text.")
-        : decision("allowed", "Share unchanged text with its credit and source links."),
-      cache: decision("allowed", `No provider expiry. ${refreshCatalog}`),
-      ai: {
-        prompt: decision("allowed", `Use ${version.abbreviation} in model context. Rename any altered translation.`),
+  const conditions = [qualification?.reason, licenseNotes && `License notes: ${licenseNotes}`].filter(Boolean).join(" ");
+  const reviewAI = (terms: string) => {
+    const review = decision("conditional", `Review the edition’s terms before AI use. Check both inputs and outputs. ${terms}`);
+    return { prompt: review, training: review };
+  };
+  if (documented && license?.publicDomain && !conflict) {
+    const grant = (reason: string) => conditions ? decision("conditional", `${reason} ${conditions}`) : decision("allowed", reason);
+    const usage: VersionUsage = {
+      ...shared,
+      attribution: licenseNotice || licenseNotes ? attribution : `Publisher credit is optional. Bible SDK shows ${version.title} and the Free Use Bible API source. Rename any altered translation.`,
+      commercial: grant("AO Lab identifies this edition as public domain."),
+      offline: grant("Download or self-host the translation."),
+      redistribution: grant("Share unchanged text with its credit and source links."),
+      cache: grant(`No provider expiry. ${refreshCatalog}`),
+      ai: conditions ? reviewAI(conditions) : {
+        prompt: decision("allowed", "Use the text in model context. Rename any altered translation."),
         training: decision("allowed", "Free Use Bible API permits model development with this public-domain text."),
       },
     };
+    return { usage, readingConditions: qualification?.reason, passageIssue };
   }
 
-  // AO Lab's summary has no territorial scope or marker for additional conditions.
+  if (documented && license && !conflict && !incompleteCC) {
+    const terms = [licenseLabel, obligations, "Keep notices, source and license links with unchanged excerpts. Indicate changes and do not restrict recipients’ rights.", conditions].filter(Boolean).join(" ");
+    const credited = decision("conditional", terms);
+    return { passageIssue, licenseLabel, readingConditions: [obligations, qualification?.reason].filter(Boolean).join(" "), usage: {
+      ...shared, attribution, commercial: restriction ?? credited, offline: credited, redistribution: credited,
+      cache: decision("conditional", `${credited.reason} ${refreshCatalog}`), ai: reviewAI(terms),
+    } };
+  }
+
   let review = decision("unknown", "Check the edition’s identity and full license. The available metadata does not establish this use.");
   if (conflict) {
     review = decision("conflicting", "The catalog and edition terms disagree. Resolve the discrepancy before use.");
+  } else if (hold) {
+    review = hold;
+  } else if (incompleteCC) {
+    review = decision("unknown", "Verify the edition’s Creative Commons license link before use.");
   } else if (licenseNotice || licenseNotes) {
     review = decision("unknown", "Review the supplied notice, notes and edition license for additional conditions before use.");
-  } else if (documented && license?.publicDomain) {
-    review = decision("conditional", "AO Lab identifies this edition as public domain. Confirm that status in each territory where you use or distribute it.");
   }
-  if (kjv) review = decision(review.status, `${review.reason} In the United Kingdom, check Cambridge’s conditions for reproduction by any means. Obtain written permission outside those terms.`);
-  let storage = review;
-  let ai = review;
-  if (documented && license && !license.publicDomain && !conflict && !restriction && !bsb && !aab && !kjv && obligations) {
-    review = decision("conditional", `AO Lab lists commercial use as permitted under the edition license. ${obligations}`);
-    storage = decision("conditional", `AO Lab permits storing unchanged copies under the edition license. ${obligations}`);
-    ai = decision("unknown", "AO Lab permits AI use subject to the edition license. Check how its conditions apply to model inputs and outputs.");
-  }
-  return {
-    ...shared, attribution, commercial: restriction ?? review, offline: storage,
-    cache: decision(storage.status, `${storage.reason} ${refreshCatalog}`),
-    ai: { prompt: ai, training: ai },
-    reporting: { kind: "unknown", text: `Free Use Bible API requires no view reports. ${checkReporting.text}` },
-  };
+  if (qualification) review = decision(review.status, `${review.reason} ${qualification.reason}`);
+  return { passageIssue: review.reason, usage: {
+    ...shared, attribution, commercial: restriction ?? review, offline: review,
+    cache: decision(review.status, `${review.reason} ${refreshCatalog}`),
+    ai: { prompt: review, training: review },
+  } };
 }
 
 export function fetchUsage(version: BibleVersion, licenses: readonly {

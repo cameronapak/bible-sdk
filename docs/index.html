@@ -61,6 +61,7 @@
                 <li><a href="#getting-started">Add Scripture to HTML</a></li>
                 <li><a href="#reader">Build a Bible reader</a></li>
                 <li><a href="#audio">Audio Bibles</a></li>
+                <li><a href="#cli">Bible SDK CLI</a></li>
                 <li><a href="#search">Search Scripture</a></li>
                 <li><a href="#verse-of-the-day">Verse of the day</a></li>
               </ul>
@@ -208,6 +209,87 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         </ul>
         <p>Display source describes how the SDK renders a passage. <a href="#api-bible-components">API.Bible display</a> requires <code>copyrightUrl</code>. YouVersion needs a public app key and, for server-side HTML display, <code>jsdom</code>.</p>
         <p>All five adapters read verses, whole chapters and ranges within or across chapters of one book. <code>listVersions()</code>, <code>listBooks({ versionId })</code> and <code>listChapters({ versionId, bookId })</code> can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.</p>
+      </section>
+
+      <section class="stack" id="cli">
+        <h2>Bible SDK CLI</h2>
+        <p>Read a passage with its credit or check a translation’s terms from your terminal. The CLI uses AO Lab’s <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>. You need Node.js 24 or later and no API key.</p>
+        <p>Running inside an AI agent? <a href="#cli-agents">Check AI permission first</a>, before any Scripture enters the conversation.</p>
+
+        <h2 id="cli-setup">Run from source</h2>
+        <p>From the root of the <a href="https://github.com/cameronapak/bible-sdk">Bible SDK repository</a>, run these commands in Bash or Zsh. The last line defines <code>bible-sdk</code> for this shell. Stay in the repository root.</p>
+        <sensible-code language="sh" data-wrap="true">
+          <textarea readonly>pnpm install --frozen-lockfile
+pnpm build
+pnpm --dir packages/cli build
+bible-sdk() { node packages/cli/dist/main.js "$@"; }</textarea>
+        </sensible-code>
+        <p>Once the CLI is published to npm, you can instead run <code>npm install -g @faith-tools/bible-sdk-cli</code> or try it once with <code>npx @faith-tools/bible-sdk-cli --help</code>.</p>
+
+        <h2 id="cli-read">Read a passage</h2>
+        <p>Start with the Berean Standard Bible (BSB), the default edition. Review the terms, then read one reference. The CLI accepts both <code>"John 3:16"</code> and <code>JHN.3.16</code>.</p>
+        <sensible-code language="sh" data-wrap="true">
+          <textarea readonly>bible-sdk usage BSB
+bible-sdk passage "John 3:16"</textarea>
+        </sensible-code>
+        <p>Here’s what a reading looks like with a fictional edition and sample text. Keep the credit, links and formatting notice with the excerpt.</p>
+        <sensible-code language="text" data-wrap="true">
+          <textarea readonly>John 3:16 · Example Edition (credited)
+
+Synthetic verse.
+
+Example Translators · CC BY 4.0 · Translation website · Source: Free Use Bible API · Give attribution.
+https://creativecommons.org/licenses/by/4.0/
+https://example.org/credit
+https://bible.helloao.org/docs/
+Plain text omits verse numbers, editorial headings, notes, and rich formatting. It is not a lossless representation of the source edition.</textarea>
+        </sensible-code>
+        <p>The CLI calls <a href="#permissions"><code>getUsage</code></a> before requesting chapters. The SDK checks each chapter against the edition and its terms before showing text. AO Lab’s infrastructure sees your IP address and request path, including the edition and chapters you request.</p>
+
+        <h2 id="cli-edition">Choose an edition</h2>
+        <p>Copy the exact ID from <code>versions</code>. Here’s how to find John in the Accessible Ancients Bible (AAB). These commands request metadata only.</p>
+        <sensible-code language="sh" data-wrap="true">
+          <textarea readonly>bible-sdk versions --language en
+bible-sdk usage AAB
+bible-sdk books --edition AAB
+bible-sdk chapters JHN --edition AAB</textarea>
+        </sensible-code>
+        <p>After reviewing the terms, run <code>bible-sdk passage JHN.3.16 --edition AAB</code>. A catalog listing alone doesn’t establish permission. Follow any territory limits and publisher notes. The SDK preserves free-text notes without interpreting them.</p>
+        <p>If an edition allows only noncommercial use, the CLI asks about this reading. Enter declines. In scripts or JSON mode, add <code>--noncommercial</code> only if your use qualifies. For Creative Commons, the primary purpose must not be commercial advantage or monetary compensation. The CLI never saves your answer or overrides other restrictions.</p>
+
+        <h2 id="cli-agents">AI agents</h2>
+        <p>Check the exact edition without requesting Scripture. Read the reason and linked terms, including restrictions on inputs and outputs. An ordinary reading doesn’t establish AI permission.</p>
+        <sensible-code language="sh" data-wrap="true">
+          <textarea readonly>bible-sdk usage BSB --use ai.prompt --json</textarea>
+        </sensible-code>
+        <p>Only continue if the decision is <code>allowed</code> and the terms cover your use. Require the same permission on the passage request so a changed decision stops the download.</p>
+        <sensible-code language="sh" data-wrap="true">
+          <textarea readonly>bible-sdk passage JHN.3.16 --edition BSB --require ai.prompt --json</textarea>
+        </sensible-code>
+        <p>For commercial prompts, require <code>commercial,ai.prompt</code>. Training needs its own <code>ai.training</code> check. If any required decision falls short of <code>allowed</code>, stop. Don’t retry without the check. Use synthetic text for tests.</p>
+        <p>When quoting Scripture in a response, keep the wording unchanged. Show <code>data.attribution.text</code> and its links from <code>data.attribution.urls</code> below the excerpt. Follow <code>data.instructions</code> for the edition.</p>
+
+        <h2 id="cli-scripts">JSON and exit codes</h2>
+        <p>All five commands accept <code>--json</code>. Here’s an abbreviated <code>usage</code> result for the fictional edition above. This check exits 3 because the CLI can’t verify the conditions.</p>
+        <sensible-code language="json" data-wrap="true">
+          <textarea readonly>{
+  "schemaVersion": 1,
+  "command": "usage",
+  "data": {
+    "provider": "helloao",
+    "edition": "credited",
+    "use": "ai.prompt",
+    "status": "conditional"
+  }
+}</textarea>
+        </sensible-code>
+        <p>Use <code>usage --use</code> to check one use. On <code>passage</code>, repeat <code>--require</code> or join uses with commas: <code>commercial</code>, <code>offline</code>, <code>cache</code>, <code>redistribution</code>, <code>ai.prompt</code> or <code>ai.training</code>. Keep the returned attribution and follow the display instructions.</p>
+        <ul>
+          <li><code>0</code> Success. An untargeted <code>usage</code> report can still describe restrictions.</li>
+          <li><code>3</code> Permission check failed. A targeted <code>usage</code> prints the decision to stdout. A blocked <code>passage</code> leaves stdout empty and writes the error to stderr.</li>
+          <li><code>2</code> Invalid input. Check <code>bible-sdk passage --help</code> for the accepted arguments.</li>
+          <li><code>4</code> SDK failure. <code>1</code> Unexpected failure. Check stderr for details.</li>
+        </ul>
       </section>
 
       <section class="stack" id="audio">
@@ -1315,26 +1397,29 @@ scriptureInline({ provider });</textarea>
 const client = createScriptureClient();
 const usage = await client.getUsage({ versionId: "BSB" });
 console.log(usage.commercial);
-// { status: "allowed", reason: "The publisher dedicated BSB to the public domain." }</textarea>
+// { status: "allowed", reason: "AO Lab identifies this edition as public domain." }</textarea>
         </sensible-code>
         <p><code>getUsage</code> reads catalog or edition metadata only. It never retrieves Scripture or checks your private agreements. Use the provider’s own version ID. For the Free Use Bible API’s <code>BSB</code>, it returns a decision for each use, plus credit, reporting and privacy notes:</p>
         <sensible-code language="json" data-wrap="true">
           <textarea readonly>{
-  "commercial": { "status": "allowed", "reason": "The publisher dedicated BSB to the public domain." },
+  "commercial": { "status": "allowed", "reason": "AO Lab identifies this edition as public domain." },
   "offline": { "status": "allowed", "reason": "Download or self-host the translation." },
   "cache": { "status": "allowed", "reason": "No provider expiry. …" },
   "ai": {
-    "prompt": { "status": "allowed", "reason": "Use BSB in model context. Rename any altered translation." },
+    "prompt": { "status": "allowed", "reason": "Use the text in model context. Rename any altered translation." },
     "training": { "status": "allowed", "reason": "Free Use Bible API permits model development with this public-domain text." }
   },
   "attribution": "Publisher credit is optional. Bible SDK shows Berean Standard Bible and the Free Use Bible API source. Rename any altered translation.",
-  "reporting": { "kind": "none", "text": "No view reports required." },
+  "reporting": { "kind": "none", "text": "AO Lab requires no view reports. Follow any separate edition requirements." },
   "privacy": "Direct requests reveal IP, edition and chapter to the host infrastructure. …",
   "sources": [{ "label": "Provider terms", "url": "https://bible.helloao.org/docs/terms.html" }],
-  "reviewedAt": "2026-12-26"
+  "reviewedAt": "2026-12-27"
 }</textarea>
         </sensible-code>
-        <p>For the hosted Free Use Bible API, Bible SDK checks <a href="https://bible.helloao.org/docs/terms.html">AO Lab’s terms</a> and the <a href="https://bible.helloao.org/docs/reference/translations/#licenses">edition’s license fields</a>. BSB and AAB have verified public-domain dedications. For other editions, check the listed territorial or license conditions before fetching text. Permission to store unchanged copies doesn’t establish AI rights. Keep supplied credits and links, and rename any altered translation. Mirrors don’t inherit hosted permissions.</p>
+        <p>For the hosted Free Use Bible API, Bible SDK checks <a href="https://bible.helloao.org/docs/terms.html">AO Lab’s terms</a> and the <a href="https://bible.helloao.org/docs/reference/translations/#licenses">edition’s license fields</a>. With <code>createAOLabProvider({ verifyPassage: true })</code>, the SDK checks the catalog and each chapter for a credited reading. Mirrors don’t inherit hosted permissions.</p>
+        <p>One edition page can supply both credit and terms. Without a separate notice, the SDK credits the edition and provider and links the terms. Keep all supplied notices and links. Review the notes and territorial conditions before use. The SDK doesn’t interpret prose.</p>
+        <p>If the edition excludes commercial use, pass <code>noncommercial: true</code> to a verified <code>getPassage</code> only when your use qualifies under its terms. Keep the wording and credit intact. Never share adaptations under NoDerivatives. Follow ShareAlike when sharing adaptations and rename any altered translation.</p>
+        <p>Check each intended use separately. The optional <code>redistribution</code> decision covers sharing unchanged text with its credit. If absent, that permission is unknown. Permission to read a passage doesn’t establish AI rights.</p>
         <p>The result also names the <code>provider</code> and <code>version</code>. Read each decision’s <code>reason</code> with its <code>status</code>. Respect the scope of <code>allowed</code>, meet all <code>conditional</code> requirements and stop for <code>prohibited</code>. Both <code>unknown</code> and <code>conflicting</code> require review. Missing information never grants permission.</p>
         <p>The <a href="#advanced-effect">Effect client</a> returns the same <code>VersionUsage</code> lazily. Custom providers without guidance return <code>unsupported</code>. A capability means the SDK can perform an operation. A passage’s <code>cache.expiresAt</code> tells you when to refresh it. Neither grants rights.</p>
         <h2 id="usage-compare">Compare translations and providers</h2>

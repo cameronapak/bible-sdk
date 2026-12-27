@@ -4,12 +4,12 @@ Unified Bible data SDK with optional drop-in Scripture components. Package: `@fa
 
 Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messages.
 
-## Make responsible Scripture usage the easiest path
+## Make responsible Scripture access as easy as the provider and publisher intended. No easier, no harder.
 
 Apply [ADR 0006](docs/decisions/0006-scripture-stewardship.md) to Scripture text, audio and every future resource, including defaults, demos and copyable examples.
 
 - Always give credit, even when optional. Preserve supplied notices and links. When a notice is missing, identify the resource and known source without inventing a copyright.
-- Never assume permission. Missing or conflicting terms mean unknown. A working URL, an API key or a copyright notice alone does not establish permission.
+- Distinguish a missing grant from missing optional metadata. Preserve the grant when a notice is absent. Stop on missing or contradictory evidence for the requested use. A working URL, an API key or a copyright notice alone does not establish permission.
 - Preserve the publisher’s intent through formatting, attribution, reporting, expiry and distribution. Record evidence and unresolved obligations in the provider contract before expanding use.
 - Explain what the SDK handles and what the app must do in plain language next to the example. Before finishing, test supplied and missing notices, changes of resource and any applicable restrictions. Check the rendered credit and the copied example.
 

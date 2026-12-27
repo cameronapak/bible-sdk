@@ -1,11 +1,17 @@
 {
   "name": "@faith-tools/bible-sdk-cli",
   "version": "0.0.0",
-  "private": true,
+  "description": "Discover AO Lab Bible editions, check usage terms and read credited passages from the terminal.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cameronapak/bible-sdk.git",
+    "directory": "packages/cli"
+  },
+  "publishConfig": { "access": "public" },
   "type": "module",
   "license": "MIT-0",
   "bin": { "bible-sdk": "dist/main.js" },
-  "files": ["dist"],
+  "files": ["dist/main.js"],
   "engines": { "node": ">=24" },
   "scripts": {
     "build": "tsc --ignoreConfig --types node --strict --skipLibCheck --target ES2022 --module NodeNext --outDir dist src/main.ts",

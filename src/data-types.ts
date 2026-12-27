@@ -128,6 +128,8 @@ export type VerseOfTheDay = typeof VerseOfTheDay.Type;
 export type GetPassageOptions = {
   versionId?: string;
   passageId: string;
+  /** Declare a noncommercial purpose for this verified AO Lab reading only. */
+  noncommercial?: boolean;
   /** Return the provider's publisher footnotes in `notes`. Default: false. */
   includeNotes?: boolean;
 };
@@ -158,7 +160,7 @@ export interface BibleDataProvider {
   listBooks(versionId: string): Effect.Effect<BibleBook[], ScriptureError>;
   listChapters(versionId: string, bookId: string): Effect.Effect<BibleChapter[], ScriptureError>;
   /** Providers with `notes` return `notes` when `includeNotes` is set; others ignore the option. */
-  getPassageData(versionId: string, passageId: string, options?: { includeNotes?: boolean }): Effect.Effect<ScripturePassage, ScriptureError>;
+  getPassageData(versionId: string, passageId: string, options?: Pick<GetPassageOptions, "includeNotes" | "noncommercial">): Effect.Effect<ScripturePassage, ScriptureError>;
   /** Optional native reference calendar. Text is always resolved through getPassageData. */
   getVerseOfTheDay?(date: string): Effect.Effect<DailyVerseReference, ScriptureError>;
   readonly clearCache: Effect.Effect<void>;
@@ -176,6 +178,7 @@ export type ScriptureErrorCode = typeof ScriptureErrorCode.Type;
 export class ScriptureError extends Schema.TaggedError<ScriptureError>()("ScriptureError", {
   code: ScriptureErrorCode,
   message: Schema.String,
+  requiredDeclaration: Schema.optional(Schema.Literal("noncommercial")),
   cause: Schema.optional(Schema.Defect()),
 }) {
   get retryable(): boolean { return this.code === "network" || this.code === "rate_limit"; }

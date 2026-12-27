@@ -2,6 +2,8 @@
 
 Status: accepted principle for text, audio and future Scripture resources.
 
+**Make responsible Scripture access as easy as the provider and publisher intended. No easier, no harder.**
+
 ## Credit and permission answer different questions
 
 Readers should know who made a resource available. Developers should know what use the evidence supports, what remains unknown and which responsibilities belong to their app.
@@ -16,11 +18,25 @@ Readers should know who made a resource available. Developers should know what u
 
 **Bible SDK should communicate the permissions a provider establishes, preserve the conditions that accompany them, and make uncertainty explicit. It shouldn't attempt to become a licensing authority itself.**
 
-A copyright notice identifies a claim. A working endpoint establishes access. Neither establishes permission. Preserve credit even when optional, and never infer rights from the wording of an attribution. Consumers, including a future CLI, should use the SDK’s decisions before fetching Scripture rather than maintain separate licensing rules.
+A copyright notice identifies a claim. A working endpoint establishes access. Neither establishes permission. Preserve credit even when optional, and never infer rights from the wording of an attribution. Consumers, including the CLI, should use the SDK’s decisions before fetching Scripture rather than maintain separate licensing rules.
 
-A valid provider agreement can establish permission for an entire catalog. If it covers the app and the intended use, honor its conditions and exclusions without requiring separate publisher approval for every recording. If it covers text alone, audio rights remain unresolved. Access to a catalog alone establishes neither right.
+**Trust is transitive within the scope of a documented agreement.** When a provider explicitly grants a use and communicates resource-level conditions, honor that grant and preserve those conditions. Do not require independent reconstruction of the underlying license. A streaming agreement can cover an entire catalog of recordings without granting downloads.
+
+Missing optional metadata is not evidence of a restriction. Known contradictory evidence is not permission to proceed. For example, a provider may use one page for both credit and terms. Keep that link, name the edition and source, and display supplied notices and notes. If the publisher requires a specific statement that we cannot supply, withhold that use and explain what is missing. Record the evidence in the provider contract and revisit it when the provider resolves the discrepancy.
 
 The complexity belongs in Bible SDK, not in every developer’s application. Apply shared terms once in the provider adapter. Ask developers only for information or actions specific to their agreement.
+
+## Check the use being performed
+
+**Trust the provider within its documented authority. Honor the resource’s individual conditions. Never require permission for an unrelated use simply because it is technically possible.**
+
+Reading a credited passage does not require permission to train a model, install an offline library or republish the translation. `getUsage()` describes those uses independently. A blanket `display` permission would obscure differences between a terminal, a website and an AI tool. Instead, the adapter checks the provider agreement and edition evidence before a verified request and checks the response before releasing text. A condition matters when it applies to this operation. Meet it or withhold the passage and explain why.
+
+**A condition is an obligation to satisfy.** An explicit permission check succeeds only when the SDK reports `allowed`. The CLI applies this rule to `usage --use` and every use named by `passage --require` before requesting a chapter. A `conditional` decision explains what needs review. It does not establish that the caller has met those conditions. Preserve license notes without interpreting prose or treating every note as a reading prohibition.
+
+Ask for a fact only when it changes the decision. For an otherwise eligible noncommercial excerpt, the SDK asks for the purpose of this request before fetching a chapter. A terminal, a pipe and a cached chapter tell us nothing about that purpose. Never save the declaration or use it to override another condition.
+
+The CLI keeps credit and links with the text in both terminal and JSON output. A terminal cannot establish that only a human will receive the result. If a provider prohibits AI processing, do not fetch that text through an agent-accessible command. An application sending passages to a model must establish permission for that use before retrieval. A successful reading does not authorize subsequent uses.
 
 ## What the audio audit established
 
