@@ -4,6 +4,12 @@ Status: accepted principle for text, audio and future Scripture resources.
 
 **Make responsible Scripture access as easy as the provider and publisher intended. No easier, no harder.**
 
+## The CLI serves people and agents
+
+**Make Scripture accessible from any terminal, to any person or agent, while honoring the people who made it available.**
+
+People can read directly in a terminal. Scripts and agents can use the same commands without an interactive prompt. Neither path depends on a particular assistant or its memory. An agent can remember a preferred translation with permission, but it must check the intended use again before each lookup. An ordinary reading does not establish permission for AI processing.
+
 ## Credit and permission answer different questions
 
 Readers should know who made a resource available. Developers should know what use the evidence supports, what remains unknown and which responsibilities belong to their app.

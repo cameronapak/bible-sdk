@@ -103,10 +103,19 @@ function socialPreview(html: string) {
   const title = head.querySelector("title")!.textContent;
   const description = head.querySelector<HTMLMetaElement>('meta[name="description"]')!.content;
   const url = head.querySelector<HTMLLinkElement>('link[rel="canonical"]')!.href;
-  const why = url === `${origin}/why/`;
-  const image = why ? `${origin}/why.png` : `${origin}/og.png`;
-  const alt = why ? "Why Bible SDK exists. A clay jar pours water into widening ripples."
-    : "Bible SDK: Bring Scripture to your app. The sun rises over a winding path through rolling hills.";
+  const { image, alt } = {
+    [`${origin}/why/`]: {
+      image: `${origin}/why.png`,
+      alt: "Why Bible SDK exists. A clay jar pours water into widening ripples.",
+    },
+    [`${origin}/docs/cli/`]: {
+      image: `${origin}/cli.png`,
+      alt: 'Bible SDK CLI. The command bible-sdk passage "John 3:16" above an ASCII sunrise and a winding path through hills.',
+    },
+  }[url] ?? {
+    image: `${origin}/og.png`,
+    alt: "Bible SDK: Bring Scripture to your app. The sun rises over a winding path through rolling hills.",
+  };
   const tags = {
     "og:type": "website",
     "og:url": url,
@@ -179,6 +188,11 @@ export async function docsPages(html: string, requested?: string) {
     block.append(textarea);
     document.getElementById(id)!.append(block);
   }
+  const prompt = readFileSync("public/docs/cli/agents.md", "utf8").trim();
+  const rules = prompt.indexOf("## Reading Scripture with Bible SDK");
+  if (rules < 0) throw new Error("Missing CLI reading rules");
+  document.getElementById("agent-prompt")!.textContent = prompt;
+  sample("cli-reading-rules", "text", prompt.slice(rules));
   const reader = document.querySelector("#reader-form")!.innerHTML.trim().replace(/^ {10}/gm, "");
   function audioSample(id: string, setup: string, version: string, output: string) {
     sample(id, "js", `import { createScriptureClient } from "@faith-tools/bible-sdk/data";

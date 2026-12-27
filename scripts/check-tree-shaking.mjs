@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { build } from "vite";
 
@@ -92,6 +93,10 @@ for (const loc of urls) {
 }
 for (const doc of pages.values()) {
   for (const link of doc.querySelectorAll('a[href^="/docs/"], a[href^="/permissions/"]')) {
+    if (link.pathname.endsWith(".md") && !link.hash) {
+      assert.ok(readFileSync(`public${link.pathname}`, "utf8").trim(), `Empty Markdown document ${link.href}`);
+      continue;
+    }
     const target = pages.get(link.pathname);
     assert.ok(target && (!link.hash || target.getElementById(link.hash.slice(1))), `Broken docs link ${link.href}`);
     const edition = new URL(link.href).searchParams.get("translation");

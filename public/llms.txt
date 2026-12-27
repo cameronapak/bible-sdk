@@ -4,6 +4,10 @@
 
 Install with `npm install @faith-tools/bible-sdk`. Free Use Bible API is the default and needs no API key. Check the provider and publisher terms for the edition and use before fetching.
 
+## Personal Scripture reading
+
+Use the [CLI setup and reading rules](https://bible-sdk.com/docs/cli/agents.md) for requests in chat. [Check AI permission](https://bible-sdk.com/docs/cli/#cli-agents) before fetching Scripture. Require `ai.prompt` on the passage request, keep the credit and links, and ask before saving preferences.
+
 ## Add Scripture cards to an article
 
 Run this browser module after the article mounts. Scope the reference finder to prose the framework won't rewrite. Call `cards.stop()` before unmounting. For static HTML, use the [script tag](https://bible-sdk.com/docs/getting-started/) instead of also registering components.

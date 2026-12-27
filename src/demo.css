@@ -93,6 +93,13 @@
 #pager [rel=next] { margin-left: auto; text-align: right; }
 .docs-content :is(h1,h2,h3) { font-weight: 600; letter-spacing: -0.04em; line-height: 1.12; text-wrap: balance; }
 #data-sdk h1 { font-size: clamp(33px, 4vw, 50px); letter-spacing: -0.055em; }
+.cli-heading { display: flex; align-items: center; justify-content: space-between; }
+.cli-heading svg { width: min(44%, 17rem); user-select: none; }
+.cli-heading text { white-space: pre; font: 600 16px monospace; }
+#cli blockquote { margin: 0; border-inline-start: 2px solid currentColor; padding-inline-start: 1rem; font: 1.35rem/1.45 Georgia, serif; text-wrap: pretty; }
+.cli-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+#copy-setup { min-height: 44px; width: 13rem; border-radius: 24px; }
+#agent-prompt { width: 100%; resize: vertical; font-size: 1rem; line-height: 1.5; }
 .docs-content :is(h1,h2) { font-size: clamp(26px, 3vw, 34px); }
 .docs-content h3 { font-size: 21px; }
 .docs-content > section > h2:not(:first-child) { padding-block-start: 2rem; }

@@ -36,6 +36,8 @@ If another provider offers Scripture in your readers’ first language, you can 
 
 ## Read from the terminal
 
+Want to ask for Scripture in your own words? [Copy the setup instructions](https://bible-sdk.com/docs/cli/#cli-agent-setup) into an agent that can run terminal commands. You can save the reading rules separately for future chats.
+
 The [Bible SDK CLI](https://bible-sdk.com/docs/cli/) uses AO Lab’s Free Use Bible API. You need Node.js 24+ and no API key. Try `npx @faith-tools/bible-sdk-cli usage BSB` without a global install, or install the CLI for regular use:
 
 ```sh

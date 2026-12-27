@@ -67,6 +67,30 @@ const showTarget = () => {
 window.addEventListener("hashchange", showTarget);
 
 switch (page.id) {
+  case "cli": {
+    const copy = document.getElementById("copy-setup");
+    const prompt = document.getElementById("agent-prompt");
+    const manual = document.getElementById("manual-copy");
+    const label = copy.textContent;
+    let reset;
+    copy.hidden = false;
+    copy.onclick = async () => {
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(prompt.value);
+        manual.hidden = true;
+        copy.textContent = "Copied! Paste in chat";
+        reset = setTimeout(() => { copy.textContent = label; }, 2500);
+      } catch {
+        copy.textContent = label;
+        manual.hidden = false;
+        prompt.closest("details").open = true;
+        prompt.focus();
+        prompt.select();
+      }
+    };
+    break;
+  }
   case "audio": {
     const guide = document.getElementById("audio-providers");
     const providers = guide.querySelectorAll(".audio-options button");

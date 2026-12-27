@@ -212,9 +212,89 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
       </section>
 
       <section class="stack" id="cli">
-        <h2>Bible SDK CLI</h2>
-        <p>Read a passage with its credit or check a translation’s terms from your terminal. The CLI uses AO Lab’s <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>. You need Node.js 24 or later and no API key.</p>
-        <p>Running inside an AI agent? <a href="#cli-agents">Check AI permission first</a>, before any Scripture enters the conversation.</p>
+        <div class="cli-heading">
+          <h2>Bible SDK CLI</h2>
+          <svg aria-hidden="true" viewBox="0 0 300 108" fill="currentColor">
+            <text y="13">    .     *    |    +      .</text>
+            <text y="27">  +         \  |  /          *</text>
+            <text y="41">      .-------. .-------.</text>
+            <text y="55">   * /  &gt;_     V    ---  \  .</text>
+            <text y="69">    /  ------  |  ------  \</text>
+            <text y="83">   /___________|___________\</text>
+            <text y="97">   '-----------^-----------'</text>
+          </svg>
+          <script>
+            (() => {
+              const rows = [...document.querySelectorAll(".cli-heading text")];
+              const designs = [
+                rows.map(row => row.textContent).join("\n"),
+                String.raw`       .---------------.
+       | .-----------. |   *
+    +  | | > JHN.3_  | |
+       | '-----------' |  .
+       '------. .------'
+        ____ _|_|_ ____
+       /_=_=_=_=_=_=_=_\ `,
+                String.raw`          .-~~~-.
+      .-.(       ).-.  __
+     (    '     '    )/oo\__
+    (     99 + 1     (__)__/
+     (               )
+   *  '~~'| |~~~'| |'   ,
+  _\|/____|_|____|_|___\|/___`,
+                String.raw`     .------------------.
+    /  .--------------.  \
+    '--|              |--'
+       |  > PSA.119_  |
+       |  ----------  |
+     .-'----------.   |
+     '------------'---'`,
+                String.raw`     *         +        .
+          /\       /\
+    .    /  \  /\ /  \    *
+       /\/\/ \/  V /\/\
+      /  \    \ /  \   \
+  __/_____\         \___\___
+        ~ ~ PSA.121 ~ ~`,
+              ];
+              const rotate = () => {
+                const key = "bible-sdk:cli-art";
+                let index = 0;
+                try {
+                  const next = Number(localStorage.getItem(key));
+                  if (designs[next]) index = next;
+                  localStorage.setItem(key, String((index + 1) % designs.length));
+                } catch { /* Keep the book when storage is unavailable. */ }
+                const lines = designs[index].split("\n");
+                rows.forEach((row, i) => row.textContent = lines[i]);
+              };
+              rotate();
+              window.addEventListener("pageshow", event => { if (event.persisted) rotate(); });
+            })();
+          </script>
+        </div>
+        <p>Read Scripture in your terminal or ask your agent to look up a passage for you. The CLI uses AO Lab’s <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>. You need Node.js 24 or later and no API key.</p>
+
+        <h2 id="cli-agent-setup">Ask your agent for Scripture</h2>
+        <blockquote>“I’m worried about tomorrow. Can you show me where Jesus talks about that and a few verses around it?”</blockquote>
+        <p>Paste the setup instructions into an agent that can run terminal commands. Then ask in your own words. Your agent can choose a reference and <a href="#cli-agents">check permissions</a> before looking it up.</p>
+        <div class="cli-actions">
+          <button type="button" id="copy-setup" aria-live="polite" hidden>Copy setup instructions</button>
+          <a href="/docs/cli/agents.md">View Markdown</a>
+        </div>
+        <div>
+          <details>
+            <summary>Preview setup instructions</summary>
+            <p id="manual-copy" hidden>Automatic copying is unavailable. Copy the selected text and paste it into your chat.</p>
+            <textarea id="agent-prompt" aria-label="Setup instructions" rows="12" readonly></textarea>
+          </details>
+        </div>
+        <p>Want to keep your preferred translation and reading rules? Your agent will ask before saving them if it supports personal instructions. Or copy the rules into its settings yourself.</p>
+        <div>
+          <details id="cli-reading-rules">
+            <summary>Reading rules for future chats</summary>
+          </details>
+        </div>
 
         <h2 id="cli-setup">Install the CLI</h2>
         <p>Install <a href="https://www.npmjs.com/package/@faith-tools/bible-sdk-cli">the npm package</a> to use <code>bible-sdk</code> from any directory.</p>

@@ -2,6 +2,14 @@
 
 Read a credited passage or check a translation’s terms without downloading Scripture. The CLI uses AO Lab’s Free Use Bible API. Requires Node.js 24 or later. No API key required.
 
+[Copy the setup instructions](https://bible-sdk.com/docs/cli/#cli-agent-setup) into an agent that can run terminal commands. Then ask in your own words, like “Can you find a psalm to pray through this morning?” Save just the reading rules for future chats if you’d like.
+
+## Our principles
+
+Make Scripture accessible from any terminal, to any person or agent, while honoring the people who made it available.
+
+Make responsible Scripture access as easy as the provider and publisher intended. No easier, no harder.
+
 ## Install the CLI
 
 ```sh
