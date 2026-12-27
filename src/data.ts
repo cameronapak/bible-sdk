@@ -1,14 +1,18 @@
 import { Effect } from "effect";
 import type { AudioOptions, RecordingOptions } from "./audio.js";
 export type { AudioCue, AudioOptions, AudioSource, AudioUsage, BibleAudio, BibleRecording, RecordingOptions } from "./audio.js";
-import { createScriptureClient as createEffectClient, type ClientOptions } from "./data-effect.js";
+import { createScriptureClient as createEffectClient, validatePassageId as validateId, type ClientOptions } from "./data-effect.js";
 import type { GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
 import type { ClientSearchOptions, SearchInput, SearchResponse } from "./search.js";
 import type { LocalSearch } from "./local-search.js";
 export type { ImageHit, PassageHit, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
 
 export { ScriptureError } from "./data-types.js";
+export { findReferences, type FoundReference } from "./find.js";
 export type { BibleBook, BibleChapter, BibleVersion, DisplayInstruction, GetPassageOptions, ScriptureErrorCode, ScripturePassage, VerseOfTheDay, VerseOfTheDayOptions, VersionUsage } from "./data-types.js";
+
+/** Check USFM syntax and range bounds without consulting a provider. */
+export const validatePassageId = (passageId: string) => Effect.runPromise(validateId(passageId));
 
 /** Async/await boundary over the same validated Effect operations and caches. */
 export function createScriptureClient<Id extends string = "helloao", S extends LocalSearch | undefined = undefined>(options: ClientOptions<Id, S> = {}) {

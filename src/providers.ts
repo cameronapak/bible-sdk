@@ -1,13 +1,13 @@
-import { Clock, Duration, Effect, Schema } from "effect";
+import { Clock, Duration, Effect, Equal, Schema } from "effect";
 import { decodeHTML as decodeEntities } from "entities/decode";
 import { BibleBook, BibleVersion, CalendarDate, ScriptureError, type BibleDataProvider, type BibleDisplayProvider, type ScripturePassage } from "./data-types.js";
-import { attributionLink, bookId, chapterSlices, escapeHtml, matchesVerseOrder, passageChapters, passageRange, passageReference, providerCache, requestCache, SourceLanguage, textInstructions, tftpBridges, validateVerses } from "./data-helpers.js";
+import { attributionLink, bookId, chapterSlices, escapeHtml, makeProviderCache, matchesVerseOrder, passageChapters, passageRange, passageReference, providerCache, requestCache, SourceLanguage, textInstructions, tftpBridges, validateVerses } from "./data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, request, requestError, withPromises } from "./runtime.js";
 import { pickVerseOfTheDay } from "./providers/ao-lab-verse-of-the-day.js";
 import { youversionSearch } from "./providers/youversion-search.js";
 import { youversionAudio } from "./providers/youversion-audio.js";
 import { audioUrl, catalogAudio, type AudioOptions, type BibleAudio, type BibleRecording, type RecordingOptions } from "./audio.js";
-import { aoUsage, localUsage, youVersionAssets, youVersionUsage } from "./usage.js";
+import { aoTerms, localUsage, youVersionAssets, youVersionUsage } from "./usage.js";
 
 export type { BibleVersion } from "./data-types.js";
 
@@ -96,6 +96,14 @@ const catalogTranslation = Schema.Struct({
   id: Schema.NonEmptyString, name: Schema.String, language: SourceLanguage,
   shortName: Schema.optional(Schema.String), languageName: Schema.optional(Schema.String), languageEnglishName: Schema.optional(Schema.String),
 });
+const bookIdentity = Schema.Struct({ translationId: Schema.optional(Schema.NonEmptyString) });
+const booksIdentity = decodeResponse(Schema.Struct({
+  translation: Schema.Struct({ id: Schema.NonEmptyString }), books: Schema.Array(bookIdentity),
+}));
+const chapterIdentity = decodeResponse(Schema.Struct({
+  translation: catalogTranslation, book: bookIdentity,
+  thisChapterReference: Schema.Struct({ translationId: Schema.NonEmptyString, book: Schema.NonEmptyString, chapter: Schema.Int }),
+}));
 const chapterContent = Schema.Array(Schema.Union([
   Schema.Struct({ type: Schema.Literal("verse"), number: Schema.Int, content: Schema.Array(Schema.Union([
     Schema.String,
@@ -188,19 +196,24 @@ function youversionInstallationId(): string | undefined {
   }
 }
 
-function helloaoAttribution(translation: { name: string; licenseNotice?: string | null; licenseUrl: string; website?: string }) {
-  const notice = translation.licenseNotice?.trim() ? translation.licenseNotice : undefined;
+function helloaoAttribution(translation: { name: string; licenseNotice?: string | null; licenseNotes?: string | null; licenseUrl: string; website?: string; catalogLinks?: string[]; licenseLabel?: string; readingConditions?: string }) {
+  const notice = translation.licenseNotice?.trim()
+    ? [translation.licenseNotice, translation.licenseLabel].filter(Boolean).join(" · ") : translation.licenseLabel && `${translation.name} · ${translation.licenseLabel}`;
   const edition = notice
     ? attributionLink(notice, translation.licenseUrl)
     : attributionLink(translation.name, translation.licenseUrl, "translation");
-  const website = translation.website ? ` · ${attributionLink("Translation website", translation.website)}` : "";
-  const distinct = translation.website && translation.website !== translation.licenseUrl;
+  const links = [translation.website || "", ...(translation.catalogLinks ?? [])].filter(url => url && !(translation.catalogLinks && url === translation.licenseUrl));
+  const website = links.map(url => ` · ${attributionLink("Translation website", url)}`).join("");
+  const distinct = links.some(url => url !== translation.licenseUrl);
   const source = "https://bible.helloao.org/docs/";
+  const condition = translation.readingConditions ? ` · ${translation.readingConditions}` : "";
+  const notes = translation.catalogLinks && translation.licenseNotes ? ` · ${escapeHtml(translation.licenseNotes)}` : "";
   return {
-    text: `${notice || `${translation.name}. ${translation.licenseUrl}`}${translation.website ? " · Translation website" : ""} · Source: Free Use Bible API`,
-    attributionHtml: `${edition}${notice ? "" : "."}${website} · Source: ${attributionLink("Free Use Bible API", source)}`,
+    urls: [translation.licenseUrl, ...links, source].filter(Boolean),
+    text: `${notice || `${translation.name}. ${translation.licenseUrl}`}${website ? " · Translation website" : ""} · Source: Free Use Bible API${condition}`,
+    attributionHtml: `${edition}${notice ? "" : "."}${website} · Source: ${attributionLink("Free Use Bible API", source)}${condition}${notes}`,
     credit: {
-      editionHtml: edition + (distinct ? `<span data-credit="website">${website}</span>` : ""),
+      editionHtml: edition + (distinct ? `<span data-credit="website">${website}</span>` : "") + condition + notes,
       providerHtml: attributionLink("Free Use Bible API", source, "provider"),
       inline: !notice && !distinct,
     },
@@ -409,11 +422,14 @@ function verseHtml(content: readonly VersePart[], verseNumber: string): string {
 export type AOLabOptions = {
   /** HTTP(S) directory containing available_translations.json. Defaults to https://bible.helloao.org/api. */
   baseUrl?: string;
+  /** Verify the hosted terms and identity of each credited passage against the catalog. */
+  verifyPassage?: boolean;
 };
 
 // A snapshot supplies the same chapter payloads without changing the passage renderer.
-export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: string, book: string, chapter: number) => Effect.Effect<unknown, ScriptureError>) {
-  const cache = requestCache();
+export function aoLab({ baseUrl, verifyPassage }: AOLabOptions = {}, storedChapter?: (version: string, book: string, chapter: number) => Effect.Effect<unknown, ScriptureError>) {
+  // A cache clear must also invalidate strict reads still waiting for a response.
+  const cache = verifyPassage ? makeProviderCache() : requestCache();
   const endpoint = baseUrl === undefined ? "https://bible.helloao.org/api" : providerBaseUrl(baseUrl);
   const hosted = endpoint === "https://bible.helloao.org/api";
   const helloaoGet = (operation: string, url: string) => {
@@ -421,21 +437,61 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
     if (/\/\.{1,2}\//.test(url)) return Effect.fail(new ScriptureError({ code: "unavailable", message: "Use a Free Use Bible API translation identifier." }));
     return httpGetJson(operation, url, {
       // Reject redirected catalogs via the status check, including on Workers without redirect: error.
-      redirect: hosted && operation === "helloao.translations" ? "manual" : baseUrl !== undefined ? "error" : undefined,
+      redirect: hosted && (verifyPassage || operation === "helloao.translations") ? "manual" : baseUrl !== undefined ? "error" : undefined,
       check: ({ status }) => status >= 200 && status < 300 ? undefined : requestError(new Error(`Failed request to ${url}. Status: ${status}`)),
     });
   };
   const chapterUrl = (versionId: string, book: string, number: number) => `${endpoint}/${encodeURIComponent(versionId)}/${encodeURIComponent(book)}/${number}.json`;
   const calendarUrl = `${endpoint}/d/verse-of-the-day/verses.json`;
-  const books = (versionId: string) => cache.get(JSON.stringify(["books", versionId]), () =>
-    helloaoGet("helloao.books", `${endpoint}/${encodeURIComponent(versionId)}/books.json`).pipe(Effect.flatMap(helloaoBooks)));
-  const selection = (versionId: string, passageId: string) => passageChapters(passageId, versionId, (book, number) =>
+  const books = (versionId: string) => cache.get(JSON.stringify(["books", versionId]), () => Effect.gen(function*() {
+    const raw = yield* helloaoGet("helloao.books", `${endpoint}/${encodeURIComponent(versionId)}/books.json`);
+    if (verifyPassage) {
+      const identity = yield* booksIdentity(raw);
+      if (identity.translation.id !== versionId || identity.books.some(b => b.translationId !== undefined && b.translationId !== versionId)) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "Book metadata belongs to a different edition." });
+      }
+    }
+    return yield* helloaoBooks(raw);
+  }));
+  const selection = (versionId: string, passageId: string, noncommercial = false) => passageChapters(passageId, versionId,
+    Effect.fnUntraced(function*(book, number) {
+      // The catalog and chapter can be evicted independently. Check even on chapter hits.
+      if (!verifyPassage) return yield* chapter(versionId, book, number);
+      const { version, rights, sourceLanguage } = yield* edition(versionId);
+      const { passageIssue, licenseLabel, usage, readingConditions } = aoTerms(version, rights, hosted);
+      if (passageIssue) return yield* new ScriptureError({ code: "unsupported", message: passageIssue });
+      if (usage.commercial.status === "prohibited" && noncommercial !== true) {
+        return yield* new ScriptureError({ code: "unsupported", requiredDeclaration: "noncommercial",
+          message: `${licenseLabel ?? "This edition"}: Confirm a noncommercial purpose for this reading.` });
+      }
+      const payload = yield* chapter(versionId, book, number);
+      const { translation } = payload;
+      if (translation.name !== version.title || new Intl.Locale(translation.language).toString() !== new Intl.Locale(sourceLanguage).toString()
+          || !Equal.equals(translation.license, rights.license) || translation.licenseUrl !== rights.licenseUrl
+          || (translation.licenseNotice || "") !== (rights.licenseNotice || "") || (translation.licenseNotes || "") !== (rights.licenseNotes || "")) {
+        return yield* new ScriptureError({ code: "invalid_response", message: "The edition or credit changed since the catalog check." });
+      }
+      const catalogLinks = rights.website && rights.website !== translation.website && rights.website !== translation.licenseUrl ? [rights.website] : [];
+      return { ...payload, translation: { ...translation, catalogLinks, licenseLabel, readingConditions } };
+    }));
+  const chapter = (versionId: string, book: string, number: number) =>
     cache.get(JSON.stringify(["chapter", versionId, book, number]), () => Effect.gen(function*() {
       const url = chapterUrl(versionId, book, number);
       const payload = storedChapter ? storedChapter(versionId, book, number) : helloaoGet("helloao.chapter", url);
-      const result = yield* payload.pipe(Effect.flatMap(helloaoChapter));
-      if (result.translation.id !== versionId || (result.book.id !== undefined && result.book.id !== book)
-        || (result.chapter.number !== undefined && result.chapter.number !== number)) {
+      const raw = yield* payload;
+      const result = yield* helloaoChapter(raw);
+      if (verifyPassage) {
+        // Decode the full identity here: ordinary chapter rendering only needs a subset.
+        const { translation, book: metadata, thisChapterReference: ref } = yield* chapterIdentity(raw);
+        const rights = yield* catalogRights(translation);
+        if (ref.translationId !== versionId || ref.book !== book || ref.chapter !== number
+          || (metadata.translationId !== undefined && metadata.translationId !== versionId)
+          || aoTerms(version(translation), rights, hosted).passageIssue) {
+          return yield* new ScriptureError({ code: "invalid_response", message: "Could not verify the chapter identity or terms." });
+        }
+      }
+      if (result.translation.id !== versionId || ((verifyPassage || result.book.id !== undefined) && result.book.id !== book)
+        || ((verifyPassage || result.chapter.number !== undefined) && result.chapter.number !== number)) {
         return yield* new ScriptureError({ code: "invalid_response", message: "Free Use Bible API returned a different edition, book or chapter." });
       }
       const numbers = result.chapter.content.filter((item) => item.type === "verse").map((item) => item.number);
@@ -448,7 +504,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
       }
       const bridges = endpoint === "https://bible.helloao.org/api" && versionId === "por_tft" ? tftpBridges(book, number, numbers) : [];
       return { ...result, name: result.book.name || book, numbers, bridges, url };
-    })));
+    }));
   const catalog = () => cache.get("translations", () => helloaoGet("helloao.translations", `${endpoint}/available_translations.json`).pipe(Effect.flatMap(decodeResponse(Schema.Struct({ translations: Schema.Array(catalogTranslation) })))));
   const version = (translation: typeof catalogTranslation.Type) => ({
     id: translation.id, abbreviation: translation.shortName || translation.id, title: translation.name,
@@ -460,7 +516,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
     if (matches.length > 1) return yield* new ScriptureError({ code: "invalid_response", message: "Ambiguous Free Use Bible API edition." });
     const [item] = matches;
     if (!item) return yield* new ScriptureError({ code: "unavailable", message: "Unknown Free Use Bible API edition." });
-    return { version: version(item), rights: yield* catalogRights(item) };
+    return { version: version(item), rights: yield* catalogRights(item), sourceLanguage: item.language };
   });
   const recordings = Effect.fn("helloao.recordings")(function*(versionId: string, chapterId: string) {
     const { book, parts: [{ payload, number }] } = yield* selection(versionId, chapterId);
@@ -475,6 +531,8 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
   const effects: BibleDisplayProvider & { readonly id: "helloao" } = {
     id: "helloao",
     defaultVersionId: "BSB",
+    // A facade display hit would bypass the adapter's current catalog decision.
+    cacheTimeToLive: verifyPassage ? Duration.zero : undefined,
     audio: catalogAudio(recordings, Effect.fn("helloao.audioTimings")(function*({ recording, url, payload, book, number }, chapterId) {
       const delivery = { kind: "stream", sources: [{ format: "mp3", url }] } as const;
       const reader = recording.recordingId;
@@ -527,8 +585,8 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
         return { number, passageId: `${book}.${number}` };
       });
     }),
-    getPassageData: Effect.fn("helloao.getPassageData")(function*(versionId, passageId) {
-      const { book, parts, source, reference, resolvedId } = yield* selection(versionId, passageId);
+    getPassageData: Effect.fn("helloao.getPassageData")(function*(versionId, passageId, options) {
+      const { book, parts, source, reference, resolvedId } = yield* selection(versionId, passageId, options?.noncommercial);
       const notes: { passageId: string; offset: number; text: string }[] = [];
       let plain = "";
       for (const { payload: result, number: chapter, includes } of parts) {
@@ -576,6 +634,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
         plain += marked.slice(index);
       }
       const translation = parts[0].payload.translation;
+      const { text, urls } = helloaoAttribution(translation);
       return {
         provider: "helloao",
         source,
@@ -591,7 +650,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
           language: new Intl.Locale(translation.language).language,
           sourceLanguage: translation.language,
         },
-        attribution: { text: helloaoAttribution(translation).text, urls: [translation.licenseUrl, translation.website || "", "https://bible.helloao.org/docs/"].filter(Boolean) },
+        attribution: { text, urls },
         licenses: translation.licenseUrl || translation.license ? [{ url: translation.licenseUrl, ...(translation.license ? { restrictions: { ...translation.license } } : {}) }] : [],
         numbering: "unknown",
         display: { format: "text", whitespace: "pre-wrap", attributionPlacement: "after-passage", direction: translation.textDirection, language: translation.language },
@@ -603,7 +662,7 @@ export function aoLab({ baseUrl }: AOLabOptions = {}, storedChapter?: (version: 
     }),
     getUsage: Effect.fn("helloao.getUsage")(function*(id) {
       const { version, rights } = yield* edition(id);
-      return aoUsage(version, rights, hosted);
+      return aoTerms(version, rights, hosted).usage;
     }),
     listVersions: Effect.fn("helloao.listVersions")(function*() {
       return (yield* catalog()).translations.map(version);

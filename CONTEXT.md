@@ -4,7 +4,7 @@ Bible SDK provides a unified, DOM-free Bible data SDK with optional browser UI. 
 
 Bible SDK is the new name for Scripture Inline. The package is `@faith-tools/bible-sdk`. New markup uses `bible-sdk-passage`, `bible-sdk-passage-input`, and `bible-sdk-version-input`. During the 0.6.0 rebrand, a typo in the request was carried into the published `bible-sk-*` names without confirming the intended spelling. Those names are deprecated but remain registered alongside the original `si-*` compatibility names, with no removal scheduled. The `BIBLE_SDK_*_TAG` constants return the canonical names; all existing tag constants retain their values. `scriptureInline()` and other JavaScript exports, attributes, `scripture-*` events, CSS names, and Effect service keys remain compatible. The old browser-script filename is included alongside `bible-sdk.js`.
 
-## Make responsible Scripture usage the easiest path
+## Make responsible Scripture access as easy as the provider and publisher intended. No easier, no harder.
 
 [Scripture stewardship](docs/decisions/0006-scripture-stewardship.md) applies to every resource. Credit tells readers where it came from. Permission tells developers what they may do with it. Bible SDK handles shared obligations and respects the chain of permission. One provider agreement can cover both text and audio when its terms include both uses.
 

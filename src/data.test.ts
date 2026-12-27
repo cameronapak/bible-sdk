@@ -5,7 +5,7 @@ import { RequestInit } from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
 import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
-import { createAOLabProvider, createHelloAOProvider, createYouVersionProvider, type BibleProvider } from "./providers";
+import { createAOLabProvider, createHelloAOProvider, createYouVersionProvider, fetchDisplay, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { stubAOLab } from "./test/ao-lab-fetch";
@@ -30,10 +30,12 @@ it("checks edition rights lazily from the catalog alone and never infers grants 
   const program = native.getUsage({ versionId: "BSB" });
   expect(paths).toEqual([]);
   const usage = await Effect.runPromise(program);
+  expect(usage.redistribution?.status).toBe("allowed");
   expect(usage).toMatchObject({ provider: "helloao", commercial: { status: "allowed" }, offline: { status: "allowed" }, ai: { prompt: { status: "allowed" } }, reporting: { kind: "none" } });
   expect(await client.getUsage()).toEqual(usage);
   expect(await Effect.runPromise(scripture.getUsage().pipe(Effect.provide(native.layer)))).toEqual(usage);
   const unknown = await client.getUsage({ versionId: "unknown" });
+  expect(unknown.redistribution).toBeUndefined();
   expect(unknown.commercial.status).toBe("unknown");
   expect(unknown.sources.every(({ url }) => url.startsWith("https://"))).toBe(true);
   expect(await client.getUsage({ versionId: "NC" })).toMatchObject({ commercial: { status: "prohibited" }, attribution: expect.stringContaining("Contact publisher") });
@@ -46,10 +48,122 @@ it("checks edition rights lazily from the catalog alone and never infers grants 
 
 const restricted = { ...reviewed, license: { commercialUse: "not-allowed" }, licenseNotice: "Publisher", licenseNotes: "Noncommercial only" };
 
+const strictChapter = {
+  translation: reviewed, book: { id: "JHN", name: "John", translationId: "BSB" },
+  thisChapterReference: { translationId: "BSB", book: "JHN", chapter: 3 },
+  chapter: { number: 3, content: [{ type: "verse", number: 16, content: ["Fixture"] }] },
+};
+
+it("checks passage terms before requesting chapters and again against returned edition metadata", async () => {
+  let catalog = restricted;
+  let translation = { ...reviewed, license: { ...reviewed.license, copyleft: true } };
+  const paths = stubAOLab(path => path === "/available_translations.json" ? { translations: [catalog] } : { ...strictChapter, translation });
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const read = () => client.getPassage({ passageId: "JHN.3.16" });
+  await expect(read()).rejects.toMatchObject({ code: "unsupported" });
+  expect(paths).toEqual(["/available_translations.json"]);
+  catalog = { ...reviewed, licenseNotice: "", licenseNotes: "" };
+  client.clearCache();
+  await expect(read()).rejects.toMatchObject({ code: "invalid_response" });
+  translation = reviewed;
+  await expect(read()).resolves.toMatchObject({ text: "Fixture" });
+});
+
+it("withholds an in-flight strict chapter after a cache clear and withdrawal", async () => {
+  let release!: (value: typeof strictChapter) => void;
+  const pending = new Promise<typeof strictChapter>(resolve => { release = resolve; });
+  let withdrawn = false;
+  const paths = stubAOLab(path => path === "/available_translations.json"
+    ? { translations: [withdrawn ? restricted : reviewed] } : pending);
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const read = client.getPassage({ passageId: "JHN.3.16" });
+  await vi.waitFor(() => expect(paths).toContain("/BSB/JHN/3.json"));
+  withdrawn = true;
+  await client.clearCache();
+  expect((await client.getUsage()).commercial.status).toBe("prohibited");
+  release(strictChapter);
+  await expect(read).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("rejects unsafe credit before loading a chapter without changing public-domain rights", async () => {
+  const paths = stubAOLab(() => ({ translations: [{ ...reviewed, website: "https://user@example.org" }] }));
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const usage = await client.getUsage();
+  expect(usage.commercial.status).toBe("allowed");
+  expect(usage.redistribution?.status).toBe("allowed");
+  await expect(client.getPassage({ passageId: "JHN.3.16" })).rejects.toMatchObject({ code: "unsupported" });
+  expect(paths).toEqual(["/available_translations.json"]);
+});
+
+it.each([
+  { thisChapterReference: undefined },
+  { thisChapterReference: { ...strictChapter.thisChapterReference, translationId: "OTHER" } },
+  { thisChapterReference: { ...strictChapter.thisChapterReference, book: "ROM" } },
+  { thisChapterReference: { ...strictChapter.thisChapterReference, chapter: 4 } },
+  { book: { ...strictChapter.book, translationId: "OTHER" } },
+  { translation: { ...reviewed, website: "javascript:alert(1)" } },
+  { translation: { ...reviewed, website: "https://user@example.org" } },
+  { translation: { ...reviewed, licenseNotice: "Changed notice" } },
+  { translation: { ...reviewed, licenseNotes: "Changed conditions" } },
+  { translation: { ...reviewed, license: { ...reviewed.license, publicDomain: false, commercialUse: "not-allowed" } } },
+])("withholds inconsistent identity or unsafe credit in strict reads: %j", async fields => {
+  stubAOLab(path => path === "/available_translations.json" ? { translations: [reviewed] } : { ...strictChapter, ...fields });
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  await expect(client.getPassage({ passageId: "JHN.3.16" })).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it.each([["OTHER", "BSB"], ["BSB", "OTHER"]])("checks both discovery identities (%s, %s)", async (id, translationId) => {
+  stubAOLab(() => ({ translation: { id }, books: [{ ...strictChapter.book, translationId, firstChapterNumber: 1, lastChapterNumber: 3 }] }));
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  await expect(client.listBooks()).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(client.listChapters({ bookId: "JHN" })).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it("honors a newer catalog denial even when the approved chapter is still cached", async () => {
+  let withdrawn = false;
+  const paths = stubAOLab(path => {
+    if (path === "/available_translations.json") return { translations: [withdrawn ? restricted : reviewed] };
+    if (path.endsWith("/books.json")) return { translation: { id: path.split("/")[1] }, books: [] };
+    return strictChapter;
+  });
+  const provider = createAOLabProvider({ verifyPassage: true });
+  const client = createAsyncClient({ provider });
+  const read = () => client.getPassage({ passageId: "JHN.3.16" });
+  const display = () => fetchDisplay(provider, "BSB", "JHN.3.16");
+  await display();
+  await read();
+  withdrawn = true;
+  // Evict the older catalog while keeping the last chapter in the 256-entry adapter cache.
+  for (let i = 0; i < 255; i++) await client.listBooks({ versionId: `test${i}` });
+  await expect(read()).rejects.toMatchObject({ code: "unsupported" });
+  expect((await client.getUsage()).commercial.status).toBe("prohibited");
+  await expect(display()).rejects.toMatchObject({ code: "unsupported" });
+  expect(paths.filter(path => path === "/BSB/JHN/3.json")).toHaveLength(1);
+});
+
 const openEdition = { id: "spa_fixture", name: "Edición de prueba", language: "spa",
   licenseUrl: "https://publisher.example/license", license: reviewed.license };
 
-it("distinguishes territorial checks from unresolved notices without interpreting credit text", async () => {
+it.each([
+  ["zh-Hans", "zh-Hant"],
+  ["es-MX", "es-ES"],
+])("verifies the full catalog language %s and rejects %s", async (language, other) => {
+  const edition = { ...openEdition, language };
+  let chapterLanguage = other;
+  stubAOLab(path => path === "/available_translations.json" ? { translations: [edition] } : {
+    ...strictChapter, translation: { ...edition, language: chapterLanguage },
+    book: { ...strictChapter.book, translationId: edition.id },
+    thisChapterReference: { ...strictChapter.thisChapterReference, translationId: edition.id },
+  });
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const read = () => client.getPassage({ versionId: edition.id, passageId: "JHN.3.16" });
+  await expect(read()).rejects.toMatchObject({ code: "invalid_response" });
+  chapterLanguage = language.toLowerCase();
+  await client.clearCache();
+  await expect(read()).resolves.toMatchObject({ text: "Fixture" });
+});
+
+it("trusts hosted public-domain terms with or without credit and preserves additional notes for review", async () => {
   const paths = stubAOLab(() => ({ translations: [openEdition,
     { ...openEdition, id: "credited", licenseNotice: "Example Translation Society" },
     { ...openEdition, id: "renamed", licenseNotice: "Example Translators", licenseNotes: "Edition note" },
@@ -59,29 +173,65 @@ it("distinguishes territorial checks from unresolved notices without interpretin
   for (const versionId of [openEdition.id, "credited", "renamed"]) {
     const usage = await client.getUsage({ versionId });
     expect(await Effect.runPromise(createScriptureClient({ provider }).getUsage({ versionId }))).toEqual(usage);
-    for (const use of [usage.commercial, usage.offline, usage.cache, usage.ai.prompt, usage.ai.training]) {
-      expect(use.status).toBe(versionId === openEdition.id ? "conditional" : "unknown");
-      expect(use.reason).toMatch(versionId === openEdition.id ? /territor/i : /notice/i);
+    for (const use of [usage.commercial, usage.offline, usage.cache, usage.ai.prompt, usage.ai.training, usage.redistribution]) {
+      expect(use?.status).toBe(versionId === "renamed" ? "conditional" : "allowed");
     }
     expect(usage.attribution).toContain(openEdition.name);
     if (versionId === "credited") expect(usage.attribution).toContain("Example Translation Society");
-    if (versionId === "renamed") expect(usage.attribution).toContain("Example Translators Edition note");
+    if (versionId === "renamed") {
+      expect(usage.attribution).toContain("Example Translators Edition note");
+      for (const use of [usage.ai.prompt, usage.ai.training]) {
+        expect(use.reason).toMatch(/review.*Edition note/i);
+        expect(use.reason).not.toMatch(/Use the text in model context|permits model development/);
+      }
+    }
     expect(usage.sources.map(s => s.url)).toContain(openEdition.licenseUrl);
     expect(JSON.stringify(usage)).not.toMatch(/BSB|berean\.bible/);
   }
   expect(paths).toEqual(["/available_translations.json"]);
 });
 
+it.each(["https://example.org/details?id=example", "https://creativecommons.org/licenses/by-nd/4.0/", "http://creativecommons.org/licenses/by-nd/3.0/br/"])("keeps linked attribution and notes for %s without requiring a notice or second link", async licenseUrl => {
+  const edition = { ...openEdition, licenseUrl, website: licenseUrl, licenseNotes: "Source <edition> & credits",
+    license: { ...openEdition.license, publicDomain: false, attribution: "required", derivatives: "not-allowed" } };
+  stubAOLab(path => path === "/available_translations.json" ? { translations: [edition] } : {
+    ...strictChapter, translation: edition,
+    book: { ...strictChapter.book, translationId: edition.id },
+    thisChapterReference: { ...strictChapter.thisChapterReference, translationId: edition.id },
+  });
+  const provider = createAOLabProvider({ verifyPassage: true });
+  const client = createAsyncClient({ provider });
+  const result = await client.getPassage({ versionId: edition.id, passageId: "JHN.3.16" });
+  expect(result.attribution.text).toContain(edition.name);
+  expect(result.attribution.text).toContain("Free Use Bible API");
+  expect(result.attribution.urls).toEqual([licenseUrl, "https://bible.helloao.org/docs/"]);
+  expect(result.instructions.some(i => i.text === edition.licenseNotes)).toBe(true);
+  const display = await provider.getPassage(edition.id, "JHN.3.16");
+  expect(display.attributionHtml).toContain("Source &lt;edition&gt; &amp; credits");
+  expect(display.attributionHtml).not.toContain("<edition>");
+});
+
+it.each(["ron_bayash", "ARBNAV", "car_wbt", "amh_amh", "eng_leb"])("holds known unresolved evidence for %s before requesting a chapter", async id => {
+  const paths = stubAOLab(() => ({ translations: [{ ...openEdition, id, license: { ...openEdition.license, publicDomain: false, commercialUse: "not-allowed" } }] }));
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const usage = await client.getUsage({ versionId: id });
+  expect(usage.commercial.status).toBe("prohibited");
+  expect(usage.ai.prompt.status).toBe(id === "car_wbt" ? "conflicting" : "unknown");
+  expect(usage.reporting.text).toContain("AO Lab");
+  await expect(client.getPassage({ versionId: id, passageId: "JHN.3.16", noncommercial: true })).rejects.toMatchObject({ code: "unsupported" });
+  expect(paths).toEqual(["/available_translations.json"]);
+});
+
 it.each([
   { license: null }, { license: { publicDomain: true } }, { licenseUrl: null },
   { license: { ...reviewed.license, training: "not-allowed" } },
-  { licenseNotice: "Written permission required" }, { licenseNotes: "Regional restrictions" },
+  { licenseNotes: "Written permission required", license: null },
 ])("does not infer grants from incomplete or unresolved evidence: %j", async fields => {
   stubAOLab(() => ({ translations: [{ ...openEdition, ...fields }] }));
   const usage = await createAsyncClient().getUsage({ versionId: openEdition.id });
   expect(usage).toMatchObject({
     commercial: { status: "unknown" }, offline: { status: "unknown" }, cache: { status: "unknown" },
-    ai: { prompt: { status: "unknown" }, training: { status: "unknown" } }, reporting: { kind: "unknown" },
+    ai: { prompt: { status: "unknown" }, training: { status: "unknown" } }, reporting: { kind: "none" },
   });
 });
 
@@ -90,12 +240,16 @@ it.each([
   { license: { ...reviewed.license, derivatives: "not-allowed" } },
   { license: { ...reviewed.license, attribution: "required" } },
   { licenseUrl: "https://creativecommons.org/licenses/by-nc/4.0/" },
+  { licenseUrl: "https://creativecommons.org./licenses/by-nc/4.0/" },
 ])("reports conflicts with the public-domain declaration: %j", async fields => {
-  stubAOLab(() => ({ translations: [{ ...openEdition, ...fields }] }));
-  const usage = await createAsyncClient().getUsage({ versionId: openEdition.id });
+  const paths = stubAOLab(() => ({ translations: [{ ...openEdition, ...fields }] }));
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const usage = await client.getUsage({ versionId: openEdition.id });
   for (const use of [usage.commercial, usage.offline, usage.cache, usage.ai.prompt, usage.ai.training]) {
     expect(use.status).toBe("conflicting");
   }
+  await expect(client.getPassage({ versionId: openEdition.id, passageId: "JHN.3.16" })).rejects.toMatchObject({ code: "unsupported" });
+  expect(paths).toEqual(["/available_translations.json"]);
 });
 
 it("rejects redirected catalogs without requiring Workers support for redirect: error", async () => {
@@ -112,23 +266,12 @@ it("rejects redirected catalogs without requiring Workers support for redirect: 
   await expect(client.getUsage()).rejects.toBeInstanceOf(ScriptureError);
 });
 
-it("recognizes the AO Lab dedication only for matching AAB metadata", async () => {
-  const name = "Accessible Ancients Bible";
-  const edition = { ...reviewed, id: "AAB", name, englishName: name, shortName: "AAB",
-    licenseUrl: "https://github.com/HelloAOLab/bibles/blob/main/AAB/LICENSE" };
-  let item = edition;
-  stubAOLab(() => ({ translations: [item] }));
-  const client = createAsyncClient();
-  const options = { versionId: "AAB" };
-  const usage = await client.getUsage(options);
-  expect(usage.commercial).toMatchObject({ status: "allowed", reason: expect.stringContaining("CC0") });
-  expect(usage.ai.training.status).toBe("allowed");
-  expect(usage.sources.some(s => s.url.endsWith("/translations/AAB/LICENSE"))).toBe(true);
-  for (const fields of [{ shortName: "Other" }, { licenseUrl: openEdition.licenseUrl }, { language: "spa" }, { licenseNotice: "New terms" }]) {
-    item = { ...edition, ...fields };
-    client.clearCache();
-    expect((await client.getUsage(options)).commercial.status).toBe("unknown");
-  }
+it.each(["AAB", "BSB"])("uses catalog rights without inferring a publisher from %s", async id => {
+  stubAOLab(() => ({ translations: [{ ...openEdition, id }] }));
+  const usage = await createAsyncClient().getUsage({ versionId: id });
+  expect(usage.commercial.status).toBe("allowed");
+  expect(usage.sources.map(s => s.url)).toContain(openEdition.licenseUrl);
+  expect(JSON.stringify(usage)).not.toMatch(/berean\.bible|CC0|translations\/AAB/);
 });
 
 it.each(["by-nc", "by-nd", "by-sa"])("flags incompatible CC %s links even on copyrighted editions", async code => {
@@ -137,15 +280,55 @@ it.each(["by-nc", "by-nd", "by-sa"])("flags incompatible CC %s links even on cop
   expect((await createAsyncClient().getUsage({ versionId: openEdition.id })).commercial.status).toBe("conflicting");
 });
 
-it("carries edition conditions into unchanged copies without assuming AI rights", async () => {
+it.each(["by-nc", "by-nc-sa", "by-nc-nd"])("requires a fresh declaration for each verified CC %s excerpt", async code => {
+  const license = { publicDomain: false, attribution: "required", commercialUse: "not-allowed",
+    copyleft: code.endsWith("-sa"), derivatives: code.endsWith("-nd") ? "not-allowed" : "allowed" };
+  const edition = { ...openEdition, license, licenseNotice: "Example Society", website: "https://publisher.example/",
+    licenseUrl: `https://creativecommons.org/licenses/${code}/4.0/` };
+  const versionId = edition.id;
+  let translation = edition;
+  const paths = stubAOLab(path => path === "/available_translations.json" ? { translations: [edition] } : {
+    ...strictChapter, translation, book: { ...strictChapter.book, translationId: versionId },
+    thisChapterReference: { ...strictChapter.thisChapterReference, translationId: versionId },
+  });
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const usage = await client.getUsage({ versionId });
+  expect(usage.commercial.status).toBe("prohibited");
+  expect(usage.redistribution?.reason).toMatch(/noncommercial/i);
+  expect(usage.ai.prompt).toMatchObject({ status: "conditional", reason: expect.stringMatching(/Noncommercial only/) });
+  if (license.copyleft) expect(usage.attribution).toContain("same license");
+  if (license.derivatives === "not-allowed") expect(usage.attribution).toContain("unchanged");
+  const request = { versionId, passageId: "JHN.3.16" };
+  await expect(client.getPassage(request)).rejects.toMatchObject({ requiredDeclaration: "noncommercial" });
+  expect(paths).toEqual(["/available_translations.json"]);
+  const result = await client.getPassage({ ...request, noncommercial: true });
+  expect(result.text).toBe("Fixture");
+  expect(result.attribution.text).toContain(`CC ${code.toUpperCase()} 4.0`);
+  await expect(client.getPassage(request)).rejects.toMatchObject({ code: "unsupported" });
+  translation = { ...edition, license: { ...license, commercialUse: "allowed" } };
+  client.clearCache();
+  await expect(client.getPassage({ ...request, noncommercial: true })).rejects.toMatchObject({ code: "invalid_response" });
+});
+
+it.each([undefined, "Example Society"])("preserves ShareAlike conditions on AO Lab’s AI grant with credit %s", async licenseNotice => {
   const license = { ...reviewed.license, publicDomain: false, attribution: "required", copyleft: true };
-  stubAOLab(() => ({ translations: [{ ...openEdition, license, licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/" }] }));
-  const usage = await createAsyncClient().getUsage({ versionId: openEdition.id });
+  const edition = { ...openEdition, license, licenseNotice, licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/", website: "https://publisher.example/" };
+  const paths = stubAOLab(() => ({ translations: [edition] }));
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const usage = await client.getUsage({ versionId: edition.id });
   expect(usage.commercial).toMatchObject({ status: "conditional", reason: expect.stringMatching(/attribution.*same license/) });
   expect(usage.attribution).toMatch(/rename/i);
   expect(usage.cache.status).toBe("conditional");
-  expect(usage.offline.reason).toMatch(/unchanged/);
-  expect(usage.ai.training.status).toBe("unknown");
+  expect(usage.offline).toMatchObject({ status: "conditional", reason: expect.stringMatching(/unchanged/) });
+  expect(usage.ai.prompt.status).toBe("conditional");
+  expect(usage.ai.training).toMatchObject({ status: "conditional", reason: expect.stringMatching(/review.*same license/i) });
+  if (licenseNotice) {
+    expect(usage.attribution).toContain(licenseNotice);
+    expect(usage.attribution).toContain("compatible license");
+    expect(usage.redistribution?.reason).toContain("compatible license");
+    expect(usage.redistribution).toMatchObject({ status: "conditional", reason: expect.stringContaining("CC BY-SA 4.0") });
+  }
+  expect(paths).toEqual(["/available_translations.json"]);
 });
 
 it("keeps known conditions visible when another permission is prohibited or unresolved", async () => {
@@ -153,7 +336,9 @@ it("keeps known conditions visible when another permission is prohibited or unre
   stubAOLab(() => ({ translations: [
     { ...openEdition, license },
     { ...openEdition, id: "limited", license: { ...license, commercialUse: "not-allowed" } },
-    { ...openEdition, id: "notice", licenseNotice: "Example Society", license: { ...license, derivatives: "allowed", copyleft: true } },
+    { ...openEdition, id: "notice", licenseNotice: "Example Society", licenseNotes: "Additional conditions", license: { ...license, derivatives: "allowed", copyleft: true } },
+    { ...openEdition, id: "broken", licenseNotice: "Example Society", license: { ...license, derivatives: "allowed", copyleft: true },
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/](https://creativecommons.org/licenses/by-sa/4.0/)/" },
   ] }));
   const client = createAsyncClient();
   const unchanged = await client.getUsage({ versionId: openEdition.id });
@@ -164,10 +349,12 @@ it("keeps known conditions visible when another permission is prohibited or unre
   const limited = await client.getUsage({ versionId: "limited" });
   expect(limited.commercial.status).toBe("prohibited");
   expect(limited.attribution).toMatch(/attribution.*creating or distributing adaptations/);
-  const notice = await client.getUsage({ versionId: "notice" });
-  expect(notice.commercial.status).toBe("unknown");
-  expect(notice.attribution).toContain("Example Society");
-  expect(notice.attribution).toContain("same license");
+  for (const versionId of ["notice", "broken"]) {
+    const usage = await client.getUsage({ versionId });
+    for (const use of [usage.commercial, usage.offline, usage.cache]) expect(use.status).toBe(versionId === "broken" ? "unknown" : "conditional");
+    expect(usage.attribution).toContain("Example Society");
+    expect(usage.attribution).toContain("same license");
+  }
 });
 
 it("applies UK reproduction guidance only to the identified Authorized Version editions", async () => {
@@ -188,12 +375,26 @@ it("applies UK reproduction guidance only to the identified Authorized Version e
   expect(paths).toEqual(["/available_translations.json"]);
 });
 
+it.each(["fin_wp", "sin_wp", "ron_wp"])("retains AO Lab’s territorial qualification for %s alongside credit", async id => {
+  const translation = { ...openEdition, id, licenseNotice: "Example credit" };
+  stubAOLab(path => path === "/available_translations.json" ? { translations: [translation] } : {
+    ...strictChapter, translation, book: { ...strictChapter.book, translationId: id },
+    thisChapterReference: { ...strictChapter.thisChapterReference, translationId: id },
+  });
+  const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
+  const usage = await client.getUsage({ versionId: id });
+  expect(usage.redistribution).toMatchObject({ status: "conditional", reason: expect.stringContaining(id === "ron_wp" ? "death" : "United States") });
+  expect(usage.attribution).toContain("Example credit");
+  const passage = await client.getPassage({ versionId: id, passageId: "JHN.3" });
+  expect(passage.attribution.text).toContain(id === "ron_wp" ? "death" : "United States");
+});
+
 it("rechecks a changed edition license after clearing the catalog", async () => {
   let license = openEdition.license;
   stubAOLab(() => ({ translations: [{ ...openEdition, license }] }));
   const client = createAsyncClient();
   const options = { versionId: openEdition.id };
-  expect((await client.getUsage(options)).ai.prompt.status).toBe("conditional");
+  expect((await client.getUsage(options)).ai.prompt.status).toBe("allowed");
   license = { ...license, commercialUse: "not-allowed" };
   client.clearCache();
   expect(await client.getUsage(options)).toMatchObject({ commercial: { status: "prohibited" }, ai: { prompt: { status: "conflicting" } } });
@@ -208,20 +409,6 @@ it("recognizes the hosted BSB names and keeps explicit prohibitions even when na
   edition = { ...edition, shortName: "OTHER", license: { ...edition.license, commercialUse: "not-allowed" } };
   client.clearCache();
   expect((await client.getUsage()).commercial.status).toBe("prohibited");
-});
-
-it.each([
-  { shortName: "OTHER" }, { englishName: "Another edition" },
-  { shortName: "" }, { englishName: "" },
-  { language: "spa" }, { languageName: "Español", languageEnglishName: "English" },
-  { name: "Another edition" }, { licenseUrl: "https://other.example/" },
-])("withholds BSB permissions for contradictory edition metadata: %j", async (fields) => {
-  stubAOLab(() => ({ translations: [{ ...reviewed, ...fields }] }));
-  const client = createAsyncClient({ provider: createAOLabProvider() });
-  expect(await client.getUsage()).toMatchObject({
-    commercial: { status: "unknown" }, offline: { status: "unknown" }, cache: { status: "unknown" },
-    ai: { prompt: { status: "unknown" }, training: { status: "unknown" } }, reporting: { kind: "unknown" },
-  });
 });
 
 it("withholds blanket BSB grants when the license adds a restriction", async () => {
@@ -253,7 +440,7 @@ it("isolates malformed rights and requires usable, consistent evidence for comme
   const unsafe = await client.getUsage({ versionId: "unsafe" });
   expect(unsafe.sources.map(s => s.url).join()).not.toContain("other.example");
   expect(unsafe.commercial.status).toBe("unknown");
-  expect(await client.getUsage({ versionId: "notes" })).toMatchObject({ commercial: { status: "unknown" }, reporting: { kind: "unknown" } });
+  expect(await client.getUsage({ versionId: "notes" })).toMatchObject({ commercial: { status: "conditional" }, attribution: expect.stringContaining("Noncommercial only"), reporting: { kind: "none" } });
   expect(paths).toEqual(["/available_translations.json"]);
 });
 

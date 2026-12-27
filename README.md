@@ -31,7 +31,19 @@ If another provider offers Scripture in your readers’ first language, you can 
 - [Play an audio Bible](#play-an-audio-bible) starting with John 3, no API key required.
 - [Work with Bible data](#build-with-bible-data) in your app or on your server.
 - [Choose a translation and provider](https://bible-sdk.com/permissions/#donations) for an app that accepts donations, takes tips or charges for access.
+- [Read from the terminal](#read-from-the-terminal) or check an edition’s terms without downloading Scripture.
 - [Embed a passage](#add-scripture-to-your-website) or [tag Bible references](#tag-bible-references) with [custom Scripture cards](https://bible-sdk.com/customize/).
+
+## Read from the terminal
+
+The [Bible SDK CLI](packages/cli/README.md) uses AO Lab’s Free Use Bible API. You need Node.js 24+ and no API key. [Run from source](https://bible-sdk.com/docs/cli/#cli-setup) or, after the first npm release, install with `npm install -g @faith-tools/bible-sdk-cli`.
+
+```sh
+bible-sdk usage BSB
+bible-sdk passage "John 3:16"
+```
+
+Review the terms before reading. Keep the credit and links with the passage. For [AI agents](https://bible-sdk.com/docs/cli/#cli-agents), check `bible-sdk usage BSB --use ai.prompt --json` first and require `--require ai.prompt` on the passage request. An ordinary reading doesn’t establish AI permission.
 
 ## Let readers explore
 
@@ -193,12 +205,16 @@ import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 const client = createScriptureClient();
 const usage = await client.getUsage({ versionId: "BSB" });
 console.log(usage.commercial);
-// { status: "allowed", reason: "The publisher dedicated BSB to the public domain." }
+// { status: "allowed", reason: "AO Lab identifies this edition as public domain." }
 ```
 
 `getUsage` reads catalog or edition metadata without retrieving Scripture. The result has one decision each for `commercial`, `offline`, `cache`, `ai.prompt` and `ai.training`, plus `attribution`, `reporting`, `privacy`, `sources` and `reviewedAt`.
 
-For the hosted Free Use Bible API, Bible SDK checks [AO Lab’s terms](https://bible.helloao.org/docs/terms.html) and the [edition’s license fields](https://bible.helloao.org/docs/reference/translations/#licenses). BSB and AAB have verified public-domain dedications. For other editions, check the listed territorial or license conditions before fetching text. Permission to store unchanged copies doesn’t establish AI rights. Keep supplied credits and links, and rename any altered translation. Mirrors don’t inherit hosted permissions.
+The optional `redistribution` decision covers sharing unchanged text with credit and notices. Missing means unknown. For a credited reading, `createAOLabProvider({ verifyPassage: true })` checks the catalog even on chapter cache hits, rejects redirects and verifies each chapter’s identity, terms and credit. Clear the client cache to refresh the catalog. Check other intended uses separately. Both data entry points export `findReferences` and `validatePassageId` for local reference parsing and USFM validation without a browser or network request.
+
+For the hosted Free Use Bible API, Bible SDK checks [AO Lab’s terms](https://bible.helloao.org/docs/terms.html) and the [edition’s license fields](https://bible.helloao.org/docs/reference/translations/#licenses). One edition page can supply both credit and terms. Without a separate notice, the SDK credits the edition and provider and links the terms. Keep all supplied notices and links. Review the notes and territorial conditions before use. The SDK doesn’t interpret prose. Mirrors don’t inherit hosted permissions.
+
+If the edition excludes commercial use, pass `noncommercial: true` to a verified `getPassage` only when your use qualifies under its terms. Keep the wording and credit intact. Never share adaptations under NoDerivatives. Follow ShareAlike when sharing adaptations and rename any altered translation. The [Bible SDK CLI](https://github.com/cameronapak/bible-sdk/tree/main/packages/cli) asks only when this declaration would permit the reading.
 
 Read each decision’s `reason` alongside its `status`. Respect the scope of `allowed`, meet every `conditional` requirement and stop for `prohibited`. Both `unknown` and `conflicting` require review. Verify your account, edition and intended use against current terms. `reviewedAt` dates the SDK guidance. Neither technical capabilities nor `passage.cache.expiresAt` grant permission. Custom providers without `getUsage` return `unsupported`.
 

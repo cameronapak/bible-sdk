@@ -142,7 +142,7 @@ export function providerCache(provider: CacheOwner) {
   return cache;
 }
 
-function makeProviderCache(timeToLive?: Duration.Input) {
+export function makeProviderCache(timeToLive?: Duration.Input) {
   const cache = requestCache(timeToLive);
   const listeners = new Set<() => void>();
   const lifetime = Duration.toMillis(timeToLive ?? Duration.infinity);

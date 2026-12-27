@@ -13,6 +13,10 @@ export type { ImageHit, PassageHit, ProviderSearch, SearchCapabilities, SearchCu
 export { BibleBook, BibleChapter, BibleSource, BibleVersion, DailyVerseReference, DisplayInstruction, ScriptureError, ScriptureErrorCode, ScripturePassage, VerseOfTheDay, VersionUsage } from "./data-types.js";
 export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, VerseOfTheDayOptions } from "./data-types.js";
 export { RequestPolicy } from "./runtime.js";
+export { findReferences, type FoundReference } from "./find.js";
+
+/** Check USFM syntax and range bounds without consulting a provider. */
+export const validatePassageId = (passageId: string) => Effect.asVoid(passageRange(passageId, true));
 
 const VersionId = Schema.NonEmptyString.check(Schema.isTrimmed());
 const version = (provider: BibleDataProvider, value?: string) => Schema.decodeUnknownEffect(VersionId)(value ?? provider.defaultVersionId).pipe(
@@ -59,11 +63,11 @@ export const scripture = {
     yield* bookId(book);
     return yield* source.listChapters(id, book).pipe(Effect.flatMap(response(Schema.Array(BibleChapter))));
   }),
-  getPassage: Effect.fn("scripture.getPassage")(function*({ versionId, passageId, includeNotes = false }: GetPassageOptions) {
+  getPassage: Effect.fn("scripture.getPassage")(function*({ versionId, passageId, includeNotes = false, noncommercial }: GetPassageOptions) {
     const source = yield* BibleSource;
     yield* passageRange(passageId, source.crossChapter);
     const id = yield* version(source, versionId);
-    const passage = yield* source.getPassageData(id, passageId, { includeNotes }).pipe(Effect.flatMap(response(ScripturePassage)));
+    const passage = yield* source.getPassageData(id, passageId, { includeNotes, noncommercial }).pipe(Effect.flatMap(response(ScripturePassage)));
     return includeNotes ? { ...passage, notes: passage.notes ?? [] } : withoutNotes(passage);
   }),
   getVerseOfTheDay: Effect.fn("scripture.getVerseOfTheDay")(function*({ versionId, date, calendarSource = "provider" }: VerseOfTheDayOptions = {}) {

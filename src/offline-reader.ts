@@ -5,7 +5,7 @@ import { localSearch } from "./local-search.js";
 import type { Snapshot } from "./offline-library.js";
 import { aoLab } from "./providers.js";
 import { withPromises } from "./runtime.js";
-import { aoUsage } from "./usage.js";
+import { aoTerms } from "./usage.js";
 
 const unavailable = (message: string) => Effect.fail(new ScriptureError({ code: "unavailable", message }));
 
@@ -39,7 +39,7 @@ export function snapshotProvider(snapshot: Snapshot) {
       return Effect.succeed(book.chapters.map(({ chapter: { number } }) => ({ number, passageId: `${bookId}.${number}` })));
     },
     getUsage: id => id !== version.id ? unavailable("Only BSB is installed.") : Effect.succeed({
-      ...aoUsage(version, translation, true),
+      ...aoTerms(version, translation, true).usage,
       privacy: "Reading and searching use installed Scripture. Downloads disclose your IP and requested books to the file host.",
     }),
   };
