@@ -82,13 +82,15 @@ const guidance = {
   all: recommendation.textContent,
   keyless: "Start with the Free Use Bible API. Choose fetch.bible for publisher layouts or bible-api.com to self-host plain text.",
   church: "Start with the Free Use Bible API HTML script for sermon references. Check the edition’s terms before posting or streaming Scripture.",
-  paid: "Check commercial rights for each edition. Declare commercial use with fetch.bible. API.Bible’s Starter plan excludes paid use.",
+  tips: "Start with the Free Use Bible API and Berean Standard Bible (BSB). Other providers may count even optional tips as revenue. Check the payment method and translation license.",
+  paid: "Start with the Free Use Bible API and Berean Standard Bible (BSB). API.Bible Pro Commercial offers eligible translations under license. For fetch.bible, filter for commercial use and check each license.",
   languages: "Start with the Free Use Bible API translation picker. Check language, reading direction and book coverage for each edition.",
   search: "Use YouVersion for browser search or API.Bible on your server. Check which editions your account can search.",
   offline: "Use a custom provider with permitted downloads. Check the edition’s redistribution and storage rights first.",
 };
 project.onchange = () => {
   recommendation.textContent = guidance[project.value];
+  recommendation.nextElementSibling.hidden = project.value !== "tips" && project.value !== "paid";
   for (const row of document.querySelectorAll("#comparison .grid")) {
     row.hidden = project.value !== "all" && !row.dataset.fit.split(" ").includes(project.value);
   }

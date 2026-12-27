@@ -5,9 +5,10 @@ const reviewedAt = {
   helloao: "2026-12-26",
   "fetch-bible": "2026-12-22",
   "bible-api": "2026-12-21",
-  youversion: "2026-12-21",
-  "api-bible": "2026-12-22",
+  youversion: "2026-12-27",
+  "api-bible": "2026-12-27",
 };
+export const apiBibleCommercialGuide = "https://care.api.bible/article/384-understanding-commercial-use";
 export const apiBibleCacheGuide = "https://github.com/americanbible/api-bible-sdks/blob/ts-v2.0.2/skills/api-bible/references/errors-and-quotas.md#caching";
 const decision = (status: VersionUsage["commercial"]["status"], reason: string) => ({ status, reason });
 const noReports = () => ({ kind: "none" as const, text: "No view reports required." });
@@ -180,8 +181,8 @@ export const youVersionAssets = " HTML requests CSS from cdn.youversion.com and 
 export function youVersionUsage(notice = "", publisher?: string | null): Omit<VersionUsage, "version"> {
   return {
     provider: "youversion", reviewedAt: reviewedAt.youversion,
-    commercial: decision("conflicting", "The FAQ prohibits monetization. The paid-app disclosure is not permission. Confirm Tool, account and publisher terms with YouVersion. If authorized, clearly state that the YouVersion Bible App is free."),
-    offline: decision("unknown", "Permanent copies and bulk downloads are prohibited. Confirm any other offline use separately."),
+    commercial: decision("conflicting", "YouVersion Platform is free to use. Its public FAQ prohibits commercial use, including subscriptions, ads and indirect revenue. Confirm your app’s eligibility and translation license with YouVersion. If YouVersion authorizes a paid app, you must clearly tell users that the YouVersion Bible App is free. That disclosure alone doesn’t grant permission."),
+    offline: decision("unknown", "You can temporarily cache responses only as their Cache-Control headers allow. Don’t download Bibles in bulk or store Bible text permanently. Check your license before offering offline reading."),
     cache: { status: "conditional", followResponseHeaders: true, reason: "Never reuse no-store or no-cache responses, even with max-age. Never store 5xx responses. Otherwise respect private and Vary, subtract Age from max-age and skip reuse without max-age. SDK results omit headers. Only cache at an HTTP layer that enforces these rules." },
     ai: {
       prompt: decision("conditional", "Open-ended chat is prohibited except for exact, unaltered Scripture retrieval and display. Other unlisted uses need prior written approval."),
@@ -191,13 +192,14 @@ export function youVersionUsage(notice = "", publisher?: string | null): Omit<Ve
     reporting: { kind: "youversion", text: "Maintain built-in reporting. Confirm requirements for your Tool and account." },
     privacy: `YouVersion receives the requester’s IP, public app key, SDK version, requested edition, passages or searches, and a persistent browser installation ID when local storage works. Publishers may receive developer details for licensing.${youVersionAssets}`,
     sources: [source("Platform terms", "https://platform.youversion.com/terms"), source("FAQ", "https://www.youversion.com/platform"),
+      source("Platform services", "https://help.youversion.com/l/en/article/19cjoyrsie-platform-services"),
       source("Caching", "https://developers.youversion.com/guides/caching"), source("Privacy", "https://www.bible.com/privacy"),
       ...(publisher ? [source("Publisher", publisher)] : [])],
   };
 }
 
 export function apiBibleUsage(notice?: string): Omit<VersionUsage, "version"> {
-  const plan = "Starter is noncommercial even for public-domain editions. Verify your application, plan, territory and translation license.";
+  const plan = "Starter is noncommercial even for public-domain editions. The donation link exception does not cover in-app purchases or for-profit companies. With Pro Commercial, select and license eligible translations for commercial use. Verify your app’s plan, territory and translation license.";
   return {
     provider: "api-bible", reviewedAt: reviewedAt["api-bible"],
     commercial: notice === undefined ? decision("conditional", plan)
@@ -212,6 +214,7 @@ export function apiBibleUsage(notice?: string): Omit<VersionUsage, "version"> {
     reporting: { kind: "api-bible-fums", text: "Your app must report every actual web or embedded web view to FUMS, including cache hits. Fetching is not a view. Fully native mobile apps without web views are exempt." },
     privacy: "Your server receives reader requests and sends edition, passage or query to API.Bible. FUMS receives a view token, anonymous device and session IDs, and optionally an anonymized user ID. Never send personal details. HTML may load CSS from jsDelivr.",
     sources: [source("Terms", "https://api.bible/terms-and-conditions"), source("AI FAQ", "https://care.api.bible/article/405-express-licensing-faqs"),
+      source("Commercial licensing", apiBibleCommercialGuide),
       source("Caching", "https://care.api.bible/article/401-caching-content"), source("SDK cache guidance", apiBibleCacheGuide),
       source("FUMS", "https://care.api.bible/article/417-understanding-fums")],
   };

@@ -133,6 +133,8 @@ it.each([
   const usage = await Effect.runPromise(native.getUsage());
   expect(usage.commercial.status).toBe("unknown");
   expect(usage.commercial.reason).toContain("Starter is noncommercial");
+  expect(usage.commercial.reason).toContain("Pro Commercial");
+  expect(usage.sources.some(({ url }) => url.endsWith("/384-understanding-commercial-use"))).toBe(true);
   expect(usage.commercial.reason).toContain(`Edition notice: ${evidence}`);
   expect(await client.getUsage()).toEqual(usage);
   expect(upstream.bibles.get).toHaveBeenCalledOnce();
@@ -180,7 +182,7 @@ it("preserves superscriptions, poetry, publisher notices and FUMS through the sh
   });
   expect(passage.instructions).toEqual(expect.arrayContaining([
     expect.objectContaining({ code: "api-bible-fums", level: "required" }),
-    expect.objectContaining({ code: "api-bible-usage", level: "required" }),
+    expect.objectContaining({ code: "api-bible-usage", level: "required", text: expect.stringContaining("Pro Commercial") }),
   ]));
   expect(await Effect.runPromise(native.getPassage({ passageId: "PSA.3" }))).toEqual(passage);
 });

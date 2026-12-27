@@ -30,6 +30,7 @@ If another provider offers Scripture in your readers’ first language, you can 
 - [Build a reader](#let-readers-explore) with passage lookup and a translation picker.
 - [Play an audio Bible](#play-an-audio-bible) starting with John 3, no API key required.
 - [Work with Bible data](#build-with-bible-data) in your app or on your server.
+- [Choose a translation and provider](https://bible-sdk.com/permissions/#donations) for an app that accepts donations, takes tips or charges for access.
 - [Embed a passage](#add-scripture-to-your-website) or [tag Bible references](#tag-bible-references) with [custom Scripture cards](https://bible-sdk.com/customize/).
 
 ## Let readers explore
@@ -170,7 +171,7 @@ Start with the Free Use Bible API unless you need a particular edition or [featu
 | Provider | Choose it for | Setup | Default ID |
 | --- | --- | --- | --- |
 | [Free Use Bible API](https://bible.helloao.org/docs/) | Passages and a daily verse | None | `BSB` |
-| [fetch.bible](https://fetch.bible/) | Publisher HTML and poetry | Declare intended usage | `eng_bsb` |
+| [fetch.bible](https://fetch.bible/) | Publisher HTML and poetry | Set local license filters | `eng_bsb` |
 | [bible-api.com](https://bible-api.com/) | Plain text or self-hosting | None | `web` |
 | [YouVersion](https://platform.youversion.com/) | Passage, media and topic search | Approved public app key | `3034` |
 | [API.Bible](https://api.bible/) | Server-side passage search and licensed editions | Private key on your server only | Choose an accessible edition |
@@ -208,12 +209,13 @@ Read each decision’s `reason` alongside its `status`. Respect the scope of `al
 
 Direct browser requests reveal the reader’s IP address and request to the provider. Review [reader privacy](https://bible-sdk.com/docs/reader-privacy/) and [storage limits](https://bible-sdk.com/docs/offline/). For AI, review prompts separately from training. Keep restricted text out of prompts, logs and traces.
 
-- Free Use Bible API supplies edition-specific licenses. For fetch.bible, choose an applicable license and check `sourceLimitations` for trimmed ranges and numbering differences.
+- Free Use Bible API supplies edition-specific licenses. For commercial use with fetch.bible, set `usage.commercial` to `true`. This filters licenses locally and grants no permission. Check the edition license and `sourceLimitations` for trimmed ranges and numbering differences.
 - Free Use Bible API and fetch.bible cache catalogs, licenses and text until eviction or clearing. Schedule routine refreshes on servers and workers or between reading sessions in browsers. Act immediately on catalog or license changes. [Refresh long-lived caches](https://bible-sdk.com/docs/offline/#refresh-catalogs)
   - With ES modules, use the same SDK instance and provider object as your components (`aoLabProvider` by default). Run `await client.clearCache()`, then recheck `getUsage` for each edition. Once you confirm access, remove and reinsert passages and translation pickers.
   - The standalone script has a separate cache. An imported client can’t clear it. If access changes, hide affected content immediately and prevent it from reopening. Confirm permission independently, then reload the page before showing it again. The browser’s HTTP cache can still serve older data.
 - bible-api.com may omit Psalm titles, poetry and notes. Its `leningrad` text has joined words and slash markers. `tftp` combined verses show their range, such as `6-8`, and a request inside one resolves to the whole range in `passageId`. When an edition skips other verse numbers, the verse before the gap gets no `data-scripture-passage-id` and a `bible-api-verse-gap` instruction names the missing numbers. Preserve source notices and links. The hosted service allows 15 requests per 30 seconds per IP and prohibits whole-Bible downloads. [Source limitations](https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0001-bible-api-plain-text.md)
 - YouVersion's FAQ excludes commercial use. A paid-app disclosure alone doesn't grant permission. Confirm publisher, AI, reporting and public app key terms. Browser requests use a persistent installation ID when local storage works. [YouVersion requirements](https://bible-sdk.com/docs/providers/#youversion-requirements)
+- API.Bible Starter is noncommercial. With [Pro Commercial](https://care.api.bible/article/384-understanding-commercial-use), select and license eligible translations for your app. A noncommercial license doesn’t automatically carry over.
 - API.Bible requires attribution, linked publisher notices and [FUMS reporting](https://care.api.bible/article/417-understanding-fums) for actual web views, including cached views. A fetch or `scripture-load` isn't a view. Sanitize publisher HTML. Refresh by `cache.expiresAt` and within 30 days, as the Terms require, honoring earlier removals. API.Bible recommends 14 days. Its official SDK guidance also says to cache fewer than 500 consecutive verses per translation, a storage limit separate from the 200-verse cap on each passage. Check [plan, DRM, territory, messaging and AI restrictions](https://api.bible/terms-and-conditions).
 
 </details>

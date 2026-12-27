@@ -100,6 +100,7 @@
               Review the publisher’s terms first. The SDK returns attribution and display guidance with the passage, not permission to use it.
             </p>
             <a href="/permissions/">Do I need a license? ↗</a>
+            <a href="/permissions/#donations">Can I charge for my app or accept donations? ↗</a>
           </section>
           <section>
             <svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6" /></svg>
@@ -171,12 +172,13 @@
           <div class="guide-head">
             <div>
               <h2>Which Bible provider fits your app?</h2>
-              <p id="recommendation" role="status">Compare storage and privacy, or choose what you’re building.</p>
+              <p role="status"><span id="recommendation">Compare storage and privacy, or choose what you’re building.</span> <a href="/permissions/#donations" hidden>Donations, tips and paid apps ↗</a></p>
             </div>
             <select id="project" aria-label="Filter providers by project">
               <option value="all">All providers</option>
               <option value="keyless">No API key</option>
               <option value="church">Church website</option>
+              <option value="tips">Free app with donations or tips</option>
               <option value="paid">Commercial app</option>
               <option value="languages">Multilingual reader</option>
               <option value="search">Keyword search</option>
@@ -190,15 +192,15 @@
             <b>Reader privacy</b>
           </div>
           <div id="comparison" aria-live="polite">
-            <div class="grid" data-fit="keyless church paid languages offline">
+            <div class="grid" data-fit="keyless church tips paid languages offline">
               <strong><a href="https://bible.helloao.org/docs/terms.html">Free Use Bible API ↗</a></strong>
               <span data-key="Access">No key · BSB</span>
               <span data-key="Storage">Allows caching and downloads. Read permitted files offline with a custom provider.</span>
               <span data-key="Privacy">No SDK telemetry. Free Use Bible API receives request metadata.</span>
             </div>
-            <div class="grid" data-fit="keyless paid languages offline">
+            <div class="grid" data-fit="keyless tips paid languages offline">
               <strong><a href="https://fetch.bible/legal/terms/">fetch.bible ↗</a></strong>
-              <span data-key="Access">No key · declare usage</span>
+              <span data-key="Access">No key · filter licenses locally</span>
               <span data-key="Storage">Allows persistent caching. Use a downloaded collection offline with a custom provider.</span>
               <span data-key="Privacy">The collection host receives your IP address and requested file.</span>
             </div>
@@ -214,9 +216,9 @@
               <span data-key="Storage">Respect cache headers. No permanent copies or bulk downloads.</span>
               <span data-key="Privacy">Keep usage reporting enabled. The SDK stores and sends an installation ID when browser storage is available.</span>
             </div>
-            <div class="grid" data-fit="paid languages search">
+            <div class="grid" data-fit="tips paid languages search">
               <strong><a href="https://api.bible/terms-and-conditions">API.Bible ↗</a></strong>
-              <span data-key="Access">Private server key</span>
+              <span data-key="Access"><span>Private server key · <a href="https://care.api.bible/article/384-understanding-commercial-use">Pro Commercial for eligible translations</a></span></span>
               <span data-key="Storage">Refresh within 30 days. Earlier deletion may apply.</span>
               <span data-key="Privacy">Report every web view via FUMS, including cached views.</span>
             </div>

@@ -95,6 +95,8 @@ The same SDK section says lists of Bibles and books "change rarely and are safe 
 
 A working key does not grant content rights. Plan and translation licenses decide access. Starter is noncommercial even for public-domain text. Terms §12 require DRM (copy and distribution limits, printing capped at 100 verses, territory, and device count). §9 limits AI training and electronic correspondence to public-domain, permissively licensed, or holder-authorized text. NKJV has its own restriction.
 
+[Pro Commercial](https://care.api.bible/article/384-understanding-commercial-use) covers eligible translations selected and licensed for commercial use. Noncommercial licenses do not automatically carry over. The [noncommercial agreement](https://api.bible/terms-and-conditions) bars in-app purchases. Its revocable exception for minor, nonintrusive donation links excludes for-profit companies. Edition metadata cannot establish the app’s plan, payment flow or license scope, so `getUsage` leaves commercial permission unknown.
+
 ## Gaps and drift
 
 Each item below was confirmed against the official spec, the SDK, or the public-domain recordings.
