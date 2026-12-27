@@ -1,4 +1,4 @@
-export const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.19.2/dist/bible-sdk.js";
+export const cdn = "https://cdn.jsdelivr.net/npm/@faith-tools/bible-sdk@0.20.0/dist/bible-sdk.js";
 export const browserScript = `<script src="${cdn}"></script>`;
 
 export const john316 = ["For God so loved the world that He gave", " His one and only", " Son, that everyone who believes in Him shall not perish but have eternal life."];
