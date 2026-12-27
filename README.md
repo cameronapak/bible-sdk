@@ -36,9 +36,10 @@ If another provider offers Scripture in your readers’ first language, you can 
 
 ## Read from the terminal
 
-The [Bible SDK CLI](packages/cli/README.md) uses AO Lab’s Free Use Bible API. You need Node.js 24+ and no API key. [Run from source](https://bible-sdk.com/docs/cli/#cli-setup) or, after the first npm release, install with `npm install -g @faith-tools/bible-sdk-cli`.
+The [Bible SDK CLI](https://bible-sdk.com/docs/cli/) uses AO Lab’s Free Use Bible API. You need Node.js 24+ and no API key. Try `npx @faith-tools/bible-sdk-cli usage BSB` without a global install, or install the CLI for regular use:
 
 ```sh
+npm install --global @faith-tools/bible-sdk-cli
 bible-sdk usage BSB
 bible-sdk passage "John 3:16"
 ```

@@ -216,15 +216,17 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <p>Read a passage with its credit or check a translation’s terms from your terminal. The CLI uses AO Lab’s <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>. You need Node.js 24 or later and no API key.</p>
         <p>Running inside an AI agent? <a href="#cli-agents">Check AI permission first</a>, before any Scripture enters the conversation.</p>
 
-        <h2 id="cli-setup">Run from source</h2>
-        <p>From the root of the <a href="https://github.com/cameronapak/bible-sdk">Bible SDK repository</a>, run these commands in Bash or Zsh. The last line defines <code>bible-sdk</code> for this shell. Stay in the repository root.</p>
+        <h2 id="cli-setup">Install the CLI</h2>
+        <p>Install <a href="https://www.npmjs.com/package/@faith-tools/bible-sdk-cli">the npm package</a> to use <code>bible-sdk</code> from any directory.</p>
         <sensible-code language="sh" data-wrap="true">
-          <textarea readonly>pnpm install --frozen-lockfile
-pnpm build
-pnpm --dir packages/cli build
-bible-sdk() { node packages/cli/dist/main.js "$@"; }</textarea>
+          <textarea readonly>npm install --global @faith-tools/bible-sdk-cli
+bible-sdk --help</textarea>
         </sensible-code>
-        <p>Once the CLI is published to npm, you can instead run <code>npm install -g @faith-tools/bible-sdk-cli</code> or try it once with <code>npx @faith-tools/bible-sdk-cli --help</code>.</p>
+        <p>Prefer to try it without a global install? Replace <code>bible-sdk</code> in any example with <code>npx @faith-tools/bible-sdk-cli</code>:</p>
+        <sensible-code language="sh" data-wrap="true">
+          <textarea readonly>npx @faith-tools/bible-sdk-cli usage BSB</textarea>
+        </sensible-code>
+        <p>Contributing to the CLI? <a href="https://github.com/cameronapak/bible-sdk/tree/main/packages/cli#run-from-source">Run from source</a>.</p>
 
         <h2 id="cli-read">Read a passage</h2>
         <p>Start with the Berean Standard Bible (BSB), the default edition. Review the terms, then read one reference. The CLI accepts both <code>"John 3:16"</code> and <code>JHN.3.16</code>.</p>

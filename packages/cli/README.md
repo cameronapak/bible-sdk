@@ -2,11 +2,14 @@
 
 Read a credited passage or check a translation’s terms without downloading Scripture. The CLI uses AO Lab’s Free Use Bible API. Requires Node.js 24 or later. No API key required.
 
-[Run from source](https://bible-sdk.com/docs/cli/#cli-setup) before the first npm release. Once published, try `npx @faith-tools/bible-sdk-cli --help` or install globally:
+## Install the CLI
 
 ```sh
 npm install --global @faith-tools/bible-sdk-cli
+bible-sdk --help
 ```
+
+To try it without a global install, run `npx @faith-tools/bible-sdk-cli usage BSB`. See the [CLI guide](https://bible-sdk.com/docs/cli/) for examples and sample output.
 
 ## Find an edition and check its terms
 
@@ -69,3 +72,15 @@ All five commands accept `--json`. Results include `schemaVersion: 1`, `command`
 | 2 | Invalid input. See `bible-sdk passage --help`. |
 | 3 | A targeted `usage` prints the decision on stdout. A blocked `passage` leaves stdout empty and explains why on stderr. |
 | 4 | SDK failure. |
+
+## Run from source
+
+Contributors can build the SDK and CLI from the [repository](https://github.com/cameronapak/bible-sdk) root. Run these commands in Bash or Zsh and stay in that directory. The function selects the local build for this shell session.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm --dir packages/cli build
+bible-sdk() { node packages/cli/dist/main.js "$@"; }
+bible-sdk --help
+```
