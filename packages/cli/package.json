@@ -1,6 +1,6 @@
 {
   "name": "@faith-tools/bible-sdk-cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Discover AO Lab Bible editions, check usage terms and read credited passages from the terminal.",
   "repository": {
     "type": "git",
