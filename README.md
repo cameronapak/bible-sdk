@@ -203,15 +203,14 @@ Bible SDK’s [MIT-0 license](#credits-and-license) covers its original code and
 Both `/data` and `/data/effect` return the same `VersionUsage` guidance from catalog or edition metadata. To check the Free Use Bible API’s BSB:
 
 ```js
-import { createScriptureClient } from "@faith-tools/bible-sdk/data";
+import { createScriptureClient, usageDecisions } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
 const usage = await client.getUsage({ versionId: "BSB" });
-console.log(usage.commercial);
-// { status: "allowed", reason: "AO Lab identifies this edition as public domain." }
+console.log(usageDecisions(usage).commercial);
 ```
 
-`getUsage` reads catalog or edition metadata without retrieving Scripture. The result has one decision each for `commercial`, `offline`, `cache`, `ai.prompt` and `ai.training`, plus `attribution`, `reporting`, `privacy`, `sources` and `reviewedAt`.
+`getUsage` reads metadata without retrieving Scripture. Keep the report for attribution, reporting, privacy, sources and review dates. Both data entries export `usageKeys` and `usageDecisions(usage)` to look up a use such as `commercial`, `offline`, `cache`, `ai.prompt`, `ai.training` or `redistribution` with its reason and supporting sources. The helper treats missing redistribution rights as unknown.
 
 The optional `redistribution` decision covers sharing unchanged text with credit and notices. Missing means unknown. For a credited reading, `createAOLabProvider({ verifyPassage: true })` checks the catalog even on chapter cache hits, rejects redirects and verifies each chapter’s identity, terms and credit. Clear the client cache to refresh the catalog. Check other intended uses separately. Both data entry points export `findReferences` and `validatePassageId` for local reference parsing and USFM validation without a browser or network request.
 
@@ -233,9 +232,13 @@ Direct browser requests reveal the reader’s IP address and request to the prov
   - With ES modules, use the same SDK instance and provider object as your components (`aoLabProvider` by default). Run `await client.clearCache()`, then recheck `getUsage` for each edition. Once you confirm access, remove and reinsert passages and translation pickers.
   - The standalone script has a separate cache. An imported client can’t clear it. If access changes, hide affected content immediately and prevent it from reopening. Confirm permission independently, then reload the page before showing it again. The browser’s HTTP cache can still serve older data.
 - bible-api.com may omit Psalm titles, poetry and notes. Its `leningrad` text has joined words and slash markers. `tftp` combined verses show their range, such as `6-8`, and a request inside one resolves to the whole range in `passageId`. When an edition skips other verse numbers, the verse before the gap gets no `data-scripture-passage-id` and a `bible-api-verse-gap` instruction names the missing numbers. Preserve source notices and links. The hosted service allows 15 requests per 30 seconds per IP and prohibits whole-Bible downloads. [Source limitations](https://github.com/cameronapak/bible-sdk/blob/main/docs/decisions/0001-bible-api-plain-text.md)
-- YouVersion's FAQ excludes commercial use. A paid-app disclosure alone doesn't grant permission. Confirm publisher, AI, reporting and public app key terms. Browser requests use a persistent installation ID when local storage works. [YouVersion requirements](https://bible-sdk.com/docs/providers/#youversion-requirements)
-- API.Bible Starter is noncommercial. With [Pro Commercial](https://care.api.bible/article/384-understanding-commercial-use), select and license eligible translations for your app. A noncommercial license doesn’t automatically carry over.
-- API.Bible requires attribution, linked publisher notices and [FUMS reporting](https://care.api.bible/article/417-understanding-fums) for actual web views, including cached views. A fetch or `scripture-load` isn't a view. Sanitize publisher HTML. Refresh by `cache.expiresAt` and within 30 days, as the Terms require, honoring earlier removals. API.Bible recommends 14 days. Its official SDK guidance also says to cache fewer than 500 consecutive verses per translation, a storage limit separate from the 200-verse cap on each passage. Check [plan, DRM, territory, messaging and AI restrictions](https://api.bible/terms-and-conditions).
+
+<!-- provider-guidance -->
+- YouVersion Platform is free to use. Its public FAQ prohibits commercial use, including subscriptions, purchases, ads, sponsorships and indirect revenue. It lists no tip exception. Confirm your app’s eligibility and translation license with YouVersion. If YouVersion authorizes a paid app, you must clearly tell users that the YouVersion Bible App is free. That disclosure alone doesn’t grant permission. [Platform terms](https://platform.youversion.com/terms) · [FAQ](https://www.youversion.com/platform). Browser requests use a persistent installation ID when local storage works. Check [publisher, AI, reporting and public app key requirements](https://bible-sdk.com/docs/providers/#youversion-requirements).
+- API.Bible: Starter is noncommercial even for public-domain editions. The exception for small, unobtrusive donation links can be withdrawn and does not cover in-app purchases or for-profit companies. With Pro Commercial, select and license eligible translations for commercial use. Noncommercial licenses don’t transfer automatically. Verify your app’s plan, territory and translation license. [Terms](https://api.bible/terms-and-conditions) · [Commercial licensing](https://care.api.bible/article/384-understanding-commercial-use).
+- API.Bible: The Terms require refreshing metadata and content within 30 days. API.Bible recommends 14 days or less. Bible SDK uses 14 days for metadata. Refresh downstream copies by the original cache.expiresAt and honor earlier removal or revocation deadlines. API.Bible’s official SDK advises hosts to cache fewer than 500 consecutive verses per translation across responses. Each passage response is capped at 200 verses. [Terms](https://api.bible/terms-and-conditions) · [Caching](https://care.api.bible/article/401-caching-content) · [SDK cache guidance](https://github.com/americanbible/api-bible-sdks/blob/ts-v2.0.2/skills/api-bible/references/errors-and-quotas.md#caching).
+- API.Bible: Your app must report every actual web or embedded web view to FUMS, including cache hits. Fetching is not a view. Fully native mobile apps without web views are exempt. [FUMS reporting](https://care.api.bible/article/417-understanding-fums). A fetch or `scripture-load` isn't a view. Sanitize publisher HTML and keep attribution and linked notices. Check [DRM, territory, messaging and AI restrictions](https://api.bible/terms-and-conditions).
+<!-- /provider-guidance -->
 
 </details>
 

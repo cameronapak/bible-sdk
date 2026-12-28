@@ -9,6 +9,10 @@ export const BibleVersion = Schema.Struct({
   title: Schema.String,
   language: Schema.optional(Schema.String),
   languageName: Schema.optional(Schema.String),
+  /** Catalog listings only. A listed book can still have gaps or different numbering. */
+  catalogBooks: Schema.optional(Schema.Struct({
+    listed: Schema.Array(Schema.NonEmptyString), partial: Schema.Array(Schema.NonEmptyString),
+  })),
 });
 export type BibleVersion = typeof BibleVersion.Type;
 
@@ -20,6 +24,8 @@ export const CalendarDate = Schema.String.check(
     return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
   }),
 );
+
+export const usageKeys = ["commercial", "offline", "cache", "ai.prompt", "ai.training", "redistribution"] as const;
 
 const UsageDecision = Schema.Struct({
   status: Schema.Literals(["allowed", "conditional", "prohibited", "unknown", "conflicting"]),
@@ -43,7 +49,11 @@ export const VersionUsage = Schema.Struct({
   attribution: Schema.NonEmptyString,
   reporting: Schema.Struct({ kind: Schema.Literals(["none", "youversion", "api-bible-fums", "unknown"]), text: Schema.NonEmptyString }),
   privacy: Schema.NonEmptyString,
-  sources: Schema.Array(Schema.Struct({ label: Schema.NonEmptyString, url: Schema.String })),
+  sources: Schema.Array(Schema.Struct({
+    label: Schema.NonEmptyString, url: Schema.String,
+    /** Omitted for general evidence. An empty list marks context such as privacy or reporting. */
+    uses: Schema.optional(Schema.Array(Schema.Literals(usageKeys))),
+  })),
   reviewedAt: CalendarDate,
 });
 export type VersionUsage = typeof VersionUsage.Type;

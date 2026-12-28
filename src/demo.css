@@ -341,8 +341,6 @@ label:has(+ si-passage-input, + si-version-input, + bible-sk-passage-input, + bi
   font-size: 0.75rem;
   font-weight: 500;
 }
-#reference[aria-busy="true"] { padding-inline-start: 2rem; }
-#reference[aria-busy="true"]::after { margin-inline-start: 0; }
 @media (max-width: 36rem) {
   #custom-passage { min-height: 23rem; }
 }

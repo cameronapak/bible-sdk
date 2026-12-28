@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { createScriptureClient, findReferences, scripture, validatePassageId, type VersionUsage } from "@faith-tools/bible-sdk/data/effect";
+import { createScriptureClient, findReferences, scripture, usageDecisions, usageKeys as uses, validatePassageId } from "@faith-tools/bible-sdk/data/effect";
 import { createAOLabProvider } from "@faith-tools/bible-sdk/providers/ao-lab";
 import { Console, Effect, Option } from "effect";
 import { Argument, CliConfig, CliError, CliOutput, Command, Flag, GlobalFlag, Primitive } from "effect/cli";
@@ -16,13 +16,6 @@ const json = Flag.Boolean("json").pipe(
   Flag.withDescription("Write one JSON object."),
 );
 const edition = Flag.String("edition").pipe(Flag.withDefault("BSB"), Flag.withDescription("Exact AO Lab edition ID."));
-const uses = ["commercial", "offline", "cache", "ai.prompt", "ai.training", "redistribution"] as const;
-
-function usageDecisions(report: VersionUsage) {
-  return { commercial: report.commercial, offline: report.offline, cache: report.cache,
-    "ai.prompt": report.ai.prompt, "ai.training": report.ai.training,
-    redistribution: report.redistribution ?? { status: "unknown", reason: "Sharing unchanged text has not been confirmed." } };
-}
 
 // Strip terminal controls from human output, without changing the structured data.
 const terminalText = (text: string) => text.replace(/[^\P{Cc}\n\t]/gu, "");
@@ -51,14 +44,14 @@ const usage = Command.make("usage", {
   const report = yield* scripture.getUsage({ versionId: edition });
   const decisions = usageDecisions(report);
   const selected = Option.getOrUndefined(use);
-  const { provider, sources, attribution, reporting, privacy, reviewedAt } = report;
-  const data = selected ? { provider, edition, use: selected, ...decisions[selected], sources, attribution, reporting, privacy, reviewedAt }
-    : { ...report, redistribution: decisions.redistribution };
+  const { provider, attribution, reporting, privacy, reviewedAt } = report;
+  const data = selected ? { provider, edition, use: selected, ...decisions[selected], attribution, reporting, privacy, reviewedAt }
+    : { ...report, redistribution: report.redistribution ?? decisions.redistribution };
   yield* print("usage", json, data, [
     `${report.version.title} (${edition}) · AO Lab`, "",
     ...(selected ? [selected] : uses).map(key => `${key}  ${decisions[key].status}  ${decisions[key].reason}`), "",
     `Attribution: ${attribution}`, `Reporting: ${reporting.text}`, `Privacy: ${privacy}`, "",
-    ...sources.map(s => `${s.label}: ${s.url}`), `Reviewed ${reviewedAt}`,
+    ...data.sources.map(s => `${s.label}: ${s.url}`), `Reviewed ${reviewedAt}`,
   ]);
   if (selected && decisions[selected].status !== "allowed") process.exitCode = 3;
 })).pipe(Command.withDescription("Check terms without requesting Scripture. With --use, exit 3 unless allowed."));

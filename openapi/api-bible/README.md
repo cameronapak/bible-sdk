@@ -1,5 +1,7 @@
 # API.Bible OpenAPI subset
 
+Public finder review (2026-12-28): [Terms](https://api.bible/terms-and-conditions) §§2.4, 4.2, 8 and 9.5 cover API information, written distribution approval, database extraction and substitute services. [Authenticated discovery](https://docs.api.bible/guides/bibles/#fetching-your-available-bibles) reflects one account. A server protects credentials but does not establish permission to republish that catalog. Link to the [public directory](https://api.bible/bibles) instead. Before expanding, obtain written scope for comparison, fields, indexing, attribution, reporting, refresh and removal. No scraping or public proxy.
+
 `openapi.json` here is an **independently written** OpenAPI 3.0.3 description of the nine API.Bible v1 `GET` operations that Bible SDK's server-only adapter (`src/providers/api-bible.ts`) calls. It is not the official specification and is not a copy of it. It describes HTTP only and grants no right to any API.Bible content.
 
 Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls these nine operations directly through Effect `HttpClient`, and `createApiBibleProvider({ client })` keeps the host's own official SDK client. The direct path differs in `User-Agent` and requests audio timecodes. No open-source Effect client for API.Bible exists. API.Bible's own OpenAPI document generates a working Effect v4 client, but it has no license, so this repository does not vendor it. It also gets three of the shapes the adapter depends on wrong. The subset here exists to document, type-check, and test those nine calls.
@@ -92,6 +94,8 @@ Four limits apply, from different sources. Checked 2026-12-22.
 The same SDK section says lists of Bibles and books "change rarely and are safe to cache longer". API.Bible sends no change notifications. Removal requests must be honored within 24 hours (§13) or 72 hours (§10, termination). The adapter still refreshes discovery and publisher metadata after 14 days and preserves the original `cache.expiresAt`. It does not enforce the 500-verse limit, which the host owns.
 
 ## Licensing and use limits
+
+[Section 4.2](https://api.bible/terms-and-conditions) requires written API.Bible approval for redistribution. Refreshable caching alone does not establish permission to bundle Scripture with an application.
 
 A working key does not grant content rights. Plan and translation licenses decide access. Starter is noncommercial even for public-domain text. Terms §12 require DRM (copy and distribution limits, printing capped at 100 verses, territory, and device count). §9 limits AI training and electronic correspondence to public-domain, permissively licensed, or holder-authorized text. NKJV has its own restriction.
 

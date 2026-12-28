@@ -12,12 +12,21 @@ export function versionCode(id = "BSB") {
   return [`<bible-sdk-version-input name="translation" value="${id}"></bible-sdk-version-input>`, browserScript];
 }
 
-export function passageCode(passageId: string, versionId: string, effect: boolean) {
+export function passageCode(passageId: string, versionId: string, effect: boolean, uses?: readonly (typeof import("../src/data").usageKeys)[number][]) {
   const call = `client.getPassage({\n  passageId: ${JSON.stringify(passageId)},\n  versionId: ${JSON.stringify(versionId)},\n})`;
   return [
     ...(effect ? ['import { Effect } from "effect";'] : []),
     `import { createScriptureClient } from "@faith-tools/bible-sdk/data${effect ? "/effect" : ""}";`,
-    "", "const client = createScriptureClient();",
+    ...(uses ? [
+      'import { createAOLabProvider } from "@faith-tools/bible-sdk/providers/ao-lab";',
+      "", "const client = createScriptureClient({", "  provider: createAOLabProvider({ verifyPassage: true }),", "});",
+      `const usage = await client.getUsage({ versionId: ${JSON.stringify(versionId)} });`,
+      "const required = [", ...uses.map(key => `  usage.${key},`), "];",
+      "for (const decision of required) {",
+      '  if (decision?.status !== "allowed") {',
+      '    throw new Error(decision?.reason ?? "Check the edition license before use.");',
+      "  }", "}", "",
+    ] : ["", "const client = createScriptureClient();"]),
     `const passage = await ${effect ? `Effect.runPromise(${call})` : call};`,
     "", "console.log(passage.text);", "console.log(passage.attribution.text);",
     "for (const url of passage.attribution.urls) console.log(url);",

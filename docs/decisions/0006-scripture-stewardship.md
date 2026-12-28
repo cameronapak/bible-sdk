@@ -4,6 +4,17 @@ Status: accepted principle for text, audio and future Scripture resources.
 
 **Make responsible Scripture access as easy as the provider and publisher intended. No easier, no harder.**
 
+## Be a trustworthy guide to the authorities
+
+Bible SDK explains what providers and publishers authorize. It cannot grant permission. Someone looking for a translation needs to know where to get it, whether the terms cover their project and what to do next.
+
+1. **Be transparent.** Name the provider, resource and intended use. Cite the evidence for each claim and say when we reviewed it. A provider listing establishes availability, not a license for a particular app.
+2. **Be humble.** Say what we could not confirm. Reserve “unavailable” and “prohibited” for explicit evidence. If sources disagree, show both and explain the conflict. Withhold only the use that lacks support.
+3. **Be helpful.** Name the condition that matters and link to the provider or publisher who can resolve it. Tell developers what to check or request. Separate their obligations from the work the SDK does for them.
+4. **Be accountable.** Give people a way to [report incorrect guidance](https://github.com/cameronapak/bible-sdk/issues/new) or contribute a correction. Ask for the provider, edition, disputed claim and a public source. Keep keys, private agreements and project details out of public reports. Correct the shared record and check every place that uses it.
+
+For example, a translation may appear in a provider’s reading app without a public listing for developers. Say “developer availability unconfirmed” and link to the developer library. If the provider explicitly excludes that translation, explain the exclusion for that provider and point to any documented alternative.
+
 ## The CLI serves people and agents
 
 **Make Scripture accessible from any terminal, to any person or agent, while honoring the people who made it available.**
@@ -21,8 +32,6 @@ Readers should know who made a resource available. Developers should know what u
 5. Practice what we teach. Use examples whose use we can substantiate. Exercise the copied example, including credit changes when readers switch resources. Use synthetic fixtures for restricted cases.
 
 ## Respect the chain of permission
-
-**Bible SDK should communicate the permissions a provider establishes, preserve the conditions that accompany them, and make uncertainty explicit. It shouldn't attempt to become a licensing authority itself.**
 
 A copyright notice identifies a claim. A working endpoint establishes access. Neither establishes permission. Preserve credit even when optional, and never infer rights from the wording of an attribution. Consumers, including the CLI, should use the SDK’s decisions before fetching Scripture rather than maintain separate licensing rules.
 

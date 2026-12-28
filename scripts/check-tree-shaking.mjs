@@ -34,7 +34,7 @@ for (const chunk of [...chunks, ...data.output, ...scan.output]) {
 // Search must be reachable from both sites without loading a provider at startup.
 const site = await build({ mode: "site", build: { write: false } });
 const scripts = site.output.filter((file) => file.type === "chunk");
-for (const page of ["docs/index.html", "playground/index.html", "docs/passage.js", "docs/input.js", "docs/version.js", "docs/references.js", "docs/audio.ts"]) {
+for (const page of ["docs/index.html", "playground/index.html", "permissions/index.html", "permissions/finder.ts", "docs/passage.js", "docs/input.js", "docs/version.js", "docs/references.js", "docs/audio.ts"]) {
   const pageEntry = scripts.find((file) => file.facadeModuleId?.endsWith(`/${page}`));
   assert.ok(pageEntry, `Missing ${page} entry`);
   const startup = new Set([pageEntry.fileName]);
@@ -43,6 +43,11 @@ for (const page of ["docs/index.html", "playground/index.html", "docs/passage.js
     for (const dependency of chunk.imports) startup.add(dependency);
   }
   const initial = scripts.filter(file => startup.has(file.fileName));
+  if (page === "permissions/finder.ts") {
+    assert.ok(initial.some(file => file.moduleIds.some(id => id.endsWith("/src/providers.ts"))),
+      "The production permissions finder must retain its catalog provider");
+    continue;
+  }
   if (page === "docs/audio.ts") {
     assert.ok(initial.some(file => file.moduleIds.some(id => id.endsWith("/src/scripture-passage.ts"))),
       "The audio player demo must retain passage and audio registration");
@@ -51,8 +56,9 @@ for (const page of ["docs/index.html", "playground/index.html", "docs/passage.js
   assert.deepEqual(initial.flatMap(file => file.moduleIds).filter(id => /\/(docs\/search|src\/(providers|data|runtime|version-input|passage-input|scripture-passage|card))\.ts$/.test(id)), []);
   if (!page.endsWith(".html")) continue;
   const lazy = initial.flatMap(file => file.dynamicImports);
-  assert.ok(scripts.some(file => lazy.includes(file.fileName) && file.moduleIds.some(id => id.endsWith("/docs/search.ts"))),
-    `The production /${page} page must load search on demand`);
+  const feature = page === "permissions/index.html" ? "/permissions/finder.ts" : "/docs/search.ts";
+  assert.ok(scripts.some(file => lazy.includes(file.fileName) && file.moduleIds.some(id => id.endsWith(feature))),
+    `The production /${page} page must load ${feature} on demand`);
 }
 
 const sitemap = site.output.find(file => file.fileName === "sitemap.xml");
@@ -104,6 +110,13 @@ for (const doc of pages.values()) {
       assert.ok([...target.querySelectorAll("[data-edition]")].some(node => node.dataset.edition === edition), `Unknown translation in ${link.href}`);
     }
   }
+}
+const guides = pages.get("/permissions/").querySelectorAll("#guidance [data-edition]");
+assert.ok(guides.length);
+for (const guide of guides) {
+  const issue = new URL(guide.querySelector('a[href*="/issues/new?"]').href);
+  assert.ok(issue.searchParams.get("title").includes(guide.dataset.edition.toUpperCase()));
+  assert.ok(guide.querySelector('a[href$="/src/publisher-guidance.ts"]'));
 }
 assert.match(pages.get("/docs/").querySelector('sensible-code[language="js"] pre code').textContent, /createScriptureClient/);
 assert.equal(pages.get("/docs/share/").querySelector("#share-demo a").href, "https://route.bible/rom.8.28-30");

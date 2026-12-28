@@ -9,12 +9,44 @@ import { build, type Plugin } from "vite";
 import { formatPassageForDisplay, parsePassage } from "grab-bcv";
 import { examples, hope, inputCode, john316, passageCode, psalmCode, versionCode } from "../docs/examples.ts";
 import { renderAttribution } from "../src/attribution.ts";
+import { correctionLinks } from "../permissions/corrections.ts";
+import { nivExpress, providerListings, publisherAnswer, publisherGuides } from "../src/publisher-guidance.ts";
+import { aoTerms, apiBibleMetadataDays, apiBibleUsage, usageDecisions, usageLabels, usageRows, youVersionUsage } from "../src/usage.ts";
 import { starsBadge } from "./docs-worker.ts";
 
 const Group = Html.customElement({ tag: "sensible-button-group" });
 const Code = Html.customElement({ tag: "sensible-code" });
 
 const views = {
+  ...Object.fromEntries([apiBibleUsage(), youVersionUsage()].flatMap(provider =>
+    Object.entries(usageDecisions(provider)).map(([key, decision]) => [
+      `${provider.provider}-${key}`, (h: Html.H<never>) => h.span(decision.reason, " (",
+        ...decision.sources.flatMap(({ label, url }, i) => [i ? ", " : "", h.a.attr("href", url).children(label)]), ")"),
+    ]))),
+  NivExpress: (h: Html.H<never>) => h.span(nivExpress),
+  NivCommercial: (h: Html.H<never>) => h.span(apiBibleUsage(undefined, "niv").commercial.reason),
+  UsageExample: (h: Html.H<never>) => h.textarea.value(JSON.stringify(usageDecisions(aoTerms(
+    { id: "BSB", title: publisherGuides.bsb.title, abbreviation: "BSB", language: "en" },
+    { licenseUrl: "https://berean.bible/", license: { publicDomain: true, commercialUse: "allowed", attribution: "not-required", derivatives: "allowed", copyleft: false } }, true,
+  ).usage).commercial, null, 2)),
+  Publishers: (h: Html.H<never>) => h.div.attr("id", "guidance").children(...Object.entries(publisherGuides).map(([id, guide]) => {
+    const { report, contribute } = correctionLinks(`Publisher guide · ${id.toUpperCase()}`, "src/publisher-guidance.ts");
+    const paragraph = (route: typeof guide.routes[number]) => h.p(h.strong(route.title), h.br, route.description,
+      h.span.attr("class", "route-links").children(...route.links.map(([label, url]) => h.a.attr("href", url).children(label))));
+    return h.section.attr("data-edition", id).children(h.h3(guide.title),
+      h.dl.attr("class", "availability").children(...providerListings(guide).flatMap(listing => [
+        h.dt(h.a.attr("href", listing.url).children(listing.name), h.strong(listing.status)),
+        h.dd(listing.note),
+      ])), ...guide.routes.map(paragraph),
+      h.details(h.summary(`App permissions · ${guide.scope}`),
+        ...usageRows().map(([key, label]) => {
+          const { status, reason, sources } = publisherAnswer(id, key);
+          return h.p(h.strong(`${label}: ${usageLabels[status]}. `), reason,
+            ...sources.flatMap(s => [" ", h.a.attr("href", s.url).children(s.label)]));
+        }), h.small(`Public terms reviewed ${guide.reviewedAt}. Check your own agreement.`)),
+      ...(guide.quotation ? [paragraph(guide.quotation)] : []),
+      h.small(h.a.attr("href", report).children("Report incorrect data"), " · ", h.a.attr("href", contribute).children("Contribute on GitHub")));
+  })),
   InputCode: (h: Html.H<never>) => h.textarea.value(inputCode().join("\n")),
   VersionCode: (h: Html.H<never>) => h.textarea.value(versionCode().join("\n")),
   SearchResults: (h: Html.H<never>) => h.ul(...hope.map(id => h.li(formatPassageForDisplay(parsePassage(id))))),
@@ -399,6 +431,7 @@ export const site: Plugin = {
   transformIndexHtml: {
     order: "post",
     async handler(html, { bundle, originalUrl, path }) {
+      html = html.replaceAll("{{apiBibleMetadataDays}}", String(apiBibleMetadataDays));
       for (const [name, view] of Object.entries(views)) {
         const marker = `<!--ssg:${name}-->`;
         if (!html.includes(marker)) continue;

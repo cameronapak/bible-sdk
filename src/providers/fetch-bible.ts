@@ -36,6 +36,7 @@ type License = { readonly name: string; readonly url: string; readonly restricti
 type Bible = {
   readonly id: string; readonly language: string; readonly direction: "ltr" | "rtl";
   readonly name: { readonly local: string; readonly localAbbrev: string; readonly english: string; readonly englishAbbrev: string };
+  readonly partial: readonly string[];
   readonly books: ReadonlySet<string>; readonly attribution: string; readonly attributionUrl: string; readonly licenses: readonly License[];
 };
 
@@ -62,7 +63,7 @@ function readBible(id: string, value: unknown, standard: ReadonlyMap<string, Omi
   const { name: rawName, copyright, year } = value;
   if (!Predicate.isObject(rawName) || !Predicate.isObject(copyright) || !Predicate.isNumber(year)) return undefined;
   const name = { local: stringOr(rawName.local), localAbbrev: stringOr(rawName.local_abbrev), english: stringOr(rawName.english), englishAbbrev: stringOr(rawName.english_abbrev) };
-  // `true` means the whole testament. Availability ignores `partial`, as upstream.
+  // `true` lists the whole testament. A partial book is still available.
   const testament = (value: unknown, all: readonly string[]) => value === true ? all : strings(value).filter((book) => books.includes(book));
   const available = new Set([...testament(value.books_ot, books.slice(0, 39)), ...testament(value.books_nt, books.slice(39))]);
   const licenses = (Array.isArray(copyright.licenses) ? copyright.licenses : []).flatMap((item: unknown): License[] => {
@@ -78,6 +79,7 @@ function readBible(id: string, value: unknown, standard: ReadonlyMap<string, Omi
   const attribution = stringOr(copyright.attribution);
   return {
     id, language: id.slice(0, 3), direction: value.direction === "rtl" ? "rtl" : "ltr", name, books: available,
+    partial: strings(value.partial).filter(book => available.has(book)),
     attribution: attribution.trim() ? attribution : name.local || name.english,
     attributionUrl: stringOr(copyright.attribution_url), licenses,
   };
@@ -343,7 +345,10 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     }),
     listVersions: Effect.fn("fetchBible.listVersions")(function*() {
       const { bibles, languages } = yield* catalog();
-      return [...bibles.values()].map((bible) => ({ ...version(bible), languageName: languages.get(bible.language) }));
+      return [...bibles.values()].map((bible) => ({
+        ...version(bible), languageName: languages.get(bible.language),
+        catalogBooks: { listed: [...bible.books].map(id => id.toUpperCase()), partial: bible.partial.map(id => id.toUpperCase()) },
+      }));
     }),
     listBooks: Effect.fn("fetchBible.listBooks")(function*(versionId: string) {
       return (yield* bookList(versionId)).map((book) => ({ id: book.id.toUpperCase(), title: book.name }));

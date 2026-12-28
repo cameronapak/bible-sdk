@@ -47,7 +47,9 @@ test("reports preserve restrictions and credit; a targeted check succeeds only f
   assert.doesNotMatch(report, /\x1b/);
   const check = id => ["usage", id, "--use", "ai.prompt", "--json"];
   assert.equal(JSON.parse(run(check("DEMO"), 3, catalog).stdout).data.status, "unknown");
-  assert.equal(JSON.parse(run(check("BSB"), 0, catalog).stdout).data.status, "allowed");
+  const prompt = JSON.parse(run(check("BSB"), 0, catalog).stdout).data;
+  assert.equal(prompt.status, "allowed");
+  assert.deepEqual(prompt.sources.map(s => s.label), ["Provider terms", "Edition license", "Publisher"]);
   assert.equal(JSON.parse(run(check("MISSING"), 4, catalog).stderr).error.code, "unavailable");
 });
 

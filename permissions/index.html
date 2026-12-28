@@ -35,11 +35,8 @@
 
     </script>
     <main>
-      <div class="intro">
-        <div>
-          <h1>Can I use this Bible translation <span>in my app?</span></h1>
-          <p>Sometimes you already have permission. Here’s how to tell, and who to ask when you need it.</p>
-        </div>
+      <section id="finder" aria-label="Find a Bible translation">
+        <div id="start">
         <svg class="art" viewBox="0 0 500 250" fill="none" stroke="currentColor" aria-hidden="true">
           <defs>
             <g id="leaf">
@@ -64,11 +61,90 @@
           <use href="#pages" />
           <use href="#pages" transform="translate(500) scale(-1 1)" />
         </svg>
-      </div>
-      <div class="reading">
+          <h1>Which Bible can I use<br><span>in my app?</span></h1>
+          <p>Look up a translation to check its terms and see where to get it.</p>
+          <form id="lookup">
+            <sensible-combobox>
+              <input type="search" role="combobox" aria-label="Translation name or abbreviation" aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false" placeholder="Name or abbreviation" autocomplete="off" required>
+              <div id="suggestions" role="listbox" aria-label="Translations" hidden></div>
+            </sensible-combobox>
+            <button type="submit">Look up →</button>
+          </form>
+          <p id="lookup-status" role="status" data-variant="inline"></p>
+          <script>
+            if (new URL(location.href).searchParams.get("translation")?.trim()) {
+              const status = document.getElementById("lookup-status");
+              status.ariaBusy = "true";
+              status.textContent = "Loading translations…";
+            }
+          </script>
+          <button id="browse" data-variant="link">Help me choose a translation →</button>
+        </div>
+        <div id="comparison" hidden>
+          <div id="trail"><button id="back" data-variant="link">← Translations</button><strong></strong></div>
+          <form id="project-options" tabindex="-1">
+            <h2>What does your app need?</h2>
+            <fieldset disabled data-variant="stacked">
+              <p>Choose all that apply, or leave these blank for an overview.</p>
+              <label><input type="checkbox" name="use" value="commercial" aria-labelledby="commercial-label" aria-describedby="commercial-hint"><svg aria-hidden="true"><use href="/uses.svg#coins-01"/></svg>
+                <span><span id="commercial-label">Earn money from sales, ads or subscriptions</span>
+                  <small id="commercial-hint">Select this to check commercial use. For nonprofit donations or a company’s free app, ask the provider whether its commercial rules apply.</small>
+                </span>
+              </label>
+              <label><input type="checkbox" name="use" value="ai.prompt"><svg aria-hidden="true"><use href="/uses.svg#ai-chat-01"/></svg> Send Scripture to an AI model for context</label>
+              <label><input type="checkbox" name="use" value="ai.training"><svg aria-hidden="true"><use href="/uses.svg#ai-brain-01"/></svg> Train or improve an AI model</label>
+              <label><input type="checkbox" name="use" value="offline"><svg aria-hidden="true"><use href="/uses.svg#download-01"/></svg> Save text for offline reading</label>
+              <label><input type="checkbox" name="use" value="bundle"><svg aria-hidden="true"><use href="/uses.svg#package"/></svg> Bundle unchanged text with the app</label>
+              <details id="scope">
+                <summary>Languages and book</summary>
+                <label>Language<select name="language" required></select></label>
+                <button type="button" id="add-language" data-variant="link">+ Add language</button>
+                <label>Book<select name="book"><option value="">Any book</option></select></label>
+              </details>
+            </fieldset>
+            <button type="submit" disabled>Loading translations…</button>
+          </form>
+          <div class="results" tabindex="-1" hidden>
+            <div id="context"><span></span><button id="edit" data-variant="link">Edit</button></div>
+            <div id="publisher-result"></div>
+            <p role="status" data-variant="inline" tabindex="-1" aria-busy="true">Loading translations…</p>
+            <div id="editions"></div>
+            <div id="directories" hidden>
+              <strong>Can’t find your translation?</strong>
+              <small>These libraries are outside the live search. Confirm access for your app.</small>
+              <div class="route-links"><a href="https://platform.youversion.com/content-library/bibles">YouVersion library →</a><a href="https://api.bible/bibles">API.Bible directory →</a></div>
+            </div>
+            <button id="alternatives" data-wrap data-variant="link" hidden>Compare other translations →</button>
+            <aside id="finder-help" aria-label="About these results">
+              <p></p>
+              <a href="/docs/permissions/#usage-compare">Check a specific provider license</a>
+            </aside>
+          </div>
+        </div>
+        <small id="catalog-status"></small>
+        <a id="learn" href="#licensing">How Scripture licensing works →</a>
+      </section>
+      <script type="module">
+        const lookup = document.getElementById("lookup");
+        function load() {
+          return import("./finder.ts").catch(() => {
+            const status = document.getElementById("lookup-status");
+            status.ariaBusy = "false";
+            status.textContent = "Couldn’t load the finder. Reload to retry or read the publisher guides below.";
+            document.getElementById("publishers").hidden = false;
+          });
+        }
+        lookup.addEventListener("focusin", load, { once: true });
+        lookup.onsubmit = async event => { event.preventDefault(); (await load())?.lookup(); };
+        document.getElementById("browse").onclick = async () => (await load())?.choose();
+        document.getElementById("publishers").hidden = true;
+        if (location.hash === "#project-options") load().then(finder => finder?.choose());
+        else if (new URL(location.href).searchParams.has("translation")) load();
+      </script>
+      <div class="reading" id="licensing">
         <nav aria-label="On this page">
           <span>In this guide</span>
-          <a href="#publishers">Find my translation</a>
+          <a href="#finder">Find a translation for my app</a>
           <a href="#people">Behind the words</a>
           <a href="#project">What are you making?</a>
           <a href="#donations">Donations, tips and paid apps</a>
@@ -79,80 +155,10 @@
         <article>
           <section id="publishers" aria-labelledby="question">
             <h2 id="question">Do I need a license?</h2>
-            <fieldset id="translations" hidden>
-              <legend>Choose a translation</legend>
-            </fieldset>
-            <div id="guidance">
-              <section data-edition="niv">
-                <h3>New International Version</h3>
-                <p><strong>Fast route: license through a platform</strong><br />For noncommercial apps and sites that display the NIV online without AI or machine learning features, get an NIV Express License through <a href="https://platform.youversion.com/">YouVersion Platform</a> or <a href="https://care.api.bible/article/385-how-to-use-an-express-license">API.Bible</a>. That license is your permission. No separate request to Biblica is needed for the use it covers.</p>
-                <p><strong>Standard route: ask Biblica directly</strong><br />For a paid app, ads or downloads, <a href="https://biblica.com/permission-request-form/">request written approval</a>. Biblica grants full Bible and New Testament licenses only to registered legal entities.</p>
-                <p><strong>Just quoting?</strong> Check <a href="https://www.biblica.com/permissions/">Biblica’s guidelines</a> for your format. For apps and websites, count quotations across the entire platform, not per screen.</p>
-              </section>
-              <section data-edition="nlt">
-                <h3>New Living Translation</h3>
-                <p><strong>Fast route: license through API.Bible</strong><br />Tyndale directs app developers to <a href="https://care.api.bible/article/385-how-to-use-an-express-license">API.Bible</a>. Select the NLT for your app and review the terms. For paid apps, check the <a href="https://care.api.bible/article/384-understanding-commercial-use">Pro commercial plan</a>.</p>
-                <p><strong>Standard route: ask Tyndale</strong><br />If the license doesn’t cover your use, describe it in <a href="https://tyndale.com/permissions/form">Tyndale’s questionnaire</a>. Mention any offline downloads.</p>
-                <p><strong>Quoting in print or an ebook?</strong> <a href="https://www.tyndale.com/permissions">Tyndale’s guidelines</a> allow up to 500 verses and up to 25% of the work, with credit and no complete Bible book.</p>
-              </section>
-              <section data-edition="esv">
-                <h3>English Standard Version</h3>
-                <p><strong>Fast route: register for the ESV API</strong><br />Qualifying noncommercial apps can use <a href="https://www.esv.org/api/">Crossway’s API</a> without a separate request. Store at most 500 verses or half a book, whichever is less.</p>
-                <p><strong>Standard route: ask Crossway</strong><br />For paid apps or a full offline Bible, check <a href="https://www.crossway.org/permissions/">Crossway’s digital permissions</a>. Crossway licenses uses beyond the API terms to organizations, not individual developers.</p>
-                <p><strong>Just quoting?</strong> Check the verse, book and percentage limits and required credit. Commentaries and biblical reference works fall outside standard use.</p>
-              </section>
-              <section data-edition="csb">
-                <h3>Christian Standard Bible</h3>
-                <p><strong>Fast route: license through API.Bible</strong><br />Select the CSB in <a href="https://care.api.bible/article/385-how-to-use-an-express-license">API.Bible</a> and review the license for your app. The <a href="https://care.api.bible/article/384-understanding-commercial-use">Pro commercial plan</a> also offers the CSB for eligible paid apps.</p>
-                <p><strong>Standard route: ask Holman</strong><br />If the license doesn’t cover your use, <a href="mailto:contact@csbible.com">email the CSB team</a> about written permission. Include what readers can save and share.</p>
-                <p><strong>Just quoting?</strong> <a href="https://csbible.com/about-the-csb/faqs/#faq/may-i-use-the-christian-standard-bible-in-my-writing">Holman’s guidelines</a> allow up to 1,000 verses and up to 50% of your work, with the required credit and no complete Bible book.</p>
-              </section>
-              <section data-edition="kjv">
-                <h3>King James Version</h3>
-                <p><strong>In the US, you don’t need a copyright license for the historic KJV text.</strong> <a href="https://www.gutenberg.org/ebooks/10">Project Gutenberg</a> offers a public-domain edition. Check any added notes, recordings and provider terms separately.</p>
-                <p>Reaching UK readers? <a href="#kjv">Check the Crown’s rights</a> and Cambridge’s quotation conditions. Seek written permission for a full reader.</p>
-              </section>
-              <section data-edition="bsb">
-                <h3>Berean Standard Bible</h3>
-                <p><strong>No copyright license is needed where the public-domain dedication applies.</strong> You can include the complete text in a paid or free app, even offline. Read the <a href="https://berean.bible/terms.htm">Berean terms</a> before naming an adapted edition.</p>
-                <p>Use a source that permits downloads. A service can limit bulk requests even when the translation itself is public domain.</p>
-              </section>
-            </div>
-            <script>
-              // Set the initial height before the browser positions a shared section link.
-              {
-                const picker = document.getElementById("translations");
-                const guides = [...document.querySelectorAll("#guidance > section")];
-                const choices = guides.map(guide => {
-                  const input = document.createElement("input");
-                  input.type = "radio";
-                  input.name = "translation";
-                  input.value = guide.dataset.edition;
-                  const label = document.createElement("label");
-                  label.append(input, input.value.toUpperCase());
-                  picker.append(label);
-                  return input;
-                });
-                function syncTranslation() {
-                  const edition = new URL(location.href).searchParams.get("translation")?.toLowerCase();
-                  const selected = choices.find(input => input.value === edition) ?? choices[0];
-                  selected.checked = true;
-                  for (const guide of guides) guide.hidden = guide.dataset.edition !== selected.value;
-                }
-                syncTranslation();
-                picker.hidden = false;
-                window.addEventListener("popstate", syncTranslation);
-                picker.onchange = event => {
-                  const link = new URL(location.href);
-                  link.searchParams.set("translation", event.target.value);
-                  link.hash = "publishers";
-                  history.replaceState(history.state, "", link);
-                  syncTranslation();
-                };
-              }
-            </script>
+            <!--ssg:Publishers-->
             <p>Another translation or a special use? <a href="#ask">See how to ask for permission.</a></p>
           </section>
+          <h2>How Scripture licensing works</h2>
           <p>You’re building a reading plan for your church. You find the NIV, ESV or NLT in a public GitHub repository. There’s even a license next to the code. Can you put the verses in your app?</p>
           <p>It’s an easy question to miss. A public repository alone doesn’t give you permission. Its license may cover only the software. A publisher can also make a Bible free to read without giving everyone permission to distribute a copy. <strong>Look for permission that covers both the translation and what you’ll do with it.</strong></p>
 
@@ -168,10 +174,10 @@
           <p>For English text, start with the SDK’s default: the public-domain <a href="https://berean.bible/terms.htm">Berean Standard Bible (BSB)</a> through <a href="https://bible.helloao.org/docs/terms.html">AO Lab’s Free Use Bible API</a>. You can accept donations, sell subscriptions or charge for downloads. You don’t need an API key.</p>
           <p>You can also include the text in your app for offline use. Credit the <a href="https://berean.bible/">Berean Standard Bible</a> and the <a href="https://bible.helloao.org/">Free Use Bible API</a> even though credit is optional for this specific translation and provider.</p>
           <p>Out of reverence for God’s Word and respect for the translators’ work, we encourage you to preserve the original wording of Scripture. While the <a href="https://berean.bible/terms.htm">BSB’s public-domain dedication</a> permits adaptations, the translators ask that you keep the Berean name for the unaltered text. That permission doesn’t extend to other translations.</p>
-          <p><strong>Need another translation?</strong> <a href="https://care.api.bible/article/384-understanding-commercial-use">API.Bible’s Pro Commercial plan</a> lets you license eligible translations such as the NLT, CSB and NKJV for paid or ad-supported apps. Select commercial use and license each translation for your app. Some cost extra or need separate approval. The NIV isn’t available commercially through API.Bible.</p>
+          <p><strong>Need another translation?</strong> Check API.Bible’s plan for your app. <!--ssg:api-bible-commercial--></p>
+          <p>For example, check eligibility for the NLT, CSB or NKJV. Some editions cost extra or need separate approval. <!--ssg:NivCommercial--></p>
           <p><strong>Does a tip count as commercial use?</strong> It can. Even if it unlocks nothing, a tip can count as revenue or go through an <a href="https://developer.apple.com/app-store/review/guidelines/#in-app-purchase">in-app purchase</a>. If payment unlocks content or features, that’s paid access.</p>
-          <p><a href="https://api.bible/terms-and-conditions">API.Bible’s noncommercial agreement</a> bars in-app purchases. It makes a narrow exception for small, unobtrusive donation links. That exception excludes for-profit companies, can be withdrawn and doesn’t override translation licenses.</p>
-          <p><a href="https://www.youversion.com/platform">YouVersion’s public FAQ</a> excludes ads and direct or indirect revenue and lists no tip exception. The paid-app disclosure in its <a href="https://platform.youversion.com/terms">terms</a> doesn’t grant permission. <a href="https://platform.youversion.com/support">Ask YouVersion</a> to confirm coverage for your payment method and translation.</p>
+          <p><!--ssg:youversion-commercial--> <a href="https://platform.youversion.com/support">Ask YouVersion</a> to confirm coverage for your payment method and translation.</p>
           <p>Using another source? Check the provider and translation terms for payments, offline distribution and changes to the text. If they’re silent or disagree, <a href="#ask">ask for written permission</a> before shipping or choose a source that covers your use.</p>
 
           <h3>A printed church bulletin</h3>
@@ -184,12 +190,12 @@
 
           <h2 id="kjv">The KJV depends on where you share it</h2>
           <p>The historic King James Version text is <a href="https://www.gutenberg.org/ebooks/10">public domain in the United States</a>. A modern edition’s notes or a new audio recording can carry separate rights.</p>
-          <p>In the United Kingdom, rights in the Authorized Version are vested in the Crown. Cambridge University Press administers permissions as the Crown’s patentee. Its <a href="https://www.cambridge.org/gb/universitypress/bibles/about/rights-and-permissions">KJV guidelines and request form</a> spell out limited quotation for worship and noncommercial education. For a full reader reaching the UK, seek written approval and check your provider’s territory limits.</p>
+          <p>In the United Kingdom, rights in the Authorized Version are vested in the Crown. Cambridge University Press administers permissions as the Crown’s patentee. Its <a href="https://www.cambridge.org/gb/universitypress/bibles/about/rights-and-permissions">KJV guidelines and request form</a> allow quotations for worship and noncommercial education up to 500 verses, no complete book and less than 25% of the work’s text. Include Cambridge’s acknowledgement or the KJV abbreviation where permitted. For a full reader reaching the UK, seek written approval and check your provider’s territory limits.</p>
 
           <h2 id="youversion">How YouVersion makes licensing easier</h2>
           <p>With <a href="https://www.youversion.com/platform">Fast-Track Bible Licensing</a>, participating publishers offer licenses through YouVersion Platform so qualifying projects can skip individual negotiations. Publishers opt in. A version you read in the Bible App may be unavailable on Platform.</p>
           <p><a href="https://platform.youversion.com/">Register your app</a>, find the edition and review the publisher’s license before accepting it. Developers can also <a href="https://developers.youversion.com/api/licenses">check licenses through the API</a>. The <a href="https://platform.youversion.com/terms">Platform terms</a> alone don’t grant Bible text rights.</p>
-          <p>For example, Biblica calls its route <a href="https://www.biblica.com/permissions/">Express Licensing</a>. It requires a noncommercial app or website with no AI or machine learning features. YouVersion’s FAQ excludes subscriptions, ads, sponsorships and even indirect revenue. If you plan to charge, store chapters offline or add AI features, confirm coverage with <a href="https://platform.youversion.com/support">YouVersion</a> and the publisher before building around that edition.</p>
+          <p>For example, Biblica calls its route <a href="https://www.biblica.com/permissions/">Express Licensing</a>. <!--ssg:NivExpress--> If you plan to charge, store chapters offline or add AI features, confirm coverage with <a href="https://platform.youversion.com/support">YouVersion</a> and the publisher before building around that edition.</p>
 
           <h2 id="ask">How to ask for permission</h2>
           <p>Use the publisher’s form or the service they recommend. A short description like this gives the permissions team something concrete to answer.</p>

@@ -91,6 +91,12 @@ The terms let anyone "access, download, cache, store, analyze, modify, combine, 
 
 Per-translation rights arrive in `ApiTranslation`: `licenseUrl`, `licenseNotice` (the spec says to display it with the text), `licenseNotes`, and the structured `license` object (`attribution`, `commercialUse`, `derivatives`, `copyleft`, `publicDomain`). In the 2026-12-22 catalog, 296 of 1,530 translations carry a `licenseNotice` and 1,513 carry a `license` object. The adapter shows `licenseNotice` (or the name and license URL) plus `website`, passes `license` through as `licenses[].restrictions`, and passes `licenseNotes` through as an instruction.
 
+### Complete translation downloads in the permissions finder
+
+The site uses the [documented](https://bible.helloao.org/openapi.json) `GET /api/{translation}/complete.json` on the hosted API after checking the requested uses, storage and redistribution. This is a site export, not an additional published adapter endpoint. The structured response nests each chapter under its book and supplies translation metadata once. Check its book membership, chapter ranges and totals against the edition’s own catalog, then feed that hierarchy into the SDK’s verified chapter reader. A missing download (404), inconsistent credit or incomplete data blocks the entire export. Never substitute a different edition or assume a 66-book canon.
+
+The [provider terms](https://bible.helloao.org/docs/terms.html) allow redistribution subject to each edition’s notices. Keep the chapter credit, license links, instructions and notes in both file formats. These exports contain text, not recordings or playback rights.
+
 ### How `getUsage` reads hosted catalog evidence (2026-12-27)
 
 The [provider terms](https://bible.helloao.org/docs/terms.html) cover storage, redistribution, commercial use, AI retrieval and model development subject to each resource’s terms. The [translation reference](https://bible.helloao.org/docs/reference/translations/#licenses) describes automatically detected summaries. Reject catalog redirects before reading metadata, including for version discovery. Mirrors cannot establish hosted permissions.
@@ -115,7 +121,7 @@ These specific discrepancies prevent verified readings. Remove each hold when th
 - [ron_bayash](https://ebible.org/Scriptures/details.php?id=ronBayash): the linked terms were unavailable at review.
 - [ARBNAV](https://ebible.org/Scriptures/details.php?id=arbnav): the required trademark and copyright statements are missing from the credit.
 - [amh_amh](https://ebible.org/amh/copyright.htm): the publisher requires the full statement.
-- [eng_leb](https://biblia.com/books/leb/article/TITLE): attribution and reporting obligations need verification.
+- [eng_leb](https://biblia.com/books/leb/article/TITLE): AO Lab excludes commercial use. The linked Lexham license permits some sales, but exact edition identity, attribution and reporting obligations need verification. Keep the hosted restriction until resolved.
 
 AO Lab’s [Wordproject research](https://github.com/HelloAOLab/bible-api/blob/be9350aa1dbc6d8295dcf89a3d610e57d15f1177/packages/helloao-cli/wordproject-licenses.md#L35-L40) identifies possible territorial limits for `fin_wp`, `sin_wp` and `ron_wp` absent from the catalog. Pending clarification of [notice scope](https://github.com/HelloAOLab/bible-api/issues/193) and [territorial metadata](https://github.com/HelloAOLab/bible-api/issues/194), retain notices and notes for review without interpreting prose. Missing evidence and unfamiliar license fields leave permission unknown. Report contradictions with public-domain declarations or recognized Creative Commons license links as conflicting. Explicit commercial exclusions still prohibit commercial use.
 

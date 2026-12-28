@@ -79,6 +79,7 @@
     "./docs/audio.ts",
     "./docs/search.ts",
     "./docs/*.js",
+    "./permissions/finder.ts",
     "./dist/bible-sdk.js",
     "./dist/scripture-inline.js"
   ],
@@ -94,7 +95,7 @@
     "typecheck": "tsc --noEmit",
     "check:data-types": "tsc --ignoreConfig --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM scripts/check-data-types.ts",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm --dir packages/cli check && node scripts/check-tree-shaking.mjs && pnpm check:data-types && pnpm build:site",
+    "check": "node scripts/sync-provider-guidance.ts --check && pnpm typecheck && pnpm test && pnpm build && pnpm --dir packages/cli check && node scripts/check-tree-shaking.mjs && pnpm check:data-types && pnpm build:site",
     "changeset": "changeset"
   },
   "dependencies": {

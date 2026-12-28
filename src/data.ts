@@ -8,6 +8,8 @@ import type { LocalSearch } from "./local-search.js";
 export type { ImageHit, PassageHit, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
 
 export { ScriptureError } from "./data-types.js";
+export { usageKeys } from "./data-types.js";
+export { usageDecisions } from "./usage.js";
 export { findReferences, type FoundReference } from "./find.js";
 export type { BibleBook, BibleChapter, BibleVersion, DisplayInstruction, GetPassageOptions, ScriptureErrorCode, ScripturePassage, VerseOfTheDay, VerseOfTheDayOptions, VersionUsage } from "./data-types.js";
 

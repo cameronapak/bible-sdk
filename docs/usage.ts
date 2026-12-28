@@ -2,7 +2,7 @@ import { createScriptureClient, type VersionUsage } from "../src/data";
 import { aoLabProvider } from "../src/providers/ao-lab";
 import { createBibleApiProvider } from "../src/providers/bible-api";
 import { createFetchBibleProvider } from "../src/providers/fetch-bible";
-import { apiBibleUsage, youVersionUsage } from "../src/usage";
+import { apiBibleUsage, usageLabels, usageRows, usageVerdict, youVersionUsage } from "../src/usage";
 import { defineVersionInput } from "../src/version-input";
 
 const provider = document.querySelector<HTMLSelectElement>("#usage-provider")!;
@@ -11,14 +11,10 @@ const status = document.getElementById("usage-status")!;
 const result = document.getElementById("usage-result")!;
 const fetchBible = createFetchBibleProvider({ usage: { commercial: false } });
 const bibleApi = createBibleApiProvider();
-const labels = {
-  allowed: "Allowed", conditional: "Conditional", prohibited: "Prohibited",
-  unknown: "Review required", conflicting: "Conflicting guidance · Review required",
-};
 
 function render(usage: Omit<VersionUsage, "version">) {
   const list = document.createElement("dl");
-  function row(question: string, answer: string | VersionUsage["commercial"]) {
+  function row(question: string, answer: string | VersionUsage["commercial"], use = "") {
     const entry = document.createElement("div");
     const term = document.createElement("dt");
     const description = document.createElement("dd");
@@ -27,17 +23,14 @@ function render(usage: Omit<VersionUsage, "version">) {
     else {
       const label = document.createElement("strong");
       label.dataset.status = answer.status;
-      label.textContent = labels[answer.status];
+      label.textContent = usageLabels[usageVerdict(usage.provider, use, answer.status)];
       description.append(label, `. ${answer.reason}`);
     }
     entry.append(term, description);
     list.append(entry);
   }
-  row("Commercial display", usage.commercial);
-  row("Offline storage", usage.offline);
+  for (const [use, label, answer] of usageRows(usage)) row(label, answer, use);
   row("Cache lifetime", usage.cache);
-  row("AI prompts", usage.ai.prompt);
-  row("AI training", usage.ai.training);
   row("Attribution", usage.attribution);
   row("Usage reporting", usage.reporting.text);
   row("Reader privacy", usage.privacy);

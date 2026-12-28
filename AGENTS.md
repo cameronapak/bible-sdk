@@ -4,6 +4,12 @@ Unified Bible data SDK with optional drop-in Scripture components. Package: `@fa
 
 Read `CONTEXT.md` for the project's terms, and use them in code, docs, and messages.
 
+## Check the decisions that govern the change
+
+Before editing, scan the titles and status lines in `docs/decisions/` (`rg -i '^# |^(- )?status:' docs/decisions`). Read the decisions that cover the behavior and its callers, including examples, generated docs and distribution. Follow superseding decisions and distinguish experiments from accepted rules.
+
+For each applicable decision, identify an observable requirement and how to check it. Before handoff, run those checks against the delivered result. For example, run a copied permission example with a permitted fixture and again after withdrawing the grant. A passing SDK test alone doesn’t verify the example.
+
 ## Make responsible Scripture access as easy as the provider and publisher intended. No easier, no harder.
 
 Apply [ADR 0006](docs/decisions/0006-scripture-stewardship.md) to Scripture text, audio and every future resource, including defaults, demos and copyable examples.
@@ -21,8 +27,9 @@ Keep CLI commands usable directly by people, scripts and agents. Support interac
 
 Handle shared work once in the SDK. Keep the simplest example complete and responsible. Ask the app only for facts or actions the SDK cannot supply, such as its private license scope or a required copyright page. When something is missing, tell the developer what to do and keep technical diagnostics out of the reader’s experience.
 
-## Respect the chain of permission
+## Be a trustworthy guide to the authorities
 
+- Before shipping permission guidance, [check four things](docs/decisions/0006-scripture-stewardship.md#be-a-trustworthy-guide-to-the-authorities): a source for each claim, clear uncertainty, a next step with the right authority and a way to report errors. Verify that an unconfirmed listing never reads as a prohibition and a listing alone never authorizes use.
 - Trust providers within their documented authority. When a valid provider agreement covers the app, resource and intended use, honor its requirements without demanding separate publisher proof for each item.
 - Check for exclusions and extra obligations. A catalog-wide streaming license can cover every included recording without granting downloads.
 

@@ -4,7 +4,7 @@ import { Effect, Fiber, Layer, Schema, Tracer } from "effect";
 import { RequestInit } from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
 import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
-import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError } from "./data";
+import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError, usageDecisions } from "./data";
 import { createAOLabProvider, createHelloAOProvider, createYouVersionProvider, fetchDisplay, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
 import { createBibleApiProvider } from "./providers/bible-api";
@@ -37,6 +37,8 @@ it("checks edition rights lazily from the catalog alone and never infers grants 
   expect(await Effect.runPromise(scripture.getUsage().pipe(Effect.provide(native.layer)))).toEqual(usage);
   const unknown = await client.getUsage({ versionId: "unknown" });
   expect(unknown.redistribution).toBeUndefined();
+  expect(usageDecisions(unknown).redistribution.status).toBe("unknown");
+  expect(usageDecisions(usage).commercial.sources.map(s => s.url)).toEqual(["https://bible.helloao.org/docs/terms.html", reviewed.licenseUrl]);
   expect(unknown.commercial.status).toBe("unknown");
   expect(unknown.sources.every(({ url }) => url.startsWith("https://"))).toBe(true);
   expect(await client.getUsage({ versionId: "NC" })).toMatchObject({ commercial: { status: "prohibited" }, attribution: expect.stringContaining("Contact publisher") });
@@ -217,6 +219,10 @@ it.each(["ron_bayash", "ARBNAV", "car_wbt", "amh_amh", "eng_leb"])("holds known 
   const client = createAsyncClient({ provider: createAOLabProvider({ verifyPassage: true }) });
   const usage = await client.getUsage({ versionId: id });
   expect(usage.commercial.status).toBe("prohibited");
+  if (id === "eng_leb") {
+    expect(usage.commercial.reason).toMatch(/AO Lab.*Lexham/);
+    expect(usage.sources.some(s => s.url === "https://biblia.com/books/leb/article/TITLE")).toBe(true);
+  }
   expect(usage.ai.prompt.status).toBe(id === "car_wbt" ? "conflicting" : "unknown");
   expect(usage.reporting.text).toContain("AO Lab");
   await expect(client.getPassage({ versionId: id, passageId: "JHN.3.16", noncommercial: true })).rejects.toMatchObject({ code: "unsupported" });
@@ -462,6 +468,8 @@ it("keeps YouVersion restrictions on BSB and requests only edition details", asy
   expect(usage.privacy).toContain("installation ID");
   expect(usage.cache.reason).toMatch(/no-store.*no-cache.*5xx/);
   expect(usage.offline.status).toBe("unknown");
+  expect(usage.redistribution).toMatchObject({ status: "prohibited", reason: expect.stringContaining("permanent copies") });
+  expect(usageDecisions(usage).redistribution.sources.map(s => s.url)).toContain("https://developers.youversion.com/guides/caching");
   expect(await Effect.runPromise(createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) }).getUsage())).toEqual(usage);
   expect(requests.map(r => r.url.pathname)).toEqual(["/v1/bibles/3034", "/v1/bibles/3034"]);
 });
@@ -1266,7 +1274,9 @@ it.effect("ports fetch.bible's license filter, manifest repair, book-name fallba
   expect(yield* versions({ commercial: false, derivatives: true })).toEqual(["eng_bsb", "eng_nc", "eng_partial"]);
   const provider = createFetchBibleProvider({ usage: { commercial: false } });
   const client = createScriptureClient({ provider });
-  expect((yield* client.listVersions()).find((version) => version.id === "eng_bsb")?.languageName).toBe("English");
+  const catalog = yield* client.listVersions();
+  expect(catalog.find(version => version.id === "eng_bsb")?.languageName).toBe("English");
+  expect(catalog.find(version => version.id === "eng_partial")?.catalogBooks).toEqual({ listed: ["PSA"], partial: ["PSA"] });
   // Unknown book codes are dropped; partial books stay available.
   expect(yield* client.listBooks({ versionId: "eng_partial" })).toEqual([{ id: "PSA", title: "Psalms" }]);
   // A malformed local name falls back to the manifest name, then the book ID.

@@ -147,6 +147,17 @@ let versionId = "BSB";
 let passageId = "JHN.3.16";
 let revision = 0;
 response.textContent = "Choose Read to inspect the live Free Use Bible API response.";
+const params = new URLSearchParams(location.search);
+const edition = params.get("edition");
+const chapter = params.get("chapter");
+if (edition && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(edition) && chapter && /^[A-Z0-9]{3}\.[1-9]\d{0,2}$/.test(chapter)
+  && (await import("./reference")).parseReference(chapter).id === chapter) {
+  versionId = edition;
+  address.value = passageId = chapter;
+  translation.querySelector("button")!.firstChild!.textContent = `${edition} `;
+  reading.hidden = true;
+  status.textContent = `Choose Read to load ${chapter} in ${edition}.`;
+}
 
 function passageCode() {
   if (address.ariaInvalid === "true") return;
@@ -158,7 +169,7 @@ const styles = document.querySelectorAll<HTMLButtonElement>("#search-style butto
 function setStyle(selected: HTMLButtonElement) {
   for (const button of styles) button.ariaPressed = String(button === selected);
 }
-if (new URLSearchParams(location.search).get("style") === "effect") setStyle(styles[1]);
+if (params.get("style") === "effect") setStyle(styles[1]);
 document.getElementById("search-style")!.addEventListener("click", event => {
   if (!searchReady && event.target instanceof HTMLButtonElement) {
     setStyle(event.target);
@@ -185,7 +196,8 @@ function display(passage: ScripturePassage, usage: VersionUsage | undefined) {
   const notes = passage.instructions.filter(note => note.code === "translation-license-notes");
   // A chapter notice can restrict use even when the catalog and structured fields agree.
   const guidance = ["Check the publisher’s license for this edition."];
-  if (usage?.commercial.status === "prohibited" || rules?.commercialUse === "not-allowed") guidance.push("Commercial use is not allowed.");
+  if (usage?.commercial.status === "prohibited") guidance.push(usage.commercial.reason);
+  else if (rules?.commercialUse === "not-allowed") guidance.push("This chapter excludes commercial use.");
   if (rules?.derivatives === "not-allowed") guidance.push("Adaptations are not allowed.");
   // The catalog and the chapter can supply different notes.
   const catalogNotice = usage?.commercial.status === "allowed" ? undefined : usage?.attribution;
@@ -243,6 +255,7 @@ translation.querySelector("button")!.onclick = async () => {
   defineVersionInput();
   const picker = document.createElement("bible-sdk-version-input");
   picker.setAttribute("aria-label", "Translation");
+  picker.setAttribute("value", versionId);
   picker.addEventListener("scripture-versions-load", () => picker.focus(), { once: true });
   picker.addEventListener("change", event => {
     versionId = (event as CustomEvent).detail.bibleVersionId;

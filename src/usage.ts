@@ -1,18 +1,61 @@
 import { Option, Schema } from "effect";
-import type { BibleVersion, VersionUsage } from "./data-types.js";
+import type { BibleVersion, VersionUsage, usageKeys } from "./data-types.js";
 
 const reviewedAt = {
-  helloao: "2026-12-27",
+  helloao: "2026-12-28",
   "fetch-bible": "2026-12-22",
   "bible-api": "2026-12-21",
-  youversion: "2026-12-27",
-  "api-bible": "2026-12-27",
+  youversion: "2026-12-28",
+  "api-bible": "2026-12-28",
 };
 export const apiBibleCommercialGuide = "https://care.api.bible/article/384-understanding-commercial-use";
 export const apiBibleCacheGuide = "https://github.com/americanbible/api-bible-sdks/blob/ts-v2.0.2/skills/api-bible/references/errors-and-quotas.md#caching";
 const decision = (status: VersionUsage["commercial"]["status"], reason: string) => ({ status, reason });
 const noReports = () => ({ kind: "none" as const, text: "No view reports required." });
-const source = (label: string, url: string) => ({ label, url });
+type Use = typeof usageKeys[number];
+const source = (label: string, url: string, uses?: Use[]) => ({ label, url, ...(uses && { uses }) });
+export const usageLabels = {
+  allowed: "Allowed", conditional: "Limited", required: "Permission required",
+  prohibited: "Prohibited", unknown: "Unknown", conflicting: "Unknown · conflicting terms",
+};
+
+// Keep the public status conditional. Name its specific prerequisite in human guidance.
+export function usageVerdict(provider: string, use: string, status: VersionUsage["commercial"]["status"]): keyof typeof usageLabels {
+  return provider === "api-bible" && use === "redistribution" && status === "conditional" ? "required" : status;
+}
+
+const missingRights = decision("unknown", "Sharing unchanged text has not been confirmed.");
+const unavailable = decision("unknown", "Check the provider’s terms before use.");
+/** Normalize optional rights without inferring a grant. Keep cache limits separate from offline rights. */
+export function usageDecisions(report: Omit<VersionUsage, "version">) {
+  const sources = report.sources.filter(s => usableSource(s.url));
+  const cite = <T extends VersionUsage["commercial"]>(use: Use, answer: T) => ({
+    ...answer, sources: sources.filter(s => !s.uses || s.uses.includes(use)),
+  });
+  return {
+    commercial: cite("commercial", report.commercial), offline: cite("offline", report.offline),
+    cache: cite("cache", report.cache), "ai.prompt": cite("ai.prompt", report.ai.prompt),
+    "ai.training": cite("ai.training", report.ai.training),
+    redistribution: cite("redistribution", report.redistribution ?? missingRights),
+  };
+}
+
+const columns = [
+  ["commercial", "Commercial use", "Paid"], ["ai.prompt", "AI prompts", "Prompts"],
+  ["ai.training", "AI training", "Training"], ["offline", "Offline storage", "Offline"],
+  ["redistribution", "Redistribution", "Bundle"],
+] as const;
+export function usageRows(usage?: Omit<VersionUsage, "version">, uses?: string[]) {
+  const decisions = usage && usageDecisions(usage);
+  return columns.filter(([key]) => !uses || uses.includes(key))
+    .map(([key, label, short]) => [key, label, decisions?.[key] ?? unavailable, short] as const);
+}
+
+export function allowsUses(usage: VersionUsage, uses: string[]) {
+  const selected = usageRows(usage, uses);
+  return selected.length === uses.length && selected.every(([, , result]) => result.status === "allowed");
+}
+
 export function usableSource(value: string) {
   if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return false;
   const url = new URL(value);
@@ -59,9 +102,10 @@ type AOLabRights = EditionEvidence & {
 };
 
 // Remove each exception when AO Lab supplies the qualification (upstream #194).
+export const cambridgePermissions = "https://www.cambridge.org/gb/universitypress/bibles/about/rights-and-permissions";
 const uk = {
   reason: "In the United Kingdom, check Cambridge’s conditions for reproduction by any means. Obtain written permission outside those terms.",
-  link: source("KJV permissions", "https://www.cambridge.org/gb/bibles/about/rights-and-permissions/rights-and-permissions-kjv"),
+  link: source("KJV permissions", cambridgePermissions),
 };
 const wordproject = source("AO Lab territorial guidance", "https://github.com/HelloAOLab/bible-api/blob/be9350aa1dbc6d8295dcf89a3d610e57d15f1177/packages/helloao-cli/wordproject-licenses.md#L35-L40");
 const us = { reason: "Check copyright in the United States before using this edition there.", link: wordproject };
@@ -90,7 +134,11 @@ export function aoTerms(version: BibleVersion, item: AOLabRights, hosted: boolea
   const links = [...(licenseUrl ? [source("Edition license", licenseUrl)] : []),
     ...(item.website && item.website !== licenseUrl ? [source("Publisher", item.website)] : [])];
   // Even an incomplete record can establish an explicit prohibition.
-  const restriction = item.license?.commercialUse === "not-allowed" ? decision("prohibited", "The edition excludes commercial use.") : undefined;
+  const lexham = hosted && version.id === "eng_leb";
+  if (lexham) links.push(source("Lexham license", "https://biblia.com/books/leb/article/TITLE"));
+  const restriction = item.license?.commercialUse === "not-allowed" ? decision("prohibited", lexham
+    ? "AO Lab excludes commercial use. The Lexham license allows some sales, but confirm the exact edition, attribution and reporting rules before relying on it."
+    : "The edition excludes commercial use.") : undefined;
   const noDerivatives = item.license?.derivatives === "not-allowed";
   // A standard identifier can supply a label or contradict the catalog. It isn't the grant.
   const url = licenseUrl && usableSource(licenseUrl) ? new URL(licenseUrl) : undefined;
@@ -126,7 +174,7 @@ export function aoTerms(version: BibleVersion, item: AOLabRights, hosted: boolea
     provider: "helloao", version, reviewedAt: reviewedAt.helloao,
     reporting: { kind: "none" as const, text: "AO Lab requires no view reports. Follow any separate edition requirements." },
     privacy: "Direct requests reveal IP, edition and chapter to the host infrastructure. AO Lab receives aggregate statistics.",
-    sources: [source("Provider terms", "https://bible.helloao.org/docs/terms.html"), source("Privacy", "https://bible.helloao.org/docs/privacy.html"), ...links],
+    sources: [source("Provider terms", "https://bible.helloao.org/docs/terms.html"), source("Privacy", "https://bible.helloao.org/docs/privacy.html", []), ...links],
   };
   const conditions = [qualification?.reason, licenseNotes && `License notes: ${licenseNotes}`].filter(Boolean).join(" ");
   const reviewAI = (terms: string) => {
@@ -195,7 +243,7 @@ export function fetchUsage(version: BibleVersion, licenses: readonly {
     attribution: `Keep credit and license links. Check change notices and share-alike conditions. ${attribution}`.trim(),
     reporting: checkReporting,
     privacy: `Gracious Tech may log IP, browser version and time. Paths identify the edition and whole book.${assets}`,
-    sources: [source("Provider terms", "https://fetch.bible/legal/terms/"), source("Privacy", "https://fetch.bible/legal/privacy/"),
+    sources: [source("Provider terms", "https://fetch.bible/legal/terms/"), source("Privacy", "https://fetch.bible/legal/privacy/", []),
       ...links],
   };
 }
@@ -219,8 +267,9 @@ export const youVersionAssets = " HTML requests CSS from cdn.youversion.com and 
 export function youVersionUsage(notice = "", publisher?: string | null): Omit<VersionUsage, "version"> {
   return {
     provider: "youversion", reviewedAt: reviewedAt.youversion,
-    commercial: decision("conflicting", "YouVersion Platform is free to use. Its public FAQ prohibits commercial use, including subscriptions, ads and indirect revenue. Confirm your app’s eligibility and translation license with YouVersion. If YouVersion authorizes a paid app, you must clearly tell users that the YouVersion Bible App is free. That disclosure alone doesn’t grant permission."),
+    commercial: decision("conflicting", "YouVersion Platform is free to use. Its public FAQ prohibits commercial use, including subscriptions, purchases, ads, sponsorships and indirect revenue. It lists no tip exception. Confirm your app’s eligibility and translation license with YouVersion. If YouVersion authorizes a paid app, you must clearly tell users that the YouVersion Bible App is free. That disclosure alone doesn’t grant permission."),
     offline: decision("unknown", "You can temporarily cache responses only as their Cache-Control headers allow. Don’t download Bibles in bulk or store Bible text permanently. Check your license before offering offline reading."),
+    redistribution: decision("prohibited", "Ordinary Platform access forbids bulk downloads and permanent copies. Don’t package a Bible from this API."),
     cache: { status: "conditional", followResponseHeaders: true, reason: "Never reuse no-store or no-cache responses, even with max-age. Never store 5xx responses. Otherwise respect private and Vary, subtract Age from max-age and skip reuse without max-age. SDK results omit headers. Only cache at an HTTP layer that enforces these rules." },
     ai: {
       prompt: decision("conditional", "Open-ended chat is prohibited except for exact, unaltered Scripture retrieval and display. Other unlisted uses need prior written approval."),
@@ -229,31 +278,42 @@ export function youVersionUsage(notice = "", publisher?: string | null): Omit<Ve
     attribution: notice || "Check the publisher notice before display. Do not assume branding rights.",
     reporting: { kind: "youversion", text: "Maintain built-in reporting. Confirm requirements for your Tool and account." },
     privacy: `YouVersion receives the requester’s IP, public app key, SDK version, requested edition, passages or searches, and a persistent browser installation ID when local storage works. Publishers may receive developer details for licensing.${youVersionAssets}`,
-    sources: [source("Platform terms", "https://platform.youversion.com/terms"), source("FAQ", "https://www.youversion.com/platform"),
-      source("Platform services", "https://help.youversion.com/l/en/article/19cjoyrsie-platform-services"),
-      source("Caching", "https://developers.youversion.com/guides/caching"), source("Privacy", "https://www.bible.com/privacy"),
+    sources: [source("Platform terms", "https://platform.youversion.com/terms"), source("FAQ", "https://www.youversion.com/platform", ["commercial"]),
+      source("Caching", "https://developers.youversion.com/guides/caching", ["offline", "cache", "redistribution"]), source("Privacy", "https://www.bible.com/privacy", []),
       ...(publisher ? [source("Publisher", publisher)] : [])],
   };
 }
 
-export function apiBibleUsage(notice?: string): Omit<VersionUsage, "version"> {
-  const plan = "Starter is noncommercial even for public-domain editions. The donation link exception does not cover in-app purchases or for-profit companies. With Pro Commercial, select and license eligible translations for commercial use. Verify your app’s plan, territory and translation license.";
+export const apiBibleTerms = "https://api.bible/terms-and-conditions";
+export const apiBibleCache = "https://care.api.bible/article/401-caching-content";
+export const apiBibleFums = "https://care.api.bible/article/417-understanding-fums";
+export const apiBibleMetadataDays = 14;
+const refreshWithinDays = 30;
+export const apiBibleFAQ = "https://care.api.bible/article/405-express-licensing-faqs";
+export const nivCommercialGuide = "https://care.api.bible/article/394-commercial-licensing-for-the-niv";
+// Only pass an edition for a reviewed guide. A notice or abbreviation alone isn't license evidence.
+export function apiBibleUsage(notice?: string, guide?: "niv" | "nlt" | "csb" | "nkjv"): Omit<VersionUsage, "version"> {
+  const plan = "Starter is noncommercial even for public-domain editions. The exception for small, unobtrusive donation links can be withdrawn and does not cover in-app purchases or for-profit companies. With Pro Commercial, select and license eligible translations for commercial use. Noncommercial licenses don’t transfer automatically. Verify your app’s plan, territory and translation license.";
   return {
     provider: "api-bible", reviewedAt: reviewedAt["api-bible"],
-    commercial: notice === undefined ? decision("conditional", plan)
+    commercial: guide === "niv" ? decision("prohibited", "API.Bible’s commercial plan excludes the NIV. Apply directly to Biblica.")
+      : notice === undefined ? decision("conditional", plan)
       : decision("unknown", `Review the publisher’s terms before commercial use. ${plan} Edition notice: ${notice || "No readable notice available."}`),
-    offline: decision("conditional", "Confirm storage rights, DRM and device limits. On termination stop use immediately and permanently delete all copies (§18.8). §§11 and 13 can require removal within 24 hours. The 72-hour provision in §10 never extends permission."),
-    cache: { status: "conditional", refreshWithinDays: 30, reason: "The Terms require refreshing metadata and content within 30 days. API.Bible recommends 14 days or less. Bible SDK uses 14 days for metadata. Refresh downstream copies by the original cache.expiresAt and honor earlier removal or revocation deadlines. API.Bible’s official SDK advises hosts to cache fewer than 500 consecutive verses per translation across responses. Each passage response is capped at 200 verses." },
+    offline: decision("conditional", `Confirm storage rights, DRM, territory and device limits. Refresh within ${refreshWithinDays} days. On termination stop use immediately and permanently delete all copies (§18.8). §§11 and 13 can require removal within 24 hours. The 72-hour provision in §10 never extends permission.`),
+    redistribution: decision("conditional", "A temporary cache isn’t a distributable copy. Get API.Bible’s written approval under §4.2 and check the edition license."),
+    cache: { status: "conditional", refreshWithinDays, reason: `The Terms require refreshing metadata and content within ${refreshWithinDays} days. API.Bible recommends 14 days or less. Bible SDK uses ${apiBibleMetadataDays} days for metadata. Refresh downstream copies by the original cache.expiresAt and honor earlier removal or revocation deadlines. API.Bible’s official SDK advises hosts to cache fewer than 500 consecutive verses per translation across responses. Each passage response is capped at 200 verses.` },
     ai: {
-      prompt: decision("conditional", "The FAQ permits public-domain prompts and excludes copyrighted text, including Creative Commons. Verify the edition first."),
+      prompt: guide ? decision("prohibited", "API.Bible’s FAQ bars sending copyrighted Scripture to an LLM. Keep this text out of prompts.")
+        : decision("conditional", "The FAQ permits public-domain prompts and excludes copyrighted text, including Creative Commons. Verify the edition first."),
       training: decision("conflicting", "Section 9.2 permits public-domain, qualifying Creative Commons or expressly authorized training. The FAQ bans copyrighted training, including Creative Commons. Resolve with API.Bible first."),
     },
     attribution: `Identify the edition and link its full copyright on every quotation page. Keep the publisher notice. Bible SDK includes an API.Bible link. Check your plan’s branding rules. ${notice ?? ""}`.trim(),
     reporting: { kind: "api-bible-fums", text: "Your app must report every actual web or embedded web view to FUMS, including cache hits. Fetching is not a view. Fully native mobile apps without web views are exempt." },
     privacy: "Your server receives reader requests and sends edition, passage or query to API.Bible. FUMS receives a view token, anonymous device and session IDs, and optionally an anonymized user ID. Never send personal details. HTML may load CSS from jsDelivr.",
-    sources: [source("Terms", "https://api.bible/terms-and-conditions"), source("AI FAQ", "https://care.api.bible/article/405-express-licensing-faqs"),
-      source("Commercial licensing", apiBibleCommercialGuide),
-      source("Caching", "https://care.api.bible/article/401-caching-content"), source("SDK cache guidance", apiBibleCacheGuide),
-      source("FUMS", "https://care.api.bible/article/417-understanding-fums")],
+    sources: [source("Terms", apiBibleTerms), source("AI FAQ", apiBibleFAQ, ["ai.prompt", "ai.training"]),
+      source("Commercial licensing", apiBibleCommercialGuide, ["commercial"]),
+      ...(guide === "niv" ? [source("NIV commercial licensing", nivCommercialGuide, ["commercial"])] : []),
+      source("Caching", apiBibleCache, ["cache"]), source("SDK cache guidance", apiBibleCacheGuide, ["cache"]),
+      source("FUMS", apiBibleFums, [])],
   };
 }

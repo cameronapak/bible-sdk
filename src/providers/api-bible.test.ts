@@ -6,7 +6,7 @@ import { createBibleClient } from "@americanbible/api-bible-sdk";
 import { stubAOLab } from "../test/ao-lab-fetch";
 import { TestClock } from "effect/testing";
 import { createScriptureClient } from "../data.js";
-import { createScriptureClient as createEffectClient, RequestPolicy } from "../data-effect.js";
+import { createScriptureClient as createEffectClient, RequestPolicy, usageDecisions } from "../data-effect.js";
 import { createApiBibleProvider, type ApiBibleClient } from "./api-bible.js";
 import { fetchDisplayEffect } from "../providers.js";
 import { apiBibleUsage } from "../usage.js";
@@ -152,6 +152,11 @@ it("separates contractual refresh and reporting from display deadlines without f
   expect(usage).toMatchObject({ cache: { refreshWithinDays: 30 }, reporting: { kind: "api-bible-fums" },
     ai: { training: { status: "conflicting" } }, attribution: expect.stringContaining("Test copyright") });
   expect(usage.cache).not.toHaveProperty("expiresAt");
+  const checks = usageDecisions(usage);
+  expect(checks["ai.training"].sources.map(s => s.label)).toEqual(["Terms", "AI FAQ", "Publisher"]);
+  expect(checks.cache.refreshWithinDays).toBe(30);
+  expect(checks.cache.sources.map(s => s.label)).toEqual(["Terms", "Caching", "SDK cache guidance", "Publisher"]);
+  expect(usage.redistribution).toMatchObject({ status: "conditional", reason: expect.stringContaining("written approval") });
   expect(usage.cache.reason).toMatch(/Terms require [^.]*within 30 days/);
   expect(usage.cache.reason).toContain("recommends 14 days or less");
   expect(usage.cache.reason).toMatch(/SDK advises [^.]*fewer than 500 consecutive verses per translation/);

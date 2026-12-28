@@ -6,6 +6,8 @@ import { decodeResponse as response, request } from "./runtime.js";
 import { displayAudio, getAudio, listRecordings, type RecordingOptions, type AudioOptions } from "./audio.js";
 export type { AudioCue, AudioOptions, AudioSource, AudioUsage, BibleAudio, BibleRecording, ProviderAudio, RecordingOptions } from "./audio.js";
 import { usableSource } from "./usage.js";
+export { usageKeys } from "./data-types.js";
+export { usageDecisions } from "./usage.js";
 import { search, type ClientSearchOptions, type SearchInput, type SearchOptions, type SearchResponse } from "./search.js";
 import type { LocalSearch } from "./local-search.js";
 export type { ImageHit, PassageHit, ProviderSearch, SearchCapabilities, SearchCursor, SearchKind, SearchOptions, SearchResult, TopicHit, VideoHit, VideoSummary } from "./search.js";
