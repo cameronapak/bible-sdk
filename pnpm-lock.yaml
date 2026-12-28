@@ -189,11 +189,14 @@ importers:
         specifier: ^4.2.1
         version: 4.2.1
       entities:
-        specifier: ^8.1.0
-        version: 8.1.0
+        specifier: ^9.0.0
+        version: 9.0.0
       grab-bcv:
         specifier: ^0.1.11
         version: 0.1.11
+      parse5:
+        specifier: ^8.1.1
+        version: 8.1.1
       sanitize-html:
         specifier: ^2.19.0
         version: 2.19.0

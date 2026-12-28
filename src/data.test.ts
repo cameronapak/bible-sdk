@@ -10,6 +10,7 @@ import { createFetchBibleProvider } from "./providers/fetch-bible";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { stubAOLab } from "./test/ao-lab-fetch";
 import { stubYouVersion } from "./test/youversion-fetch";
+import { renderYouVersionPassage } from "./server";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -1438,7 +1439,8 @@ it.each([true, false])("checks YouVersion text against marked HTML even with inc
   await expect(provider.getPassage("3034", passageId)).rejects.toMatchObject({ code: "unavailable" });
   failure = "";
   expect((await client.getPassage({ passageId, includeNotes })).text).toBe("AB\n\n");
-  expect((await provider.getPassage("3034", passageId)).html).toContain('v="1"');
+  // The data agrees with the empty final marker, but a display would silently omit the last chapter.
+  await expect(provider.getPassage("3034", passageId)).rejects.toMatchObject({ code: "invalid_response" });
 });
 
 it("uses YouVersion edition boundaries, keeps note offsets and rejects incomplete results", async () => {
@@ -1600,7 +1602,57 @@ it("rejects malformed or mismatched YouVersion metadata before exposing it to di
   }
 });
 
-it("renders YouVersion display through jsdom without sending shared server IDs", async () => {
+it("keeps verse checks inside the passage and distinguishes labels from publisher notes", async () => {
+  const options = { passageId: "JHN.3.16", yvpPublicAppKey: "fixture" };
+  const label = '<span class="yv-v" v="16"></span><span class="yv-vlbl">16</span>';
+  let content = '<body class="yv-n"><span class="yv-v" v="17"></span>Wrong verse';
+  let publisher_url = "https://example.com/owner";
+  const requests = stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "16" }] };
+    if (!path.includes("/passages/")) return { ...bsb, publisher_url };
+    return { id: options.passageId, reference: "John 3:16", content: url.searchParams.get("format") === "text" ? "Verified text" : content };
+  });
+  expect((await renderYouVersionPassage(options)).error).toBe("invalid_response");
+  content = label + '<span class="yv-n f">Publisher note</span>';
+  expect((await renderYouVersionPassage(options)).html).toContain("Publisher note");
+  expect(requests.some(r => r.url.searchParams.get("format") === "text")).toBe(false);
+  for (content of [label + '<script>bad()</script><!--comment-->', '<div class="s1">Title</div>', '<h2>Title</h2>']) {
+    const { html } = await renderYouVersionPassage(options);
+    expect(html).toContain("Verified text");
+    expect(html).toContain('href="https://example.com/owner"');
+  }
+  publisher_url = "javascript:bad()";
+  expect((await renderYouVersionPassage(options)).html).not.toContain("javascript:");
+});
+
+it("renders a complete YouVersion article with native notes, or a safe alternative without unverified text", async () => {
+  const options = { passageId: "JHN.3.16", yvpPublicAppKey: "example&public" };
+  let copyright = "Owner & <credit>";
+  const requests = stubYouVersion(path => path.includes("/passages/")
+    ? { id: options.passageId, reference: "John 3:16", content: '<p data-action="bad" onclick="bad()"><span class="yv-v" v="16"></span>Words.<span class="yv-n f">A &lt;detail&gt;</span><script>bad()</script></p>' }
+    : { ...bsb, copyright, publisher_url: "https://example.com/owner?a=1&b=2" });
+  const { html } = await renderYouVersionPassage(options);
+  expect(html).toContain('href="https://example.com/owner?a=1&amp;b=2"');
+  expect(requests).toHaveLength(2);
+  expect(html).toContain('href="https://cdn.youversion.com/platform/1/bible.css"');
+  expect(html).toContain('stylesheet?app_key=example%26public"');
+  expect(html).toContain('data-yv-sdk="" data-slot="yv-bible-renderer"');
+  expect(html).toContain('v="16">Words.');
+  const target = html.match(/popovertarget="([^"]+)"/)?.[1];
+  expect(html).toContain(`id="${target}" popover="" role="note"`);
+  expect(html).toContain("A &lt;detail&gt;");
+  expect(html).toContain("Owner &amp; &lt;credit&gt;");
+  expect(html).toContain('<bible-sdk-share passage-id="JHN.3.16">');
+  expect(html).not.toMatch(/script>|onclick|data-action/);
+  copyright = "";
+  const failed = await renderYouVersionPassage(options);
+  expect(failed.error).toBe("unavailable");
+  expect(failed.html).toContain('href="https://route.bible/jhn.3.16"');
+  expect(failed.html).not.toMatch(/Words|Owner|app_key/);
+  expect((await renderYouVersionPassage({ ...options, passageId: "<bad>" })).html).not.toMatch(/href|<bad>/);
+});
+
+it("renders YouVersion display without a DOM or shared server IDs", async () => {
   expect(globalThis.DOMParser).toBeUndefined();
   vi.stubGlobal("localStorage", { getItem: () => "process-wide" });
   const requests = stubYouVersion((path) => path.includes("/passages/")

@@ -5,8 +5,8 @@ import type { ReferenceLayout } from "./scripture-passage";
 import type { Messages as Catalog } from "./locales/en";
 
 export type { LocalizationOptions } from "./i18n";
-type AudioKey = Extract<keyof Catalog, `audio.${string}`>;
-export type Messages = Omit<Catalog, AudioKey> & Partial<Pick<Catalog, AudioKey>>;
+type OptionalKey = Extract<keyof Catalog, `audio.${string}` | "passage.plainText">;
+export type Messages = Omit<Catalog, OptionalKey> & Partial<Pick<Catalog, OptionalKey>>;
 
 export { findReferences, type FoundReference } from "./find";
 export { linkReferences, unwrapReferences, wrapReferences } from "./scan";

@@ -35,6 +35,7 @@ export default {
   "share.referenceCopied": "تم نسخ الشاهد",
   "share.failed": "تعذرت المشاركة. جرّب خيارًا آخر.",
   "passage.loading": "جارٍ تحميل نص الكتاب المقدس",
+  "passage.plainText": "النص فقط. التنسيق والملاحظات غير متاحين.",
   "passage.missing": "حدّد passage-id لعرض نص الكتاب المقدس.",
   "passage.cleared": "تم مسح نص الكتاب المقدس. راجع أذونات الوصول ثم أعد تحميل المقطع.",
   "passage.note": "ملاحظة على {reference}",

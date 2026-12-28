@@ -77,7 +77,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## YouVersion HTML transform
 
-`src/providers/youversion-html.ts` adapts [YouVersion's Bible HTML transformer](https://github.com/youversion/platform-sdk-react/blob/324af21545b39f6b78418034732e2d96a64436f0/packages/core/src/bible-html-transformer.ts). Bible SDK renders its own footnote buttons directly, omits unused direction metadata and uses DOMParser in browsers or jsdom on servers.
+`src/providers/youversion-html.ts` adapts [YouVersion's Bible HTML transformer](https://github.com/youversion/platform-sdk-react/blob/324af21545b39f6b78418034732e2d96a64436f0/packages/core/src/bible-html-transformer.ts). Bible SDK renders its own footnote buttons directly, omits unused direction metadata and uses DOMParser in browsers or parse5 on servers.
 
 Copyright 2026 Life.Church Operations, LLC
 

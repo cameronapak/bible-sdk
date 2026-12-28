@@ -35,6 +35,7 @@ export default {
   "share.referenceCopied": "Referencia copiada",
   "share.failed": "No se pudo compartir. Prueba otra opción.",
   "passage.loading": "Cargando el texto bíblico",
+  "passage.plainText": "Solo texto. El formato y las notas no están disponibles.",
   "passage.missing": "Especifica passage-id para mostrar el texto bíblico.",
   "passage.cleared": "Se borró el texto bíblico. Revisa los permisos de acceso y vuelve a cargar el pasaje.",
   "passage.note": "Nota sobre {reference}",

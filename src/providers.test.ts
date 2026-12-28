@@ -294,11 +294,40 @@ it("rechecks browser storage when retrying a YouVersion download", async () => {
   expect(requests.map(({ headers }) => headers.get("x-yvp-installation-id"))).toEqual(["initial", "replacement"]);
 });
 
-it("distinguishes a broken HTML response from missing DOM support", async () => {
-  stubYouVersion((path) => path.includes("/passages/") ? { id: "JHN.3.16", reference: "John 3:16", content: "<p>Words</p>" }
+it.each(["empty", "missing", "404", "parser", "sanitized"])("verifies independent YouVersion text for %s HTML", async (failure) => {
+  const text = "  First & <img src=x>\n\nSecond.";
+  const requests = stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "16" }] };
+    if (!path.includes("/passages/")) return { id: 111, localized_title: "Test", localized_abbreviation: "T", language_tag: "en", copyright: "Notice" };
+    const raw = { id: "JHN.3.16", reference: "John 3:16" };
+    if (url.searchParams.get("format") === "text") return { ...raw, content: text };
+    if (failure === "404") return new Response(null, { status: 404 });
+    if (failure === "missing") return raw;
+    return { ...raw, content: failure === "parser" ? '<p><span class="yv-v" v="16"></span>Words</p>' : failure === "sanitized" ? '<p><script>bad()</script></p>' : "  " };
+  });
+  if (failure === "parser") vi.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(() => { throw new Error("Parse failed"); });
+  const display = await createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("111", "JHN.3.16");
+  expect(display).toMatchObject({ plainTextFallback: true, attribution: "Notice", version: { id: "111" } });
+  const root = document.createElement("section");
+  root.innerHTML = display.html;
+  expect(root.textContent).toBe(text);
+  expect(root.querySelector("img")).toBeNull();
+  expect(requests.every(({ url, headers }) => url.pathname.includes("/bibles/111") && headers.has("X-YVP-Sdk") && headers.get("X-YVP-App-Key") === "test")).toBe(true);
+  expect(requests.filter(({ url }) => url.searchParams.get("format") === "text").map(({ url }) => url.pathname)).toEqual(["/v1/bibles/111/passages/JHN.3.16"]);
+});
+
+it("never recovers denied HTML or contradictory verse markers, even with a broken parser", async () => {
+  let denied = true;
+  const requests = stubYouVersion((path) => path.includes("/passages/")
+    ? denied ? new Response(null, { status: 403 }) : { id: "JHN.3.16", reference: "John 3:16", content: '<body class="yv-n"><span class="yv-v" v="17"></span>Wrong verse' }
     : { id: 3034, localized_title: "Test", localized_abbreviation: "T", language_tag: "en", copyright: "Notice" });
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  await expect(provider.getPassage("3034", "JHN.3.16")).rejects.toMatchObject({ code: "authentication" });
+  denied = false;
+  await expect(provider.getPassage("3034", "JHN.3.16")).rejects.toMatchObject({ code: "invalid_response" });
   vi.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(() => { throw new Error("Parse failed"); });
-  await expect(createYouVersionProvider({ yvpPublicAppKey: "test" }).getPassage("3034", "JHN.3.16")).rejects.toMatchObject({ code: "invalid_response" });
+  await expect(provider.getPassage("3034", "JHN.3.16")).rejects.toMatchObject({ code: "invalid_response" });
+  expect(requests.some(({ url }) => url.searchParams.get("format") === "text")).toBe(false);
 });
 
 it("renders raw notes and existing anchors without joining words or exposing HTML", async () => {

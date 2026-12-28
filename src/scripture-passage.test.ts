@@ -2,12 +2,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Effect } from "effect";
 import { ScriptureAudio } from "./scripture-audio";
-import { createAOLabProvider, type BibleProvider } from "./providers";
+import { createAOLabProvider, createYouVersionProvider, type BibleProvider } from "./providers";
 import { createScriptureClient, type BibleAudio } from "./data";
 import { ScriptureError } from "./data-types";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { BIBLE_TOKENS, defineScripturePassage, ScripturePassage } from "./scripture-passage";
 import { stubAOLab } from "./test/ao-lab-fetch";
+import { stubYouVersion } from "./test/youversion-fetch";
 
 // YouVersion's Bible CSS. Its path is a compatibility major, not a package version.
 const BIBLE_CSS_STYLESHEET_URL = "https://cdn.youversion.com/platform/1/bible.css";
@@ -590,6 +591,30 @@ it.each(["heading", "quote"])("isolates publisher classes and language from the 
   expect(description()).toBe("Publisher terms");
   expect(root.querySelector("section")?.textContent).toBe("Words");
   expect(root.querySelector("section")?.lang).toBe(layout === "quote" ? "en-GB" : "en");
+});
+
+it("replaces a verified text fallback with the reference link when the next text has the wrong ID", async () => {
+  stubYouVersion((path, url) => {
+    if (path.endsWith("/verses")) return { data: [{ id: "16" }, { id: "17" }] };
+    if (!path.includes("/passages/")) return { id: 3034, localized_title: "Test", localized_abbreviation: "T", language_tag: "en", copyright: "Fixture owner" };
+    if (url.searchParams.get("format") === "html") return { id: path.split("/").at(-1), reference: "John 3", content: "" };
+    return { id: "JHN.3.16", reference: "John 3:16", content: "First line\n  Second line" };
+  });
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  passage.setAttribute("passage-id", "JHN.3.16");
+  const loaded = nextEvent(passage);
+  document.body.append(passage);
+  await loaded;
+  const root = passage.shadowRoot!;
+  expect(root.querySelector('[part="text"]')?.textContent).toBe("First line\n  Second line");
+  expect(root.querySelector('[part="attribution"]')?.textContent).toContain("Fixture owner");
+  expect(root.textContent).toContain("Formatting and notes are unavailable.");
+  const failed = nextEvent(passage, "scripture-error");
+  passage.setAttribute("passage-id", "JHN.3.17");
+  expect((await failed).detail.code).toBe("invalid_response");
+  expect(root.textContent).not.toContain("First line");
+  expect(root.querySelector('[part="error-link"]')?.textContent).toContain("John 3:17");
 });
 
 it("reports a malformed YouVersion host instead of leaving the passage busy", async () => {

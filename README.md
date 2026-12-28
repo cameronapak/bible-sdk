@@ -309,11 +309,31 @@ console.log(Boolean(search && search.passages)); // false
 - `crossChapter` is true when one `getPassage` call can read a range within one book, such as `ISA.52.13-53.12`. The SDK either combines chapters or requests one native passage.
 - `audio` supports recording discovery on AO Lab, YouVersion and API.Bible (direct or with an audio-capable client). It does not guarantee a recording for this chapter.
 
-Display source describes how the SDK renders a passage. API.Bible display requires `copyrightUrl`. YouVersion needs a public app key and, for server-side HTML display, `jsdom`.
+Display source describes how the SDK renders a passage. API.Bible display requires `copyrightUrl`. YouVersion needs a public app key. Browsers use `DOMParser`; servers load `parse5` for formatted YouVersion passages without installing `jsdom`.
 
 All five adapters read verses, whole chapters and ranges within or across chapters of one book. `listVersions()`, `listBooks({ versionId })` and `listChapters({ versionId, bookId })` can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.
 
 </details>
+
+### Render a YouVersion passage without JavaScript
+
+Run this in a request handler with a browser-approved public app key. Confirm [YouVersion usage and reporting requirements](https://bible-sdk.com/docs/providers/#youversion-requirements) for your app first. The hosted font URL exposes the public app key. Never use a private credential or persist the response.
+
+```js
+import { renderYouVersionPassage } from "@faith-tools/bible-sdk/server";
+
+export async function readPassage(yvpPublicAppKey) {
+  const { html, error } = await renderYouVersionPassage({ passageId: "JHN.3.16", versionId: "3034", yvpPublicAppKey });
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>John 3:16</title><body>${html}</body></html>`, {
+    status: error ? 502 : 200,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" },
+  });
+}
+```
+
+Keep the whole fragment, including the stylesheet links, native notes and edition credit. Allow YouVersion’s CSS and hosted font, and keep publisher markup outside client template compilation. If formatting fails, the SDK labels independently verified text. If verification fails, it returns a reader message and, for valid single-chapter references, a translation-neutral route.bible link. The server interface uses English.
+
+Optionally run `import { defineShare } from "@faith-tools/bible-sdk"; defineShare();` in your browser entry. It adds sharing for single-chapter passages without fetching Scripture again. Do not wrap the fragment in `<bible-sdk-passage>`.
 
 ### Play an audio Bible
 

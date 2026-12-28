@@ -234,6 +234,7 @@ const STYLES = `
 .scripture-root .scripture-attribution a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .scripture-provider { display: inline-block; max-width: 100%; font-weight: 500; }
 .scripture-edition[data-notice] { display: block; margin-block-end: .25rem; }
+.scripture-format-notice { display: block; }
 .scripture-attribution > [part="audio-credit"] { display: block; font: inherit; white-space: pre-wrap; color: var(--bible-sdk-audio-muted, var(--scripture-audio-muted, inherit)); }
 .scripture-attribution > :not(:empty) + [part="audio-credit"] {
   margin-block-start: .75rem;
@@ -295,7 +296,7 @@ function mountPassage(container: HTMLElement) {
 
 const PassageLayout = Html.component({
   name: "PassageLayout", model: S.Null, message: S.Never,
-  props: S.Struct({ layout: S.String, reference: S.String, version: S.String, credit: S.Boolean, warning: S.String }),
+  props: S.Struct({ layout: S.String, reference: S.String, version: S.String, credit: S.Boolean, warning: S.String, plainTextFallback: S.Boolean }),
 }).make({
   init: () => null, update: $ => $.model,
   view: h => {
@@ -305,7 +306,8 @@ const PassageLayout = Html.component({
       h.bdi(reference), " ", h.span.class("scripture-version").attr("part", "version").children(version));
     const attribution = h.p.class("scripture-attribution").attr("part", "attribution").children(
       credit ? h.span.class("scripture-credit").children(h.bdi.class("scripture-edition"), h.bdi.class("scripture-provider"))
-        : h.bdi.attr("dir", "auto"), warning ? ` · ${warning}` : null);
+        : h.bdi.attr("dir", "auto"), warning ? ` · ${warning}` : null,
+      h.props.plainTextFallback ? h.span.class("scripture-format-notice") : null);
     if (layout === "quote") return h.blockquote.class("scripture-quote").attr("part", "quote").children(text, citation, attribution);
     return h.div(layout === "heading" ? citation : null, text, layout === "citation" ? citation : null, attribution);
   },
@@ -580,6 +582,8 @@ export class ScripturePassage extends LocalizedElement {
     }
     for (const link of layout.querySelectorAll("a.scripture-verse-link")) link.setAttribute("aria-description", messages["passage.newTab"]);
     layout.querySelector(":scope > .scripture-citation > .scripture-route-link")?.setAttribute("aria-description", messages["passage.newTab"]);
+    const notice = layout.querySelector(":scope > .scripture-attribution > .scripture-format-notice");
+    if (notice) notice.textContent = messages["passage.plainText"];
     const credit = layout.querySelector(":scope > .scripture-attribution > .scripture-credit");
     if (!credit) return;
     const edition = credit.querySelector(":scope > .scripture-edition")!;
@@ -602,6 +606,7 @@ export class ScripturePassage extends LocalizedElement {
     const layout = snapshot(el => BrowserHost.mountEffect(PassageLayout, {
       layout: this.referenceLayout, reference, version: display.version.abbreviation,
       credit: !!display.credit, warning: display.credit?.warning ?? "",
+      plainTextFallback: !!display.plainTextFallback,
     }, el, { head: false }));
     const scripture = layout.querySelector("section")!;
     const citation = layout.querySelector(".scripture-citation");

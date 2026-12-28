@@ -36,6 +36,7 @@ export default {
   "share.failed": "共有できませんでした。別の方法をお試しください。",
   "passage.loading": "聖書本文を読み込んでいます",
   "passage.missing": "聖書本文を表示するには passage-id を指定してください。",
+  "passage.plainText": "本文のみ表示しています。書式と注釈は利用できません。",
   "passage.cleared": "聖書本文を消去しました。アクセス権を確認してから再読み込みしてください。",
   "passage.note": "{reference}の注釈",
   "passage.open": "route.bible で{reference}を開く",

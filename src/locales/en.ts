@@ -28,6 +28,7 @@ export const english = {
   "share.referenceCopied": "Reference copied",
   "share.failed": "Couldn’t share. Try another option.",
   "passage.loading": "Loading Bible text",
+  "passage.plainText": "Plain text only. Formatting and notes are unavailable.",
   "passage.missing": "Set passage-id to display Bible text.",
   "passage.cleared": "Bible text was cleared. Reload the passage after reviewing access.",
   "passage.note": "Note for {reference}",

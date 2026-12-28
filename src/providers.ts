@@ -14,6 +14,8 @@ export type { BibleVersion } from "./data-types.js";
 /** Provider-owned HTML must be safe to insert into a shadow root. */
 export type PassageDisplay = {
   html: string;
+  /** Verified text replaces unavailable publisher formatting and notes. */
+  plainTextFallback?: true;
   /** Plain reference from the selected edition, independent of the interface language. */
   reference?: string;
   version: BibleVersion;
@@ -726,7 +728,12 @@ export const createHelloAOProvider = createAOLabProvider;
 export const helloaoProvider = aoLabProvider;
 
 /** Calls YouVersion's REST API directly. No YouVersion requests run unless a page selects this provider. */
-export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<ProviderOptions, "yvpPublicAppKey" | "yvpApiHost">) {
+export function createYouVersionProvider(options: Pick<ProviderOptions, "yvpPublicAppKey" | "yvpApiHost">) {
+  return youVersionProvider(options);
+}
+
+/** Only the SDK's server renderer can supply markup for notes outside a shadow root. */
+export function youVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<ProviderOptions, "yvpPublicAppKey" | "yvpApiHost">, serverNote?: typeof publisherNote) {
   const VersionId = Schema.String.check(Schema.isPattern(/^[1-9]\d*$/), Schema.makeFilter((id) => Number.isSafeInteger(Number(id)) || "Use a safe integer version ID."));
   const api = `https://${yvpApiHost || "api.youversion.com"}/v1`;
   const connection = Effect.fnUntraced(function*(versionId?: string) {
@@ -758,7 +765,11 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
   );
   const passage = (versionId: string, passageId: string, format: "text" | "html", headings: boolean, notes: boolean) =>
     get(`youversion.${format}`, `/bibles/${versionId}/passages/${encodeURIComponent(passageId)}`, { format, include_headings: String(headings), include_notes: String(notes) })
-      .pipe(Effect.flatMap(decodeResponse(YouVersionPassage.check(Schema.makeFilter((passage) => passage.id === passageId)))));
+      .pipe(
+        // Only display HTML can be absent. Still require a matching ID and valid reference.
+        Effect.map(raw => headings && raw && typeof raw === "object" && (!("content" in raw) || raw.content === null) ? { ...raw, content: "" } : raw),
+        Effect.flatMap(decodeResponse(YouVersionPassage.check(Schema.makeFilter((passage) => passage.id === passageId)))),
+      );
   const missingAttribution = () => new ScriptureError({ code: "unavailable", message: "This Bible version has no display attribution." });
   const selection = Effect.fnUntraced(function*(versionId: string, passageId: string, display: boolean) {
     const range = yield* passageRange(passageId, true);
@@ -920,28 +931,46 @@ export function createYouVersionProvider({ yvpPublicAppKey, yvpApiHost }: Pick<P
     getPassageDisplay: Effect.fn("youversion.getPassageDisplay")(function*(versionId, passageId) {
       const { appKey, book, parts, reference, inRange } = yield* selection(versionId, passageId, true);
       const [chapters, version] = yield* Effect.all([
-        Effect.forEach(parts, ({ id }) => passage(versionId, id, "html", true, true)),
+        Effect.forEach(parts, ({ id, expected }) => passage(versionId, id, "html", true, true).pipe(
+          Effect.catch(error => !expected && Schema.is(Schema.Struct({ status: Schema.Literal(404) }))(error.cause)
+            ? Effect.succeed(undefined) : Effect.fail(error)),
+        )),
         bible(versionId),
       ], { concurrency: 2 });
       const attribution = youversionAttribution(version);
       if (!attribution) return yield* missingAttribution();
       const { transformYouVersionHtml } = yield* request("youversion.loadDisplay", () => import("./providers/youversion-html.js"));
-      const html = yield* Effect.forEach(chapters, (raw, index) => Effect.tryPromise({
+      const html = yield* Effect.forEach(chapters, (raw, index) => !raw ? Effect.succeed("") : Effect.tryPromise({
         try: () => transformYouVersionHtml(raw.content, (key, text) => {
           const { chapter } = parts[index];
-          return publisherNote(noteReference(raw.reference || `${book} ${chapter}`, chapter, key), text);
-        }, parts[index].expected, inRange),
+          return (serverNote ?? publisherNote)(noteReference(raw.reference || `${book} ${chapter}`, chapter, key), text);
+        }, parts[index].expected, inRange, !!serverNote),
         catch: (cause) => cause instanceof ScriptureError ? cause : new ScriptureError({ code: "invalid_response", message: "YouVersion HTML could not be displayed.", cause }),
       }));
-      return {
-        html: html.join('<div class="scripture-break"></div>'),
-        reference: reference(chapters[0].reference || passageId),
+      const edition = {
         version: { id: String(version.id), abbreviation: version.localized_abbreviation, title: version.localized_title, language: version.language_tag },
         attribution,
-        attributionHtml: escapeHtml(attribution),
+        attributionHtml: version.publisher_url && URL.canParse(version.publisher_url)
+          ? attributionLink(attribution, version.publisher_url) : escapeHtml(attribution),
+        yvpBibleVersion: version,
+      };
+      if (html.includes("")) {
+        // Reuse the data path's edition, verse, range and attribution checks. Never scrape the failed HTML.
+        const data = yield* effects.getPassageData(versionId, passageId);
+        if (!data.text.trim() || data.attribution.text !== attribution || data.attribution.urls[0] !== (version.publisher_url || undefined)) {
+          return yield* new ScriptureError({ code: "invalid_response", message: "YouVersion could not confirm a readable passage and matching credit." });
+        }
+        return {
+          ...edition, reference: data.reference, plainTextFallback: true as const,
+          html: `<span style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(data.text)}</span>`,
+          containerAttributes: { class: "scripture-bible" }, instructions: data.instructions,
+        };
+      }
+      return {
+        ...edition, html: html.join('<div class="scripture-break"></div>'),
+        reference: reference(chapters[0]?.reference || passageId),
         stylesheets: youversionStylesheets(appKey, yvpApiHost),
         containerAttributes: YOUVERSION_CONTAINER_ATTRIBUTES,
-        yvpBibleVersion: version,
       };
     }),
   };

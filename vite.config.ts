@@ -7,7 +7,10 @@ import { site } from "./scripts/site.ts";
 // `vite build --mode site` builds the homepage and docs separately from the published package.
 export default defineConfig(({ mode, command }) => ({
   // Bible SDK reports its own version to YouVersion in X-YVP-Sdk.
-  define: { __BIBLE_SDK_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __BIBLE_SDK_VERSION__: JSON.stringify(pkg.version),
+    __BIBLE_SDK_BROWSER__: JSON.stringify(command === "build" && mode !== "lib"),
+  },
   publicDir: mode === "site" || command === "serve" ? "public" : false,
   server: { host: true, allowedHosts: true },
   plugins: [(mode === "site" || command === "serve") && site, {
@@ -36,6 +39,7 @@ export default defineConfig(({ mode, command }) => ({
             lib: {
               entry: {
                 index: "src/index.ts", data: "src/data.ts",
+                server: "src/server.ts",
                 // Let bundlers omit unrelated view initializers from root imports.
                 find: "src/find.ts",
                 scan: "src/scan.ts",
@@ -57,7 +61,7 @@ export default defineConfig(({ mode, command }) => ({
               },
               formats: ["es"], fileName: (_format, name) => `${name}.js`,
             },
-            rolldownOptions: { external: [/^effect(?:\/|$)/, "entities/decode", "grab-bcv", "sanitize-html", "uqr"], output: { comments: { legal: true } } },
+            rolldownOptions: { external: [/^effect(?:\/|$)/, "entities/decode", "grab-bcv", "parse5", "sanitize-html", "uqr"], output: { comments: { legal: true } } },
           }
         : {
             lib: { entry: "src/embed.ts", name: "BibleSDK", formats: ["iife"], fileName: () => "bible-sdk.js" },

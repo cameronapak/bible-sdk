@@ -47,7 +47,7 @@ One gap exists today: `createApiBibleProvider` returns only Effect operations, s
 
 ### Two adapters currently use `sanitize-html`
 
-fetch.bible and API.Bible use `sanitize-html` to process publisher markup and extract notes. API.Bible also uses it for copyright notices, even when the passage comes from JSON. AO Lab builds HTML from structured data, bible-api.com escapes plain text, and YouVersion sanitizes its HTML with its ported allowlist transform, using `DOMParser` in browsers and an optional `jsdom` on servers. No replacement sanitizer or universal input format has been selected.
+fetch.bible and API.Bible use `sanitize-html` to process publisher markup and extract notes. API.Bible also uses it for copyright notices, even when the passage comes from JSON. AO Lab builds HTML from structured data, bible-api.com escapes plain text, and YouVersion runs one allowlist transform over `DOMParser` in browsers and lazy-loaded `parse5` on servers. No universal input format has been selected.
 
 ### Web components use Effect inside plain custom elements
 

@@ -62,8 +62,9 @@ SDK 3.4.0 added these on top of the HTTP contract. The direct adapter keeps each
 - **Headers:** `X-YVP-App-Key` on every request, `X-YVP-Sdk: BibleSDK=<package version>` instead of the SDK's `ReactSDK=<version>`, and `X-YVP-Installation-Id` when storage allows. It drops the SDK's `Content-Type: application/json`, which a GET has no body for. The version is stamped from `package.json` at build time.
 - **Timeout and cancellation:** `RequestPolicy` (15 seconds across two retries) replaces the SDK's 10-second per-request timer. Interruption and the deadline now abort the fetch, which the SDK could not do.
 - **Response checks:** Effect Schema validates the 13 fields exposed through `yvpBibleVersion`, discards other keys and checks the returned version ID against the request. `abbreviation`, `title`, `books`, and `youversion_deep_link` are optional but validated when present.
-- **HTML transform:** `src/providers/youversion-html.ts` adapts the Apache-2.0 transform from `324af21`. It sanitizes markup, wraps verses, normalizes tables and renders Bible SDK note buttons directly. It also accepts previously transformed footnote anchors. Browsers use `DOMParser`. Server display needs the optional peer `jsdom` or fails as `unsupported`. Each server render closes its window after serialization. Passage data needs no DOM.
-- **Display resources:** the adapter returns the same container attributes (`data-yv-sdk`, `data-slot="yv-bible-renderer"`), Bible CSS URL, and font stylesheet URL with the app key URL-encoded.
+- **HTML transform:** `src/providers/youversion-html.ts` adapts the Apache-2.0 transform from `324af21`. It sanitizes markup, wraps verses, normalizes tables and renders Bible SDK note buttons directly. It also accepts previously transformed footnote anchors. Browsers use `DOMParser`. Servers load `parse5` for display only. `/server` applies the same rules with native note popovers, restricted data attributes, hosted stylesheets and credit. Render per request with a browser-approved public app key. Share upgrades independently, without another passage request. This grants no storage or redistribution rights.
+- **Plain-text fallback:** If single-chapter HTML returns 404, lacks content in a matching response, or sanitizes to an empty display, request the same edition and passage through `getPassageData`. A formatting failure can also use that path after the HTML passes marker checks. Cross-chapter requests still require complete marked HTML. Never recover authorization errors, inconsistent IDs or contradictory markers. Require nonblank text and matching fresh credit, and keep the same reporting headers. `plainTextFallback: true` tells renderers to disclose that formatting and notes are unavailable. The component shows that notice separately from the Scripture. This does not expand the app's permitted uses.
+- **Display resources:** for native HTML the adapter returns the same container attributes (`data-yv-sdk`, `data-slot="yv-bible-renderer"`), Bible CSS URL, and font stylesheet URL with the app key URL-encoded. The escaped plain-text fallback preserves whitespace without native HTML resources.
 - **Optional allowlists:** the SDK could restrict versions to an allowlist. The adapter never configured one.
 
 ## Auth uses one app key, which reaches browsers
@@ -87,7 +88,8 @@ Bible SDK's `reporting` display field covers API.Bible FUMS only. It has no YouV
 
 - The adapter uses the version's `copyright`, as the SDK and the display guide do, or its `promotional_content` when `copyright` is blank. It fails when both are blank. Both the adapter's data path and its display path fetch `GET /v1/bibles/{id}` with every passage, so attribution stays current.
 - The adapter returns the publisher notice without adding a YouVersion brand link. The [Platform Terms](https://platform.youversion.com/terms) restrict use of marks, including the name, unless the applicable Tool terms or written permission allow it. Check your agreements before adding branding.
-- `publisher_url` can be an empty string. The adapter filters it out.
+- Display links the escaped notice to a valid HTTP(S) `publisher_url`. Empty or unsafe links leave the notice readable. The fallback checks both the fresh notice and publisher URL against the requested edition.
+- Headings and verse labels alone do not establish readable content. A genuine publisher note can stand in place of a verse. Reject empty chapter slices rather than displaying a partial range.
 
 ## Privacy: the browser client stores an installation ID
 
@@ -135,6 +137,6 @@ Everything below ran locally on 2026-12-17. Nothing was added to the repository'
   - The live unauthenticated 401 body validates as `GatewayFault`.
   - Four wrong shapes are rejected: day 0, a missing `image_id`, a string version ID, and a missing `reference`.
 - No request in the original validation used a real public app key, so authenticated responses were not compared against the spec.
-- The repository's tests drive the adapter through a stubbed `fetch` (`src/test/youversion-fetch.ts`), covering the reporting headers, installation ID storage, server display through jsdom, sanitization, and the cases above. The packed-build comparison harness stays out of the repository; every request went to a placeholder host.
+- The repository's tests drive the adapter through a stubbed `fetch` (`src/test/youversion-fetch.ts`), covering the reporting headers, installation ID storage, DOM-free server display, sanitization, and the cases above. The packed-build comparison harness stays out of the repository; every request went to a placeholder host.
 
 Examples use made-up titles and notices, plus the placeholder "Exact Scripture." from the repository's tests. They contain no publisher text.
