@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Privacy Policy | Bible SDK</title>
+    <meta name="description" content="How bible-sdk.com uses Cloudflare, what Bible providers receive when you try a demo and what stays on your device." />
+    <link rel="canonical" href="https://bible-sdk.com/privacy/" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../why/style.css" />
+    <script>
+      let dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      try { dark = JSON.parse(sessionStorage.getItem("docs-dark")) ?? dark; } catch {}
+      document.documentElement.classList.toggle("dark", dark);
+    </script>
+  </head>
+  <body>
+    <header class="masthead">
+      <a href="/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6q8-1 14 4 6-5 14-4v19q-8-1-14 3-6-4-14-3Z M16 10v18 M7 11l-2 4 2 4m18-8 2 4-2 4" /></svg>Bible SDK</a>
+      <nav>
+        <a href="/docs/">Docs</a>
+        <a href="/playground/">Explorer ↗</a>
+        <button id="theme" data-variant="ghost" aria-label="Toggle dark mode">
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9 8 8 0 0 0 9 9Z" /></svg>
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+      </nav>
+    </header>
+    <script type="module">
+      document.getElementById("theme").onclick = () => {
+        const dark = document.documentElement.classList.toggle("dark");
+        try { sessionStorage.setItem("docs-dark", String(dark)); } catch {}
+      };
+    </script>
+    <main>
+      <div class="intro">
+        <div>
+          <h1>Privacy Policy</h1>
+          <p>Last updated December 30, 2026</p>
+        </div>
+        <p>We use Cloudflare to serve bible-sdk.com and measure how well the site works. Installing Bible SDK in your app does not add our website analytics.</p>
+      </div>
+      <div class="reading">
+        <nav aria-label="On this page">
+          <span>On this page</span>
+          <a href="#website">Website visits</a>
+          <a href="#examples">Live examples</a>
+          <a href="#storage">On your device</a>
+          <a href="#contact">Privacy questions</a>
+        </nav>
+        <article>
+          <p>This policy covers the website, including Explorer, the documentation and our demos. If you use an app built with Bible SDK, check that app’s privacy policy. If you’re building one, see <a href="/docs/reader-privacy/">what Bible providers receive</a>.</p>
+
+          <h2 id="website">When you visit the website</h2>
+          <p>Cloudflare receives your IP address, the address you request and browser information to deliver and protect the site. A link can include a translation or chapter. Avoid putting private information in URLs.</p>
+          <p>We use Cloudflare Web Analytics to see which pages people visit and find slow pages. Cloudflare’s <a href="https://developers.cloudflare.com/web-analytics/data-metrics/dimensions/">reports</a> can include page paths, referring sites, country, browser and device type, and loading and interaction times.</p>
+          <p>Cloudflare says its <a href="https://developers.cloudflare.com/speed/observatory/rum-beacon/">performance measurement script</a> doesn’t use cookies or browser storage. Its measurement service discards the IP address after processing.</p>
+          <p><a href="https://developers.cloudflare.com/web-analytics/faq/">Cloudflare says</a> it keeps unsampled measurements for seven days, then aggregates them. We can view six months of reports. That window does not tell us when Cloudflare deletes other network data. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a>.</p>
+
+          <h2 id="examples">When you try an example</h2>
+          <p>Some requests happen automatically. The service that supplies a file can see your connection’s IP address and the file address. For example, <a href="https://bible.helloao.org/docs/privacy/">AO Lab</a> serves the footer badge on the homepage and docs, even if you don’t open a passage. It also supplies the translation catalog and Bible chapters. An audio host can see which recording you request.</p>
+          <p>The translation finder also checks catalogs from <a href="https://fetch.bible/legal/privacy/">fetch.bible</a> and <a href="https://bible-api.com/">bible-api.com</a>. Bible-api.com says it deletes request logs after 30 days. Each service sets its own retention period.</p>
+          <p>When you submit a live search, your browser sends <a href="https://www.bible.com/privacy">YouVersion</a> your query, public app key, SDK version and, when browser storage works, an <a href="/docs/providers/#youversion-installation-id">installation ID</a>. Use the sample searches to explore without sending a query to YouVersion.</p>
+          <p>If you paste our reading instructions into an AI assistant, that service can read your conversation. The instructions tell it to send only the Bible reference and edition to the CLI. Check your assistant’s privacy settings before sharing personal details.</p>
+
+          <h2 id="storage">What stays on your device</h2>
+          <p>When browser storage works, the docs remember your theme for the tab and which illustration to show next on the CLI page. Installing or updating an offline copy requests files from this site. A book’s file address can identify the book you chose. The portable reader matches topics on your device. If you export comparison ratings, the file includes your prompts.</p>
+          <p>Clear site data for bible-sdk.com to remove saved preferences, the local installation ID and offline copies. Your browser may also remove stored files to free space. Delete exported files separately. Clearing site data doesn’t erase requests that services already received.</p>
+
+          <h2 id="contact">Privacy questions</h2>
+          <p>Email <a href="mailto:cam@faith.tools">cam@faith.tools</a> about this website or a data request. Please leave out private reading details and API keys. Anyone can read public GitHub issues.</p>
+          <footer><a href="/why/">Why we built it</a> · <a href="/docs/reader-privacy/">Reader privacy for developers</a></footer>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>

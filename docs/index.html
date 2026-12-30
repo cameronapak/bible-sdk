@@ -1521,7 +1521,7 @@ console.log(usageDecisions(usage).commercial);</textarea>
 
       <section class="stack" id="reader-privacy">
         <h2>Protect reader privacy</h2>
-        <p>Bible SDK collects no analytics of its own. Direct browser requests reveal the reader’s IP address and what they requested to the host.</p>
+        <p>The Bible SDK package collects no analytics of its own. Direct browser requests reveal the reader’s IP address and what they requested to the host.</p>
         <h2>What providers receive</h2>
         <ul class="stack">
           <li>By default, <a href="#ao-lab">Free Use Bible API</a> receives chapter requests and <a href="#fetch-bible">fetch.bible</a> serves whole books. Check your chosen host’s logging policy.</li>
@@ -1530,6 +1530,7 @@ console.log(usageDecisions(usage).commercial);</textarea>
           <li><a href="#api-bible">API.Bible</a> requests go through your server. Your web app must report actual views through FUMS, including cached views. Never send raw personal identifiers.</li>
         </ul>
         <p>To avoid external requests, bundle the SDK with a <a href="#offline">local source</a> that allows offline use without reporting. Check a fresh launch for requests from scripts, fonts and analytics.</p>
+        <p><small>For visits to bible-sdk.com, see the <a href="/privacy/">website privacy policy</a>.</small></p>
       </section>
 
       <section class="stack" id="offline">
@@ -2603,10 +2604,9 @@ console.log(result); // [{ passageId: "JHN.1", number: 1 }]</textarea>
       </section>
 
       <nav id="pager" aria-label="More documentation"></nav>
-      <footer class="stack text-muted-foreground" style="--layout-gap: 0.5rem">
-        <p><a href="/why/">Why we built it</a> · <a href="/llms.txt">For agents</a> · <a href="https://github.com/cameronapak/bible-sdk">GitHub ↗</a></p>
-        <details><summary>Credits and affiliations</summary>
+      <details><summary>Credits and affiliations</summary>
         <div class="stack">
+        <p><a href="/llms.txt">For agents</a></p>
         <p>
           From <a href="https://cameronpak.com">Cam Pak</a>, part of
           <a href="https://faith.tools">Faith Tools Software Solutions, LLC</a>. © 2026.
@@ -2616,9 +2616,10 @@ console.log(result); // [{ passageId: "JHN.1", number: 1 }]</textarea>
           by YouVersion or Life.Church.
         </p>
         <p>Default Bible text from AO Lab’s <a href="https://bible.helloao.org/docs/">Free Use Bible API</a>, with optional <a href="https://developers.youversion.com/">YouVersion Platform</a>, <a href="https://fetch.bible/">fetch.bible</a>, <a href="https://bible-api.com/">bible-api.com</a>, and server-only <a href="https://api.bible/">API.Bible</a> support. References parsed by <a href="https://github.com/dpshde/grab-bcv">grab-bcv</a>, and links open <a href="https://route.bible">route.bible</a>, both by <a href="https://github.com/dpshde">Dylan Shade</a>. Styled with <a href="https://sensibleui.com">Sensible UI</a>.</p>
-        </div></details>
-      </footer>
+        </div>
+      </details>
     </main>
     </sensible-sidebar-layout>
+    <!--site-footer-->
   </body>
 </html>

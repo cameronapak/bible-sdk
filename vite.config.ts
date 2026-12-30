@@ -32,7 +32,7 @@ export default defineConfig(({ mode, command }) => ({
   }],
   build:
     mode === "site"
-      ? { outDir: "dist-site", license: { fileName: "DEPENDENCY_LICENSES.md" }, rolldownOptions: { input: ["index.html", "docs/index.html", "permissions/index.html", "why/index.html", "playground/index.html", "customize/index.html", "customize/sermon.html"] } }
+      ? { outDir: "dist-site", license: { fileName: "DEPENDENCY_LICENSES.md" }, rolldownOptions: { input: ["index.html", "docs/index.html", "permissions/index.html", "why/index.html", "privacy/index.html", "playground/index.html", "customize/index.html", "customize/sermon.html"] } }
       : mode === "lib"
         ? {
             emptyOutDir: false,

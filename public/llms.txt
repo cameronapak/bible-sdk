@@ -51,6 +51,7 @@ Use IDs from the selected provider's catalog. Never substitute a different editi
 - [Display and licensing](https://bible-sdk.com/docs/data-reference/#display-guidance): Attribution, usage restrictions and source limitations.
 - [Before publishing](https://bible-sdk.com/docs/permissions/): Check provider and edition rights before fetching text.
 - [Reader privacy](https://bible-sdk.com/docs/reader-privacy/): Provider requests, installation IDs and required reporting.
+- [Website privacy policy](https://bible-sdk.com/privacy/): Cloudflare reporting on bible-sdk.com, live demos and browser storage.
 - [Offline reading](https://bible-sdk.com/docs/offline/): Distinguish caching from permission to download.
 - [Browser setup](https://bible-sdk.com/docs/getting-started/): Script tag and framework-free components.
 - [Translation picker](https://bible-sdk.com/docs/version-input/): Search by language or translation name.

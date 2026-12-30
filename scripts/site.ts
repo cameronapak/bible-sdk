@@ -424,13 +424,16 @@ export const site: Plugin = {
         if (path === "/docs/") entry.source = source;
         else this.emitFile({ type: "asset", fileName: `${path.slice(1)}index.html`, source });
       }
-      const urls = ["/", ...pages.keys(), "/permissions/", "/why/", "/playground/", "/customize/"].map(path => `<url><loc>${origin}${path}</loc></url>`);
+      const urls = ["/", ...pages.keys(), "/permissions/", "/why/", "/privacy/", "/playground/", "/customize/"].map(path => `<url><loc>${origin}${path}</loc></url>`);
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n` });
     },
   },
   transformIndexHtml: {
     order: "post",
     async handler(html, { bundle, originalUrl, path }) {
+      if (html.includes("<!--site-footer-->")) {
+        html = html.replace("<!--site-footer-->", readFileSync("src/footer.html", "utf8"));
+      }
       html = html.replaceAll("{{apiBibleMetadataDays}}", String(apiBibleMetadataDays));
       for (const [name, view] of Object.entries(views)) {
         const marker = `<!--ssg:${name}-->`;
@@ -445,7 +448,7 @@ export const site: Plugin = {
         const route = url.pathname.replace(/index\.html$/, "").replace(/\/?$/, "/");
         return (await docsPages(html, route)).get(route) ?? "<h1>Page not found</h1>";
       }
-      if (["/index.html", "/permissions/index.html", "/why/index.html", "/playground/index.html", "/customize/index.html"].includes(path)) html = socialPreview(html);
+      if (["/index.html", "/permissions/index.html", "/why/index.html", "/privacy/index.html", "/playground/index.html", "/customize/index.html"].includes(path)) html = socialPreview(html);
       if (!bundle) return html;
       // These entry styles use root-relative asset URLs, so they work in the document too.
       let styles = "";

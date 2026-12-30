@@ -2,6 +2,7 @@
 @import "@faith-tools/sensible-ui/badge";
 @import "@faith-tools/sensible-ui/code/css";
 @import "./site.css";
+@import "./footer.css";
 
 [hidden] { display: none !important; }
 button,
@@ -157,24 +158,6 @@ sensible-code {
 .panel pre code { line-height: 21px; }
 .panel pre code { font-size: 13px; }
 
-footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 28px; padding: 28px 0 38px; font-size: 14px; overflow-wrap: anywhere; }
-footer .brand { display: inline-flex; min-height: 44px; text-decoration: none; }
-footer p { max-width: 34ch; margin-top: 8px; }
-footer nav { flex-direction: column; align-items: flex-start; gap: 0; }
-footer strong { line-height: 44px; }
-footer nav a { color: var(--sub); font-weight: 400; }
-footer p a,
-.license small a { text-decoration: underline; text-underline-offset: 3px; }
-.license small a:first-child { white-space: nowrap; }
-.license { grid-column: 1 / -1; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding-top: 24px; }
-.badges { display: flex; gap: 20px; max-width: 100%; }
-.badges a { display: flex; align-items: center; flex-shrink: 1; min-width: 0; min-height: 44px; }
-.badges .freely-given { flex: none; gap: 7px; font-size: clamp(13px, 4vw, 15px); font-weight: 550; letter-spacing: -.035em; text-decoration: none; }
-.freely-given svg { width: 1.5em; height: 1.5em; fill: currentColor; stroke: none; }
-.badges img { max-width: 100%; height: auto; }
-.dark .badges .light-only,
-html:not(.dark) .badges .dark-only { display: none; }
-.license small { font-size: 13px; }
 .demo output { display: block; min-height: 22px; font-size: 13px; color: var(--sub); text-align: right; max-width: 425px; }
 
 @media (max-width: 940px) {
@@ -213,8 +196,6 @@ html:not(.dark) .badges .dark-only { display: none; }
   .verse { width: 100%; }
   .verse .art { max-height: 182px; }
   .verse small { text-wrap: balance; }
-  footer { grid-template-columns: repeat(auto-fit, minmax(clamp(40%, 130px, 100%), 1fr)); gap: 18px 12px; padding: 12px 0 24px; }
-  .identity { grid-column: 1 / -1; }
 }
 
 a.button:not([data-variant]) { color: var(--primary-foreground); }
@@ -336,6 +317,5 @@ a.button:not([data-variant]) { color: var(--primary-foreground); }
 .explore .status { font-weight: 520; }
 .choices button { min-height: 44px; }
 
-footer small,
 .install code { min-width: 0; max-width: 100%; flex-shrink: 1; }
 .install code { white-space: pre-wrap; }
