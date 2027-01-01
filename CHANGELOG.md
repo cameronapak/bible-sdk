@@ -1,5 +1,14 @@
 # @faith-tools/bible-sdk
 
+## 0.21.0
+
+### Minor Changes
+
+- f7c03eb: Expose `usageKeys` and `usageDecisions(report)` from both data entries. Targeted CLI checks now show the sources for the requested use. Report redistribution restrictions for YouVersion and API.Bible and explain AO Lab’s commercial restriction on the Lexham English Bible.
+  
+  Include listed and partial book IDs in `catalogBooks` on fetch.bible’s `listVersions()` results so apps can check availability without fetching text.
+- 60899e4: Render YouVersion passages without a server DOM using `renderYouVersionPassage` from `/server`. Native notes and credit work without JavaScript. Optionally enable sharing with `defineShare()`. Server display now loads parse5 instead of requiring jsdom. Show verified text with a notice when formatting is unavailable, or a reader message and eligible reference link when verification fails.
+
 ## 0.20.1
 
 ### Patch Changes

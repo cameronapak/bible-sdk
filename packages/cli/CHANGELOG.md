@@ -1,5 +1,16 @@
 # @faith-tools/bible-sdk-cli
 
+## 0.1.2
+
+### Patch Changes
+
+- f7c03eb: Expose `usageKeys` and `usageDecisions(report)` from both data entries. Targeted CLI checks now show the sources for the requested use. Report redistribution restrictions for YouVersion and API.Bible and explain AO Lab’s commercial restriction on the Lexham English Bible.
+  
+  Include listed and partial book IDs in `catalogBooks` on fetch.bible’s `listVersions()` results so apps can check availability without fetching text.
+- Updated dependencies [f7c03eb]
+- Updated dependencies [60899e4]
+  - @faith-tools/bible-sdk@0.21.0
+
 ## 0.1.1
 
 ### Patch Changes
