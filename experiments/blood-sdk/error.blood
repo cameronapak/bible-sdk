@@ -49,6 +49,10 @@ pub fn unsupported(message: str) -> Error {
     Error { code: .Unsupported, message: message.clone() }
 }
 
+pub fn unsupported_introduction() -> Error {
+    unsupported("This provider does not support book introductions.")
+}
+
 pub fn authentication(message: str) -> Error {
     Error { code: .Authentication, message: message.clone() }
 }

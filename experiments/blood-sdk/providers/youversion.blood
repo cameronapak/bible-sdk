@@ -468,7 +468,7 @@ priv fn yv_decode_chapter(value: std.json.Value) -> BibleChapter fails { Error }
         parsed = parsed * 10u64 + digit
     }
     number = parsed
-    BibleChapter { passage_id, number }
+    BibleChapter { passage_id, number: .Some(number) }
 }
 
 priv fn yv_number_from_text(value: str) -> u64 {
@@ -907,7 +907,7 @@ priv fn yv_notes(
     html_text: str,
     plain: str,
     book: str,
-    chapter: u64,
+    chapter: Option<u64>,
     expected_markers: [u64],
     verify_expected: bool,
     check_range: bool,
@@ -1034,7 +1034,15 @@ priv fn yv_notes(
     for idx in 0..found.len() {
         let item: YvFoundNote = found[idx]
         let content: str = yv_note_text(item.html)
-        if content.len() == 0u64 || item.verse.len() == 0u64 {
+        let note_passage_id: str = match chapter {
+            .None => if content.len() > 0u64 { "${book}.INTRO" } else { "" },
+            .Some(chapter_number) => if item.verse.len() > 0u64 {
+                "${book}.${chapter_number}.${item.verse}"
+            } else {
+                ""
+            },
+        }
+        if content.len() == 0u64 || note_passage_id.len() == 0u64 {
             continue
         }
         let offset: u64 = 0u64
@@ -1047,7 +1055,7 @@ priv fn yv_notes(
             offset += 1u64
         }
         notes.push(Note {
-            passage_id: "${book}.${chapter}.${item.verse}",
+            passage_id: note_passage_id,
             offset,
             text: content,
         })
@@ -1267,10 +1275,36 @@ priv enum YvPartResult {
     Failed { error: Error },
 }
 
+/// YouVersion metadata and requests use BOOK.INTRO, but passage responses can
+/// carry a numeric suffix such as GEN.INTRO1.
+priv fn yv_matches_passage_id(requested: str, actual: str) -> bool {
+    if actual == requested {
+        return true
+    }
+    let book: Option<str> = intro_book(requested)
+    if book is .Some(value) {
+        let prefix: str = "${value}.INTRO"
+        if !actual.starts_with(prefix) {
+            return false
+        }
+        let suffix: str = actual[prefix.len()..]
+        if suffix.len() == 0u64 || suffix.byte(0) < '1' || suffix.byte(0) > '9' {
+            return false
+        }
+        for i in 1..suffix.len() {
+            if !yv_is_digit_byte(suffix.byte(i)) {
+                return false
+            }
+        }
+        return true
+    }
+    false
+}
+
 priv fn yv_passage_from_maybe(maybe: Option<std.json.Value>, expected_id: str) -> YvPassage fails { Error } {
     let value: std.json.Value = yv_required_value(maybe)?
     let passage: YvPassage = yv_decode_passage(value)?
-    if passage.id != expected_id {
+    if !yv_matches_passage_id(expected_id, passage.id) {
         fail invalid_data()
     }
     passage
@@ -1308,7 +1342,7 @@ priv fn yv_load_part(
                                             html_passage.content,
                                             text.content,
                                             book,
-                                            part.chapter,
+                                            .Some(part.chapter),
                                             part.expected.view_of(),
                                             part.verify,
                                             check_range,
@@ -1365,7 +1399,7 @@ priv fn yv_load_part(
                                 html_passage.content,
                                 "",
                                 book,
-                                part.chapter,
+                                .Some(part.chapter),
                                 [verse_number],
                                 true,
                                 check_range,
@@ -1395,11 +1429,202 @@ priv fn yv_load_part(
     }
 }
 
+priv fn yv_load_book_intro(
+    api_key: str,
+    api: str,
+    version_id: str,
+    book_id: str,
+) -> Option<str> needs { http.Client } fails { Error } {
+    let maybe: Option<std.json.Value> = yv_get_json(
+        api_key,
+        "${api}/bibles/${version_id}/books/${book_id}",
+    )?
+    let info: std.json.Value = yv_required_value(maybe)?
+    if !info.is_object() {
+        fail invalid_data()
+    }
+    let id: str = string_field(info, "id")?
+    if id.len() == 0u64 {
+        fail invalid_data()
+    }
+    if id != book_id {
+        fail invalid_response("YouVersion returned a different book.")
+    }
+    match optional_field(info, "intro") {
+        .None => .None,
+        .Some(intro_value) => {
+            if intro_value.is_null() {
+                return .None
+            }
+            if !intro_value.is_object() {
+                fail invalid_data()
+            }
+            let passage_id: str = match intro_value.get_view("passage_id") {
+                .Some(found) => string_value(found.to_owned())?,
+                .None => fail invalid_data(),
+            }
+            if passage_id.len() == 0u64 {
+                fail invalid_data()
+            }
+            if passage_id != "${book_id}.INTRO" {
+                fail invalid_response("YouVersion returned an invalid book introduction.")
+            }
+            .Some(passage_id)
+        },
+    }
+}
+
+priv fn yv_build_passage(
+    api_key: str,
+    api_host: Option<str>,
+    api: str,
+    version_id: str,
+    bible: YvBible,
+    requested_passage_id: str,
+    passage_id: str,
+    reference: str,
+    text: str,
+    notes: Option<Vec<Note>>,
+    attribution_text: str,
+) -> ScripturePassage {
+    let attribution_urls: Vec<str> = Vec.new<str>()
+    match bible.publisher_url.clone() {
+        .Some(url) => {
+            if url.len() > 0u64 {
+                attribution_urls.push(url)
+            }
+        },
+        .None => (),
+    }
+    let version_out: PassageVersion = PassageVersion {
+        id: version_id.clone(),
+        abbreviation: bible.localized_abbreviation.clone(),
+        title: bible.localized_title.clone(),
+        language: .Some(bible.language_tag.clone()),
+        language_name: .None,
+        source_language: .Some(bible.language_tag.clone()),
+    }
+    let host: str = yv_selected_host(api_host)
+    let font_href: str = "https://${host}/v1/fonts/1/stylesheet?app_key=${url_encode(api_key)}"
+    let stylesheets: Vec<Stylesheet> = [
+        Stylesheet {
+            kind: .Bible,
+            href: "https://cdn.youversion.com/platform/1/bible.css",
+        },
+        Stylesheet { kind: .Font, href: font_href },
+    ]
+    let container_attributes: std.json.Value = json_object([
+        ("data-yv-sdk", json_string("")),
+        ("data-slot", json_string("yv-bible-renderer")),
+    ])
+    let display: Display = Display {
+        format: "text",
+        whitespace: "pre-wrap",
+        attribution_placement: "after-passage",
+        direction: .None,
+        language: .Some(bible.language_tag.clone()),
+        native_html: .Some(NativeHtml {
+            container_attributes,
+            stylesheets,
+        }),
+    }
+    ScripturePassage {
+        provider: "youversion",
+        source: PassageSource {
+            url: api.clone(),
+            version_id: version_id.clone(),
+            urls: .None,
+        },
+        requested_passage_id: requested_passage_id.clone(),
+        passage_id: passage_id.clone(),
+        reference: reference.clone(),
+        text: text.clone(),
+        notes: notes.clone(),
+        version: version_out,
+        attribution: Attribution {
+            text: attribution_text.clone(),
+            urls: attribution_urls,
+        },
+        publisher: .None,
+        reporting: .None,
+        cache: .None,
+        licenses: [],
+        numbering: .Unknown,
+        source_limitations: .None,
+        display,
+        instructions: yv_instructions(),
+    }
+}
+
+priv fn yv_get_intro_passage(
+    api_key: str,
+    api_host: Option<str>,
+    api: str,
+    version_id: str,
+    passage_id: str,
+    book: str,
+    options: GetPassageOptions,
+) -> ScripturePassage needs { http.Client } fails { Error } {
+    let encoded: str = yv_path_encode(passage_id)
+    let base: str = "${api}/bibles/${version_id}/passages/${encoded}"
+    let text_maybe: Option<std.json.Value> = yv_get_json(
+        api_key,
+        "${base}?format=text&include_headings=false&include_notes=false",
+    )?
+    let text: YvPassage = yv_passage_from_maybe(text_maybe, passage_id)?
+    let notes: Option<Vec<Note>> = if options.include_notes {
+        let markup_maybe: Option<std.json.Value> = yv_get_json(
+            api_key,
+            "${base}?format=html&include_headings=false&include_notes=true",
+        )?
+        let markup: YvPassage = yv_passage_from_maybe(markup_maybe, passage_id)?
+        let parsed: Option<Vec<Note>> = yv_notes(
+            markup.content,
+            text.content,
+            book,
+            .None,
+            [],
+            false,
+            false,
+            .None,
+            .None,
+        )
+        match parsed {
+            .Some(list) => .Some(list),
+            .None => .Some(Vec.new<Note>()),
+        }
+    } else {
+        .None
+    }
+    if text.reference.trim().len() == 0u64 {
+        fail invalid_response("YouVersion returned an empty passage reference.")
+    }
+    let bible: YvBible = yv_load_bible(api_key, api, version_id)?
+    let attribution_text: str = match yv_attribution_of(bible) {
+        .Some(value) => value,
+        .None => fail unavailable("This Bible version has no display attribution."),
+    }
+    yv_build_passage(
+        api_key,
+        api_host,
+        api,
+        version_id,
+        bible,
+        passage_id,
+        passage_id,
+        text.reference,
+        text.content,
+        notes,
+        attribution_text,
+    )
+}
+
 pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSource needs { http.Client } {
     fn id() -> str { "youversion" }
     fn default_version_id() -> str { "3034" }
     fn cross_chapter() -> bool { true }
     fn notes() -> bool { true }
+    fn introductions() -> bool { true }
 
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
         yv_require_api_key(api_key)?
@@ -1465,12 +1690,19 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
         yv_require_api_key(api_key)?
         yv_validate_version_id(version_id)?
         let api: str = yv_api_base(api_host)?
-        let maybe: Option<std.json.Value> = yv_get_json(
+        let chapters_maybe: Option<std.json.Value> = yv_get_json(
             api_key,
             "${api}/bibles/${version_id}/books/${book_id}/chapters",
         )?
-        let list: YvList = yv_decode_list(maybe)?
-        let chapters: Vec<BibleChapter> = Vec.with_capacity<BibleChapter>(list.items.len())
+        let intro: Option<str> = yv_load_book_intro(api_key, api, version_id, book_id)?
+        let list: YvList = yv_decode_list(chapters_maybe)?
+        let chapters: Vec<BibleChapter> = Vec.with_capacity<BibleChapter>(list.items.len() + 1u64)
+        if intro is .Some(passage_id) {
+            chapters.push(BibleChapter {
+                passage_id,
+                kind: .Some(.Intro),
+            })
+        }
         for i in 0..list.items.len() {
             chapters.push(yv_decode_chapter(list.items[i])?)
         }
@@ -1478,6 +1710,20 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
     }
 
     fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        if intro_book(passage_id) is .Some(book) {
+            yv_require_api_key(api_key)?
+            yv_validate_version_id(version_id)?
+            let api: str = yv_api_base(api_host)?
+            return yv_get_intro_passage(
+                api_key,
+                api_host,
+                api,
+                version_id,
+                passage_id,
+                book,
+                options,
+            )?
+        }
         let range: PassageRange = parse_passage_id(passage_id, true)?
         yv_require_api_key(api_key)?
         yv_validate_version_id(version_id)?
@@ -1601,74 +1847,20 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
             }
             passage_reference(name, range)
         }
-        let attribution_urls: Vec<str> = Vec.new<str>()
-        match bible.publisher_url.clone() {
-            .Some(url) => {
-                if url.len() > 0u64 {
-                    attribution_urls.push(url)
-                }
-            },
-            .None => (),
-        }
-        let version_out: PassageVersion = PassageVersion {
-            id: version_id.clone(),
-            abbreviation: bible.localized_abbreviation.clone(),
-            title: bible.localized_title.clone(),
-            language: .Some(bible.language_tag.clone()),
-            language_name: .None,
-            source_language: .Some(bible.language_tag.clone()),
-        }
-        let host: str = yv_selected_host(api_host)
-        let font_href: str = "https://${host}/v1/fonts/1/stylesheet?app_key=${url_encode(api_key)}"
-        let stylesheets: Vec<Stylesheet> = [
-            Stylesheet {
-                kind: .Bible,
-                href: "https://cdn.youversion.com/platform/1/bible.css",
-            },
-            Stylesheet { kind: .Font, href: font_href },
-        ]
-        let container_attributes: std.json.Value = json_object([
-            ("data-yv-sdk", json_string("")),
-            ("data-slot", json_string("yv-bible-renderer")),
-        ])
-        let display: Display = Display {
-            format: "text",
-            whitespace: "pre-wrap",
-            attribution_placement: "after-passage",
-            direction: .None,
-            language: .Some(bible.language_tag.clone()),
-            native_html: .Some(NativeHtml {
-                container_attributes,
-                stylesheets,
-            }),
-        }
         let notes_option: Option<Vec<Note>> = if options.include_notes { .Some(notes) } else { .None }
-        ScripturePassage {
-            provider: "youversion",
-            source: PassageSource {
-                url: api,
-                version_id: version_id.clone(),
-                urls: .None,
-            },
-            requested_passage_id: passage_id.clone(),
-            passage_id: final_passage_id,
-            reference: reference_text,
+        yv_build_passage(
+            api_key,
+            api_host,
+            api,
+            version_id,
+            bible,
+            passage_id.clone(),
+            final_passage_id,
+            reference_text,
             text,
-            notes: notes_option,
-            version: version_out,
-            attribution: Attribution {
-                text: attribution_text,
-                urls: attribution_urls,
-            },
-            publisher: .None,
-            reporting: .None,
-            cache: .None,
-            licenses: [],
-            numbering: .Unknown,
-            source_limitations: .None,
-            display,
-            instructions: yv_instructions(),
-        }
+            notes_option,
+            attribution_text,
+        )
     }
 
     fn get_usage(version_id: str) -> VersionUsage fails { Error } {

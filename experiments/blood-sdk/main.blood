@@ -41,7 +41,7 @@ priv struct Cli {
 }
 
 priv fn usage() -> str {
-    "Usage: blood-sdk [--fixture FILE] <ao-lab|youversion|api-bible|fetch-bible|bible-api> <operation> [args...]\n\nOperations:\n  versions\n  books [version-id]\n  chapters <book-id> [version-id]\n  passage <passage-id> [version-id] [--notes] [--noncommercial]\n  usage [version-id]\n  verse-of-day <YYYY-MM-DD> [version-id]\n\nFlags: --verify (AO Lab strict checks), --commercial (fetch.bible usage declaration).\nLive keys: BIBLE_SDK_YVP_PUBLIC_APP_KEY, BIBLE_SDK_API_BIBLE_KEY, optional BIBLE_SDK_API_BIBLE_VERSION."
+    "Usage: blood-sdk [--fixture FILE] <ao-lab|youversion|api-bible|fetch-bible|bible-api> <operation> [args...]\n\nOperations:\n  capabilities\n  versions\n  books [version-id]\n  chapters <book-id> [version-id]\n  passage <passage-id> [version-id] [--notes] [--noncommercial]\n  usage [version-id]\n  verse-of-day <YYYY-MM-DD> [version-id]\n\nFlags: --verify (AO Lab strict checks), --commercial (fetch.bible usage declaration).\nLive keys: BIBLE_SDK_YVP_PUBLIC_APP_KEY, BIBLE_SDK_API_BIBLE_KEY, optional BIBLE_SDK_API_BIBLE_VERSION."
 }
 
 priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
@@ -99,7 +99,7 @@ priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
 
 priv fn valid_arity(cli: Cli) -> bool {
     match cli.operation {
-        "versions" => cli.args.len() == 0u64,
+        "capabilities" | "versions" => cli.args.len() == 0u64,
         "books" | "usage" => cli.args.len() <= 1u64,
         "chapters" | "passage" | "verse-of-day" => cli.args.len() >= 1u64 && cli.args.len() <= 2u64,
         _ => false,
@@ -124,6 +124,13 @@ priv fn run_operation(cli: Cli) -> std.json.Value needs { BibleSource } fails { 
     }
     let version = requested_version(cli)
     match cli.operation {
+        "capabilities" => json_object([
+            ("provider", json_string(provider_id())),
+            ("defaultVersionId", json_string(default_version_id())),
+            ("notes", json_bool(supports_notes())),
+            ("crossChapter", json_bool(supports_cross_chapter())),
+            ("introductions", json_bool(supports_introductions())),
+        ]),
         "versions" => to_json_value(list_versions()?)?,
         "books" => to_json_value(list_books(version)?)?,
         "chapters" => to_json_value(list_chapters(cli.args[0], version)?)?,
@@ -150,9 +157,9 @@ priv fn api_bible_default(cli: Cli, fixture: bool) -> str needs { std.sys.Env } 
             if configured.len() != 0u64 {
                 configured
             } else if fixture {
-                "synapi".clone()
+                "synapi"
             } else {
-                "".clone()
+                ""
             }
         },
     }
@@ -244,7 +251,7 @@ priv fn recorded_requests() -> Vec<RequestRecord> needs { http.ClientStubCtrl } 
             let entry: http.ClientHeader = entries[j]
             let name: str = entry.name.clone()
             let decoded: str = std.text.from_utf8_slice(entry.value.view_of()) ?? ""
-            let value: str = if is_secret_header(name) { "[redacted]".clone() } else { decoded }
+            let value: str = if is_secret_header(name) { "[redacted]" } else { decoded }
             headers.push(RequestHeader { name, value })
         }
         records.push(RequestRecord {

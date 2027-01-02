@@ -55,30 +55,52 @@ pub fn is_book_id(book: str) -> bool {
     true
 }
 
+priv const INVALID_REFERENCE_MESSAGE: str = "Use an uppercase USFM verse, ascending range, chapter, or book introduction (BOOK.INTRO) with positive safe integers."
+
+/// Matches the TypeScript `IntroPassage` pattern: BOOK.INTRO with an uppercase USFM book ID.
+pub fn intro_book(passage_id: str) -> Option<str> {
+    if passage_id.len() != 9 {
+        return .None
+    }
+    for i in 0..9 {
+        if passage_id.byte(i) >= 0x80u8 {
+            return .None
+        }
+    }
+    let book: str = passage_id[0..3]
+    if !is_book_id(book) || passage_id.byte(3) != '.' {
+        return .None
+    }
+    if passage_id[4..9] != "INTRO" {
+        return .None
+    }
+    .Some(book.clone())
+}
+
 /// Checks the structural book-ID contract before an adapter expands a request.
 pub fn validate_book_id(book: str) -> () fails { Error } {
     if !is_book_id(book) {
-        fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+        fail invalid_reference(INVALID_REFERENCE_MESSAGE)
     }
 }
 
 priv fn parse_positive(value: str) -> u64 fails { Error } {
-    if value.len() == 0 { fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.") }
-    if value.byte(0) == '0' { fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.") }
+    if value.len() == 0 { fail invalid_reference(INVALID_REFERENCE_MESSAGE) }
+    if value.byte(0) == '0' { fail invalid_reference(INVALID_REFERENCE_MESSAGE) }
     let parsed: u64 = 0
     for i in 0..value.len() {
         let byte: u8 = value.byte(i)
         if !ascii_digit(byte) {
-            fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+            fail invalid_reference(INVALID_REFERENCE_MESSAGE)
         }
         let digit: u64 = (byte - '0').to_u64()
         if parsed > (MAX_SAFE_INTEGER - digit) / 10u64 {
-            fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+            fail invalid_reference(INVALID_REFERENCE_MESSAGE)
         }
         parsed = parsed * 10u64 + digit
     }
     if parsed > MAX_SAFE_INTEGER {
-        fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+        fail invalid_reference(INVALID_REFERENCE_MESSAGE)
     }
     parsed
 }
@@ -86,7 +108,7 @@ priv fn parse_positive(value: str) -> u64 fails { Error } {
 /// Parses a USFM passage ID. Cross-chapter ranges are rejected unless `cross_chapter` is true;
 /// the same 150-chapter bound as the TypeScript SDK prevents unbounded expansion.
 priv fn invalid_passage_id() -> Error {
-    invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+    invalid_reference(INVALID_REFERENCE_MESSAGE)
 }
 
 pub fn parse_passage_id(id: str, cross_chapter: bool) -> PassageRange fails { Error } {

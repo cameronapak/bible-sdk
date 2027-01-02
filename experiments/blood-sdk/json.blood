@@ -122,10 +122,6 @@ pub fn bool_value(value: std.json.Value) -> bool fails { Error } {
     }
 }
 
-pub fn bool_field(value: std.json.Value, key: str) -> bool fails { Error } {
-    bool_value(field(value, key)?)?
-}
-
 pub fn optional_bool(value: std.json.Value) -> Option<bool> fails { Error } {
     if value.is_null() { return .None }
     match value.as_bool() {

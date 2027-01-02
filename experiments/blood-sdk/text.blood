@@ -1,40 +1,5 @@
 namespace bible_sdk
 
-/// Escapes text for HTML text and quoted attribute contexts.
-pub fn escape_html(source: str) -> str {
-    let out: str = ""
-    let start: u64 = 0u64
-    let i: u64 = 0u64
-    while i < source.len() {
-        let byte: u8 = source.byte(i)
-        let replacement: Option<str> = if byte == '&' {
-            .Some("&amp;")
-        } else if byte == '<' {
-            .Some("&lt;")
-        } else if byte == '>' {
-            .Some("&gt;")
-        } else if byte == '"' {
-            .Some("&quot;")
-        } else if byte == '\'' {
-            .Some("&#39;")
-        } else {
-            .None
-        }
-        if replacement is .Some(text) {
-            if i > start {
-                out.push(source[start..i].clone())
-            }
-            out.push(text)
-            start = i + 1u64
-        }
-        i += 1u64
-    }
-    if start < source.len() {
-        out.push(source[start..source.len()].clone())
-    }
-    out
-}
-
 pub fn url_encode(value: str) -> str {
     let out: str = ""
     std.url.encode_component(mut out, value)

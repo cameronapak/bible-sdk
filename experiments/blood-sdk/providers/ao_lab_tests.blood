@@ -13,6 +13,7 @@ test "AO Lab exposes metadata and normalizes catalog discovery with caching" {
         assert default_version_id() == "BSB"
         assert supports_cross_chapter()
         assert supports_notes()
+        assert !supports_introductions()
         let versions = list_versions()?
         assert versions.len() == 3u64
         assert versions[0].id == "ENGWEBP"
@@ -29,10 +30,34 @@ test "AO Lab exposes metadata and normalizes catalog discovery with caching" {
         let again = list_versions()?
         assert again.len() == 3u64
         assert http.ClientStubCtrl.request_count() == 1u64
-        clear_cache()
+        BibleSource.clear_cache()
         let refreshed = list_versions()?
         assert refreshed.len() == 3u64
         assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "AO Lab rejects book introductions before requesting Scripture" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        let through_facade: Result<ScripturePassage, Error> = try get_passage("GEN.INTRO")
+        match through_facade {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        let direct: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+            "BSB", "GEN.INTRO", GetPassageOptions {},
+        )
+        match direct {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
     }
 }
 
@@ -198,9 +223,9 @@ test "AO Lab lists books and chapters and validates book metadata" {
         assert books[1].id == "3JN"
         let chapters = list_chapters("JHN")?
         assert chapters.len() == 2u64
-        assert chapters[0].number == 2u64
+        assert chapters[0].number is .Some(2u64)
         assert chapters[0].passage_id == "JHN.2"
-        assert chapters[1].number == 3u64
+        assert chapters[1].number is .Some(3u64)
         assert chapters[1].passage_id == "JHN.3"
         assert http.ClientStubCtrl.request_count() == 1u64
         let missing: Result<Vec<BibleChapter>, Error> = try list_chapters("GEN")
@@ -219,7 +244,7 @@ test "AO Lab lists books and chapters and validates book metadata" {
         http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, r#"{"books":[
             {"id":"JHN","name":"John","firstChapterNumber":3,"lastChapterNumber":2}
         ]}"#)
-        clear_cache()
+        BibleSource.clear_cache()
         let malformed: Result<Vec<BibleBook>, Error> = try list_books()
         assert malformed.is_err()
         if malformed is .Err(err) {
@@ -638,7 +663,7 @@ test "AO Lab strict passages require a fresh noncommercial declaration" {
         http.ClientStubCtrl.clear_routes()
         http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
         http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, changed_chapter)
-        clear_cache()
+        BibleSource.clear_cache()
         let mismatch: Result<ScripturePassage, Error> = try get_passage(
             "JHN.3.16",
             Option.None,
@@ -835,7 +860,7 @@ test "AO Lab preserves license notices, restrictions, instructions and attributi
             "book":{"name":"John"},
             "chapter":{"number":1,"content":[{"type":"verse","number":1,"content":["Text"]}]}
         }"#)
-        clear_cache()
+        BibleSource.clear_cache()
         let fallback = get_passage("JHN.1.1")?
         assert fallback.attribution.text == "Test Bible. https://example.com/license · Source: Free Use Bible API"
         assert fallback.attribution.urls.len() == 2u64
@@ -866,7 +891,7 @@ test "AO Lab rejects inconsistent or malformed chapters" {
             ao_test_reference("BSB", "JHN", "3"),
             ao_test_verse16_chapter(),
         ))
-        clear_cache()
+        BibleSource.clear_cache()
         let wrong_book: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
         if wrong_book is .Err(err) {
             assert err.code == .InvalidResponse
@@ -879,7 +904,7 @@ test "AO Lab rejects inconsistent or malformed chapters" {
             ao_test_reference("BSB", "JHN", "3"),
             r#"{"number":4,"content":[{"type":"verse","number":16,"content":["Fixture"]}]}"#,
         ))
-        clear_cache()
+        BibleSource.clear_cache()
         let wrong_chapter: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
         if wrong_chapter is .Err(err) {
             assert err.code == .InvalidResponse
@@ -892,7 +917,7 @@ test "AO Lab rejects inconsistent or malformed chapters" {
             ao_test_reference("BSB", "JHN", "3"),
             r#"{"content":[{"type":"verse","number":2,"content":["Two"]},{"type":"verse","number":1,"content":["One"]}]}"#,
         ))
-        clear_cache()
+        BibleSource.clear_cache()
         let out_of_order: Result<ScripturePassage, Error> = try get_passage("JHN.3")
         assert out_of_order.is_err()
         if out_of_order is .Err(err) {
@@ -909,7 +934,7 @@ test "AO Lab rejects inconsistent or malformed chapters" {
             200,
             "{\"numberOfVerses\":2,\"translation\":${count_translation},\"book\":${count_book},\"chapter\":${count_chapter}}",
         )
-        clear_cache()
+        BibleSource.clear_cache()
         let count_mismatch: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
         assert count_mismatch.is_err()
         if count_mismatch is .Err(err) {
@@ -924,7 +949,7 @@ test "AO Lab rejects inconsistent or malformed chapters" {
             ao_test_reference("BSB", "JHN", "3"),
             r#"{"content":[{"type":"verse","number":16,"content":["Fixture"]}]}"#,
         ))
-        clear_cache()
+        BibleSource.clear_cache()
         let minimal = get_passage("JHN.3.16")?
         assert minimal.text == "Fixture"
         assert minimal.reference == "John 3:16"
@@ -982,7 +1007,7 @@ test "AO Lab resolves cross-chapter passages with edition numbering and local no
         http.ClientStubCtrl.on_get("/api/BSB/ISA/52.json", 200, body52)
         let other53 = ao_test_cross_fixture_with_name("53", "Other Bible", 53, "Note 53")
         http.ClientStubCtrl.on_get("/api/BSB/ISA/53.json", 200, other53)
-        clear_cache()
+        BibleSource.clear_cache()
         let changed: Result<ScripturePassage, Error> = try get_passage("ISA.52.13-53.12")
         assert changed.is_err()
         if changed is .Err(err) {
@@ -1090,7 +1115,7 @@ test "AO Lab strict passages verify chapter identity and returned credit" {
             http.ClientStubCtrl.clear_routes()
             http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
             http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, bad_cases[i].clone())
-            clear_cache()
+            BibleSource.clear_cache()
             let outcome: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
             assert outcome.is_err()
             if outcome is .Err(err) {
@@ -1101,7 +1126,7 @@ test "AO Lab strict passages verify chapter identity and returned credit" {
         http.ClientStubCtrl.clear_routes()
         http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
         http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_strict_chapter_ok())
-        clear_cache()
+        BibleSource.clear_cache()
         let restored = get_passage("JHN.3.16")?
         assert restored.text == "Fixture"
     }
@@ -1122,7 +1147,7 @@ test "AO Lab strict passages compare canonical language tags" {
         http.ClientStubCtrl.clear_routes()
         http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_zh)
         http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(tr_zh_lower, ao_test_base_book(), ao_test_reference("BSB", "JHN", "3"), ao_test_verse16_chapter()))
-        clear_cache()
+        BibleSource.clear_cache()
         let matched = get_passage("JHN.3.16")?
         assert matched.text == "Fixture"
 
@@ -1132,13 +1157,13 @@ test "AO Lab strict passages compare canonical language tags" {
         http.ClientStubCtrl.clear_routes()
         http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_es)
         http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(tr_es_es, ao_test_base_book(), ao_test_reference("BSB", "JHN", "3"), ao_test_verse16_chapter()))
-        clear_cache()
+        BibleSource.clear_cache()
         let es_mismatch: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
         assert es_mismatch.is_err()
         http.ClientStubCtrl.clear_routes()
         http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_es)
         http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(tr_es_lower, ao_test_base_book(), ao_test_reference("BSB", "JHN", "3"), ao_test_verse16_chapter()))
-        clear_cache()
+        BibleSource.clear_cache()
         let es_matched = get_passage("JHN.3.16")?
         assert es_matched.text == "Fixture"
     }
@@ -1166,7 +1191,7 @@ test "AO Lab strict reads recheck catalog terms and do not cache failed chapters
         http.ClientStubCtrl.clear_routes()
         http.ClientStubCtrl.on_get("/api/available_translations.json", 200, reviewed_catalog)
         http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, chapter_copyleft)
-        clear_cache()
+        BibleSource.clear_cache()
         let changed: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
         assert changed.is_err()
         if changed is .Err(err) {

@@ -7,6 +7,7 @@ pub service BibleSource {
     fn default_version_id() -> str;
     fn cross_chapter() -> bool;
     fn notes() -> bool;
+    fn introductions() -> bool;
     fn list_versions() -> Vec<BibleVersion> fails { Error };
     fn list_books(version_id: str) -> Vec<BibleBook> fails { Error };
     fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error };
@@ -30,6 +31,10 @@ pub fn supports_cross_chapter() -> bool needs { BibleSource } {
 
 pub fn supports_notes() -> bool needs { BibleSource } {
     BibleSource.notes()
+}
+
+pub fn supports_introductions() -> bool needs { BibleSource } {
+    BibleSource.introductions()
 }
 
 /// Uses the provider default when no version is named and rejects empty or padded IDs.
@@ -69,7 +74,13 @@ pub fn get_passage(
     version_id: Option<str> = .None,
     options: GetPassageOptions = GetPassageOptions {},
 ) -> ScripturePassage needs { BibleSource } fails { Error } {
-    let _range = parse_passage_id(passage_id, BibleSource.cross_chapter())?
+    if intro_book(passage_id) is .Some(_) {
+        if !BibleSource.introductions() {
+            fail unsupported_introduction()
+        }
+    } else {
+        let _range = parse_passage_id(passage_id, BibleSource.cross_chapter())?
+    }
     let id: str = resolve_version(version_id)?
     let passage: ScripturePassage = BibleSource.get_passage(id, passage_id, options)?
     if options.include_notes {
@@ -120,6 +131,4 @@ pub fn get_verse_of_the_day(
     }
 }
 
-pub fn clear_cache() needs { BibleSource } {
-    BibleSource.clear_cache()
-}
+

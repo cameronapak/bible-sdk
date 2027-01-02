@@ -83,6 +83,8 @@ test "youversion layer exposes the provider contract" {
         assert BibleSource.default_version_id() == "3034"
         assert BibleSource.cross_chapter()
         assert BibleSource.notes()
+        assert BibleSource.introductions()
+        assert supports_introductions()
         BibleSource.clear_cache()
     }
 }
@@ -174,6 +176,7 @@ test "youversion reads empty 204 collections as empty lists" {
         )
         yv_stub_get("/v1/bibles/3034/books", 204, "")
         yv_stub_get("/v1/bibles/3034/books/JHN/chapters", 204, "")
+        yv_stub_get("/v1/bibles/3034/books/JHN", 200, r#"{"id":"JHN","intro":null}"#)
         assert BibleSource.list_versions()?.len() == 0u64
         assert BibleSource.list_books("3034")?.len() == 0u64
         assert BibleSource.list_chapters("3034", "JHN")?.len() == 0u64
@@ -192,16 +195,24 @@ test "youversion lists books and chapters and validates identifiers" {
             200,
             r#"{"data":[{"id":"3","passage_id":"JHN.3"},{"id":"4","passage_id":"JHN.4"}]}"#,
         )
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN",
+            200,
+            r#"{"id":"JHN","intro":{"id":"INTRO","passage_id":"JHN.INTRO","title":"Intro"}}"#,
+        )
         let books: Vec<BibleBook> = BibleSource.list_books("3034")?
         assert books.len() == 2u64
         assert books[0u64].id == "JHN"
         assert books[0u64].title == "Synthetic Gospel"
         let chapters: Vec<BibleChapter> = BibleSource.list_chapters("3034", "JHN")?
-        assert chapters.len() == 2u64
-        assert chapters[0u64].passage_id == "JHN.3"
-        assert chapters[0u64].number == 3u64
-        assert chapters[1u64].number == 4u64
-        assert http.ClientStubCtrl.request_count() == 2u64
+        assert chapters.len() == 3u64
+        assert chapters[0u64].passage_id == "JHN.INTRO"
+        assert chapters[0u64].kind is .Some(.Intro)
+        assert chapters[0u64].number is .None
+        assert chapters[1u64].passage_id == "JHN.3"
+        assert chapters[1u64].number is .Some(3u64)
+        assert chapters[2u64].number is .Some(4u64)
+        assert http.ClientStubCtrl.request_count() == 3u64
         yv_check_headers("test-key")
         let before: u64 = http.ClientStubCtrl.request_count()
         let bad_book: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("3034", "jhn")
@@ -214,6 +225,59 @@ test "youversion lists books and chapters and validates identifiers" {
         yv_books_error("9007199254740992", .Unavailable)
         yv_books_error("abc", .Unavailable)
         assert http.ClientStubCtrl.request_count() == before
+    }
+}
+
+test "youversion reads a book introduction with endnotes and a canonical passage ID" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+        yv_stub_get(
+            "/v1/bibles/111/passages/GEN.INTRO?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"GEN.INTRO1","reference":"Introduction to Genesis","content":"Intro body."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/111/passages/GEN.INTRO?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"GEN.INTRO1","reference":"Introduction to Genesis","content":"<p>Intro body.<span class=\"yv-n fe\"><span class=\"fr\">1 </span><span class=\"ft\">Intro endnote</span></span></p>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/111",
+            200,
+            r#"{"id":111,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic notice"}"#,
+        )
+        let passage: ScripturePassage = BibleSource.get_passage(
+            "111", "GEN.INTRO", GetPassageOptions { include_notes: true },
+        )?
+        assert passage.provider == "youversion"
+        assert passage.requested_passage_id == "GEN.INTRO"
+        assert passage.passage_id == "GEN.INTRO"
+        assert passage.reference == "Introduction to Genesis"
+        assert passage.text == "Intro body."
+        match passage.notes {
+            .Some(notes) => {
+                assert notes.len() == 1u64
+                assert notes[0u64].passage_id == "GEN.INTRO"
+                assert notes[0u64].offset == 11u64
+                assert notes[0u64].text == "Intro endnote"
+            }
+            .None => assert false,
+        }
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 3u64
+        for i in 0..sent.len() {
+            assert !sent[i].url.contains("/verses")
+        }
+    }
+}
+
+test "youversion rejects introduction IDs from another book" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+        yv_stub_get(
+            "/v1/bibles/111/passages/GEN.INTRO?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"PSA.INTRO1","reference":"Introduction to Genesis","content":"Intro body."}"#,
+        )
+        yv_passage_error("111", "GEN.INTRO", GetPassageOptions {}, .InvalidResponse)
     }
 }
 

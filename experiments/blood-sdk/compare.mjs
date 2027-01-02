@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compares the built TypeScript adapters with the Blood SDK on synthetic fixtures.
 // Never contacts a Bible provider. Requires `pnpm build`, Blood 0.0.30, and
-// `blood build --release -o blood-sdk` in experiments/blood-sdk.
+// `blood build --release` in experiments/blood-sdk.
 
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
@@ -83,11 +83,17 @@ const aoChapter = {
 const youVersionPassagePath = "/v1/bibles/9001/passages/JHN.3.16-17";
 const youVersionTextTarget = `${youVersionPassagePath}?format=text&include_headings=false&include_notes=false`;
 const youVersionHtmlTarget = `${youVersionPassagePath}?format=html&include_headings=false&include_notes=true`;
+const youVersionIntroPath = "/v1/bibles/9001/passages/JHN.INTRO";
+const youVersionIntroTextTarget = `${youVersionIntroPath}?format=text&include_headings=false&include_notes=false`;
+const youVersionIntroHtmlTarget = `${youVersionIntroPath}?format=html&include_headings=false&include_notes=true`;
 
 const apiBiblePassagePath = "/v1/bibles/synapi/passages/JHN.3.16-JHN.3.17";
 const apiBibleNoNotesTarget = `${apiBiblePassagePath}?content-type=json&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true`;
 const apiBibleNotesTarget = `${apiBiblePassagePath}?content-type=json&include-notes=true&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true`;
 const apiBibleChapterTarget = "/v1/bibles/synapi/chapters/JHN.3?content-type=json&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true";
+const apiBibleIntroPath = "/v1/bibles/synapi/chapters/JHN.intro";
+const apiBibleIntroNoNotesTarget = `${apiBibleIntroPath}?content-type=json&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true`;
+const apiBibleIntroNotesTarget = `${apiBibleIntroPath}?content-type=json&include-notes=true&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true`;
 
 const apiBible = {
   id: "synapi",
@@ -99,6 +105,38 @@ const apiBible = {
   copyright: "Synthetic copyright notice.",
   info: '<p>Synthetic publisher <a href="https://example.test/api-bible-publisher">information</a></p>',
 };
+
+const apiBibleIntroContent = () => ({
+  data: {
+    id: "JHN.intro",
+    bibleId: "synapi",
+    reference: "Introduction to Synthetic John",
+    copyright: "Synthetic passage copyright.",
+    content: [
+      {
+        type: "tag",
+        name: "para",
+        attrs: { style: "ip" },
+        items: [{ type: "text", text: "Synthetic introduction body.", attrs: {} }],
+      },
+      {
+        type: "tag",
+        name: "para",
+        attrs: { style: "p" },
+        items: [
+          { type: "text", text: "Synthetic introduction note anchor.", attrs: {} },
+          {
+            type: "tag",
+            name: "note",
+            attrs: { style: "f" },
+            items: [{ type: "text", text: "Synthetic introduction note.", attrs: {} }],
+          },
+        ],
+      },
+    ],
+  },
+  meta: { fumsToken: "synthetic-intro-fums-token" },
+});
 
 const apiBibleContent = (includeNotes, chapter = false) => {
   const items = [
@@ -212,6 +250,10 @@ const providers = [
         promotional_content: null,
       }),
       route("/v1/bibles/9001/books", { data: [{ id: "JHN", title: "Synthetic John" }], next_page_token: null }),
+      route("/v1/bibles/9001/books/JHN", {
+        id: "JHN",
+        intro: { id: "INTRO", passage_id: "JHN.INTRO", title: "Introduction" },
+      }),
       route("/v1/bibles/9001/books/JHN/chapters", { data: [{ id: "3", passage_id: "JHN.3" }], next_page_token: null }),
       route("/v1/bibles/9001/books/JHN/chapters/3/verses", {
         data: [{ id: "16" }, { id: "17" }],
@@ -228,12 +270,35 @@ const providers = [
         content:
           '<span class="yv-v" v="16"></span>Synthetic verse sixteen.<span class="yv-n f">Synthetic footnote.</span> Synthetic verse seventeen.',
       }, { target: true }),
+      route(youVersionIntroTextTarget, {
+        id: "JHN.INTRO1",
+        reference: "Introduction to Synthetic John",
+        content: "Synthetic introduction body.",
+      }, { target: true }),
+      route(youVersionIntroHtmlTarget, {
+        id: "JHN.INTRO1",
+        reference: "Introduction to Synthetic John",
+        content:
+          '<p>Synthetic introduction body.<span class="yv-n fe"><span class="fr">1 </span><span class="ft">Synthetic introduction endnote.</span></span></p>',
+      }, { target: true }),
       route("/v1/bibles/9001/passages/JHN.3.16?format=text&include_headings=false&include_notes=false", {
         id: "JHN.3.16",
         reference: "Synthetic John 3:16",
         content: "Synthetic verse sixteen.",
       }, { target: true }),
       route(`/v1/verse-of-the-days/${calendarDay}`, { day: calendarDay, passage_id: "JHN.3.16" }),
+    ],
+    extraOperations: [
+      {
+        name: "passage-intro",
+        blood: ["passage", "JHN.INTRO", "9001"],
+        ts: (client) => client.getPassage({ versionId: "9001", passageId: "JHN.INTRO" }),
+      },
+      {
+        name: "passage-intro-notes",
+        blood: ["passage", "JHN.INTRO", "9001", "--notes"],
+        ts: (client) => client.getPassage({ versionId: "9001", passageId: "JHN.INTRO", includeNotes: true }),
+      },
     ],
   },
   {
@@ -256,12 +321,24 @@ const providers = [
       route(apiBibleNoNotesTarget, apiBibleContent(false), { target: true }),
       route(apiBibleNotesTarget, apiBibleContent(true), { target: true }),
       route(apiBibleChapterTarget, apiBibleContent(false, true), { target: true }),
+      route(apiBibleIntroNoNotesTarget, apiBibleIntroContent(), { target: true }),
+      route(apiBibleIntroNotesTarget, apiBibleIntroContent(), { target: true }),
     ],
     extraOperations: [
       {
         name: "passage-chapter",
         blood: ["passage", "JHN.3", "synapi"],
         ts: (client) => client.getPassage({ versionId: "synapi", passageId: "JHN.3" }),
+      },
+      {
+        name: "passage-intro",
+        blood: ["passage", "JHN.INTRO", "synapi"],
+        ts: (client) => client.getPassage({ versionId: "synapi", passageId: "JHN.INTRO" }),
+      },
+      {
+        name: "passage-intro-notes",
+        blood: ["passage", "JHN.INTRO", "synapi", "--notes"],
+        ts: (client) => client.getPassage({ versionId: "synapi", passageId: "JHN.INTRO", includeNotes: true }),
       },
     ],
   },

@@ -1908,6 +1908,8 @@ pub layer BibleSource.FetchBible(usage: FetchUsage, base_url: Option<str>): Bibl
     fn cross_chapter() -> bool { true }
     fn notes() -> bool { true }
 
+    fn introductions() -> bool { false }
+
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
         let endpoint: str = fb_endpoint(base_url)?
         let catalog: fb_catalog = fb_load_catalog(store, usage, endpoint)?
@@ -1956,7 +1958,7 @@ pub layer BibleSource.FetchBible(usage: FetchUsage, base_url: Option<str>): Bibl
             if number > 0u64 && contents[number].len() > 1u64 {
                 chapters.push(BibleChapter {
                     passage_id: "${book_id}.${number}",
-                    number,
+                    number: .Some(number),
                 })
             }
         }
@@ -1964,6 +1966,9 @@ pub layer BibleSource.FetchBible(usage: FetchUsage, base_url: Option<str>): Bibl
     }
 
     fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        if intro_book(passage_id) is .Some(_) {
+            fail unsupported_introduction()
+        }
         let endpoint: str = fb_endpoint(base_url)?
         let catalog: fb_catalog = fb_load_catalog(store, usage, endpoint)?
         fb_passage_data(store, endpoint, catalog, version_id, passage_id, options)?

@@ -177,6 +177,102 @@ test "APIBible exposes identity, capabilities, and configured default version" {
         assert BibleSource.default_version_id() == "edition"
         assert BibleSource.cross_chapter()
         assert BibleSource.notes()
+        assert BibleSource.introductions()
+        assert supports_introductions()
+    }
+}
+
+test "APIBible lists and reads book introductions with notes and reporting" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+        apib_test_ok(
+            "/v1/bibles/edition/books/PSA/chapters",
+            r#"{"data":[{"id":"PSA.intro","number":"intro"},{"id":"PSA.3","number":"3"}]}"#,
+        )
+        let intro_nodes: Vec<str> = [
+            apib_test_para("ip", [apib_test_text("Intro body.", .None)]),
+            apib_test_para("p", [
+                apib_test_text("More intro.", .None),
+                apib_test_note(.Some("f"), .None, [apib_test_text("Intro note", .None)]),
+            ]),
+        ]
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.intro${apib_test_query}",
+            apib_test_content_body(
+                "PSA.intro", "Introduction to Psalms", "Passage copyright",
+                intro_nodes, .None,
+            ),
+        )
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.intro${apib_test_query_notes}",
+            apib_test_content_body(
+                "PSA.intro", "Introduction to Psalms", "Passage copyright",
+                intro_nodes, .None,
+            ),
+        )
+
+        let chapters: Vec<BibleChapter> = BibleSource.list_chapters("edition", "PSA")?
+        assert chapters.len() == 2u64
+        assert chapters[0u64].passage_id == "PSA.INTRO"
+        assert chapters[0u64].kind is .Some(.Intro)
+
+        let plain: ScripturePassage = BibleSource.get_passage("edition", "PSA.INTRO", GetPassageOptions {})?
+        assert plain.provider == "api-bible"
+        assert plain.requested_passage_id == "PSA.INTRO"
+        assert plain.passage_id == "PSA.INTRO"
+        assert plain.reference == "Introduction to Psalms"
+        assert plain.text == "Intro body.\n\nMore intro."
+        assert plain.notes is .None
+        let noted: ScripturePassage = BibleSource.get_passage(
+            "edition", "PSA.INTRO", GetPassageOptions { include_notes: true },
+        )?
+        assert noted.requested_passage_id == "PSA.INTRO"
+        assert noted.passage_id == "PSA.INTRO"
+        assert noted.text == "Intro body.\n\nMore intro."
+        match noted.notes {
+            .Some(notes) => {
+                assert notes.len() == 1u64
+                assert notes[0u64].passage_id == "PSA.INTRO"
+                assert notes[0u64].offset == 24u64
+                assert notes[0u64].text == "Intro note"
+            }
+            .None => assert false,
+        }
+        match noted.reporting {
+            .Some(reporting) => assert reporting.token == "invented-reporting-token",
+            .None => assert false,
+        }
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 4u64
+        assert sent[0].url == "https://rest.api.bible/v1/bibles/edition/books/PSA/chapters"
+        assert sent[1].url == "https://rest.api.bible/v1/bibles/edition"
+        assert sent[2].url == "https://rest.api.bible/v1/bibles/edition/chapters/PSA.intro${apib_test_query}"
+        assert sent[3].url == "https://rest.api.bible/v1/bibles/edition/chapters/PSA.intro${apib_test_query_notes}"
+    }
+}
+
+test "APIBible rejects a mismatched introduction response and invalid intro chapter IDs" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.intro${apib_test_query}",
+            apib_test_content_body(
+                "PSA.2.intro", "Introduction to Psalms", "Passage copyright",
+                [apib_test_para("ip", [apib_test_text("Intro body.", .None)])], .None,
+            ),
+        )
+        let mismatch: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+            "edition", "PSA.INTRO", GetPassageOptions {},
+        )
+        apib_test_expect_error_single(mismatch, .InvalidResponse, "API.Bible returned incomplete or inconsistent passage data.")
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok(
+            "/v1/bibles/edition/books/PSA/chapters",
+            r#"{"data":[{"id":"PSA.INTRO","number":"INTRO"},{"id":"OTHER.intro","number":"intro"}]}"#,
+        )
+        let bad: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("edition", "PSA")
+        apib_test_expect_error_single(bad, .InvalidResponse, "API.Bible returned incomplete or inconsistent passage data.")
     }
 }
 
@@ -193,7 +289,7 @@ test "APIBible rejects empty keys with authentication before any request" {
     }
 }
 
-test "APIBible discovers versions, books, and numbered chapters while skipping intros" {
+test "APIBible discovers versions, books, chapters, and book introductions" {
     provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
         let bible: str = apib_test_bible_json(
             "edition", "Test Bible", "TB", "heb", "Hebrew", .Some("rtl"),
@@ -218,9 +314,13 @@ test "APIBible discovers versions, books, and numbered chapters while skipping i
         assert books[0].title == "Psalms"
 
         let chapters: Vec<BibleChapter> = BibleSource.list_chapters("edition", "PSA")?
-        assert chapters.len() == 1u64
-        assert chapters[0].passage_id == "PSA.3"
-        assert chapters[0].number == 3u64
+        assert chapters.len() == 2u64
+        assert chapters[0].passage_id == "PSA.INTRO"
+        assert chapters[0].kind is .Some(.Intro)
+        assert chapters[0].number is .None
+        assert chapters[1].passage_id == "PSA.3"
+        assert chapters[1].number is .Some(3u64)
+        assert chapters[1].kind is .None
 
         let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
         assert sent.len() == 3u64
@@ -673,14 +773,14 @@ test "APIBible validates chapter counts, note-only markers, books, and malformed
         let legacy_range: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "JHN.3.18-16", GetPassageOptions {})
         apib_test_expect_error_single(
             legacy_range, .InvalidReference,
-            "Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.",
+            "Use an uppercase USFM verse, ascending range, chapter, or book introduction (BOOK.INTRO) with positive safe integers.",
         )
         let wide: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.1.1-151.1", GetPassageOptions {})
         apib_test_expect_error_single(wide, .Unsupported, "Request at most 150 chapters per passage.")
         let bad_book: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("edition", "psa")
         apib_test_expect_error_single(
             bad_book, .InvalidReference,
-            "Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.",
+            "Use an uppercase USFM verse, ascending range, chapter, or book introduction (BOOK.INTRO) with positive safe integers.",
         )
         assert http.ClientStubCtrl.request_count() == 0u64
     }
@@ -1056,7 +1156,7 @@ test "APIBible caches discovery and publisher metadata for 14 days and clears on
         assert books_day14[0u64].title == "John"
         let chapters_day14: Vec<BibleChapter> = BibleSource.list_chapters("edition", "PSA")?
         assert chapters_day14[0u64].passage_id == "PSA.4"
-        assert chapters_day14[0u64].number == 4u64
+        assert chapters_day14[0u64].number is .Some(4u64)
         let passage_day14: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
         match passage_day14.cache {
             .Some(cache) => {

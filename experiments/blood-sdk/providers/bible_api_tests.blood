@@ -251,6 +251,34 @@ priv fn ba_test_usage_error(version_id: str, code: ErrorCode) needs { BibleSourc
     }
 }
 
+test "bible-api rejects book introductions before requesting chapters" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let through_facade: Result<ScripturePassage, Error> = try get_passage("GEN.INTRO")
+        match through_facade {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        let direct: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+            "web", "GEN.INTRO", GetPassageOptions {},
+        )
+        match direct {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
 test "bible-api discovery maps translations, books, and chapters through exact paths" {
     provide {
         http.Client.Stub(http.ClientStubConfig.empty()),
@@ -261,6 +289,8 @@ test "bible-api discovery maps translations, books, and chapters through exact p
         assert BibleSource.default_version_id() == "web"
         assert BibleSource.cross_chapter()
         assert !BibleSource.notes()
+        assert !BibleSource.introductions()
+        assert !supports_introductions()
         let dutch = ba_test_translation_json("dut", "Synthetic Dutch Edition", "Dutch", "dut", "Synthetic rights")
         let czech = ba_test_translation_json("cze", "Synthetic Czech Edition", "Czech", "cze", "Synthetic rights")
         let chinese = ba_test_translation_json("zh", "Synthetic Chinese Edition", "Chinese", "zh-cn", "Synthetic rights")
@@ -312,9 +342,9 @@ test "bible-api discovery maps translations, books, and chapters through exact p
         let listed_chapters: Vec<BibleChapter> = BibleSource.list_chapters("pddpt", "JHN")?
         assert listed_chapters.len() == 2u64
         assert listed_chapters[0u64].passage_id == "JHN.1"
-        assert listed_chapters[0u64].number == 1u64
+        assert listed_chapters[0u64].number is .Some(1u64)
         assert listed_chapters[1u64].passage_id == "JHN.3"
-        assert listed_chapters[1u64].number == 3u64
+        assert listed_chapters[1u64].number is .Some(3u64)
 
         let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
         assert sent.len() == 3u64

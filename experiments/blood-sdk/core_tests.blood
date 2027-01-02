@@ -11,6 +11,14 @@ priv fn expect_parse_error(id: str, cross_chapter: bool, expected: ErrorCode) {
 }
 
 test "passage IDs accept chapters, verses, and bounded same-book ranges" {
+    assert intro_book("GEN.INTRO") is .Some("GEN")
+    assert intro_book("1CO.INTRO") is .Some("1CO")
+    assert intro_book("GEN.INTRO1") is .None
+    assert intro_book("GEN.intro") is .None
+    assert intro_book("GEN.INTRO.1") is .None
+    assert intro_book("GEN.INTRO/") is .None
+    assert intro_book("GÉN.INTRO") is .None
+    assert intro_book("GÉ.INTRO") is .None
     let chapter = parse_passage_id("JHN.3", false)?
     assert chapter.book == "JHN"
     assert chapter.chapter == 3u64
@@ -30,6 +38,8 @@ test "passage IDs accept chapters, verses, and bounded same-book ranges" {
 
 test "passage IDs reject malformed, descending, unsafe, and over-wide ranges" {
     expect_parse_error("jhn.3.16", false, .InvalidReference)
+    expect_parse_error("GEN.INTRO", false, .InvalidReference)
+    expect_parse_error("GEN.INTRO.1", false, .InvalidReference)
     expect_parse_error("JHN.3.0", false, .InvalidReference)
     expect_parse_error("JHN.3.16-15", false, .InvalidReference)
     expect_parse_error("JHN.3.16-3.15", false, .InvalidReference)
@@ -79,7 +89,6 @@ test "JSON helpers keep response handling strict but tolerant of null options" {
     let value = parse_json(r#"{"title":"Synthetic","count":2,"nullable":null,"items":[{"id":"A"}],"flag":true}"#)?
     assert string_field(value, "title")? == "Synthetic"
     assert u64_field(value, "count")? == 2u64
-    assert bool_field(value, "flag")?
     assert optional_string_field(value, "nullable")? is .None
     assert optional_string_field(value, "missing")? is .None
     let items = array_field(value, "items")?
@@ -96,7 +105,6 @@ test "HTML helpers preserve text and link values for notices" {
     assert hrefs.len() == 2u64
     assert hrefs[0] == "https://example.org/a?x=1&y=2"
     assert hrefs[1] == "/rel"
-    assert escape_html("<a \"x\"> & 'y' — é") == "&lt;a &quot;x&quot;&gt; &amp; &#39;y&#39; — é"
     assert url_encode("a b/c?d") == "a%20b%2Fc%3Fd"
     assert normalize_base_url("https://example.org/mount/")? == "https://example.org/mount"
     assert !is_http_url("https://user:pass@example.org/")
@@ -139,6 +147,7 @@ pub layer BibleSource.CoreTest: BibleSource {
     fn default_version_id() -> str { "test" }
     fn cross_chapter() -> bool { true }
     fn notes() -> bool { true }
+    fn introductions() -> bool { true }
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
         [BibleVersion { id: "test", abbreviation: "TST", title: "Synthetic" }]
     }
@@ -149,11 +158,23 @@ pub layer BibleSource.CoreTest: BibleSource {
     fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
         let _ = version_id
         let _ = book_id
-        [BibleChapter { passage_id: "JHN.3", number: 3u64 }]
+        [
+            BibleChapter { passage_id: "JHN.INTRO", kind: .Some(.Intro) },
+            BibleChapter { passage_id: "JHN.3", number: .Some(3u64) },
+        ]
     }
     fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
         let _ = version_id
         let _ = options
+        if intro_book(passage_id) is .Some(_) {
+            let passage = sample_passage()
+            passage.requested_passage_id = passage_id.clone()
+            passage.passage_id = passage_id.clone()
+            passage.reference = "Synthetic introduction"
+            passage.text = "Synthetic introduction wording."
+            passage.notes = .None
+            return passage
+        }
         if passage_id == "JHN.3.17" {
             let passage = sample_passage()
             passage.notes = .None
@@ -175,7 +196,25 @@ pub layer BibleSource.CoreTest: BibleSource {
 test "provider facade defaults versions, validates IDs, and controls notes" {
     provide { BibleSource.CoreTest } {
         assert default_version_id() == "test"
+        assert supports_introductions()
         assert list_books()?[0u64].id == "JHN"
+        let chapters = list_chapters("JHN")?
+        assert chapters.len() == 2u64
+        assert chapters[0u64].passage_id == "JHN.INTRO"
+        assert chapters[0u64].kind is .Some(.Intro)
+        assert chapters[0u64].number is .None
+        let encoded_chapters = std.json.encode(chapters)
+        assert encoded_chapters.contains("\"kind\":\"intro\"")
+        assert !encoded_chapters.contains("\"number\":null")
+        let intro = get_passage("JHN.INTRO")?
+        assert intro.passage_id == "JHN.INTRO"
+        assert intro.notes is .None
+        let intro_notes = get_passage("JHN.INTRO", .None, GetPassageOptions { include_notes: true })?
+        if intro_notes.notes is .Some(list) {
+            assert list.len() == 0u64
+        } else {
+            assert false
+        }
         let without = get_passage("JHN.3.16")?
         assert without.notes is .None
         let with = get_passage("JHN.3.16", .None, GetPassageOptions { include_notes: true })?
@@ -188,6 +227,8 @@ test "provider facade defaults versions, validates IDs, and controls notes" {
         }
         let bad: Result<ScripturePassage, Error> = try get_passage("lower.1")
         assert bad.is_err()
+        let bad_intro: Result<ScripturePassage, Error> = try get_passage("JHN.INTRO.1")
+        assert bad_intro.is_err()
         let empty: Result<Vec<BibleBook>, Error> = try list_books(.Some(" "))
         assert empty.is_err()
     }

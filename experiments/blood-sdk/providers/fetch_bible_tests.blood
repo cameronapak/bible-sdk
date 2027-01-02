@@ -371,6 +371,33 @@ test "fetch.bible drops manifest entries whose ID contains a replacement charact
     }
 }
 
+test "fetch.bible rejects book introductions before requesting files" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.None),
+    } {
+        let through_facade: Result<ScripturePassage, Error> = try get_passage("GEN.INTRO")
+        match through_facade {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        let direct: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+            "eng_bsb", "GEN.INTRO", GetPassageOptions {},
+        )
+        match direct {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
 test "fetch.bible exposes identity, versions, books, and chapters" {
     provide {
         http.Client.Stub(http.ClientStubConfig.empty()),
@@ -384,6 +411,7 @@ test "fetch.bible exposes identity, versions, books, and chapters" {
         assert default_version_id() == "eng_bsb"
         assert supports_cross_chapter()
         assert supports_notes()
+        assert !supports_introductions()
         let versions: Vec<BibleVersion> = list_versions()?
         assert versions.len() == 2u64
         assert versions[0u64].id == "eng_bsb"
@@ -400,7 +428,7 @@ test "fetch.bible exposes identity, versions, books, and chapters" {
         assert books[1u64] == BibleBook { id: "3JN", title: "Third John" }
         let chapters_3jn: Vec<BibleChapter> = list_chapters("3JN")?
         assert chapters_3jn.len() == 1u64
-        assert chapters_3jn[0u64].number == 1u64
+        assert chapters_3jn[0u64].number is .Some(1u64)
         assert chapters_3jn[0u64].passage_id == "3JN.1"
         let chapters_psa: Vec<BibleChapter> = list_chapters("PSA")?
         assert chapters_psa.len() == 1u64
@@ -765,7 +793,7 @@ test "fetch.bible caches requests until clear_cache is called" {
         let second: ScripturePassage = get_passage("3JN.1.4")?
         assert second.text == "After."
         assert http.ClientStubCtrl.request_count() == 3u64
-        clear_cache()
+        BibleSource.clear_cache()
         let third: ScripturePassage = get_passage("3JN.1.2")?
         assert third.text == "Selected words."
         assert http.ClientStubCtrl.request_count() == 6u64

@@ -680,7 +680,12 @@ priv fn apib_verse_marker(attrs: apib_attrs) -> Option<str> {
     }
 }
 
-priv fn apib_visit_node(node: apib_node, include_notes: bool, mut state: apib_text_state) {
+priv fn apib_visit_node(
+    node: apib_node,
+    include_notes: bool,
+    intro_passage_id: Option<str>,
+    mut state: apib_text_state,
+) {
     match node.kind {
         .Text { text } => {
             let verse: Option<str> = match node.attrs.verse_id {
@@ -700,30 +705,31 @@ priv fn apib_visit_node(node: apib_node, include_notes: bool, mut state: apib_te
             }
             if name == "note" {
                 let active: bool = include_notes && style == "f"
+                let note_passage: Option<str> = match state.verse {
+                    .Some(current) => .Some(compact_id(current)),
+                    .None => intro_passage_id.clone(),
+                }
                 let matches_verse: bool = match state.verse {
                     .Some(current) => match node.attrs.verse_id {
                         .Some(attr) => current == attr,
                         .None => false,
                     },
-                    .None => false,
+                    .None => true,
                 }
                 if active && matches_verse {
-                    let body: str = ""
-                    for child in items {
-                        body.push(apib_note_text(child))
-                    }
-                    let trimmed: str = body.trim()
-                    if trimmed.len() > 0u64 {
-                        let note_verse: str = match state.verse {
-                            .Some(current) => current.clone(),
-                            .None => "",
+                    if note_passage is .Some(passage_id) {
+                        let body: str = ""
+                        for child in items {
+                            body.push(apib_note_text(child))
                         }
-                        let passage_id: str = compact_id(note_verse)
-                        state.notes.push(Note {
-                            passage_id,
-                            offset: state.raw.len(),
-                            text: trimmed,
-                        })
+                        let trimmed: str = body.trim()
+                        if trimmed.len() > 0u64 {
+                            state.notes.push(Note {
+                                passage_id,
+                                offset: state.raw.len(),
+                                text: trimmed,
+                            })
+                        }
                     }
                 }
             } else if name == "verse" {
@@ -736,7 +742,7 @@ priv fn apib_visit_node(node: apib_node, include_notes: bool, mut state: apib_te
                 ()
             } else {
                 for child in items {
-                    apib_visit_node(child, include_notes, mut state)
+                    apib_visit_node(child, include_notes, intro_passage_id, mut state)
                 }
                 if name == "para" {
                     if apib_poetry_style(style) {
@@ -851,6 +857,7 @@ priv fn apib_normalize(value: str) -> str {
 priv fn apib_scripture_text_run(
     nodes: Vec<apib_node>,
     include_notes: bool,
+    intro_passage_id: Option<str>,
 ) -> apib_scripture_text {
     let state: apib_text_state = apib_text_state {
         verse_ids: Vec.new<str>(),
@@ -859,7 +866,7 @@ priv fn apib_scripture_text_run(
         raw: "",
     }
     for i in 0..nodes.len() {
-        apib_visit_node(nodes[i], include_notes, mut state)
+        apib_visit_node(nodes[i], include_notes, intro_passage_id, mut state)
     }
     let normalized: str = apib_normalize(state.raw)
     let text: str = apib_trim_end(normalized)
@@ -889,6 +896,47 @@ priv fn apib_parse_invalid(id: str, cross_chapter: bool) -> PassageRange fails {
         parse_passage_id(id, cross_chapter)?
     } catch {
         Error { .. } => fail apib_invalid(),
+    }
+}
+
+priv struct apib_native_passage {
+    intro_book: Option<str>,
+    native_id: str,
+    chapter_endpoint: bool,
+}
+
+priv fn apib_native_target(passage_id: str) -> apib_native_passage fails { Error } {
+    match intro_book(passage_id) {
+        .Some(book) => apib_native_passage {
+            intro_book: .Some(book.clone()),
+            native_id: "${book}.intro",
+            chapter_endpoint: true,
+        },
+        .None => {
+            let range: PassageRange = parse_passage_id(passage_id, true)?
+            let start: str = "${range.book}.${range.chapter}"
+            if range.first is .Some(first) {
+                start.push(".${first}")
+            }
+            let is_range: bool = match range.end_chapter {
+                .Some(_) => true,
+                .None => match (range.first, range.last) {
+                    (.Some(a), .Some(b)) => a != b,
+                    _ => false,
+                },
+            }
+            let native_id: str = start.clone()
+            if is_range {
+                let last_num: u64 = range.last ?? 0u64
+                let end_chapter: u64 = range.end_chapter ?? range.chapter
+                native_id.push("-${range.book}.${end_chapter}.${last_num}")
+            }
+            apib_native_passage {
+                intro_book: .None,
+                native_id,
+                chapter_endpoint: range.first is .None,
+            }
+        }
     }
 }
 
@@ -1252,12 +1300,21 @@ priv fn apib_list_chapters(
         apib_require_object(data[i])?
         let chapter_id: str = apib_string_field(data[i], "id")?
         let number: str = apib_string_field(data[i], "number")?
-        if number == "intro" { continue }
+        if std.text.eq_ignore_ascii_case(number, "intro") {
+            if !std.text.eq_ignore_ascii_case(chapter_id, "${book_id}.intro") {
+                fail apib_invalid()
+            }
+            chapters.push(BibleChapter {
+                passage_id: "${book_id}.INTRO",
+                kind: .Some(.Intro),
+            })
+            continue
+        }
         let range: PassageRange = apib_parse_invalid(chapter_id, false)?
         if range.book != book_id || range.first is .Some(_) || "${range.chapter}" != number {
             fail apib_invalid()
         }
-        chapters.push(BibleChapter { passage_id: chapter_id, number: range.chapter })
+        chapters.push(BibleChapter { passage_id: chapter_id, number: .Some(range.chapter) })
     }
     let expires_at: u64 = now + apib_metadata_ttl_ms
     let _ = std.sync.Shared.with_mutex<apib_cache_state, ()>(cache, |mut state: apib_cache_state| {
@@ -1333,31 +1390,16 @@ priv fn apib_get_passage(
 ) -> ScripturePassage needs { http.Client, std.sys.Clock } fails { Error } {
     apib_require_key(api_key)?
     apib_require_version(version_id)?
-    let range: PassageRange = parse_passage_id(passage_id, true)?
-    let start: str = "${range.book}.${range.chapter}"
-    if range.first is .Some(first) {
-        start.push(".${first}")
-    }
-    let is_range: bool = match range.end_chapter {
-        .Some(_) => true,
-        .None => match (range.first, range.last) {
-            (.Some(a), .Some(b)) => a != b,
-            _ => false,
-        },
-    }
-    let native_id: str = start.clone()
-    if is_range {
-        let last_num: u64 = range.last ?? 0u64
-        let end_chapter: u64 = range.end_chapter ?? range.chapter
-        native_id.push("-${range.book}.${end_chapter}.${last_num}")
-    }
+    let target: apib_native_passage = apib_native_target(passage_id)?
+    let native_id: str = target.native_id.clone()
+    let intro: Option<str> = target.intro_book.clone()
     let details: apib_bible_details = apib_details(api_key, version_id, cache)?
     let include_notes: bool = options.include_notes
     let notes_param: str = if include_notes { "true" } else { "false" }
     let query: str = "?content-type=json&include-notes=${notes_param}&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true"
     let encoded_id: str = url_encode(version_id)
     let encoded_native: str = url_encode(native_id)
-    let path: str = if range.first is .None {
+    let path: str = if target.chapter_endpoint {
         "/bibles/${encoded_id}/chapters/${encoded_native}${query}"
     } else {
         "/bibles/${encoded_id}/passages/${encoded_native}${query}"
@@ -1380,8 +1422,23 @@ priv fn apib_get_passage(
     let verse_count: Option<i64> = apib_optional_i64_field(data, "verseCount")?
     let fums_token: str = apib_nonempty_string_field(meta, "fumsToken")?
     if bible_id != version_id { fail apib_invalid() }
-    let parsed: apib_scripture_text = apib_scripture_text_run(nodes, include_notes)
-    apib_validate_coverage(parsed.verse_ids, native_id, data_id, verse_count)?
+    let intro_passage_id: Option<str> = match intro.clone() {
+        .Some(book) => {
+            if !std.text.eq_ignore_ascii_case(data_id, native_id) {
+                fail apib_invalid()
+            }
+            .Some("${book}.INTRO")
+        }
+        .None => .None,
+    }
+    let parsed: apib_scripture_text = apib_scripture_text_run(
+        nodes,
+        include_notes,
+        intro_passage_id,
+    )
+    if intro_passage_id is .None {
+        apib_validate_coverage(parsed.verse_ids, native_id, data_id, verse_count)?
+    }
     let bible: apib_bible = details.bible
     let edition: BibleVersion = apib_version_of(bible)
     let language: Option<str> = edition.language.clone()
@@ -1410,6 +1467,10 @@ priv fn apib_get_passage(
     let licenses: Vec<License> = [License { url: apib_terms_url.clone() }]
     let instructions: Vec<DisplayInstruction> = apib_instructions()
     let direction: Option<Direction> = apib_direction(bible)
+    let result_passage_id: str = match intro.clone() {
+        .Some(book) => "${book}.INTRO",
+        .None => compact_id(data_id),
+    }
     ScripturePassage {
         provider: apib_provider.clone(),
         source: PassageSource {
@@ -1418,7 +1479,7 @@ priv fn apib_get_passage(
             urls: .None,
         },
         requested_passage_id: passage_id.clone(),
-        passage_id: compact_id(data_id),
+        passage_id: result_passage_id,
         reference,
         text: passage_text,
         notes,
@@ -1520,6 +1581,7 @@ pub layer BibleSource.APIBible(api_key: str, default_version_id: str): BibleSour
     fn default_version_id() -> str { default_version_id.clone() }
     fn cross_chapter() -> bool { true }
     fn notes() -> bool { true }
+    fn introductions() -> bool { true }
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
         apib_list_versions(api_key, cache)?
     }

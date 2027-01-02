@@ -3232,6 +3232,8 @@ pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleS
 
     fn notes() -> bool { true }
 
+    fn introductions() -> bool { false }
+
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
         let endpoint: str = ao_endpoint(base_url.clone())?
         let entries: Vec<AoCatalogEntry> = ao_catalog_entries(cache, endpoint, verify_passage)?
@@ -3272,13 +3274,16 @@ pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleS
             let number: u64 = book.first_chapter + i
             chapters.push(BibleChapter {
                 passage_id: "${book_id}.${number}",
-                number,
+                number: .Some(number),
             })
         }
         chapters
     }
 
     fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        if intro_book(passage_id) is .Some(_) {
+            fail unsupported_introduction()
+        }
         let endpoint: str = ao_endpoint(base_url.clone())?
         let selection: AoSelectionResult = ao_select(
             cache,

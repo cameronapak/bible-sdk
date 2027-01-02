@@ -387,7 +387,7 @@ priv fn ba_parse_chapters(
             fail ba_inconsistent()
         }
         previous = number
-        out.push(BibleChapter { passage_id: "${expected_book}.${number}", number })
+        out.push(BibleChapter { passage_id: "${expected_book}.${number}", number: .Some(number) })
     }
     out
 }
@@ -914,6 +914,8 @@ pub layer BibleSource.BibleApi(base_url: Option<str>): BibleSource needs { http.
     fn cross_chapter() -> bool { true }
     fn notes() -> bool { false }
 
+    fn introductions() -> bool { false }
+
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
         let endpoint: str = ba_endpoint(base_url)?
         let hosted: bool = ba_is_hosted(endpoint)
@@ -946,6 +948,9 @@ pub layer BibleSource.BibleApi(base_url: Option<str>): BibleSource needs { http.
         options: GetPassageOptions,
     ) -> ScripturePassage fails { Error } {
         let _ = options
+        if intro_book(passage_id) is .Some(_) {
+            fail unsupported_introduction()
+        }
         let endpoint: str = ba_endpoint(base_url)?
         let hosted: bool = ba_is_hosted(endpoint)
         let range: PassageRange = parse_passage_id(passage_id, true)?

@@ -44,11 +44,20 @@ pub struct BibleBook {
     pub title: str,
 }
 
+@derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
+pub enum ChapterKind {
+    Intro,
+}
+
 @derive(std.Json, std.Eq, std.Show)
 @std.Json(rename_all: "camelCase")
 pub struct BibleChapter {
     pub passage_id: str,
-    pub number: u64,
+    @std.Json(omit_empty)
+    pub number: Option<u64> = .None,
+    @std.Json(omit_empty)
+    pub kind: Option<ChapterKind> = .None,
 }
 
 @derive(std.Json, std.Eq, std.Show, Copy)
