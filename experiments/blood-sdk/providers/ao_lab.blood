@@ -1,0 +1,3291 @@
+namespace bible_sdk
+
+// Experimental AO Lab (Free Use Bible API) provider for Blood 0.0.30.
+// Mirrors src/providers.ts (aoLab/createAOLabProvider), src/usage.ts (aoTerms), and
+// src/providers/ao-lab-verse-of-the-day.ts using synthetic fixtures only in tests.
+
+priv const AO_BASE_URL: str = "https://bible.helloao.org/api"
+priv const AO_DOCS_URL: str = "https://bible.helloao.org/docs/"
+priv const AO_TERMS_URL: str = "https://bible.helloao.org/docs/terms.html"
+priv const AO_PRIVACY_URL: str = "https://bible.helloao.org/docs/privacy.html"
+priv const AO_REVIEWED_AT: str = "2026-12-28"
+priv const AO_CAMBRIDGE_PERMISSIONS: str = "https://www.cambridge.org/gb/universitypress/bibles/about/rights-and-permissions"
+priv const AO_WORDPROJECT_GUIDANCE: str = "https://github.com/HelloAOLab/bible-api/blob/be9350aa1dbc6d8295dcf89a3d610e57d15f1177/packages/helloao-cli/wordproject-licenses.md#L35-L40"
+priv const AO_LEXHAM_LICENSE: str = "https://biblia.com/books/leb/article/TITLE"
+priv const AO_CACHE_CAPACITY: u64 = 256u64
+
+@derive(std.Eq, std.Show)
+priv struct AoCatalogEntry {
+    priv id: str,
+    priv name: str,
+    priv short_name: Option<str>,
+    priv language: str,
+    priv language_name: Option<str>,
+    priv language_english_name: Option<str>,
+    priv raw: std.json.Value,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoRights {
+    priv license_url: Option<str>,
+    priv license_notice: Option<str>,
+    priv license_notes: Option<str>,
+    priv license: Option<std.json.Value>,
+    priv website: Option<str>,
+    priv short_name: Option<str>,
+    priv english_name: Option<str>,
+    priv language_name: Option<str>,
+    priv language_english_name: Option<str>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoEdition {
+    priv version: BibleVersion,
+    priv rights: AoRights,
+    priv source_language: str,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoBookEntry {
+    priv id: str,
+    priv name: str,
+    priv first_chapter: u64,
+    priv last_chapter: u64,
+}
+
+@derive(std.Eq, std.Show)
+priv enum AoPart {
+    Text { text: str, poem: Option<f64>, descriptive: bool },
+    Note { note_id: u64 },
+    Heading { text: str },
+    LineBreak,
+}
+
+@derive(std.Eq, std.Show)
+priv enum AoChapterItem {
+    Verse { number: u64, content: Vec<AoPart> },
+    Heading { content: Vec<AoPart> },
+    HebrewSubtitle { content: Vec<AoPart> },
+    LineBreak,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoFootnote {
+    priv note_id: u64,
+    priv text: str,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoChapterTranslation {
+    priv id: str,
+    priv name: str,
+    priv license_url: str,
+    priv website: Option<str>,
+    priv language: str,
+    priv short_name: Option<str>,
+    priv text_direction: Option<Direction>,
+    priv license_notice: Option<str>,
+    priv license_notes: Option<str>,
+    priv license: Option<std.json.Value>,
+    priv catalog_links: Option<Vec<str>>,
+    priv license_label: Option<str>,
+    priv reading_conditions: Option<str>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoChapterPayload {
+    priv translation: AoChapterTranslation,
+    priv book_id: Option<str>,
+    priv book_name: str,
+    priv chapter_number: Option<i64>,
+    priv number_of_verses: Option<i64>,
+    priv content: Vec<AoChapterItem>,
+    priv footnotes: Vec<AoFootnote>,
+    priv name: str,
+    priv numbers: Vec<u64>,
+    priv bridges: Vec<VerseBridge>,
+    priv url: str,
+}
+
+@derive(std.Eq, std.Show)
+priv enum AoCacheKind {
+    Catalog { translations: Vec<AoCatalogEntry> },
+    Books { version_id: str, books: Vec<AoBookEntry> },
+    Chapter { version_id: str, book: str, number: u64, payload: AoChapterPayload },
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoCacheEntry {
+    priv last_used: u64,
+    priv kind: AoCacheKind,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoCache {
+    priv entries: Vec<AoCacheEntry>,
+    priv clock: u64,
+    priv generation: u64,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoSelectedPart {
+    priv payload: AoChapterPayload,
+    priv chapter: u64,
+    priv first: Option<u64>,
+    priv last: Option<u64>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoSelectionResult {
+    priv book: str,
+    priv parts: Vec<AoSelectedPart>,
+    priv source: PassageSource,
+    priv reference: str,
+    priv resolved_id: str,
+}
+
+@derive(std.Eq, std.Show, Copy)
+priv struct AoDecodedLicense {
+    priv valid: bool,
+    priv attribution_required: bool,
+    priv commercial_allowed: bool,
+    priv derivatives_allowed: bool,
+    priv copyleft: bool,
+    priv public_domain: bool,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoTermsResult {
+    priv usage: VersionUsage,
+    priv license_label: Option<str>,
+    priv reading_conditions: Option<str>,
+    priv passage_issue: Option<str>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoQualification {
+    priv reason: str,
+    priv link: UsageSource,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoCCInfo {
+    priv cc: Option<str>,
+    priv label: Option<str>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoCCDetails {
+    priv version: str,
+    priv jurisdiction: Option<str>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoMark {
+    priv start: u64,
+    priv end: u64,
+    priv id: str,
+    priv verse: Option<str>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoRenderedLine {
+    priv descriptive: bool,
+    priv poem: Option<f64>,
+    priv parts: Vec<AoPart>,
+}
+
+@derive(std.Eq, std.Show, Copy)
+priv struct AoLineMeta {
+    priv descriptive: bool,
+    priv poem: Option<f64>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoCalendarVerse {
+    priv book: str,
+    priv chapter: f64,
+    priv verse: f64,
+    priv end_verse: Option<f64>,
+    priv categories: Option<Vec<str>>,
+    priv added_in: Option<f64>,
+    priv removed_in: Option<f64>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoCalendarHoliday {
+    priv id: str,
+    priv month: Option<f64>,
+    priv day: Option<f64>,
+    priv dates: Option<Vec<str>>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoCalendar {
+    priv verses: Vec<AoCalendarVerse>,
+    priv holidays: Vec<AoCalendarHoliday>,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoSortItem {
+    priv index: u64,
+    priv key: str,
+    priv hash: u64,
+}
+
+@derive(std.Eq, std.Show)
+priv struct AoAttributionText {
+    priv text: str,
+    priv urls: Vec<str>,
+}
+
+// ---------- JSON and option helpers ----------
+
+priv fn ao_opt_str_equal(a: Option<str>, b: Option<str>) -> bool {
+    match (a, b) {
+        (.None, .None) => true,
+        (.Some(x), .Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+priv fn ao_opt_str_or_empty(value: Option<str>) -> str {
+    match value {
+        .Some(v) => v.clone(),
+        .None => "",
+    }
+}
+
+priv fn ao_opt_nonempty(value: Option<str>) -> Option<str> {
+    match value {
+        .Some(v) => if v.len() > 0u64 { .Some(v.clone()) } else { .None },
+        .None => .None,
+    }
+}
+
+priv fn ao_opt_str_equals(value: Option<str>, want: str) -> bool {
+    match value {
+        .Some(v) => v == want,
+        .None => false,
+    }
+}
+
+priv fn ao_opt_bool_true(value: Option<bool>) -> bool {
+    match value {
+        .Some(v) => v,
+        .None => false,
+    }
+}
+
+priv fn ao_json_lookup(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    if value is .Object { keys, values } {
+        let ks: [str] = std.buf.view_of(keys)
+        let vs: [std.json.Value] = std.buf.view_of(values)
+        let found: Option<std.json.Value> = .None
+        for i in 0..ks.len() {
+            if ks[i] == key {
+                found = .Some(vs[i].clone())
+            }
+        }
+        return found
+    }
+    .None
+}
+
+priv fn ao_required(value: std.json.Value, key: str) -> std.json.Value fails { Error } {
+    match ao_json_lookup(value, key) {
+        .Some(found) => found,
+        .None => fail invalid_data(),
+    }
+}
+
+priv fn ao_required_str(value: std.json.Value, key: str) -> str fails { Error } {
+    string_value(ao_required(value, key)?)?
+}
+
+priv fn ao_required_nonempty_str(value: std.json.Value, key: str) -> str fails { Error } {
+    let text: str = ao_required_str(value, key)?
+    if text.len() == 0u64 {
+        fail invalid_data()
+    }
+    text
+}
+
+priv fn ao_optional_str(value: std.json.Value, key: str) -> Option<str> fails { Error } {
+    match ao_json_lookup(value, key) {
+        .None => .None,
+        .Some(found) => .Some(string_value(found)?),
+    }
+}
+
+priv fn ao_optional_nullable_str(value: std.json.Value, key: str) -> Option<str> fails { Error } {
+    match ao_json_lookup(value, key) {
+        .None => .None,
+        .Some(found) => if found.is_null() { .None } else { .Some(string_value(found)?) },
+    }
+}
+
+priv fn ao_f64_value(value: std.json.Value) -> f64 fails { Error } {
+    if !value.is_number() {
+        fail invalid_data()
+    }
+    match value.as_f64() {
+        .Some(number) => number,
+        .None => fail invalid_data(),
+    }
+}
+
+priv fn ao_integer_i64_value(value: std.json.Value) -> i64 fails { Error } {
+    let number: f64 = ao_f64_value(value)?
+    let integer: i64 = number.to_i64()
+    if integer.to_f64() != number {
+        fail invalid_data()
+    }
+    integer
+}
+
+priv fn ao_integer_u64_value(value: std.json.Value) -> u64 fails { Error } {
+    let integer: i64 = ao_integer_i64_value(value)?
+    if integer < 0i64 {
+        fail invalid_data()
+    }
+    integer.to_u64()
+}
+
+priv fn ao_required_f64(value: std.json.Value, key: str) -> f64 fails { Error } {
+    ao_f64_value(ao_required(value, key)?)?
+}
+
+priv fn ao_integer_i64_field(value: std.json.Value, key: str) -> i64 fails { Error } {
+    ao_integer_i64_value(ao_required(value, key)?)?
+}
+
+priv fn ao_integer_u64_field(value: std.json.Value, key: str) -> u64 fails { Error } {
+    ao_integer_u64_value(ao_required(value, key)?)?
+}
+
+priv fn ao_optional_f64(value: std.json.Value, key: str) -> Option<f64> fails { Error } {
+    match ao_json_lookup(value, key) {
+        .None => .None,
+        .Some(found) => .Some(ao_f64_value(found)?),
+    }
+}
+
+priv fn ao_optional_nullable_f64(value: std.json.Value, key: str) -> Option<f64> fails { Error } {
+    match ao_json_lookup(value, key) {
+        .None => .None,
+        .Some(found) => if found.is_null() { .None } else { .Some(ao_f64_value(found)?) },
+    }
+}
+
+priv fn ao_optional_nullable_string_array(value: std.json.Value, key: str) -> Option<Vec<str>> fails { Error } {
+    match ao_json_lookup(value, key) {
+        .None => .None,
+        .Some(found) => {
+            if found.is_null() {
+                return .None
+            }
+            let items: Vec<std.json.Value> = array_values(found)?
+            let out: Vec<str> = Vec.with_capacity<str>(items.len())
+            for i in 0..items.len() {
+                out.push(string_value(items[i])?)
+            }
+            .Some(out)
+        },
+    }
+}
+
+priv fn ao_read_license_field(value: std.json.Value, key: str) -> Option<std.json.Value> fails { Error } {
+    match ao_json_lookup(value, key) {
+        .None => .None,
+        .Some(found) => {
+            if found.is_null() {
+                return .Some(std.json.Value.Null)
+            }
+            if found is .Object { keys, values } {
+                let vs: [std.json.Value] = std.buf.view_of(values)
+                for i in 0..vs.len() {
+                    if !(vs[i].is_bool() || vs[i].is_str()) {
+                        fail invalid_data()
+                    }
+                }
+                return .Some(found)
+            }
+            fail invalid_data()
+        },
+    }
+}
+
+priv fn ao_json_equal(a: std.json.Value, b: std.json.Value) -> bool {
+    match (a, b) {
+        (.Null, .Null) => true,
+        (.Bool { value: x }, .Bool { value: y }) => x == y,
+        (.Str { value: x }, .Str { value: y }) => x == y,
+        (.Number { .. }, .Number { .. }) => match (a.as_f64(), b.as_f64()) {
+            (.Some(x), .Some(y)) => x == y,
+            _ => false,
+        },
+        (.List { items: xs }, .List { items: ys }) => {
+            let a_items: [std.json.Value] = std.buf.view_of(xs)
+            let b_items: [std.json.Value] = std.buf.view_of(ys)
+            if a_items.len() != b_items.len() {
+                return false
+            }
+            for i in 0..a_items.len() {
+                if !ao_json_equal(a_items[i], b_items[i]) {
+                    return false
+                }
+            }
+            true
+        },
+        (.Object { keys: aks, values: avs }, .Object { keys: bks, values: bvs }) => {
+            let a_keys: [str] = std.buf.view_of(aks)
+            let a_vals: [std.json.Value] = std.buf.view_of(avs)
+            let b_keys: [str] = std.buf.view_of(bks)
+            let b_vals: [std.json.Value] = std.buf.view_of(bvs)
+            if a_keys.len() != b_keys.len() {
+                return false
+            }
+            for i in 0..a_keys.len() {
+                let matched = for j in 0..b_keys.len() {
+                    if b_keys[j] == a_keys[i] && ao_json_equal(a_vals[i], b_vals[j]) {
+                        break true
+                    }
+                } else { false }
+                if !matched {
+                    return false
+                }
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+priv fn ao_json_option_equal(a: Option<std.json.Value>, b: Option<std.json.Value>) -> bool {
+    match (a, b) {
+        (.None, .None) => true,
+        (.Some(x), .Some(y)) => ao_json_equal(x, y),
+        _ => false,
+    }
+}
+
+priv fn ao_license_field_str(license: Option<std.json.Value>, key: str) -> Option<str> {
+    match license {
+        .None => .None,
+        .Some(value) => match ao_json_lookup(value, key) {
+            .Some(field) => if field.is_str() { field.as_str() } else { .None },
+            .None => .None,
+        },
+    }
+}
+
+priv fn ao_license_field_bool(license: Option<std.json.Value>, key: str) -> Option<bool> {
+    match license {
+        .None => .None,
+        .Some(value) => match ao_json_lookup(value, key) {
+            .Some(field) => if field.is_bool() { field.as_bool() } else { .None },
+            .None => .None,
+        },
+    }
+}
+
+priv fn ao_license_present(license: Option<std.json.Value>) -> bool {
+    match license {
+        .Some(value) => value.is_object(),
+        .None => false,
+    }
+}
+
+// ---------- Languages ----------
+
+priv fn ao_ascii_alpha(byte: u8) -> bool {
+    (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')
+}
+
+priv fn ao_ascii_digit(byte: u8) -> bool {
+    byte >= '0' && byte <= '9'
+}
+
+priv fn ao_valid_language_tag(tag: str) -> bool {
+    if tag.len() == 0u64 {
+        return false
+    }
+    let parts: Vec<str> = tag.split("-")
+    if parts.len() == 0u64 {
+        return false
+    }
+    let first: str = parts[0]
+    if !(first.len() == 2u64 || first.len() == 3u64 || (first.len() >= 5u64 && first.len() <= 8u64)) {
+        return false
+    }
+    for i in 0..first.len() {
+        if !ao_ascii_alpha(first.byte(i)) {
+            return false
+        }
+    }
+    for pi in 1..parts.len() {
+        let part: str = parts[pi]
+        if part.len() == 0u64 || part.len() > 8u64 {
+            return false
+        }
+        for i in 0..part.len() {
+            let byte: u8 = part.byte(i)
+            if !(ao_ascii_alpha(byte) || ao_ascii_digit(byte)) {
+                return false
+            }
+        }
+    }
+    true
+}
+
+priv fn ao_language_primary(tag: str) -> str {
+    let dash: Option<u64> = ao_find_byte_opt(tag, '-')
+    let primary: str = match dash {
+        .Some(at) => tag[0..at].clone(),
+        .None => tag.clone(),
+    }
+    let lower: str = std.text.ascii_lower_str(primary)
+    canonical_language(lower).0
+}
+
+priv fn ao_all_alpha(value: str) -> bool {
+    if value.len() == 0u64 { return false }
+    for i in 0..value.len() {
+        if !ao_ascii_alpha(value.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn ao_canonical_language(tag: str) -> str {
+    let parts: Vec<str> = tag.split("-")
+    if parts.len() == 0u64 {
+        return ""
+    }
+    let out: str = ""
+    out.push(ao_language_primary(parts[0].clone()))
+    for i in 1..parts.len() {
+        let part: str = parts[i].clone()
+        out.push("-")
+        if part.len() == 4u64 && ao_all_alpha(part) {
+            let lower: str = std.text.ascii_lower_str(part)
+            out.push(std.text.ascii_upper_str(lower[0..1].clone()))
+            out.push(lower[1..lower.len()].clone())
+        } else if part.len() == 2u64 && ao_all_alpha(part) {
+            out.push(std.text.ascii_upper_str(part))
+        } else {
+            out.push(std.text.ascii_lower_str(part))
+        }
+    }
+    out
+}
+
+// ---------- Text and Unicode helpers ----------
+
+priv fn ao_find_byte_opt(value: str, needle: u8) -> Option<u64> {
+    for i in 0..value.len() {
+        if value.byte(i) == needle {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn ao_find_from_opt(value: str, needle: str, from: u64) -> Option<u64> {
+    if from >= value.len() {
+        return .None
+    }
+    let found: Option<u64> = try {
+        .Some(value.find_from(needle, from)?)
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+    found
+}
+
+priv fn ao_last_char(value: str) -> u32 {
+    let last: u32 = 0u32
+    for c: u32 in value.chars() {
+        last = c
+    }
+    last
+}
+
+priv fn ao_first_char(value: str) -> u32 {
+    let first: u32 = 0u32
+    for c: u32 in value.chars() {
+        first = c
+        break
+    }
+    first
+}
+
+priv fn ao_is_js_space(c: u32) -> bool {
+    c == 0x20u32 || (c >= 0x09u32 && c <= 0x0du32) || c == 0xa0u32 || c == 0x1680u32
+        || (c >= 0x2000u32 && c <= 0x200au32) || c == 0x2028u32 || c == 0x2029u32
+        || c == 0x202fu32 || c == 0x205fu32 || c == 0x3000u32 || c == 0xfeffu32
+}
+
+priv fn ao_is_open_punct(c: u32) -> bool {
+    c == '(' || c == '[' || c == '{' || c == 0x201cu32 || c == 0x2018u32 || c == 0x2014u32
+}
+
+priv fn ao_is_close_punct(c: u32) -> bool {
+    c == ',' || c == '.' || c == ';' || c == ':' || c == '!' || c == '?' || c == 0x2026u32
+        || c == ')' || c == ']' || c == '}' || c == 0x201du32 || c == 0x2019u32 || c == 0x2014u32
+}
+
+priv fn ao_unspaced_script(c: u32) -> bool {
+    (c >= 0x0e00u32 && c <= 0x0e7fu32)
+        || (c >= 0x0e80u32 && c <= 0x0effu32)
+        || (c >= 0x1000u32 && c <= 0x109fu32)
+        || (c >= 0x1780u32 && c <= 0x17ffu32)
+        || (c >= 0x3000u32 && c <= 0x303fu32)
+        || (c >= 0x3040u32 && c <= 0x309fu32)
+        || (c >= 0x30a0u32 && c <= 0x30ffu32)
+        || (c >= 0x31f0u32 && c <= 0x31ffu32)
+        || (c >= 0x3400u32 && c <= 0x4dbfu32)
+        || (c >= 0x4e00u32 && c <= 0x9fffu32)
+        || (c >= 0xf900u32 && c <= 0xfaffu32)
+        || (c >= 0xff00u32 && c <= 0xffefu32)
+        || (c >= 0x20000u32 && c <= 0x2a6dfu32)
+        || (c >= 0x2a700u32 && c <= 0x2ebefu32)
+        || (c >= 0x2f800u32 && c <= 0x2fa1fu32)
+        || (c >= 0x30000u32 && c <= 0x3134fu32)
+}
+
+priv fn ao_separator(before: str, after: str) -> str {
+    if before.len() == 0u64 || after.len() == 0u64 {
+        return ""
+    }
+    let last: u32 = ao_last_char(before)
+    let first: u32 = ao_first_char(after)
+    if ao_is_js_space(last) || ao_is_open_punct(last) || ao_is_js_space(first) || ao_is_close_punct(first) {
+        return ""
+    }
+    if ao_unspaced_script(last) || ao_unspaced_script(first) {
+        return ""
+    }
+    " "
+}
+
+priv fn ao_str_less(a: str, b: str) -> bool {
+    let n: u64 = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n {
+        let x: u8 = a.byte(i)
+        let y: u8 = b.byte(i)
+        if x != y {
+            return x < y
+        }
+    }
+    a.len() < b.len()
+}
+
+priv fn ao_number_text(value: f64) -> str {
+    let integer: i64 = value.to_i64()
+    if integer.to_f64() == value && value >= -9_007_199_254_740_991.0 && value <= 9_007_199_254_740_991.0 {
+        let out: str = ""
+        std.text.push_i64(mut out, integer)
+        return out
+    }
+    let out: str = ""
+    std.text.push_f64_shortest(mut out, value)
+    out
+}
+
+priv fn ao_parse_u64_digits(text: str) -> Option<u64> {
+    if text.len() == 0u64 {
+        return .None
+    }
+    let value: u64 = 0u64
+    for i in 0..text.len() {
+        let byte: u8 = text.byte(i)
+        if !ao_ascii_digit(byte) {
+            return .None
+        }
+        let digit: u64 = (byte - '0').to_u64()
+        if value > (std.u64.MAX - digit) / 10u64 {
+            return .None
+        }
+        value = value * 10u64 + digit
+    }
+    .Some(value)
+}
+
+priv fn ao_append_space(mut out: str, part: str) {
+    if part.len() == 0u64 {
+        return
+    }
+    if out.len() > 0u64 {
+        out.push(" ")
+    }
+    out.push(part)
+}
+
+// ---------- Attribution, licenses and instructions ----------
+
+priv fn ao_passage_attribution(translation: AoChapterTranslation) -> AoAttributionText {
+    let license_url: str = translation.license_url.clone()
+    let license_notice: Option<str> = translation.license_notice.clone()
+    let license_label: Option<str> = translation.license_label.clone()
+    let name: str = translation.name.clone()
+    let notice_trimmed: bool = match license_notice.clone() {
+        .Some(value) => value.trim().len() > 0u64,
+        .None => false,
+    }
+    let notice: Option<str> = if notice_trimmed {
+        let raw_notice: str = match license_notice.clone() {
+            .Some(value) => value.clone(),
+            .None => "",
+        }
+        let combined: str = raw_notice.clone()
+        match license_label.clone() {
+            .Some(label) => {
+                if label.len() > 0u64 {
+                    combined.push(" · ")
+                    combined.push(label)
+                }
+            },
+            .None => {},
+        }
+        .Some(combined)
+    } else {
+        match license_label.clone() {
+            .Some(label) => {
+                if label.len() > 0u64 {
+                    .Some("${name} · ${label}")
+                } else {
+                    .None
+                }
+            },
+            .None => .None,
+        }
+    }
+    let catalog_links: Option<Vec<str>> = translation.catalog_links.clone()
+    let has_catalog_links: bool = catalog_links.is_some()
+    let links: Vec<str> = []
+    match translation.website.clone() {
+        .Some(site) => {
+            if site.len() > 0u64 {
+                let drop_site: bool = has_catalog_links && site == license_url
+                if !drop_site {
+                    links.push(site)
+                }
+            }
+        },
+        .None => {},
+    }
+    match catalog_links {
+        .Some(list) => {
+            for i in 0..list.len() {
+                let url: str = list[i].clone()
+                if url.len() > 0u64 && url != license_url {
+                    links.push(url)
+                }
+            }
+        },
+        .None => {},
+    }
+    let reading_conditions: Option<str> = translation.reading_conditions.clone()
+    let condition: Option<str> = match reading_conditions {
+        .Some(value) => if value.len() > 0u64 { .Some(value.clone()) } else { .None },
+        .None => .None,
+    }
+    let urls: Vec<str> = []
+    if license_url.len() > 0u64 {
+        urls.push(license_url.clone())
+    }
+    for i in 0..links.len() {
+        urls.push(links[i].clone())
+    }
+    urls.push(AO_DOCS_URL.clone())
+    let text: str = ""
+    match notice.clone() {
+        .Some(value) => text.push(value),
+        .None => {
+            text.push("${name}. ${license_url}")
+        },
+    }
+    if links.len() > 0u64 {
+        text.push(" · Translation website")
+    }
+    text.push(" · Source: Free Use Bible API")
+    match condition {
+        .Some(value) => {
+            text.push(" · ")
+            text.push(value)
+        },
+        .None => {},
+    }
+    AoAttributionText { text, urls }
+}
+
+priv fn ao_abbreviation(short_name: Option<str>, id: str) -> str {
+    match short_name {
+        .Some(value) => if value.len() > 0u64 { value.clone() } else { id.clone() },
+        .None => id.clone(),
+    }
+}
+
+// ---------- HTTP boundary ----------
+
+priv fn ao_endpoint(base_url: Option<str>) -> str fails { Error } {
+    match base_url {
+        .None => AO_BASE_URL.clone(),
+        .Some(value) => normalize_base_url(value)?,
+    }
+}
+
+priv fn ao_status_error(status: u16) -> Error {
+    if status == 401u16 || status == 403u16 {
+        return authentication("Bible provider request failed (authentication).")
+    }
+    if status == 429u16 {
+        return rate_limit("Bible provider request failed (rate_limit).")
+    }
+    if status >= 400u16 && status < 500u16 {
+        return unavailable("Bible provider request failed (unavailable).")
+    }
+    network("Bible provider request failed (network).")
+}
+
+priv fn ao_client_error(err: http.ClientError) -> Error {
+    match err {
+        .Request { kind, .. } => match kind {
+            http.RequestError.Timeout { .. } => timeout("Bible provider request timed out."),
+            _ => network("Bible provider request failed (network)."),
+        },
+        .Response { status, .. } => ao_status_error(status),
+    }
+}
+
+priv fn ao_get_json(url: str) -> std.json.Value needs { http.Client } fails { Error } {
+    if url.contains("/./") || url.contains("/../") {
+        fail unavailable("Use a Free Use Bible API translation identifier.")
+    }
+    let response: http.ClientResponse = try {
+        http.Client.get(url)?
+    } catch {
+        err => fail ao_client_error(err),
+    }
+    if response.status < 200u16 || response.status >= 300u16 {
+        fail ao_status_error(response.status)
+    }
+    let body: str = try {
+        std.text.from_utf8_slice(response.body.view_of())?
+    } catch {
+        std.Malformed { .. } => fail invalid_data(),
+    }
+    parse_json(body)?
+}
+
+// ---------- Catalog, books and chapter decoding ----------
+
+priv fn ao_decode_catalog_entry(raw: std.json.Value) -> AoCatalogEntry fails { Error } {
+    let id: str = ao_required_nonempty_str(raw, "id")?
+    let name: str = ao_required_str(raw, "name")?
+    let language: str = ao_required_str(raw, "language")?
+    if !ao_valid_language_tag(language) {
+        fail invalid_data()
+    }
+    let short_name: Option<str> = ao_optional_str(raw, "shortName")?
+    let language_name: Option<str> = ao_optional_str(raw, "languageName")?
+    let language_english_name: Option<str> = ao_optional_str(raw, "languageEnglishName")?
+    AoCatalogEntry {
+        id,
+        name,
+        short_name,
+        language,
+        language_name,
+        language_english_name,
+        raw: raw.clone(),
+    }
+}
+
+priv fn ao_decode_catalog(raw: std.json.Value) -> Vec<AoCatalogEntry> fails { Error } {
+    let items: Vec<std.json.Value> = array_values(ao_required(raw, "translations")?)?
+    let entries: Vec<AoCatalogEntry> = Vec.with_capacity<AoCatalogEntry>(items.len())
+    for i in 0..items.len() {
+        entries.push(ao_decode_catalog_entry(items[i])?)
+    }
+    entries
+}
+
+priv fn ao_decode_rights(raw: std.json.Value) -> AoRights fails { Error } {
+    let license: Option<std.json.Value> = ao_read_license_field(raw, "license")?
+    let license_url: Option<str> = ao_optional_nullable_str(raw, "licenseUrl")?
+    let license_notice: Option<str> = ao_optional_nullable_str(raw, "licenseNotice")?
+    let license_notes: Option<str> = ao_optional_nullable_str(raw, "licenseNotes")?
+    let website: Option<str> = ao_optional_nullable_str(raw, "website")?
+    let short_name: Option<str> = ao_optional_str(raw, "shortName")?
+    let english_name: Option<str> = ao_optional_str(raw, "englishName")?
+    let language_name: Option<str> = ao_optional_str(raw, "languageName")?
+    let language_english_name: Option<str> = ao_optional_str(raw, "languageEnglishName")?
+    AoRights {
+        license_url,
+        license_notice,
+        license_notes,
+        license,
+        website,
+        short_name,
+        english_name,
+        language_name,
+        language_english_name,
+    }
+}
+
+priv fn ao_catalog_version(entry: AoCatalogEntry) -> BibleVersion {
+    let abbreviation: str = ao_abbreviation(entry.short_name, entry.id)
+    let language_name: Option<str> = match ao_opt_nonempty(entry.language_english_name) {
+        .Some(value) => .Some(value),
+        .None => match ao_opt_nonempty(entry.language_name) {
+            .Some(value) => .Some(value),
+            .None => .Some(entry.language.clone()),
+        },
+    }
+    BibleVersion {
+        id: entry.id.clone(),
+        abbreviation,
+        title: entry.name.clone(),
+        language: .Some(ao_language_primary(entry.language)),
+        language_name,
+    }
+}
+
+priv fn ao_verify_books_identity(raw: std.json.Value, version_id: str) -> () fails { Error } {
+    let translation = ao_required(raw, "translation")?
+    let translation_id: str = ao_required_nonempty_str(translation, "id")?
+    let items: Vec<std.json.Value> = array_values(ao_required(raw, "books")?)?
+    let mismatch: bool = translation_id != version_id
+    for i in 0..items.len() {
+        match ao_json_lookup(items[i], "translationId") {
+            .None => {},
+            .Some(value) => {
+                let tid: str = string_value(value)?
+                if tid.len() == 0u64 {
+                    fail invalid_data()
+                }
+                if tid != version_id {
+                    mismatch = true
+                }
+            },
+        }
+    }
+    if mismatch {
+        fail invalid_response("Book metadata belongs to a different edition.")
+    }
+}
+
+priv fn ao_decode_books(raw: std.json.Value) -> Vec<AoBookEntry> fails { Error } {
+    let items: Vec<std.json.Value> = array_values(ao_required(raw, "books")?)?
+    let books: Vec<AoBookEntry> = Vec.with_capacity<AoBookEntry>(items.len())
+    for i in 0..items.len() {
+        let item = items[i]
+        let id: str = ao_required_nonempty_str(item, "id")?
+        let name: str = ao_required_str(item, "name")?
+        let first_chapter: u64 = ao_integer_u64_field(item, "firstChapterNumber")?
+        let last_chapter: u64 = ao_integer_u64_field(item, "lastChapterNumber")?
+        if first_chapter == 0u64 || last_chapter == 0u64 {
+            fail invalid_data()
+        }
+        if last_chapter < first_chapter || last_chapter - first_chapter >= 1000u64 {
+            fail invalid_data()
+        }
+        books.push(AoBookEntry { id, name, first_chapter, last_chapter })
+    }
+    books
+}
+
+priv fn ao_try_formatted_part(value: std.json.Value) -> Option<AoPart> {
+    let text: str = match ao_json_lookup(value, "text") {
+        .Some(field) => if field.is_str() { match field.as_str() { .Some(v) => v, .None => return .None } } else { return .None },
+        .None => return .None,
+    }
+    let poem: Option<f64> = match ao_json_lookup(value, "poem") {
+        .None => .None,
+        .Some(field) => {
+            if !field.is_number() {
+                return .None
+            }
+            match field.as_f64() {
+                .Some(number) => .Some(number),
+                .None => return .None,
+            }
+        },
+    }
+    match ao_json_lookup(value, "wordsOfJesus") {
+        .None => {},
+        .Some(field) => if !field.is_bool() { return .None },
+    }
+    let descriptive: bool = match ao_json_lookup(value, "descriptive") {
+        .None => false,
+        .Some(field) => {
+            if !field.is_bool() {
+                return .None
+            }
+            field.as_bool() ?? false
+        },
+    }
+    .Some(AoPart.Text { text, poem, descriptive })
+}
+
+priv fn ao_try_note_part(value: std.json.Value) -> Option<AoPart> {
+    let field = match ao_json_lookup(value, "noteId") {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    if !field.is_number() {
+        return .None
+    }
+    let number: f64 = match field.as_f64() {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    if number < 0.0 {
+        return .None
+    }
+    let integer: i64 = number.to_i64()
+    if integer.to_f64() != number {
+        return .None
+    }
+    .Some(AoPart.Note { note_id: integer.to_u64() })
+}
+
+priv fn ao_try_heading_part(value: std.json.Value) -> Option<AoPart> {
+    let field = match ao_json_lookup(value, "heading") {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    if !field.is_str() {
+        return .None
+    }
+    match field.as_str() {
+        .Some(text) => .Some(AoPart.Heading { text }),
+        .None => .None,
+    }
+}
+
+priv fn ao_try_linebreak_part(value: std.json.Value) -> Option<AoPart> {
+    let field = match ao_json_lookup(value, "lineBreak") {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    if !field.is_bool() {
+        return .None
+    }
+    if field.as_bool() ?? false {
+        .Some(AoPart.LineBreak)
+    } else {
+        .None
+    }
+}
+
+priv fn ao_decode_verse_part(value: std.json.Value) -> AoPart fails { Error } {
+    if value.is_str() {
+        let text: str = match value.as_str() {
+            .Some(v) => v,
+            .None => fail invalid_data(),
+        }
+        return AoPart.Text { text, poem: .None, descriptive: false }
+    }
+    match ao_try_formatted_part(value) {
+        .Some(part) => return part,
+        .None => {},
+    }
+    match ao_try_note_part(value) {
+        .Some(part) => return part,
+        .None => {},
+    }
+    match ao_try_heading_part(value) {
+        .Some(part) => return part,
+        .None => {},
+    }
+    match ao_try_linebreak_part(value) {
+        .Some(part) => return part,
+        .None => {},
+    }
+    fail invalid_data()
+}
+
+priv fn ao_decode_title_part(value: std.json.Value) -> AoPart fails { Error } {
+    if value.is_str() {
+        let text: str = match value.as_str() {
+            .Some(v) => v,
+            .None => fail invalid_data(),
+        }
+        return AoPart.Text { text, poem: .None, descriptive: false }
+    }
+    match ao_json_lookup(value, "text") {
+        .Some(field) => {
+            if field.is_str() {
+                let text: str = match field.as_str() {
+                    .Some(v) => v,
+                    .None => fail invalid_data(),
+                }
+                return AoPart.Text { text, poem: .None, descriptive: false }
+            }
+        },
+        .None => {},
+    }
+    match ao_try_note_part(value) {
+        .Some(part) => return part,
+        .None => {},
+    }
+    fail invalid_data()
+}
+
+priv fn ao_decode_title_parts(items: Vec<std.json.Value>) -> Vec<AoPart> fails { Error } {
+    let parts: Vec<AoPart> = Vec.with_capacity<AoPart>(items.len())
+    for i in 0..items.len() {
+        parts.push(ao_decode_title_part(items[i])?)
+    }
+    parts
+}
+
+priv fn ao_decode_verse_parts(items: Vec<std.json.Value>) -> Vec<AoPart> fails { Error } {
+    let parts: Vec<AoPart> = Vec.with_capacity<AoPart>(items.len())
+    for i in 0..items.len() {
+        parts.push(ao_decode_verse_part(items[i])?)
+    }
+    parts
+}
+
+priv fn ao_decode_chapter_translation(raw: std.json.Value) -> AoChapterTranslation fails { Error } {
+    let id: str = ao_required_nonempty_str(raw, "id")?
+    let name: str = ao_required_str(raw, "name")?
+    let license_url: str = ao_required_str(raw, "licenseUrl")?
+    let website: Option<str> = ao_optional_str(raw, "website")?
+    let language: str = ao_required_str(raw, "language")?
+    if !ao_valid_language_tag(language) {
+        fail invalid_data()
+    }
+    let short_name: Option<str> = ao_optional_str(raw, "shortName")?
+    let text_direction: Option<Direction> = match ao_json_lookup(raw, "textDirection") {
+        .None => .None,
+        .Some(field) => {
+            let text: str = string_value(field)?
+            if text == "ltr" {
+                .Some(Direction.Ltr)
+            } else if text == "rtl" {
+                .Some(Direction.Rtl)
+            } else {
+                fail invalid_data()
+            }
+        },
+    }
+    let license_notice: Option<str> = ao_optional_nullable_str(raw, "licenseNotice")?
+    let license_notes: Option<str> = ao_optional_nullable_str(raw, "licenseNotes")?
+    let license: Option<std.json.Value> = ao_read_license_field(raw, "license")?
+    AoChapterTranslation {
+        id,
+        name,
+        license_url,
+        website,
+        language,
+        short_name,
+        text_direction,
+        license_notice,
+        license_notes,
+        license,
+        catalog_links: .None,
+        license_label: .None,
+        reading_conditions: .None,
+    }
+}
+
+priv fn ao_decode_footnotes(chapter: std.json.Value) -> Vec<AoFootnote> fails { Error } {
+    let out: Vec<AoFootnote> = []
+    match ao_json_lookup(chapter, "footnotes") {
+        .None => {},
+        .Some(field) => {
+            let items: Vec<std.json.Value> = array_values(field)?
+            for i in 0..items.len() {
+                let note_id: u64 = ao_integer_u64_field(items[i], "noteId")?
+                let text: str = ao_required_str(items[i], "text")?
+                out.push(AoFootnote { note_id, text })
+            }
+        },
+    }
+    out
+}
+
+priv fn ao_decode_chapter(raw: std.json.Value, fallback_book: str, url: str) -> AoChapterPayload fails { Error } {
+    let translation_raw: std.json.Value = ao_required(raw, "translation")?
+    let translation: AoChapterTranslation = ao_decode_chapter_translation(translation_raw)?
+    let book_raw: std.json.Value = ao_required(raw, "book")?
+    let book_id: Option<str> = ao_optional_str(book_raw, "id")?
+    let book_name: str = ao_required_str(book_raw, "name")?
+    let number_of_verses: Option<i64> = match ao_json_lookup(raw, "numberOfVerses") {
+        .None => .None,
+        .Some(field) => .Some(ao_integer_i64_value(field)?),
+    }
+    let chapter_raw: std.json.Value = ao_required(raw, "chapter")?
+    let chapter_number: Option<i64> = match ao_json_lookup(chapter_raw, "number") {
+        .None => .None,
+        .Some(field) => .Some(ao_integer_i64_value(field)?),
+    }
+    let content_raw: Vec<std.json.Value> = array_values(ao_required(chapter_raw, "content")?)?
+    let content: Vec<AoChapterItem> = Vec.with_capacity<AoChapterItem>(content_raw.len())
+    let numbers: Vec<u64> = []
+    for i in 0..content_raw.len() {
+        let item: AoChapterItem = ao_decode_chapter_content_one(content_raw[i])?
+        match item {
+            .Verse { number, .. } => numbers.push(number),
+            _ => {},
+        }
+        content.push(item)
+    }
+    let footnotes: Vec<AoFootnote> = ao_decode_footnotes(chapter_raw)?
+    let name: str = if book_name.len() > 0u64 { book_name.clone() } else { fallback_book.clone() }
+    AoChapterPayload {
+        translation,
+        book_id,
+        book_name,
+        chapter_number,
+        number_of_verses,
+        content,
+        footnotes,
+        name,
+        numbers,
+        bridges: [],
+        url: url.clone(),
+    }
+}
+
+priv fn ao_decode_chapter_content_one(item: std.json.Value) -> AoChapterItem fails { Error } {
+    let kind: str = ao_required_str(item, "type")?
+    if kind == "verse" {
+        let number: u64 = ao_integer_u64_field(item, "number")?
+        let content_items: Vec<std.json.Value> = array_values(ao_required(item, "content")?)?
+        let content: Vec<AoPart> = ao_decode_verse_parts(content_items)?
+        AoChapterItem.Verse { number, content }
+    } else if kind == "heading" {
+        let content_items: Vec<std.json.Value> = array_values(ao_required(item, "content")?)?
+        let content: Vec<AoPart> = ao_decode_title_parts(content_items)?
+        AoChapterItem.Heading { content }
+    } else if kind == "hebrew_subtitle" {
+        let content_items: Vec<std.json.Value> = array_values(ao_required(item, "content")?)?
+        let content: Vec<AoPart> = ao_decode_title_parts(content_items)?
+        AoChapterItem.HebrewSubtitle { content }
+    } else if kind == "line_break" {
+        AoChapterItem.LineBreak
+    } else {
+        fail invalid_data()
+    }
+}
+
+// ---------- Request cache ----------
+
+priv fn ao_cache_shutdown(move cache: std.sync.Mutex<AoCache>) {
+    let _ = std.sync.Mutex.into_inner<AoCache>(move cache)
+}
+
+priv fn ao_cache_generation(cache: std.sync.Mutex<AoCache>) -> u64 {
+    let value: u64 = 0u64
+    std.sync.Mutex.with<AoCache, ()>(cache, |mut c: AoCache| {
+        value = c.generation
+    })
+    value
+}
+
+priv fn ao_cache_start(cache: std.sync.Mutex<AoCache>, verify_passage: bool) -> Option<u64> {
+    if verify_passage {
+        .Some(ao_cache_generation(cache))
+    } else {
+        .None
+    }
+}
+
+priv fn ao_cache_finish_strict(cache: std.sync.Mutex<AoCache>, started: Option<u64>) -> () fails { Error } {
+    match started {
+        .Some(generation) => if ao_cache_generation(cache) != generation {
+            fail unavailable("Bible content was cleared while loading. Request it again after reviewing access.")
+        },
+        .None => {},
+    }
+}
+
+priv fn ao_cache_get_catalog(cache: std.sync.Mutex<AoCache>) -> Option<Vec<AoCatalogEntry>> {
+    let found: Option<Vec<AoCatalogEntry>> = .None
+    std.sync.Mutex.with<AoCache, ()>(cache, |mut c: AoCache| {
+        c.clock += 1u64
+        let now: u64 = c.clock
+        for i in 0..c.entries.len() {
+            let hit: bool = match c.entries[i].kind {
+                .Catalog { .. } => true,
+                _ => false,
+            }
+            if hit {
+                match c.entries[i].kind {
+                    .Catalog { translations } => {
+                        found = .Some(translations.clone())
+                    },
+                    _ => {},
+                }
+                c.entries[i].last_used = now
+                break
+            }
+        }
+    })
+    found
+}
+
+priv fn ao_cache_get_books(cache: std.sync.Mutex<AoCache>, version_id: str) -> Option<Vec<AoBookEntry>> {
+    let found: Option<Vec<AoBookEntry>> = .None
+    std.sync.Mutex.with<AoCache, ()>(cache, |mut c: AoCache| {
+        c.clock += 1u64
+        let now: u64 = c.clock
+        for i in 0..c.entries.len() {
+            let hit: bool = match c.entries[i].kind {
+                .Books { version_id: cached, .. } => cached == version_id,
+                _ => false,
+            }
+            if hit {
+                match c.entries[i].kind {
+                    .Books { books, .. } => {
+                        found = .Some(books.clone())
+                    },
+                    _ => {},
+                }
+                c.entries[i].last_used = now
+                break
+            }
+        }
+    })
+    found
+}
+
+priv fn ao_cache_get_chapter(
+    cache: std.sync.Mutex<AoCache>,
+    version_id: str,
+    book: str,
+    number: u64,
+) -> Option<AoChapterPayload> {
+    let found: Option<AoChapterPayload> = .None
+    std.sync.Mutex.with<AoCache, ()>(cache, |mut c: AoCache| {
+        c.clock += 1u64
+        let now: u64 = c.clock
+        for i in 0..c.entries.len() {
+            let hit: bool = match c.entries[i].kind {
+                .Chapter { version_id: cached_version, book: cached_book, number: cached_number, .. } =>
+                    cached_version == version_id && cached_book == book && cached_number == number,
+                _ => false,
+            }
+            if hit {
+                match c.entries[i].kind {
+                    .Chapter { payload, .. } => {
+                        found = .Some(payload.clone())
+                    },
+                    _ => {},
+                }
+                c.entries[i].last_used = now
+                break
+            }
+        }
+    })
+    found
+}
+
+priv fn ao_cache_put(cache: std.sync.Mutex<AoCache>, kind: AoCacheKind, started: Option<u64>) -> bool {
+    let accepted: bool = true
+    std.sync.Mutex.with<AoCache, ()>(cache, |mut c: AoCache| {
+        let mismatch: bool = match started {
+            .Some(generation) => c.generation != generation,
+            .None => false,
+        }
+        if mismatch {
+            accepted = false
+        } else {
+            c.clock += 1u64
+            let now: u64 = c.clock
+            if c.entries.len() >= AO_CACHE_CAPACITY {
+                let oldest: u64 = 0u64
+                let oldest_used: u64 = c.entries[0].last_used
+                for i in 1..c.entries.len() {
+                    if c.entries[i].last_used < oldest_used {
+                        oldest = i
+                        oldest_used = c.entries[i].last_used
+                    }
+                }
+                let removed: Result<AoCacheEntry, std.NotFound> = try c.entries.remove(oldest)
+                let _ = removed
+            }
+            c.entries.push(AoCacheEntry { last_used: now, kind: kind.clone() })
+        }
+    })
+    accepted
+}
+
+priv fn ao_cache_clear(cache: std.sync.Mutex<AoCache>) {
+    std.sync.Mutex.with<AoCache, ()>(cache, |mut c: AoCache| {
+        c.entries.clear()
+        c.generation += 1u64
+    })
+}
+
+// ---------- Loaders and strict verification ----------
+
+priv fn ao_catalog_entries(
+    cache: std.sync.Mutex<AoCache>,
+    endpoint: str,
+    verify_passage: bool,
+) -> Vec<AoCatalogEntry> needs { http.Client } fails { Error } {
+    match ao_cache_get_catalog(cache) {
+        .Some(entries) => return entries,
+        .None => {},
+    }
+    let started: Option<u64> = ao_cache_start(cache, verify_passage)
+    let raw: std.json.Value = ao_get_json("${endpoint}/available_translations.json")?
+    let entries: Vec<AoCatalogEntry> = ao_decode_catalog(raw)?
+    let kind = AoCacheKind.Catalog { translations: entries.clone() }
+    if !ao_cache_put(cache, kind, started) {
+        fail unavailable("Bible content was cleared while loading. Request it again after reviewing access.")
+    }
+    ao_cache_finish_strict(cache, started)?
+    entries
+}
+
+priv fn ao_books_entries(
+    cache: std.sync.Mutex<AoCache>,
+    endpoint: str,
+    verify_passage: bool,
+    version_id: str,
+) -> Vec<AoBookEntry> needs { http.Client } fails { Error } {
+    match ao_cache_get_books(cache, version_id) {
+        .Some(entries) => return entries,
+        .None => {},
+    }
+    let started: Option<u64> = ao_cache_start(cache, verify_passage)
+    let url: str = "${endpoint}/${url_encode(version_id)}/books.json"
+    let raw: std.json.Value = ao_get_json(url)?
+    if verify_passage {
+        ao_verify_books_identity(raw, version_id)?
+    }
+    let books: Vec<AoBookEntry> = ao_decode_books(raw)?
+    let kind = AoCacheKind.Books { version_id: version_id.clone(), books: books.clone() }
+    if !ao_cache_put(cache, kind, started) {
+        fail unavailable("Bible content was cleared while loading. Request it again after reviewing access.")
+    }
+    ao_cache_finish_strict(cache, started)?
+    books
+}
+
+priv fn ao_chapter_version(translation: AoChapterTranslation) -> BibleVersion {
+    let abbreviation: str = ao_abbreviation(translation.short_name, translation.id)
+    BibleVersion {
+        id: translation.id.clone(),
+        abbreviation,
+        title: translation.name.clone(),
+        language: .Some(ao_language_primary(translation.language)),
+        language_name: .Some(translation.language.clone()),
+    }
+}
+
+priv fn ao_verify_chapter_strict(
+    raw: std.json.Value,
+    payload: AoChapterPayload,
+    version_id: str,
+    book: str,
+    number: u64,
+    hosted: bool,
+) -> () fails { Error } {
+    let reference_raw = ao_required(raw, "thisChapterReference")?
+    let reference_translation: str = ao_required_nonempty_str(reference_raw, "translationId")?
+    let reference_book: str = ao_required_nonempty_str(reference_raw, "book")?
+    let reference_chapter: i64 = ao_integer_i64_field(reference_raw, "chapter")?
+    let raw_book = ao_required(raw, "book")?
+    let book_translation: Option<str> = match ao_json_lookup(raw_book, "translationId") {
+        .None => .None,
+        .Some(field) => {
+            let text: str = string_value(field)?
+            if text.len() == 0u64 {
+                fail invalid_data()
+            }
+            .Some(text)
+        },
+    }
+    let raw_translation = ao_required(raw, "translation")?
+    let rights: AoRights = ao_decode_rights(raw_translation)?
+    let version: BibleVersion = ao_chapter_version(payload.translation)
+    let terms: AoTermsResult = ao_terms(version, rights, hosted)
+    let book_bad: bool = match book_translation {
+        .Some(tid) => tid != version_id,
+        .None => false,
+    }
+    let bad: bool = reference_translation != version_id
+        || reference_book != book
+        || reference_chapter != number.to_i64()
+        || terms.passage_issue.is_some()
+        || book_bad
+    if bad {
+        fail invalid_response("Could not verify the chapter identity or terms.")
+    }
+}
+
+priv fn ao_chapter_payload(
+    cache: std.sync.Mutex<AoCache>,
+    endpoint: str,
+    verify_passage: bool,
+    version_id: str,
+    book: str,
+    number: u64,
+    hosted: bool,
+) -> AoChapterPayload needs { http.Client } fails { Error } {
+    match ao_cache_get_chapter(cache, version_id, book, number) {
+        .Some(payload) => return payload,
+        .None => {},
+    }
+    let started: Option<u64> = ao_cache_start(cache, verify_passage)
+    let url: str = "${endpoint}/${url_encode(version_id)}/${url_encode(book)}/${number}.json"
+    let raw: std.json.Value = ao_get_json(url)?
+    let payload: AoChapterPayload = ao_decode_chapter(raw, book, url)?
+    if verify_passage {
+        ao_verify_chapter_strict(raw, payload, version_id, book, number, hosted)?
+    }
+    if payload.translation.id != version_id {
+        fail invalid_response("Free Use Bible API returned a different edition, book or chapter.")
+    }
+    let book_mismatch: bool = match payload.book_id.clone() {
+        .Some(id) => id != book,
+        .None => verify_passage,
+    }
+    let chapter_mismatch: bool = match payload.chapter_number.clone() {
+        .Some(value) => value != number.to_i64(),
+        .None => verify_passage,
+    }
+    if book_mismatch || chapter_mismatch {
+        fail invalid_response("Free Use Bible API returned a different edition, book or chapter.")
+    }
+    for i in 1..payload.numbers.len() {
+        if payload.numbers[i] < payload.numbers[i - 1u64] {
+            fail invalid_response("Free Use Bible API returned verses out of order.")
+        }
+    }
+    if payload.number_of_verses is .Some(declared) {
+        let seen: Vec<u64> = []
+        for i in 0..payload.numbers.len() {
+            let value: u64 = payload.numbers[i]
+            if !seen.contains(value) {
+                seen.push(value)
+            }
+        }
+        if declared != seen.len().to_i64() {
+            fail invalid_response("Free Use Bible API's chapter does not match its declared verse count.")
+        }
+    }
+    let bridges: Vec<VerseBridge> = if hosted && version_id == "por_tft" {
+        tftp_bridges(book, number, payload.numbers.view_of())
+    } else {
+        []
+    }
+    payload.bridges = bridges
+    let kind = AoCacheKind.Chapter {
+        version_id: version_id.clone(),
+        book: book.clone(),
+        number,
+        payload: payload.clone(),
+    }
+    if !ao_cache_put(cache, kind, started) {
+        fail unavailable("Bible content was cleared while loading. Request it again after reviewing access.")
+    }
+    ao_cache_finish_strict(cache, started)?
+    payload
+}
+
+priv fn ao_opt_direction_equal(a: Option<Direction>, b: Option<Direction>) -> bool {
+    match (a, b) {
+        (.None, .None) => true,
+        (.Some(x), .Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+priv fn ao_opt_vec_str_equal(a: Option<Vec<str>>, b: Option<Vec<str>>) -> bool {
+    match (a, b) {
+        (.None, .None) => true,
+        (.Some(x), .Some(y)) => {
+            if x.len() != y.len() {
+                return false
+            }
+            for i in 0..x.len() {
+                if x[i] != y[i] {
+                    return false
+                }
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+priv fn ao_translation_equal(a: AoChapterTranslation, b: AoChapterTranslation) -> bool {
+    if a.id != b.id || a.name != b.name || a.license_url != b.license_url {
+        return false
+    }
+    if a.language != b.language {
+        return false
+    }
+    if !ao_opt_str_equal(a.website, b.website) {
+        return false
+    }
+    if !ao_opt_str_equal(a.short_name, b.short_name) {
+        return false
+    }
+    if !ao_opt_direction_equal(a.text_direction, b.text_direction) {
+        return false
+    }
+    if !ao_opt_str_equal(a.license_notice, b.license_notice) {
+        return false
+    }
+    if !ao_opt_str_equal(a.license_notes, b.license_notes) {
+        return false
+    }
+    if !ao_json_option_equal(a.license, b.license) {
+        return false
+    }
+    if !ao_opt_vec_str_equal(a.catalog_links, b.catalog_links) {
+        return false
+    }
+    if !ao_opt_str_equal(a.license_label, b.license_label) {
+        return false
+    }
+    if !ao_opt_str_equal(a.reading_conditions, b.reading_conditions) {
+        return false
+    }
+    true
+}
+
+priv fn ao_chapter_catalog_mismatch(translation: AoChapterTranslation, edition: AoEdition) -> bool {
+    if translation.name != edition.version.title {
+        return true
+    }
+    if ao_canonical_language(translation.language) != ao_canonical_language(edition.source_language) {
+        return true
+    }
+    if !ao_json_option_equal(translation.license, edition.rights.license) {
+        return true
+    }
+    match edition.rights.license_url.clone() {
+        .Some(url) => if url != translation.license_url { return true },
+        .None => return true,
+    }
+    if ao_opt_str_or_empty(translation.license_notice) != ao_opt_str_or_empty(edition.rights.license_notice) {
+        return true
+    }
+    if ao_opt_str_or_empty(translation.license_notes) != ao_opt_str_or_empty(edition.rights.license_notes) {
+        return true
+    }
+    false
+}
+
+priv fn ao_catalog_links(rights: AoRights, translation: AoChapterTranslation) -> Vec<str> {
+    let links: Vec<str> = []
+    match ao_opt_nonempty(rights.website) {
+        .Some(website) => {
+            let same_as_translation: bool = match translation.website.clone() {
+                .Some(value) => value == website,
+                .None => false,
+            }
+            if !same_as_translation && website != translation.license_url {
+                links.push(website)
+            }
+        },
+        .None => {},
+    }
+    links
+}
+
+priv fn ao_edition(
+    cache: std.sync.Mutex<AoCache>,
+    endpoint: str,
+    verify_passage: bool,
+    version_id: str,
+) -> AoEdition needs { http.Client } fails { Error } {
+    let entries: Vec<AoCatalogEntry> = ao_catalog_entries(cache, endpoint, verify_passage)?
+    let matches: Vec<AoCatalogEntry> = []
+    for i in 0..entries.len() {
+        if entries[i].id == version_id {
+            matches.push(entries[i].clone())
+        }
+    }
+    if matches.len() > 1u64 {
+        fail invalid_response("Ambiguous Free Use Bible API edition.")
+    }
+    if matches.len() == 0u64 {
+        fail unavailable("Unknown Free Use Bible API edition.")
+    }
+    let entry: AoCatalogEntry = matches[0].clone()
+    let rights: AoRights = ao_decode_rights(entry.raw)?
+    let version: BibleVersion = ao_catalog_version(entry)
+    AoEdition { version, rights, source_language: entry.language.clone() }
+}
+
+priv fn ao_load_selection_part(
+    cache: std.sync.Mutex<AoCache>,
+    endpoint: str,
+    verify_passage: bool,
+    version_id: str,
+    book: str,
+    chapter: u64,
+    noncommercial: bool,
+    hosted: bool,
+) -> AoChapterPayload needs { http.Client } fails { Error } {
+    if !verify_passage {
+        return ao_chapter_payload(cache, endpoint, false, version_id, book, chapter, hosted)?
+    }
+    let edition: AoEdition = ao_edition(cache, endpoint, verify_passage, version_id)?
+    let terms: AoTermsResult = ao_terms(edition.version, edition.rights, hosted)
+    match terms.passage_issue.clone() {
+        .Some(issue) => fail unsupported(issue),
+        .None => {},
+    }
+    if terms.usage.commercial.status == .Prohibited && !noncommercial {
+        let label: str = match terms.license_label.clone() {
+            .Some(value) => value,
+            .None => "This edition",
+        }
+        fail noncommercial_required("${label}: Confirm a noncommercial purpose for this reading.")
+    }
+    let payload: AoChapterPayload = ao_chapter_payload(cache, endpoint, true, version_id, book, chapter, hosted)?
+    if ao_chapter_catalog_mismatch(payload.translation, edition) {
+        fail invalid_response("The edition or credit changed since the catalog check.")
+    }
+    let links: Vec<str> = ao_catalog_links(edition.rights, payload.translation)
+    payload.translation.catalog_links = .Some(links)
+    payload.translation.license_label = terms.license_label
+    payload.translation.reading_conditions = terms.reading_conditions
+    payload
+}
+
+// ---------- Usage decisions (aoTerms) ----------
+
+priv fn ao_decode_license(value: Option<std.json.Value>) -> AoDecodedLicense {
+    let invalid = AoDecodedLicense {
+        valid: false,
+        attribution_required: false,
+        commercial_allowed: false,
+        derivatives_allowed: false,
+        copyleft: false,
+        public_domain: false,
+    }
+    let is_object: bool = false
+    let bad: bool = false
+    let attribution: Option<bool> = .None
+    let commercial: Option<bool> = .None
+    let derivatives: Option<bool> = .None
+    let copyleft: Option<bool> = .None
+    let public_domain: Option<bool> = .None
+    match value {
+        .None => return invalid,
+        .Some(v) => {
+            match v {
+                .Object { keys, values } => {
+                    is_object = true
+                    let ks: [str] = std.buf.view_of(keys)
+                    let vs: [std.json.Value] = std.buf.view_of(values)
+                    for i in 0..ks.len() {
+                        let key: str = ks[i]
+                        if key == "attribution" || key == "commercialUse" || key == "derivatives" {
+                            if !vs[i].is_str() {
+                                bad = true
+                            } else {
+                                let text: str = vs[i].as_str() ?? ""
+                                if key == "attribution" {
+                                    if attribution is .Some(_) {
+                                        bad = true
+                                    } else if text == "required" {
+                                        attribution = .Some(true)
+                                    } else if text == "not-required" {
+                                        attribution = .Some(false)
+                                    } else {
+                                        bad = true
+                                    }
+                                } else if key == "commercialUse" {
+                                    if commercial is .Some(_) {
+                                        bad = true
+                                    } else if text == "allowed" {
+                                        commercial = .Some(true)
+                                    } else if text == "not-allowed" {
+                                        commercial = .Some(false)
+                                    } else {
+                                        bad = true
+                                    }
+                                } else {
+                                    if derivatives is .Some(_) {
+                                        bad = true
+                                    } else if text == "allowed" {
+                                        derivatives = .Some(true)
+                                    } else if text == "not-allowed" {
+                                        derivatives = .Some(false)
+                                    } else {
+                                        bad = true
+                                    }
+                                }
+                            }
+                        } else if key == "copyleft" || key == "publicDomain" {
+                            if !vs[i].is_bool() {
+                                bad = true
+                            } else {
+                                let flag: bool = vs[i].as_bool() ?? false
+                                if key == "copyleft" {
+                                    if copyleft is .Some(_) {
+                                        bad = true
+                                    } else {
+                                        copyleft = .Some(flag)
+                                    }
+                                } else {
+                                    if public_domain is .Some(_) {
+                                        bad = true
+                                    } else {
+                                        public_domain = .Some(flag)
+                                    }
+                                }
+                            }
+                        } else {
+                            bad = true
+                        }
+                    }
+                },
+                _ => return invalid,
+            }
+        },
+    }
+    if !is_object || bad
+        || attribution is .None || commercial is .None || derivatives is .None
+        || copyleft is .None || public_domain is .None {
+        return invalid
+    }
+    AoDecodedLicense {
+        valid: true,
+        attribution_required: attribution ?? false,
+        commercial_allowed: commercial ?? false,
+        derivatives_allowed: derivatives ?? false,
+        copyleft: copyleft ?? false,
+        public_domain: public_domain ?? false,
+    }
+}
+
+priv fn ao_is_version_text(text: str) -> bool {
+    let dot: Option<u64> = .None
+    for i in 0..text.len() {
+        if text.byte(i) == '.' {
+            if dot is .Some(_) {
+                return false
+            }
+            dot = .Some(i)
+        }
+    }
+    let at: u64 = match dot {
+        .Some(i) => i,
+        .None => return false,
+    }
+    if at == 0u64 || at + 1u64 >= text.len() {
+        return false
+    }
+    for i in 0..at {
+        if !ao_ascii_digit(text.byte(i)) {
+            return false
+        }
+    }
+    for i in (at + 1u64)..text.len() {
+        if !ao_ascii_digit(text.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn ao_is_jurisdiction_text(text: str) -> bool {
+    if text.len() == 0u64 {
+        return false
+    }
+    let dash: Option<u64> = ao_find_byte_opt(text, '-')
+    match dash {
+        .None => {
+            if text.len() < 2u64 || text.len() > 3u64 {
+                return false
+            }
+            ao_all_alpha(text)
+        },
+        .Some(at) => {
+            if at < 2u64 || at > 3u64 {
+                return false
+            }
+            if at + 1u64 >= text.len() {
+                return false
+            }
+            for i in 0..at {
+                if !ao_ascii_alpha(text.byte(i)) {
+                    return false
+                }
+            }
+            for i in (at + 1u64)..text.len() {
+                if !ao_ascii_alpha(text.byte(i)) {
+                    return false
+                }
+            }
+            true
+        },
+    }
+}
+
+priv fn ao_cc_code(lower_path: str) -> Option<str> {
+    let prefix: str = "/licenses/"
+    if lower_path.len() < prefix.len() || !lower_path.starts_with(prefix) {
+        return .None
+    }
+    let rest: str = lower_path[prefix.len()..lower_path.len()].clone()
+    if rest.len() < 2u64 || !rest.starts_with("by") {
+        return .None
+    }
+    let pos: u64 = 2u64
+    if pos + 3u64 <= rest.len() && rest[pos..pos + 3u64] == "-nc" {
+        pos = pos + 3u64
+    }
+    if pos + 3u64 <= rest.len() {
+        let piece: str = rest[pos..pos + 3u64].clone()
+        if piece == "-nd" || piece == "-sa" {
+            pos = pos + 3u64
+        }
+    }
+    if pos == rest.len() || rest.byte(pos) == '/' {
+        .Some(rest[0..pos].clone())
+    } else {
+        .None
+    }
+}
+
+priv fn ao_cc_details(lower_path: str) -> Option<AoCCDetails> {
+    let prefix: str = "/licenses/"
+    if lower_path.len() < prefix.len() || !lower_path.starts_with(prefix) {
+        return .None
+    }
+    let rest: str = lower_path[prefix.len()..lower_path.len()].clone()
+    let first_slash: Option<u64> = ao_find_byte_opt(rest, '/')
+    let slash_at: u64 = match first_slash {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    if slash_at == 0u64 {
+        return .None
+    }
+    let after: str = rest[slash_at + 1u64..rest.len()].clone()
+    let next_slash: Option<u64> = ao_find_byte_opt(after, '/')
+    let version: str = match next_slash {
+        .Some(i) => after[0..i].clone(),
+        .None => after.clone(),
+    }
+    if !ao_is_version_text(version) {
+        return .None
+    }
+    match next_slash {
+        .None => .Some(AoCCDetails { version, jurisdiction: .None }),
+        .Some(i) => {
+            let tail: str = after[i + 1u64..after.len()].clone()
+            if tail.len() == 0u64 {
+                return .Some(AoCCDetails { version, jurisdiction: .None })
+            }
+            let candidate: str = if tail.ends_with("/") {
+                tail[0..tail.len() - 1u64].clone()
+            } else {
+                tail.clone()
+            }
+            if !ao_is_jurisdiction_text(candidate) {
+                return .None
+            }
+            .Some(AoCCDetails { version, jurisdiction: .Some(candidate) })
+        },
+    }
+}
+
+priv fn ao_cc_parse(license_url: str) -> AoCCInfo {
+    if license_url.len() == 0u64 || !is_http_url(license_url) {
+        return AoCCInfo { cc: .None, label: .None }
+    }
+    let parsed: Result<std.url.Url, std.Malformed> = try std.url.parse(license_url)
+    let url: std.url.Url = match parsed {
+        .Ok(value) => value,
+        .Err(_) => return AoCCInfo { cc: .None, label: .None },
+    }
+    let host: str = std.text.ascii_lower_str(url.host)
+    let is_cc_host: bool = host == "creativecommons.org"
+        || host == "www.creativecommons.org"
+        || host == "creativecommons.org."
+        || host == "www.creativecommons.org."
+    if !is_cc_host {
+        return AoCCInfo { cc: .None, label: .None }
+    }
+    let lower_path: str = std.text.ascii_lower_str(url.path)
+    let code: Option<str> = ao_cc_code(lower_path.clone())
+    match code.clone() {
+        .None => AoCCInfo { cc: .None, label: .None },
+        .Some(cc) => {
+            let details: Option<AoCCDetails> = ao_cc_details(lower_path)
+            let label: Option<str> = match details {
+                .Some(value) => {
+                    let text: str = "CC ${std.text.ascii_upper_str(cc)} ${value.version}"
+                    match value.jurisdiction {
+                        .Some(jurisdiction) => {
+                            text.push(" ")
+                            text.push(std.text.ascii_upper_str(jurisdiction))
+                        },
+                        .None => {},
+                    }
+                    .Some(text)
+                },
+                .None => .None,
+            }
+            AoCCInfo { cc: .Some(cc), label }
+        },
+    }
+}
+
+priv fn ao_territory(id: str) -> Option<AoQualification> {
+    if id == "eng_kjv" || id == "eng_kja" || id == "eng_cpb" {
+        return .Some(AoQualification {
+            reason: "In the United Kingdom, check Cambridge’s conditions for reproduction by any means. Obtain written permission outside those terms.",
+            link: usage_source("KJV permissions", AO_CAMBRIDGE_PERMISSIONS),
+        })
+    }
+    if id == "fin_wp" || id == "sin_wp" {
+        return .Some(AoQualification {
+            reason: "Check copyright in the United States before using this edition there.",
+            link: usage_source("AO Lab territorial guidance", AO_WORDPROJECT_GUIDANCE),
+        })
+    }
+    if id == "ron_wp" {
+        return .Some(AoQualification {
+            reason: "Check copyright in countries where the term runs from the translator’s death.",
+            link: usage_source("AO Lab territorial guidance", AO_WORDPROJECT_GUIDANCE),
+        })
+    }
+    .None
+}
+
+priv fn ao_unresolved(id: str) -> Option<UsageDecision> {
+    if id == "car_wbt" {
+        return .Some(usage_decision(.Conflicting, "The linked publisher rights disagree with the catalog license."))
+    }
+    if id == "ron_bayash" {
+        return .Some(usage_decision(.Unknown, "The linked edition terms are unavailable."))
+    }
+    if id == "ARBNAV" {
+        return .Some(usage_decision(.Unknown, "Verify the required trademark and copyright statements."))
+    }
+    if id == "amh_amh" {
+        return .Some(usage_decision(.Unknown, "Obtain the full required copyright statement."))
+    }
+    if id == "eng_leb" {
+        return .Some(usage_decision(.Unknown, "Confirm the edition’s attribution and reporting requirements."))
+    }
+    .None
+}
+
+priv fn ao_review_ai(terms: str) -> AiUsage {
+    let review: UsageDecision = usage_decision(
+        .Conditional,
+        "Review the edition’s terms before AI use. Check both inputs and outputs. ${terms}",
+    )
+    AiUsage { prompt: review.clone(), training: review }
+}
+
+priv fn ao_grant(reason: str, conditions: str) -> UsageDecision {
+    if conditions.len() > 0u64 {
+        usage_decision(.Conditional, "${reason} ${conditions}")
+    } else {
+        usage_decision(.Allowed, reason)
+    }
+}
+
+priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTermsResult {
+    let license_url_text: Option<str> = ao_opt_nonempty(item.license_url)
+    let website_text: Option<str> = ao_opt_nonempty(item.website)
+    let license_notice_text: Option<str> = ao_opt_nonempty(item.license_notice)
+    let license_notes_text: Option<str> = ao_opt_nonempty(item.license_notes)
+
+    let links: Vec<UsageSource> = []
+    match license_url_text.clone() {
+        .Some(url) => links.push(usage_source("Edition license", url)),
+        .None => {},
+    }
+    match website_text.clone() {
+        .Some(site) => {
+            let same_as_license: bool = match item.license_url.clone() {
+                .Some(value) => value == site,
+                .None => false,
+            }
+            if !same_as_license {
+                links.push(usage_source("Publisher", site))
+            }
+        },
+        .None => {},
+    }
+    let lexham: bool = hosted && version.id == "eng_leb"
+    if lexham {
+        links.push(usage_source("Lexham license", AO_LEXHAM_LICENSE))
+    }
+    let raw_commercial: Option<str> = ao_license_field_str(item.license, "commercialUse")
+    let raw_derivatives: Option<str> = ao_license_field_str(item.license, "derivatives")
+    let raw_attribution: Option<str> = ao_license_field_str(item.license, "attribution")
+    let raw_copyleft: Option<bool> = ao_license_field_bool(item.license, "copyleft")
+
+    let restriction: Option<UsageDecision> = if ao_opt_str_equals(raw_commercial, "not-allowed") {
+        let reason: str = if lexham {
+            "AO Lab excludes commercial use. The Lexham license allows some sales, but confirm the exact edition, attribution and reporting rules before relying on it."
+        } else {
+            "The edition excludes commercial use."
+        }
+        .Some(usage_decision(.Prohibited, reason))
+    } else {
+        .None
+    }
+    let no_derivatives: bool = ao_opt_str_equals(raw_derivatives, "not-allowed")
+    let cc_info: AoCCInfo = ao_cc_parse(ao_opt_str_or_empty(item.license_url))
+    let cc_code: Option<str> = cc_info.cc.clone()
+    let license_label: Option<str> = cc_info.label.clone()
+    let incomplete_cc: bool = cc_code.is_some() && license_label.is_none()
+
+    let obligations: str = ""
+    if restriction.is_some() {
+        ao_append_space(mut obligations, "Noncommercial only.")
+    }
+    if ao_opt_str_equals(raw_attribution, "required") {
+        ao_append_space(mut obligations, "Give attribution.")
+    }
+    if ao_opt_bool_true(raw_copyleft) {
+        let sa_label: bool = match license_label.clone() {
+            .Some(value) => value == "CC BY-SA 4.0",
+            .None => false,
+        }
+        if sa_label {
+            ao_append_space(mut obligations, "Share adaptations under the same license, a later CC BY-SA version or a compatible license.")
+        } else {
+            ao_append_space(mut obligations, "Share adaptations under the same license.")
+        }
+    }
+    if no_derivatives {
+        ao_append_space(mut obligations, "Use unchanged copies. Check the edition license before creating or distributing adaptations.")
+    }
+
+    let title_trimmed: str = version.title.trim()
+    let credit_name: str = if title_trimmed.len() > 0u64 {
+        title_trimmed.clone()
+    } else {
+        version.id.clone()
+    }
+    let host_name: str = if hosted { "the Free Use Bible API" } else { "the configured host" }
+    let attribution: str = ""
+    ao_append_space(mut attribution, "Credit ${credit_name} and ${host_name}.")
+    ao_append_space(mut attribution, "Keep the edition notice and license links below the text.")
+    if obligations.len() > 0u64 {
+        ao_append_space(mut attribution, obligations)
+    }
+    if hosted && !no_derivatives {
+        ao_append_space(mut attribution, "Rename any altered translation.")
+    }
+    match license_notice_text.clone() {
+        .Some(value) => ao_append_space(mut attribution, value),
+        .None => {},
+    }
+    match license_notes_text.clone() {
+        .Some(value) => ao_append_space(mut attribution, value),
+        .None => {},
+    }
+
+    if !hosted {
+        let usage: VersionUsage = local_usage(
+            "helloao",
+            AO_REVIEWED_AT,
+            version,
+            attribution,
+            links,
+            "",
+            restriction,
+        )
+        return AoTermsResult {
+            usage,
+            license_label: .None,
+            reading_conditions: .None,
+            passage_issue: .Some("Check the configured host’s terms."),
+        }
+    }
+
+    let qualification: Option<AoQualification> = ao_territory(version.id)
+    match qualification.clone() {
+        .Some(value) => links.push(value.link.clone()),
+        .None => {},
+    }
+    let query_license: str = ao_opt_str_or_empty(item.license_url)
+    let url_usable: bool = license_url_text.is_some() && is_http_url(query_license)
+    let hold: Option<UsageDecision> = ao_unresolved(version.id)
+    let documented: bool = title_trimmed.len() > 0u64 && url_usable && hold.is_none()
+    let passage_issue: Option<str> = match website_text.clone() {
+        .Some(site) => if !is_http_url(site) {
+            .Some("Verify the publisher link before requesting this passage.")
+        } else {
+            .None
+        },
+        .None => .None,
+    }
+    let decoded_license: AoDecodedLicense = ao_decode_license(item.license)
+    let conflict: bool = if decoded_license.valid {
+        if decoded_license.public_domain {
+            cc_code.is_some()
+                || restriction.is_some()
+                || decoded_license.attribution_required
+                || no_derivatives
+                || decoded_license.copyleft
+        } else {
+            match cc_code.clone() {
+                .None => false,
+                .Some(code) => {
+                    let nc_mismatch: bool = code.contains("-nc") != restriction.is_some()
+                    let nd_mismatch: bool = code.contains("-nd") != !decoded_license.derivatives_allowed
+                    let sa_mismatch: bool = code.contains("-sa") != decoded_license.copyleft
+                    !decoded_license.attribution_required || nc_mismatch || nd_mismatch || sa_mismatch
+                },
+            }
+        }
+    } else {
+        false
+    }
+    let conditions: str = ""
+    match qualification.clone() {
+        .Some(value) => ao_append_space(mut conditions, value.reason),
+        .None => {},
+    }
+    match license_notes_text.clone() {
+        .Some(value) => ao_append_space(mut conditions, "License notes: ${value}"),
+        .None => {},
+    }
+    let shared_sources: Vec<UsageSource> = []
+    shared_sources.push(usage_source("Provider terms", AO_TERMS_URL))
+    shared_sources.push(usage_source_for("Privacy", AO_PRIVACY_URL, []))
+    for i in 0..links.len() {
+        shared_sources.push(links[i].clone())
+    }
+    let privacy: str = "Direct requests reveal IP, edition and chapter to the host infrastructure. AO Lab receives aggregate statistics."
+
+    if documented && decoded_license.valid && decoded_license.public_domain && !conflict {
+        let attribution_text: str = if license_notice_text.is_some() || license_notes_text.is_some() {
+            attribution.clone()
+        } else {
+            "Publisher credit is optional. Bible SDK shows ${version.title} and the Free Use Bible API source. Rename any altered translation."
+        }
+        let cache_grant: UsageDecision = ao_grant("No provider expiry. ${REFRESH_CATALOG}", conditions)
+        let ai: AiUsage = if conditions.len() > 0u64 {
+            ao_review_ai(conditions)
+        } else {
+            AiUsage {
+                prompt: usage_decision(.Allowed, "Use the text in model context. Rename any altered translation."),
+                training: usage_decision(.Allowed, "Free Use Bible API permits model development with this public-domain text."),
+            }
+        }
+        let usage: VersionUsage = VersionUsage {
+            provider: "helloao",
+            version: version.clone(),
+            commercial: ao_grant("AO Lab identifies this edition as public domain.", conditions),
+            offline: ao_grant("Download or self-host the translation.", conditions),
+            redistribution: .Some(ao_grant("Share unchanged text with its credit and source links.", conditions)),
+            cache: CacheUsage { status: cache_grant.status, reason: cache_grant.reason },
+            ai,
+            attribution: attribution_text,
+            reporting: ReportingUsage {
+                kind: .None,
+                text: "AO Lab requires no view reports. Follow any separate edition requirements.",
+            },
+            privacy,
+            sources: shared_sources.clone(),
+            reviewed_at: AO_REVIEWED_AT,
+        }
+        let reading_conditions: Option<str> = match qualification.clone() {
+            .Some(value) => .Some(value.reason),
+            .None => .None,
+        }
+        return AoTermsResult { usage, license_label: .None, reading_conditions, passage_issue }
+    }
+
+    if documented && decoded_license.valid && !conflict && !incomplete_cc {
+        let terms: str = ""
+        match license_label.clone() {
+            .Some(value) => ao_append_space(mut terms, value),
+            .None => {},
+        }
+        if obligations.len() > 0u64 {
+            ao_append_space(mut terms, obligations)
+        }
+        ao_append_space(mut terms, "Keep notices, source and license links with unchanged excerpts. Indicate changes and do not restrict recipients’ rights.")
+        if conditions.len() > 0u64 {
+            ao_append_space(mut terms, conditions)
+        }
+        let credited: UsageDecision = usage_decision(.Conditional, terms)
+        let commercial: UsageDecision = match restriction.clone() {
+            .Some(value) => value,
+            .None => credited.clone(),
+        }
+        let cache_reason: str = "${terms} ${REFRESH_CATALOG}"
+        let reading: str = ""
+        if obligations.len() > 0u64 {
+            ao_append_space(mut reading, obligations)
+        }
+        match qualification.clone() {
+            .Some(value) => ao_append_space(mut reading, value.reason),
+            .None => {},
+        }
+        let reading_conditions: Option<str> = if reading.len() > 0u64 { .Some(reading) } else { .None }
+        let usage: VersionUsage = VersionUsage {
+            provider: "helloao",
+            version: version.clone(),
+            commercial,
+            offline: credited.clone(),
+            redistribution: .Some(credited.clone()),
+            cache: CacheUsage { status: .Conditional, reason: cache_reason },
+            ai: ao_review_ai(terms),
+            attribution,
+            reporting: ReportingUsage {
+                kind: .None,
+                text: "AO Lab requires no view reports. Follow any separate edition requirements.",
+            },
+            privacy,
+            sources: shared_sources,
+            reviewed_at: AO_REVIEWED_AT,
+        }
+        return AoTermsResult {
+            usage,
+            license_label,
+            reading_conditions,
+            passage_issue,
+        }
+    }
+
+    let review: UsageDecision = usage_decision(
+        .Unknown,
+        "Check the edition’s identity and full license. The available metadata does not establish this use.",
+    )
+    if conflict {
+        review = usage_decision(.Conflicting, "The catalog and edition terms disagree. Resolve the discrepancy before use.")
+    } else if hold is .Some(value) {
+        review = usage_decision(value.status, value.reason)
+    } else if incomplete_cc {
+        review = usage_decision(.Unknown, "Verify the edition’s Creative Commons license link before use.")
+    } else if license_notice_text.is_some() || license_notes_text.is_some() {
+        review = usage_decision(
+            .Unknown,
+            "Review the supplied notice, notes and edition license for additional conditions before use.",
+        )
+    }
+    match qualification.clone() {
+        .Some(value) => {
+            review = usage_decision(review.status, "${review.reason} ${value.reason}")
+        },
+        .None => {},
+    }
+    let commercial: UsageDecision = match restriction.clone() {
+        .Some(value) => value,
+        .None => review.clone(),
+    }
+    let cache_reason: str = "${review.reason} ${REFRESH_CATALOG}"
+    let issue: Option<str> = .Some(review.reason.clone())
+    let usage: VersionUsage = VersionUsage {
+        provider: "helloao",
+        version: version.clone(),
+        commercial,
+        offline: review.clone(),
+        cache: CacheUsage { status: review.status, reason: cache_reason },
+        ai: AiUsage { prompt: review.clone(), training: review.clone() },
+        attribution,
+        reporting: ReportingUsage {
+            kind: .None,
+            text: "AO Lab requires no view reports. Follow any separate edition requirements.",
+        },
+        privacy,
+        sources: shared_sources,
+        reviewed_at: AO_REVIEWED_AT,
+    }
+    AoTermsResult {
+        usage,
+        license_label: .None,
+        reading_conditions: .None,
+        passage_issue: issue,
+    }
+}
+
+// ---------- Selection and passage rendering ----------
+
+priv fn ao_select(
+    cache: std.sync.Mutex<AoCache>,
+    endpoint: str,
+    verify_passage: bool,
+    version_id: str,
+    passage_id: str,
+    noncommercial: bool,
+) -> AoSelectionResult needs { http.Client } fails { Error } {
+    let range: PassageRange = parse_passage_id(passage_id, true)?
+    let slices: Vec<ChapterSlice> = chapter_slices(range)
+    let parts: Vec<AoSelectedPart> = Vec.with_capacity<AoSelectedPart>(slices.len())
+    let urls: Vec<str> = []
+    let resolved_slices: Vec<ResolvedSlice> = []
+    let hosted: bool = endpoint == AO_BASE_URL
+    let book_name: str = range.book.clone()
+    for si in 0..slices.len() {
+        let requested: ChapterSlice = slices[si]
+        let chapter: u64 = requested.chapter
+        let payload: AoChapterPayload = ao_load_selection_part(
+            cache,
+            endpoint,
+            verify_passage,
+            version_id,
+            book_name,
+            chapter,
+            noncommercial,
+            hosted,
+        )?
+        if parts.len() > 0u64 {
+            if payload.name != parts[0].payload.name.clone()
+                || !ao_translation_equal(payload.translation, parts[0].payload.translation.clone()) {
+                fail invalid_response("Chapter edition or attribution changed within the passage.")
+            }
+        }
+        let resolved: ResolvedSlice = resolve_slice(requested, payload.bridges.view_of())
+        let first: Option<u64> = resolved.first
+        let last: Option<u64> = resolved.last
+        let last_record: Option<u64> = resolved.last_record
+        validate_verses(payload.numbers.view_of(), first, last_record)?
+        urls.push(payload.url.clone())
+        resolved_slices.push(resolved)
+        parts.push(AoSelectedPart { payload, chapter, first, last })
+    }
+    let resolved_result: ResolvedPassage = resolved_passage(
+        passage_id,
+        range,
+        resolved_slices.view_of(),
+    )
+    let reference: str = passage_reference(parts[0].payload.name.clone(), resolved_result.range)
+    let source_urls: Option<Vec<str>> = if range.end_chapter is .Some(_) {
+        .Some(urls.clone())
+    } else {
+        .None
+    }
+    let source: PassageSource = PassageSource {
+        url: urls[0].clone(),
+        version_id: version_id.clone(),
+        urls: source_urls,
+    }
+    AoSelectionResult {
+        book: range.book.clone(),
+        parts,
+        source,
+        reference,
+        resolved_id: resolved_result.id.clone(),
+    }
+}
+
+priv fn ao_includes(first: Option<u64>, last: Option<u64>, verse: u64) -> bool {
+    let after_first: bool = match first {
+        .Some(value) => verse >= value,
+        .None => true,
+    }
+    let before_last: bool = match last {
+        .Some(value) => verse <= value,
+        .None => true,
+    }
+    after_first && before_last
+}
+
+priv fn ao_verse_lines(content: [AoPart]) -> Vec<AoRenderedLine> {
+    let lines: Vec<AoRenderedLine> = []
+    let leading_notes: Vec<AoPart> = []
+    let line_index: Option<u64> = .None
+    let after_note: bool = false
+    for i in 0..content.len() {
+        let descriptive: bool = false
+        let poem: Option<f64> = .None
+        match content[i] {
+            .Note { .. } => {
+                if lines.len() > 0u64 {
+                    let li: u64 = lines.len() - 1u64
+                    lines[li].parts.push(content[i].clone())
+                } else {
+                    leading_notes.push(content[i].clone())
+                }
+                after_note = true
+                continue
+            },
+            .LineBreak => {
+                line_index = .None
+                continue
+            },
+            .Text { descriptive: part_descriptive, poem: part_poem, .. } => {
+                descriptive = part_descriptive
+                if !descriptive {
+                    match part_poem.clone() {
+                        .Some(value) => if value != 0.0 { poem = .Some(value) },
+                        .None => {},
+                    }
+                }
+            },
+            .Heading { .. } => {},
+        }
+        let continues: bool = false
+        match line_index {
+            .Some(index) => {
+                if descriptive {
+                    continues = lines[index].descriptive
+                } else if !lines[index].descriptive {
+                    match poem {
+                        .None => continues = lines[index].poem.is_none(),
+                        .Some(level) => {
+                            continues = match lines[index].poem {
+                                .Some(previous) => previous == level && after_note,
+                                .None => false,
+                            }
+                        },
+                    }
+                }
+            },
+            .None => {},
+        }
+        if !continues {
+            let start_parts: Vec<AoPart> = []
+            if lines.len() == 0u64 {
+                for k in 0..leading_notes.len() {
+                    start_parts.push(leading_notes[k].clone())
+                }
+                leading_notes.clear()
+            }
+            lines.push(AoRenderedLine { descriptive, poem, parts: start_parts })
+            line_index = .Some(lines.len() - 1u64)
+        }
+        let current: u64 = match line_index {
+            .Some(index) => index,
+            .None => 0u64,
+        }
+        lines[current].parts.push(content[i].clone())
+        after_note = false
+    }
+    if lines.len() == 0u64 && leading_notes.len() > 0u64 {
+        let parts: Vec<AoPart> = []
+        for k in 0..leading_notes.len() {
+            parts.push(leading_notes[k].clone())
+        }
+        lines.push(AoRenderedLine { descriptive: false, poem: .None, parts })
+    }
+    lines
+}
+
+priv fn ao_join_parts(parts: [AoPart]) -> str {
+    let joined: str = ""
+    let previous: str = ""
+    for i in 0..parts.len() {
+        match parts[i] {
+            .Text { text, .. } => {
+                let trimmed: str = text.trim()
+                if trimmed.len() == 0u64 {
+                    continue
+                }
+                joined.push(ao_separator(previous, trimmed))
+                joined.push(trimmed)
+                previous = trimmed
+            },
+            .Heading { text } => {
+                joined.push(text)
+            },
+            .Note { note_id } => {
+                joined.push("\u{E000}")
+                std.text.push_u64(mut joined, note_id)
+                joined.push("\u{E001}")
+            },
+            .LineBreak => {},
+        }
+    }
+    joined
+}
+
+priv fn ao_line_break_meta(before: AoLineMeta, after: AoLineMeta) -> Option<str> {
+    if before.descriptive || after.descriptive {
+        .Some("\n\n")
+    } else if before.poem.is_some() || after.poem.is_some() {
+        .Some("\n")
+    } else {
+        .None
+    }
+}
+
+priv fn ao_find_marks(text: str) -> Vec<AoMark> {
+    let marks: Vec<AoMark> = []
+    let search: u64 = 0u64
+    while search < text.len() {
+        let found: Option<u64> = ao_find_from_opt(text, "\u{E000}", search)
+        let start: u64 = match found {
+            .Some(value) => value,
+            .None => break,
+        }
+        let pos: u64 = start + 3u64
+        let id_start: u64 = pos
+        while pos < text.len() && ao_ascii_digit(text.byte(pos)) {
+            pos = pos + 1u64
+        }
+        if pos == id_start {
+            search = start + 3u64
+            continue
+        }
+        let id: str = text[id_start..pos].clone()
+        let verse: Option<str> = .None
+        if pos < text.len() && text.byte(pos) == '.' {
+            let verse_start: u64 = pos + 1u64
+            let next: u64 = verse_start
+            while next < text.len() && ao_ascii_digit(text.byte(next)) {
+                next = next + 1u64
+            }
+            if next > verse_start {
+                verse = .Some(text[verse_start..next].clone())
+                pos = next
+            }
+        }
+        if pos + 3u64 <= text.len()
+            && text.byte(pos) == 0xeeu8
+            && text.byte(pos + 1u64) == 0x80u8
+            && text.byte(pos + 2u64) == 0x81u8 {
+            marks.push(AoMark { start, end: pos + 3u64, id, verse })
+            search = pos + 3u64
+        } else {
+            search = start + 3u64
+        }
+    }
+    marks
+}
+
+priv fn ao_strip_marks(text: str) -> str {
+    let marks: Vec<AoMark> = ao_find_marks(text)
+    if marks.len() == 0u64 {
+        return text.clone()
+    }
+    let out: str = ""
+    let index: u64 = 0u64
+    for i in 0..marks.len() {
+        if marks[i].start > index {
+            out.push(text[index..marks[i].start].clone())
+        }
+        index = marks[i].end
+    }
+    if index < text.len() {
+        out.push(text[index..text.len()].clone())
+    }
+    out
+}
+
+priv fn ao_mark_verse(text: str, verse: u64) -> str {
+    let marks: Vec<AoMark> = ao_find_marks(text)
+    if marks.len() == 0u64 {
+        return text.clone()
+    }
+    let out: str = ""
+    let index: u64 = 0u64
+    for i in 0..marks.len() {
+        if marks[i].start > index {
+            out.push(text[index..marks[i].start].clone())
+        }
+        out.push("\u{E000}")
+        out.push(marks[i].id.clone())
+        out.push(".")
+        std.text.push_u64(mut out, verse)
+        out.push("\u{E001}")
+        index = marks[i].end
+    }
+    if index < text.len() {
+        out.push(text[index..text.len()].clone())
+    }
+    out
+}
+
+priv fn ao_lookup_footnote(footnotes: [AoFootnote], note_id: u64) -> Option<str> {
+    let found: Option<str> = .None
+    for i in 0..footnotes.len() {
+        if footnotes[i].note_id == note_id {
+            let trimmed: str = footnotes[i].text.clone().trim()
+            if trimmed.len() > 0u64 {
+                found = .Some(trimmed)
+            } else {
+                found = .None
+            }
+        }
+    }
+    found
+}
+
+priv fn ao_build_passage(
+    selection: AoSelectionResult,
+    requested_passage_id: str,
+    include_notes: bool,
+) -> ScripturePassage {
+    let plain: str = ""
+    let notes: Vec<Note> = []
+    for pi in 0..selection.parts.len() {
+        let chapter: u64 = selection.parts[pi].chapter
+        let first: Option<u64> = selection.parts[pi].first
+        let last: Option<u64> = selection.parts[pi].last
+        if pi > 0u64 {
+            plain.push("\n\n")
+        }
+        let text: str = ""
+        let titles: Vec<str> = []
+        let paragraph: bool = false
+        let has_last: bool = false
+        let last_descriptive: bool = false
+        let last_poem: Option<f64> = .None
+        let content_count: u64 = selection.parts[pi].payload.content.len()
+        for ci in 0..content_count {
+            let item: AoChapterItem = selection.parts[pi].payload.content[ci].clone()
+            match item {
+                .HebrewSubtitle { content } => {
+                    let title: str = ao_join_parts(content.view_of())
+                    titles.push(title)
+                },
+                .LineBreak => {
+                    paragraph = true
+                },
+                .Heading { .. } => {},
+                .Verse { number, content: verse_content } => {
+                    let filtered: Vec<AoPart> = Vec.with_capacity<AoPart>(verse_content.len())
+                    for k in 0..verse_content.len() {
+                        match verse_content[k] {
+                            .Heading { .. } => {},
+                            _ => filtered.push(verse_content[k].clone()),
+                        }
+                    }
+                    let lines: Vec<AoRenderedLine> = ao_verse_lines(filtered.view_of())
+                    let skip_reset: bool = false
+                    if ao_includes(first, last, number) && lines.len() > 0u64 {
+                        let raw_verse: str = ""
+                        for li in 0..lines.len() {
+                            if li > 0u64 {
+                                let before = AoLineMeta {
+                                    descriptive: lines[li - 1u64].descriptive,
+                                    poem: lines[li - 1u64].poem,
+                                }
+                                let after = AoLineMeta {
+                                    descriptive: lines[li].descriptive,
+                                    poem: lines[li].poem,
+                                }
+                                let separator_line: str = match ao_line_break_meta(before, after) {
+                                    .Some(value) => value,
+                                    .None => "\n",
+                                }
+                                raw_verse.push(separator_line)
+                            }
+                            raw_verse.push(ao_join_parts(lines[li].parts.view_of()))
+                        }
+                        let marked_verse: str = ao_mark_verse(raw_verse, number)
+                        let words: str = ao_strip_marks(marked_verse.clone())
+                        if words.len() == 0u64 && titles.len() == 0u64 {
+                            text.push(marked_verse)
+                            skip_reset = true
+                        } else {
+                            let previous: str = ao_strip_marks(text)
+                            if previous.len() > 0u64 {
+                                if paragraph {
+                                    text.push("\n\n")
+                                } else {
+                                    let line_break: Option<str> = if has_last {
+                                        let before = AoLineMeta {
+                                            descriptive: last_descriptive,
+                                            poem: last_poem,
+                                        }
+                                        let after = AoLineMeta {
+                                            descriptive: lines[0].descriptive,
+                                            poem: lines[0].poem,
+                                        }
+                                        ao_line_break_meta(before, after)
+                                    } else {
+                                        .None
+                                    }
+                                    match line_break {
+                                        .Some(separator_value) => text.push(separator_value),
+                                        .None => text.push(ao_separator(previous, words.clone())),
+                                    }
+                                }
+                            }
+                            let raw_titles: str = ""
+                            for ti in 0..titles.len() {
+                                raw_titles.push(titles[ti].clone())
+                                raw_titles.push("\n\n")
+                            }
+                            text.push(ao_mark_verse(raw_titles, number))
+                            text.push(marked_verse)
+                            has_last = true
+                            last_descriptive = lines[lines.len() - 1u64].descriptive
+                            last_poem = lines[lines.len() - 1u64].poem
+                        }
+                    }
+                    if !skip_reset {
+                        titles.clear()
+                        paragraph = false
+                    }
+                },
+            }
+        }
+        let marked: str = text.trim()
+        let marks: Vec<AoMark> = ao_find_marks(marked.clone())
+        let index: u64 = 0u64
+        for mi in 0..marks.len() {
+            let mark: AoMark = marks[mi].clone()
+            if mark.start > index {
+                plain.push(marked[index..mark.start].clone())
+            }
+            index = mark.end
+            match ao_parse_u64_digits(mark.id) {
+                .Some(note_id) => {
+                    let found_note: Option<str> = ao_lookup_footnote(
+                        selection.parts[pi].payload.footnotes.view_of(),
+                        note_id,
+                    )
+                    match found_note {
+                        .Some(note_text) => {
+                            let verse_part: str = match mark.verse.clone() {
+                                .Some(value) => value,
+                                .None => "undefined",
+                            }
+                            let note_passage_id: str = "${selection.book}.${chapter}.${verse_part}"
+                            notes.push(Note {
+                                passage_id: note_passage_id,
+                                offset: plain.len(),
+                                text: note_text,
+                            })
+                        },
+                        .None => {},
+                    }
+                },
+                .None => {},
+            }
+        }
+        if index < marked.len() {
+            plain.push(marked[index..marked.len()].clone())
+        }
+    }
+    for ni in 0..notes.len() {
+        let byte_offset: u64 = notes[ni].offset
+        notes[ni].offset = utf16_offset(plain, byte_offset)
+    }
+    let translation: AoChapterTranslation = selection.parts[0].payload.translation.clone()
+    let attribution: AoAttributionText = ao_passage_attribution(translation)
+    let version: PassageVersion = PassageVersion {
+        id: translation.id.clone(),
+        abbreviation: ao_abbreviation(translation.short_name, translation.id),
+        title: translation.name.clone(),
+        language: .Some(ao_language_primary(translation.language)),
+        source_language: .Some(translation.language.clone()),
+    }
+    let licenses: Vec<License> = []
+    let has_license: bool = ao_license_present(translation.license)
+    if translation.license_url.len() > 0u64 || has_license {
+        let restrictions: Option<std.json.Value> = if has_license {
+            translation.license.clone()
+        } else {
+            .None
+        }
+        licenses.push(License {
+            name: .None,
+            url: translation.license_url.clone(),
+            restrictions,
+        })
+    }
+    let instructions: Vec<DisplayInstruction> = text_instructions()
+    match translation.license_notes.clone() {
+        .Some(value) => {
+            if value.len() > 0u64 {
+                let none_urls: Vec<str> = []
+                instructions.push(instruction("translation-license-notes", .Notice, .All, value, none_urls))
+            }
+        },
+        .None => {},
+    }
+    let notes_field: Option<Vec<Note>> = if include_notes { .Some(notes) } else { .None }
+    let display: Display = Display {
+        direction: translation.text_direction,
+        language: .Some(translation.language.clone()),
+    }
+    ScripturePassage {
+        provider: "helloao",
+        source: selection.source.clone(),
+        requested_passage_id: requested_passage_id.clone(),
+        passage_id: selection.resolved_id.clone(),
+        reference: selection.reference.clone(),
+        text: plain,
+        notes: notes_field,
+        version,
+        attribution: Attribution { text: attribution.text, urls: attribution.urls },
+        licenses,
+        numbering: .Unknown,
+        display,
+        instructions,
+    }
+}
+
+// ---------- Daily verse calendar ----------
+
+priv fn ao_decode_calendar(raw: std.json.Value) -> AoCalendar fails { Error } {
+    let verse_items: Vec<std.json.Value> = array_values(ao_required(raw, "verses")?)?
+    let verses: Vec<AoCalendarVerse> = Vec.with_capacity<AoCalendarVerse>(verse_items.len())
+    for i in 0..verse_items.len() {
+        let item = verse_items[i]
+        let book: str = ao_required_str(item, "book")?
+        let chapter: f64 = ao_required_f64(item, "chapter")?
+        let verse: f64 = ao_required_f64(item, "verse")?
+        let end_verse: Option<f64> = ao_optional_f64(item, "endVerse")?
+        let categories: Option<Vec<str>> = ao_optional_nullable_string_array(item, "categories")?
+        let added_in: Option<f64> = ao_optional_nullable_f64(item, "addedIn")?
+        let removed_in: Option<f64> = ao_optional_nullable_f64(item, "removedIn")?
+        verses.push(AoCalendarVerse {
+            book,
+            chapter,
+            verse,
+            end_verse,
+            categories,
+            added_in,
+            removed_in,
+        })
+    }
+    let holidays: Vec<AoCalendarHoliday> = []
+    match ao_json_lookup(raw, "holidays") {
+        .None => {},
+        .Some(field) => {
+            let holiday_items: Vec<std.json.Value> = array_values(field)?
+            for i in 0..holiday_items.len() {
+                let item = holiday_items[i]
+                let id: str = ao_required_str(item, "id")?
+                let month: Option<f64> = ao_optional_nullable_f64(item, "month")?
+                let day: Option<f64> = ao_optional_nullable_f64(item, "day")?
+                let dates: Option<Vec<str>> = ao_optional_nullable_string_array(item, "dates")?
+                holidays.push(AoCalendarHoliday { id, month, day, dates })
+            }
+        },
+    }
+    AoCalendar { verses, holidays }
+}
+
+priv fn ao_hash_key(key: str) -> u64 {
+    let hash: u32 = 2166136261u32
+    for i in 0..key.len() {
+        let byte: u8 = key.byte(i)
+        hash = hash ^ byte.to_u32()
+        hash = std.u32.wrapping_mul(hash, 16777619u32)
+    }
+    hash = hash ^ (hash >> 16u32)
+    hash = std.u32.wrapping_mul(hash, 2246822507u32)
+    hash = hash ^ (hash >> 13u32)
+    hash = std.u32.wrapping_mul(hash, 3266489909u32)
+    hash = hash ^ (hash >> 16u32)
+    hash.to_u64()
+}
+
+priv fn ao_sort_item_less(a: AoSortItem, b: AoSortItem) -> bool {
+    if a.hash != b.hash {
+        return a.hash < b.hash
+    }
+    ao_str_less(a.key, b.key)
+}
+
+priv fn ao_sort_candidates(
+    verses: [AoCalendarVerse],
+    candidates: Vec<u64>,
+    prefix: str,
+) -> Vec<u64> {
+    let items: Vec<AoSortItem> = Vec.with_capacity<AoSortItem>(candidates.len())
+    for i in 0..candidates.len() {
+        let index: u64 = candidates[i]
+        let book: str = verses[index].book.clone()
+        let chapter_text: str = ao_number_text(verses[index].chapter)
+        let verse_text: str = ao_number_text(verses[index].verse)
+        let key: str = "${prefix}|${book} ${chapter_text}:${verse_text}"
+        let hash: u64 = ao_hash_key(key)
+        items.push(AoSortItem { index, key, hash })
+    }
+    for i in 1..items.len() {
+        let current: AoSortItem = items[i].clone()
+        let j: u64 = i
+        while j > 0u64 && ao_sort_item_less(current, items[j - 1u64]) {
+            items[j] = items[j - 1u64].clone()
+            j -= 1u64
+        }
+        items[j] = current
+    }
+    let sorted: Vec<u64> = Vec.with_capacity<u64>(items.len())
+    for i in 0..items.len() {
+        sorted.push(items[i].index)
+    }
+    sorted
+}
+
+priv fn ao_holiday_position(holiday: AoCalendarHoliday, year: u64, date: str) -> u64 {
+    match holiday.dates.clone() {
+        .None => year,
+        .Some(dates) => {
+            let prefix_len: u64 = date.len() - 5u64
+            let date_prefix: str = date[0..prefix_len].clone()
+            let in_year: u64 = 0u64
+            let before: u64 = 0u64
+            for i in 0..dates.len() {
+                let item: str = dates[i].clone()
+                if item.starts_with(date_prefix) {
+                    in_year += 1u64
+                    if ao_str_less(item, date) {
+                        before += 1u64
+                    }
+                }
+            }
+            year * in_year + before
+        },
+    }
+}
+
+priv fn ao_pick_verse_of_day(calendar: AoCalendar, date: str) -> Option<AoCalendarVerse> fails { Error } {
+    let day: std.time.Date = validate_calendar_date(date)?
+    let year_u64: u64 = if day.year < 0i32 { 0u64 } else { day.year.to_u64() }
+    let year_f: f64 = year_u64.to_f64()
+    let month_u8: u8 = day.month
+    let day_u8: u8 = day.day
+    let month_f: f64 = month_u8.to_u64().to_f64()
+    let day_f: f64 = day_u8.to_u64().to_f64()
+    let jan1: std.time.Date = std.time.Date {
+        year: day.year,
+        month: std.time.Month(1u8),
+        day: std.time.Day(1u8),
+    }
+    let day_of_year_i64: i64 = std.time.days_from_civil(day) - std.time.days_from_civil(jan1)
+    let day_of_year: u64 = if day_of_year_i64 < 0i64 { 0u64 } else { day_of_year_i64.to_u64() }
+
+    let in_use: Vec<u64> = []
+    for i in 0..calendar.verses.len() {
+        let allowed: bool = true
+        match calendar.verses[i].added_in.clone() {
+            .Some(value) => if !(value <= year_f) { allowed = false },
+            .None => {},
+        }
+        match calendar.verses[i].removed_in.clone() {
+            .Some(value) => if !(year_f < value) { allowed = false },
+            .None => {},
+        }
+        if allowed {
+            in_use.push(i)
+        }
+    }
+
+    let holiday_index: Option<u64> = .None
+    for hi in 0..calendar.holidays.len() {
+        let matches_month_day: bool = match calendar.holidays[hi].month.clone() {
+            .Some(month) => match calendar.holidays[hi].day.clone() {
+                .Some(day_value) => month == month_f && day_value == day_f,
+                .None => false,
+            },
+            .None => false,
+        }
+        let matches_dates: bool = match calendar.holidays[hi].dates.clone() {
+            .Some(dates) => dates.contains(date),
+            .None => false,
+        }
+        if matches_month_day || matches_dates {
+            holiday_index = .Some(hi)
+            break
+        }
+    }
+
+    match holiday_index {
+        .Some(hi) => {
+            let holiday: AoCalendarHoliday = calendar.holidays[hi].clone()
+            let holiday_id: str = holiday.id.clone()
+            let holiday_candidates: Vec<u64> = []
+            for i in 0..in_use.len() {
+                let index: u64 = in_use[i]
+                let has_category: bool = match calendar.verses[index].categories.clone() {
+                    .Some(categories) => categories.contains(holiday_id),
+                    .None => false,
+                }
+                if has_category {
+                    holiday_candidates.push(index)
+                }
+            }
+            if holiday_candidates.len() > 0u64 {
+                let prefix: str = "|${holiday_id}"
+                let sorted: Vec<u64> = ao_sort_candidates(
+                    calendar.verses.view_of(),
+                    holiday_candidates,
+                    prefix,
+                )
+                let position: u64 = ao_holiday_position(holiday, year_u64, date)
+                let selected_at: u64 = position % sorted.len()
+                let selected_index: u64 = sorted[selected_at]
+                return .Some(calendar.verses[selected_index].clone())
+            }
+        },
+        .None => {},
+    }
+
+    let candidates: Vec<u64> = []
+    for i in 0..in_use.len() {
+        let index: u64 = in_use[i]
+        let excluded: bool = false
+        match calendar.verses[index].categories.clone() {
+            .Some(categories) => {
+                for k in 0..categories.len() {
+                    if excluded {
+                        break
+                    }
+                    for hi in 0..calendar.holidays.len() {
+                        if categories[k] == calendar.holidays[hi].id {
+                            excluded = true
+                            break
+                        }
+                    }
+                }
+            },
+            .None => {},
+        }
+        if !excluded {
+            candidates.push(index)
+        }
+    }
+    if candidates.len() == 0u64 {
+        return .None
+    }
+    let prefix: str = "|${year_u64}"
+    let sorted: Vec<u64> = ao_sort_candidates(calendar.verses.view_of(), candidates, prefix)
+    let selected_at: u64 = day_of_year % sorted.len()
+    let selected_index: u64 = sorted[selected_at]
+    .Some(calendar.verses[selected_index].clone())
+}
+
+priv fn ao_positive_u64(value: f64) -> u64 fails { Error } {
+    if !(value > 0.0) {
+        fail invalid_data()
+    }
+    let integer: i64 = value.to_i64()
+    if integer < 1i64 || integer.to_f64() != value {
+        fail invalid_data()
+    }
+    integer.to_u64()
+}
+
+// ---------- Public layer ----------
+
+pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleSource needs { http.Client } {
+    let cache: std.sync.Mutex<AoCache> = std.sync.Mutex.new<AoCache>(AoCache {
+        entries: [],
+        clock: 0u64,
+        generation: 0u64,
+    })
+    defer ao_cache_shutdown(move cache)
+
+    fn id() -> str { "helloao" }
+
+    fn default_version_id() -> str { "BSB" }
+
+    fn cross_chapter() -> bool { true }
+
+    fn notes() -> bool { true }
+
+    fn introductions() -> bool { false }
+
+    fn list_versions() -> Vec<BibleVersion> fails { Error } {
+        let endpoint: str = ao_endpoint(base_url)?
+        let entries: Vec<AoCatalogEntry> = ao_catalog_entries(cache, endpoint, verify_passage)?
+        let versions: Vec<BibleVersion> = Vec.with_capacity<BibleVersion>(entries.len())
+        for i in 0..entries.len() {
+            versions.push(ao_catalog_version(entries[i].clone()))
+        }
+        versions
+    }
+
+    fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
+        let endpoint: str = ao_endpoint(base_url)?
+        let entries: Vec<AoBookEntry> = ao_books_entries(cache, endpoint, verify_passage, version_id)?
+        let books: Vec<BibleBook> = Vec.with_capacity<BibleBook>(entries.len())
+        for i in 0..entries.len() {
+            books.push(BibleBook { id: entries[i].id.clone(), title: entries[i].name.clone() })
+        }
+        books
+    }
+
+    fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
+        validate_book_id(book_id)?
+        let endpoint: str = ao_endpoint(base_url)?
+        let entries: Vec<AoBookEntry> = ao_books_entries(cache, endpoint, verify_passage, version_id)?
+        let found: Option<AoBookEntry> = .None
+        for i in 0..entries.len() {
+            if entries[i].id == book_id {
+                found = .Some(entries[i].clone())
+            }
+        }
+        let book: AoBookEntry = match found {
+            .Some(value) => value,
+            .None => fail unavailable("Book is not available in this version."),
+        }
+        let count: u64 = book.last_chapter - book.first_chapter + 1u64
+        let chapters: Vec<BibleChapter> = Vec.with_capacity<BibleChapter>(count)
+        for i in 0..count {
+            let number: u64 = book.first_chapter + i
+            chapters.push(BibleChapter {
+                passage_id: "${book_id}.${number}",
+                number: .Some(number),
+            })
+        }
+        chapters
+    }
+
+    fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        if intro_book(passage_id) is .Some(_) {
+            fail unsupported_introduction()
+        }
+        let endpoint: str = ao_endpoint(base_url)?
+        let selection: AoSelectionResult = ao_select(
+            cache,
+            endpoint,
+            verify_passage,
+            version_id,
+            passage_id,
+            options.noncommercial,
+        )?
+        ao_build_passage(selection, passage_id, options.include_notes)
+    }
+
+    fn get_usage(version_id: str) -> VersionUsage fails { Error } {
+        let endpoint: str = ao_endpoint(base_url)?
+        let edition: AoEdition = ao_edition(cache, endpoint, verify_passage, version_id)?
+        let hosted: bool = endpoint == AO_BASE_URL
+        let terms: AoTermsResult = ao_terms(edition.version, edition.rights, hosted)
+        terms.usage
+    }
+
+    fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
+        let _date: std.time.Date = validate_calendar_date(date)?
+        let endpoint: str = ao_endpoint(base_url)?
+        let url: str = "${endpoint}/d/verse-of-the-day/verses.json"
+        let raw: std.json.Value = ao_get_json(url)?
+        let calendar: AoCalendar = ao_decode_calendar(raw)?
+        let selected_option: Option<AoCalendarVerse> = ao_pick_verse_of_day(calendar, date)?
+        let selected: AoCalendarVerse = match selected_option {
+            .Some(value) => value,
+            .None => fail unavailable("The daily verse calendar has no selection for this date."),
+        }
+        if selected.book.len() == 0u64 {
+            fail invalid_data()
+        }
+        let chapter: u64 = ao_positive_u64(selected.chapter)?
+        let verse: u64 = ao_positive_u64(selected.verse)?
+        let passage_id: str = "${selected.book}.${chapter}.${verse}"
+        match selected.end_verse.clone() {
+            .Some(value) => {
+                let end_verse: u64 = ao_positive_u64(value)?
+                passage_id.push("-")
+                std.text.push_u64(mut passage_id, end_verse)
+            },
+            .None => {},
+        }
+        DailyVerseReference { passage_id, source_url: url }
+    }
+
+    fn clear_cache() {
+        ao_cache_clear(cache)
+    }
+}

@@ -1,0 +1,136 @@
+namespace bible_sdk
+
+/// One selected provider's typed data operations. Layers own provider configuration and any
+/// request cache; callers declare `needs { BibleSource }`.
+pub service BibleSource {
+    fn id() -> str;
+    fn default_version_id() -> str;
+    fn cross_chapter() -> bool;
+    fn notes() -> bool;
+    fn introductions() -> bool;
+    fn list_versions() -> Vec<BibleVersion> fails { Error };
+    fn list_books(version_id: str) -> Vec<BibleBook> fails { Error };
+    fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error };
+    fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error };
+    fn get_usage(version_id: str) -> VersionUsage fails { Error };
+    fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error };
+    fn clear_cache();
+}
+
+pub fn provider_id() -> str needs { BibleSource } {
+    BibleSource.id()
+}
+
+pub fn default_version_id() -> str needs { BibleSource } {
+    BibleSource.default_version_id()
+}
+
+pub fn supports_cross_chapter() -> bool needs { BibleSource } {
+    BibleSource.cross_chapter()
+}
+
+pub fn supports_notes() -> bool needs { BibleSource } {
+    BibleSource.notes()
+}
+
+pub fn supports_introductions() -> bool needs { BibleSource } {
+    BibleSource.introductions()
+}
+
+/// Uses the provider default when no version is named and rejects empty or padded IDs.
+pub fn resolve_version(version_id: Option<str>) -> str needs { BibleSource } fails { Error } {
+    match version_id {
+        .None => BibleSource.default_version_id(),
+        .Some(value) => {
+            let id: str = value.clone()
+            if id.len() == 0 || id.trim().len() != id.len() {
+                fail unavailable("Set a provider-specific version ID.")
+            }
+            id
+        },
+    }
+}
+
+pub fn list_versions() -> Vec<BibleVersion> needs { BibleSource } fails { Error } {
+    BibleSource.list_versions()?
+}
+
+pub fn list_books(version_id: Option<str> = .None) -> Vec<BibleBook> needs { BibleSource } fails { Error } {
+    let id: str = resolve_version(version_id)?
+    BibleSource.list_books(id)?
+}
+
+pub fn list_chapters(
+    book_id: str,
+    version_id: Option<str> = .None,
+) -> Vec<BibleChapter> needs { BibleSource } fails { Error } {
+    validate_book_id(book_id)?
+    let id: str = resolve_version(version_id)?
+    BibleSource.list_chapters(id, book_id)?
+}
+
+pub fn validate_passage_request(passage_id: str) needs { BibleSource } fails { Error } {
+    if intro_book(passage_id) is .Some(_) {
+        if !BibleSource.introductions() {
+            fail unsupported_introduction()
+        }
+    } else {
+        let _range = parse_passage_id(passage_id, BibleSource.cross_chapter())?
+    }
+}
+
+pub fn get_passage(
+    passage_id: str,
+    version_id: Option<str> = .None,
+    options: GetPassageOptions = GetPassageOptions {},
+) -> ScripturePassage needs { BibleSource } fails { Error } {
+    validate_passage_request(passage_id)?
+    let id: str = resolve_version(version_id)?
+    let passage: ScripturePassage = BibleSource.get_passage(id, passage_id, options)?
+    if options.include_notes {
+        if passage.notes is .None { passage.notes = .Some([]) }
+    } else {
+        passage.notes = .None
+    }
+    passage
+}
+
+pub fn get_usage(version_id: Option<str> = .None) -> VersionUsage needs { BibleSource } fails { Error } {
+    let id: str = resolve_version(version_id)?
+    let usage: VersionUsage = BibleSource.get_usage(id)?
+    if usage.provider != BibleSource.id() || usage.version.id != id {
+        fail invalid_response("Usage guidance belongs to a different provider or edition.")
+    }
+    let sources: Vec<UsageSource> = Vec.with_capacity<UsageSource>(usage.sources.len())
+    for i in 0..usage.sources.len() {
+        let item: UsageSource = usage.sources[i].clone()
+        if is_http_url(item.url) {
+            sources.push(item)
+        }
+    }
+    usage.sources = sources
+    usage
+}
+
+pub fn get_verse_of_the_day(
+    date: str,
+    version_id: Option<str> = .None,
+) -> VerseOfTheDay needs { BibleSource } fails { Error } {
+    let _calendar_date = validate_calendar_date(date)?
+    let id: str = resolve_version(version_id)?
+    let selected: DailyVerseReference = BibleSource.get_verse_of_the_day(date)?
+    let range: PassageRange = parse_passage_id(selected.passage_id, false) ?? fail invalid_data()
+    if range.first is .None {
+        fail invalid_response("The daily verse calendar must select a verse or same-chapter range.")
+    }
+    let passage: ScripturePassage = BibleSource.get_passage(id, selected.passage_id, GetPassageOptions {})?
+    passage.notes = .None
+    VerseOfTheDay {
+        date: date.clone(),
+        calendar_source: CalendarSource {
+            provider: BibleSource.id(),
+            source_url: selected.source_url.clone(),
+        },
+        passage,
+    }
+}

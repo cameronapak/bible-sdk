@@ -1,0 +1,2043 @@
+namespace bible_sdk
+
+/// Derivative permission matching the fetch.bible manifest's `forbid_derivatives` values:
+/// false (`.None`), true (`.Any`), or "same-license" (`.SameLicense`).
+@derive(std.Eq, std.Show, Copy)
+pub enum FetchDerivatives {
+    None,
+    Any,
+    SameLicense,
+}
+
+/// Local usage declaration used to filter fetch.bible translations. The upstream client's
+/// defaults are commercial=false, attributionless=false, limitless=true, derivatives=false.
+@derive(std.Eq, std.Show, Copy)
+pub struct FetchUsage {
+    pub commercial: bool = false,
+    pub attributionless: bool = false,
+    pub limitless: bool = true,
+    pub derivatives: FetchDerivatives = .None,
+}
+
+priv const fb_DEFAULT_ENDPOINT: str = "https://v1.fetch.bible/"
+priv const fb_STYLESHEET: str = "https://cdn.jsdelivr.net/npm/@gracious.tech/fetch-client@2.6.0/dist/client.css"
+priv const fb_FETCH_BIBLE_URL: str = "https://fetch.bible/"
+priv const fb_REVIEWED_AT: str = "2026-12-22"
+
+priv const fb_CACHE_CAPACITY: u64 = 256u64
+
+priv const fb_BOOKS: [str; 66] = [
+    "gen", "exo", "lev", "num", "deu", "jos", "jdg", "rut", "1sa", "2sa",
+    "1ki", "2ki", "1ch", "2ch", "ezr", "neh", "est", "job", "psa", "pro",
+    "ecc", "sng", "isa", "jer", "lam", "ezk", "dan", "hos", "jol", "amo",
+    "oba", "jon", "mic", "nam", "hab", "zep", "hag", "zec", "mal",
+    "mat", "mrk", "luk", "jhn", "act", "rom", "1co", "2co", "gal", "eph",
+    "php", "col", "1th", "2th", "1ti", "2ti", "tit", "phm", "heb", "jas",
+    "1pe", "2pe", "1jn", "2jn", "3jn", "jud", "rev",
+]
+
+@derive(Copy)
+priv struct fb_restrictions {
+    forbid_limitless: bool,
+    forbid_commercial: bool,
+    forbid_derivatives: FetchDerivatives,
+    forbid_attributionless: bool,
+    forbid_other: bool,
+}
+
+priv struct fb_license {
+    name: str,
+    url: str,
+    restrictions: fb_restrictions,
+}
+
+priv struct fb_license_template {
+    name: str,
+    restrictions: fb_restrictions,
+}
+
+priv struct fb_bible {
+    id: str,
+    language: str,
+    direction: str,
+    name_local: str,
+    name_local_abbrev: str,
+    name_english: str,
+    name_english_abbrev: str,
+    partial: Vec<str>,
+    books: Vec<str>,
+    attribution: str,
+    attribution_url: str,
+    licenses: Vec<fb_license>,
+    order: u64,
+}
+
+priv struct fb_catalog {
+    bibles: Vec<fb_bible>,
+    languages: Map<str, str>,
+    english_names: Map<str, str>,
+}
+
+priv struct fb_book {
+    id: str,
+    title: str,
+}
+
+priv enum fb_text_part {
+    Text { value: str },
+    Heading { contents: str },
+    Note { contents: str },
+}
+
+@derive(std.Eq)
+priv enum fb_cache_slot {
+    Catalog,
+    Books { version: str },
+    Text { key: str },
+    Html { key: str },
+}
+
+priv struct fb_cache {
+    catalog: Option<fb_catalog>,
+    book_lists: Map<str, Vec<fb_book>>,
+    text_books: Map<str, Vec<Vec<Vec<fb_text_part>>>>,
+    html_books: Map<str, Vec<Vec<Vec<str>>>>,
+    order: Vec<fb_cache_slot>,
+}
+
+priv fn fb_cache_new() -> fb_cache {
+    fb_cache {
+        catalog: Option.None,
+        book_lists: Map.new<str, Vec<fb_book>>(),
+        text_books: Map.new<str, Vec<Vec<Vec<fb_text_part>>>>(),
+        html_books: Map.new<str, Vec<Vec<Vec<str>>>>(),
+        order: Vec.new<fb_cache_slot>(),
+    }
+}
+
+priv fn fb_cache_touch(mut cache: fb_cache, slot: fb_cache_slot) {
+    let existing: Option<u64> = Option.None
+    let index: u64 = 0u64
+    while index < cache.order.len() {
+        if cache.order[index] == slot {
+            existing = .Some(index)
+            index = cache.order.len()
+        } else {
+            index += 1u64
+        }
+    }
+    match existing {
+        .Some(at) => {
+            let removed: Option<fb_cache_slot> = try cache.order.remove(at)
+            let _ = removed
+        }
+        .None => (),
+    }
+    cache.order.push(slot.clone())
+    if cache.order.len() > fb_CACHE_CAPACITY {
+        let oldest: Option<fb_cache_slot> = try cache.order.remove(0u64)
+        match oldest {
+            .Some(slot_value) => match slot_value {
+                .Catalog => {
+                    cache.catalog = Option.None
+                }
+                .Books { version } => {
+                    let _ = cache.book_lists.remove(version)
+                }
+                .Text { key } => {
+                    let _ = cache.text_books.remove(key)
+                }
+                .Html { key } => {
+                    let _ = cache.html_books.remove(key)
+                }
+            },
+            .None => (),
+        }
+    }
+}
+
+priv fn fb_json_get(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    match value.get_view(key) {
+        .Some(found) => .Some(found.to_owned()),
+        .None => .None,
+    }
+}
+
+priv fn fb_json_entries(value: std.json.Value) -> Vec<(str, std.json.Value)> {
+    let entries: Vec<(str, std.json.Value)> = Vec.new<(str, std.json.Value)>()
+    match value {
+        .Object { keys, values } => {
+            let key_slice: [str] = std.buf.view_of(keys)
+            let value_slice: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if key_slice.len() < value_slice.len() {
+                key_slice.len()
+            } else {
+                value_slice.len()
+            }
+            for i in 0..n {
+                entries.push((key_slice[i].clone(), value_slice[i].clone()))
+            }
+        }
+        _ => (),
+    }
+    entries
+}
+
+priv fn fb_json_entries_opt(value: Option<std.json.Value>) -> Vec<(str, std.json.Value)> {
+    match value {
+        .Some(found) => fb_json_entries(found),
+        .None => Vec.new<(str, std.json.Value)>(),
+    }
+}
+
+priv fn fb_json_string_or(value: std.json.Value, key: str) -> str {
+    match fb_json_get(value, key) {
+        .Some(found) => match found.as_str() {
+            .Some(text) => text,
+            .None => "",
+        },
+        .None => "",
+    }
+}
+
+priv fn fb_json_opt_string(value: std.json.Value, key: str) -> Option<str> {
+    match fb_json_get(value, key) {
+        .Some(found) => found.as_str(),
+        .None => Option.None,
+    }
+}
+
+priv fn fb_json_opt_bool(value: std.json.Value, key: str) -> Option<bool> {
+    match fb_json_get(value, key) {
+        .Some(found) => found.as_bool(),
+        .None => Option.None,
+    }
+}
+
+priv fn fb_json_string_array(value: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = Vec.new<str>()
+    match value {
+        .List { items } => {
+            let slice: [std.json.Value] = std.buf.view_of(items)
+            for i in 0..slice.len() {
+                match slice[i].as_str() {
+                    .Some(text) => out.push(text),
+                    .None => (),
+                }
+            }
+        }
+        _ => (),
+    }
+    out
+}
+
+priv fn fb_json_string_array_opt(value: Option<std.json.Value>) -> Vec<str> {
+    match value {
+        .Some(found) => fb_json_string_array(found),
+        .None => Vec.new<str>(),
+    }
+}
+
+priv fn fb_is_known_book(book: str) -> bool {
+    for i in 0..fb_BOOKS.len() {
+        if fb_BOOKS[i] == book {
+            return true
+        }
+    }
+    false
+}
+
+priv fn fb_push_unique(mut values: Vec<str>, value: str) {
+    if !values.contains(value) {
+        values.push(value.clone())
+    }
+}
+
+priv fn fb_has_replacement_char(value: str) -> bool {
+    if value.len() < 3u64 {
+        return false
+    }
+    for i in 0..value.len() - 2u64 {
+        if value.byte(i) == 0xEFu8 && value.byte(i + 1u64) == 0xBFu8 && value.byte(i + 2u64) == 0xBDu8 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn fb_language_code(id: str) -> Option<str> {
+    if id.len() < 3u64 {
+        return .None
+    }
+    for i in 0..3u64 {
+        if id.byte(i) >= 128u8 {
+            return .None
+        }
+    }
+    .Some(id[0..3].clone())
+}
+
+priv fn fb_normalized_language(code: str) -> str {
+    let lowered: str = std.text.ascii_lower_str(code)
+    let parts: Vec<str> = lowered.split("-")
+    let primary: str = if parts.len() > 0u64 { parts[0].clone() } else { lowered.clone() }
+    canonical_language(primary).0
+}
+
+priv fn fb_valid_language_tag(code: str) -> bool {
+    if code.len() == 0u64 {
+        return false
+    }
+    let parts: Vec<str> = code.split("-")
+    if parts.len() == 0u64 {
+        return false
+    }
+    let first: str = parts[0]
+    if first.len() < 2u64 || first.len() > 8u64 {
+        return false
+    }
+    for i in 0..first.len() {
+        let byte: u8 = first.byte(i)
+        if !((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')) {
+            return false
+        }
+    }
+    for p in 1..parts.len() {
+        let part: str = parts[p]
+        if part.len() == 0u64 || part.len() > 8u64 {
+            return false
+        }
+        for i in 0..part.len() {
+            let byte: u8 = part.byte(i)
+            let alpha: bool = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')
+            let digit: bool = byte >= '0' && byte <= '9'
+            if !alpha && !digit {
+                return false
+            }
+        }
+    }
+    true
+}
+
+priv fn fb_restrictions_from_value(value: std.json.Value) -> Option<fb_restrictions> {
+    if !value.is_object() {
+        return .None
+    }
+    let limit_maybe: Option<bool> = fb_json_opt_bool(value, "forbid_limitless")
+    let limit: bool = match limit_maybe {
+        .Some(flag) => flag,
+        .None => return .None,
+    }
+    let commercial: bool = match fb_json_opt_bool(value, "forbid_commercial") {
+        .Some(flag) => flag,
+        .None => return .None,
+    }
+    let attributionless: bool = match fb_json_opt_bool(value, "forbid_attributionless") {
+        .Some(flag) => flag,
+        .None => return .None,
+    }
+    let other: bool = match fb_json_opt_bool(value, "forbid_other") {
+        .Some(flag) => flag,
+        .None => return .None,
+    }
+    let derivatives: FetchDerivatives = match fb_json_get(value, "forbid_derivatives") {
+        .Some(found) => match found.as_bool() {
+            .Some(flag) => if flag { FetchDerivatives.Any } else { FetchDerivatives.None },
+            .None => match found.as_str() {
+                .Some(text) => if text == "same-license" {
+                    FetchDerivatives.SameLicense
+                } else {
+                    return .None
+                },
+                .None => return .None,
+            },
+        },
+        .None => return .None,
+    }
+    .Some(fb_restrictions {
+        forbid_limitless: limit,
+        forbid_commercial: commercial,
+        forbid_derivatives: derivatives,
+        forbid_attributionless: attributionless,
+        forbid_other: other,
+    })
+}
+
+priv fn fb_allows(usage: FetchUsage, license: fb_license) -> bool {
+    if usage.commercial && license.restrictions.forbid_commercial {
+        return false
+    }
+    if usage.attributionless && license.restrictions.forbid_attributionless {
+        return false
+    }
+    match usage.derivatives {
+        FetchDerivatives.None => (),
+        FetchDerivatives.Any => match license.restrictions.forbid_derivatives {
+            FetchDerivatives.None => (),
+            _ => return false,
+        },
+        FetchDerivatives.SameLicense => match license.restrictions.forbid_derivatives {
+            FetchDerivatives.None | FetchDerivatives.SameLicense => (),
+            FetchDerivatives.Any => return false,
+        },
+    }
+    if usage.limitless && license.restrictions.forbid_limitless {
+        return false
+    }
+    true
+}
+
+priv fn fb_append_testament(mut available: Vec<str>, value: std.json.Value, start: u64, end: u64) {
+    match value.as_bool() {
+        .Some(flag) => {
+            if flag {
+                for i in start..end {
+                    fb_push_unique(mut available, fb_BOOKS[i])
+                }
+            }
+            return
+        }
+        .None => (),
+    }
+    let listed: Vec<str> = fb_json_string_array(value)
+    for i in 0..listed.len() {
+        let book: str = listed[i]
+        if fb_is_known_book(book) {
+            fb_push_unique(mut available, book)
+        }
+    }
+}
+
+priv fn fb_read_bible(
+    id: str,
+    value: std.json.Value,
+    standard: Map<str, fb_license_template>,
+) -> Option<fb_bible> {
+    if !value.is_object() {
+        return .None
+    }
+    let raw_name: std.json.Value = match fb_json_get(value, "name") {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    if !raw_name.is_object() {
+        return .None
+    }
+    let copyright: std.json.Value = match fb_json_get(value, "copyright") {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    if !copyright.is_object() {
+        return .None
+    }
+    let year_ok: bool = match fb_json_get(value, "year") {
+        .Some(found) => found.is_number(),
+        .None => false,
+    }
+    if !year_ok {
+        return .None
+    }
+    let name_local: str = fb_json_string_or(raw_name, "local")
+    let name_local_abbrev: str = fb_json_string_or(raw_name, "local_abbrev")
+    let name_english: str = fb_json_string_or(raw_name, "english")
+    let name_english_abbrev: str = fb_json_string_or(raw_name, "english_abbrev")
+    if name_local.len() == 0u64 && name_english.len() == 0u64 {
+        return .None
+    }
+    let available: Vec<str> = Vec.new<str>()
+    match fb_json_get(value, "books_ot") {
+        .Some(found) => fb_append_testament(mut available, found, 0u64, 39u64),
+        .None => (),
+    }
+    match fb_json_get(value, "books_nt") {
+        .Some(found) => fb_append_testament(mut available, found, 39u64, 66u64),
+        .None => (),
+    }
+    if available.len() == 0u64 {
+        return .None
+    }
+    let licenses: Vec<fb_license> = Vec.new<fb_license>()
+    match fb_json_get(copyright, "licenses") {
+        .Some(found) => match found {
+            .List { items } => {
+                let slice: [std.json.Value] = std.buf.view_of(items)
+                for i in 0..slice.len() {
+                    let item: std.json.Value = slice[i].clone()
+                    if !item.is_object() {
+                        continue
+                    }
+                    let url: str = match fb_json_opt_string(item, "url") {
+                        .Some(text) => text,
+                        .None => continue,
+                    }
+                    let license_value: std.json.Value = match fb_json_get(item, "license") {
+                        .Some(found_license) => found_license,
+                        .None => continue,
+                    }
+                    let added: bool = false
+                    match license_value.as_str() {
+                        .Some(key) => match standard.lookup(key) {
+                            .Some(template) => {
+                                licenses.push(fb_license {
+                                    name: template.name.clone(),
+                                    url: url.clone(),
+                                    restrictions: template.restrictions,
+                                })
+                                added = true
+                            }
+                            .None => (),
+                        },
+                        .None => (),
+                    }
+                    if !added {
+                        match fb_restrictions_from_value(license_value) {
+                            .Some(restrictions) => {
+                                licenses.push(fb_license {
+                                    name: "Custom license",
+                                    url: url.clone(),
+                                    restrictions,
+                                })
+                                added = true
+                            }
+                            .None => (),
+                        }
+                    }
+                }
+            }
+            _ => (),
+        },
+        .None => (),
+    }
+    if licenses.len() == 0u64 {
+        return .None
+    }
+    let raw_attribution: str = fb_json_string_or(copyright, "attribution")
+    let attribution: str = if raw_attribution.trim().len() != 0u64 {
+        raw_attribution.clone()
+    } else if name_local.len() != 0u64 {
+        name_local.clone()
+    } else {
+        name_english.clone()
+    }
+    let attribution_url: str = fb_json_string_or(copyright, "attribution_url")
+    let direction: str = match fb_json_opt_string(value, "direction") {
+        .Some(text) => if text == "rtl" { "rtl" } else { "ltr" },
+        .None => "ltr",
+    }
+    let partial: Vec<str> = Vec.new<str>()
+    for book in fb_json_string_array_opt(fb_json_get(value, "partial")) {
+        if available.contains(book) {
+            partial.push(book.clone())
+        }
+    }
+    let language: str = match fb_language_code(id) {
+        .Some(code) => code,
+        .None => return .None,
+    }
+    .Some(fb_bible {
+        id: id.clone(),
+        language,
+        direction,
+        name_local,
+        name_local_abbrev,
+        name_english,
+        name_english_abbrev,
+        partial,
+        books: available,
+        attribution,
+        attribution_url,
+        licenses,
+        order: 0u64,
+    })
+}
+
+priv fn fb_compare_bibles(a: fb_bible, b: fb_bible) -> Ordering {
+    let la: str = std.text.ascii_lower_str(a.name_local)
+    let lb: str = std.text.ascii_lower_str(b.name_local)
+    match std.text.cmp(la, lb) {
+        .Less => .Less,
+        .Greater => .Greater,
+        .Equal => if a.order < b.order {
+            .Less
+        } else if a.order > b.order {
+            .Greater
+        } else {
+            .Equal
+        },
+    }
+}
+
+priv fn fb_read_manifest(raw: std.json.Value, usage: FetchUsage) -> Option<fb_catalog> {
+    if !raw.is_object() {
+        return .None
+    }
+    let standard: Map<str, fb_license_template> = Map.new<str, fb_license_template>()
+    let license_entries: Vec<(str, std.json.Value)> = fb_json_entries_opt(fb_json_get(raw, "licenses"))
+    for i in 0..license_entries.len() {
+        let id: str = license_entries[i].0.clone()
+        let item: std.json.Value = license_entries[i].1.clone()
+        if !item.is_object() {
+            continue
+        }
+        let name_opt: Option<str> = fb_json_opt_string(item, "name")
+        let restrictions_opt: Option<fb_restrictions> = match fb_json_get(item, "restrictions") {
+            .Some(found) => fb_restrictions_from_value(found),
+            .None => Option.None,
+        }
+        match (name_opt, restrictions_opt) {
+            (.Some(name), .Some(restrictions)) => {
+                standard.insert(id, fb_license_template { name, restrictions })
+            }
+            _ => (),
+        }
+    }
+    let languages: Map<str, str> = Map.new<str, str>()
+    let language_entries: Vec<(str, std.json.Value)> = fb_json_entries_opt(fb_json_get(raw, "languages"))
+    for i in 0..language_entries.len() {
+        let code: str = language_entries[i].0.clone()
+        let value: std.json.Value = language_entries[i].1.clone()
+        let local: str = fb_json_string_or(value, "local")
+        let english: str = fb_json_string_or(value, "english")
+        let chosen: str = if local.len() != 0u64 { local.clone() } else { english.clone() }
+        if chosen.len() != 0u64 && fb_valid_language_tag(code) {
+            let display: str = if english.len() != 0u64 { english.clone() } else { local.clone() }
+            languages.insert(code, display)
+        }
+    }
+    let bibles: Vec<fb_bible> = Vec.new<fb_bible>()
+    let mut_order: u64 = 0u64
+    let bible_entries: Vec<(str, std.json.Value)> = fb_json_entries_opt(fb_json_get(raw, "bibles"))
+    for i in 0..bible_entries.len() {
+        let id: str = bible_entries[i].0.clone()
+        let value: std.json.Value = bible_entries[i].1.clone()
+        if id == "." || id == ".." || fb_has_replacement_char(id) {
+            continue
+        }
+        let language_known: bool = match fb_language_code(id) {
+            .Some(code) => languages.contains(code),
+            .None => false,
+        }
+        if !language_known {
+            continue
+        }
+        match fb_read_bible(id, value, standard) {
+            .Some(found) => {
+                let bible: fb_bible = found
+                let allowed: Vec<fb_license> = Vec.new<fb_license>()
+                for j in 0..bible.licenses.len() {
+                    let license: fb_license = bible.licenses[j].clone()
+                    if fb_allows(usage, license) {
+                        allowed.push(license)
+                    }
+                }
+                if allowed.len() != 0u64 {
+                    bible.licenses = allowed
+                    bible.order = mut_order
+                    mut_order += 1u64
+                    bibles.push(bible)
+                }
+            }
+            .None => (),
+        }
+    }
+    bibles.sort_by { a, b => fb_compare_bibles(a, b) }
+    let english_names: Map<str, str> = Map.new<str, str>()
+    let name_entries: Vec<(str, std.json.Value)> = fb_json_entries_opt(fb_json_get(raw, "book_names_english"))
+    for i in 0..name_entries.len() {
+        match name_entries[i].1.as_str() {
+            .Some(text) => english_names.insert(name_entries[i].0.clone(), text),
+            .None => (),
+        }
+    }
+    .Some(fb_catalog { bibles, languages, english_names })
+}
+
+priv fn fb_find_bible(catalog: fb_catalog, version_id: str) -> Option<fb_bible> {
+    let bibles: [fb_bible] = catalog.bibles.view_of()
+    for i in 0..bibles.len() {
+        if bibles[i].id == version_id {
+            return .Some(bibles[i].clone())
+        }
+    }
+    .None
+}
+
+priv fn fb_available_bible(catalog: fb_catalog, version_id: str, book: Option<str>) -> fb_bible fails { Error } {
+    let bible: fb_bible = match fb_find_bible(catalog, version_id) {
+        .Some(found) => found,
+        .None => fail unavailable("Version is unavailable for this usage configuration."),
+    }
+    match book {
+        .Some(native_book) => if !bible.books.contains(native_book) {
+            fail unavailable("Book is not available in this version.")
+        },
+        .None => (),
+    }
+    bible
+}
+
+priv fn fb_version(bible: fb_bible) -> BibleVersion {
+    let title: str = if bible.name_local.len() != 0u64 {
+        bible.name_local.clone()
+    } else {
+        bible.name_english.clone()
+    }
+    let abbreviation: str = if bible.name_local_abbrev.len() != 0u64 {
+        bible.name_local_abbrev.clone()
+    } else if bible.name_english_abbrev.len() != 0u64 {
+        bible.name_english_abbrev.clone()
+    } else {
+        bible.id.clone()
+    }
+    BibleVersion {
+        id: bible.id.clone(),
+        abbreviation,
+        title,
+        language: .Some(fb_normalized_language(bible.language)),
+        language_name: Option.None,
+        catalog_books: Option.None,
+    }
+}
+
+priv fn fb_passage_version(bible: fb_bible) -> PassageVersion {
+    PassageVersion {
+        id: bible.id.clone(),
+        abbreviation: if bible.name_local_abbrev.len() != 0u64 {
+            bible.name_local_abbrev.clone()
+        } else if bible.name_english_abbrev.len() != 0u64 {
+            bible.name_english_abbrev.clone()
+        } else {
+            bible.id.clone()
+        },
+        title: if bible.name_local.len() != 0u64 {
+            bible.name_local.clone()
+        } else {
+            bible.name_english.clone()
+        },
+        language: .Some(fb_normalized_language(bible.language)),
+        language_name: Option.None,
+        source_language: .Some(bible.language.clone()),
+    }
+}
+
+priv fn fb_endpoint(base_url: Option<str>) -> str fails { Error } {
+    match base_url {
+        .None => fb_DEFAULT_ENDPOINT,
+        .Some(value) => {
+            let base: str = normalize_base_url(value)?
+            "${base}/"
+        }
+    }
+}
+
+priv fn fb_is_html_content_type(value: str) -> bool {
+    let lower: str = std.text.ascii_lower_str(value)
+    if !lower.starts_with("text/html") {
+        return false
+    }
+    let rest: str = lower[9u64..].trim_start()
+    rest.len() == 0u64 || rest.byte(0u64) == ';'
+}
+
+priv fn fb_http_error(status: u16) -> Error {
+    if status == 401u16 || status == 403u16 {
+        return authentication("Bible provider request failed (authentication).")
+    }
+    if status == 429u16 {
+        return rate_limit("Bible provider request failed (rate_limit).")
+    }
+    if status >= 400u16 && status < 500u16 {
+        return unavailable("Bible provider request failed (unavailable).")
+    }
+    network("Bible provider request failed (network).")
+}
+
+priv fn fb_request_error(kind: http.RequestError) -> Error {
+    match kind {
+        http.RequestError.Timeout { .. } => timeout("Bible provider request timed out."),
+        _ => network("Bible provider request failed (network)."),
+    }
+}
+
+priv fn fb_get_json(url: str) -> std.json.Value needs { http.Client } fails { Error } {
+    let outcome: Result<http.ClientResponse, http.ClientError> = try http.Client.get(url)
+    let response: http.ClientResponse = match outcome {
+        .Ok(value) => value,
+        .Err(err) => match err {
+            http.ClientError.Request { kind, .. } => fail fb_request_error(kind),
+            http.ClientError.Response { status, .. } => fail fb_http_error(status),
+        },
+    }
+    if response.status == 200u16 {
+        let html: bool = match response.header("content-type") {
+            .Some(value) => fb_is_html_content_type(value),
+            .None => false,
+        }
+        if html {
+            fail unavailable("fetch.bible does not have this file.")
+        }
+    }
+    if !response.is_ok() {
+        fail fb_http_error(response.status)
+    }
+    let text_outcome: Result<str, http.ClientError> = try response.text()
+    let text: str = match text_outcome {
+        .Ok(value) => value,
+        .Err(err) => match err {
+            http.ClientError.Response { .. } => fail invalid_data(),
+            http.ClientError.Request { kind, .. } => fail fb_request_error(kind),
+        },
+    }
+    parse_json(text)?
+}
+
+priv fn fb_load_catalog(
+    store: std.sync.Shared<std.sync.Mutex<fb_cache>>,
+    settings: FetchUsage,
+    endpoint: str,
+) -> fb_catalog needs { http.Client } fails { Error } {
+    let cached: Option<fb_catalog> = std.sync.Shared.with_mutex<fb_cache, Option<fb_catalog>>(
+        store,
+        |mut cache: fb_cache| -> Option<fb_catalog> {
+            let value: Option<fb_catalog> = cache.catalog.clone()
+            if value.is_some() {
+                fb_cache_touch(mut cache, fb_cache_slot.Catalog)
+            }
+            value
+        },
+    )
+    match cached {
+        .Some(found) => return found,
+        .None => (),
+    }
+    let endpoint_url: str = "${endpoint}manifest.json"
+    let raw: std.json.Value = fb_get_json(endpoint_url)?
+    match fb_read_manifest(raw, settings) {
+        .Some(catalog) => {
+            std.sync.Shared.with_mutex<fb_cache, ()>(store, |mut cache: fb_cache| {
+                cache.catalog = .Some(catalog.clone())
+                fb_cache_touch(mut cache, fb_cache_slot.Catalog)
+            })
+            catalog
+        }
+        .None => fail invalid_response("fetch.bible returned an invalid manifest."),
+    }
+}
+
+priv fn fb_cache_book_key(version_id: str, native_book: str) -> str {
+    "${version_id.len()}:${version_id}/${native_book}"
+}
+
+priv fn fb_book_list(
+    store: std.sync.Shared<std.sync.Mutex<fb_cache>>,
+    endpoint: str,
+    catalog: fb_catalog,
+    version_id: str,
+) -> Vec<fb_book> needs { http.Client } fails { Error } {
+    let bible: fb_bible = fb_available_bible(catalog, version_id, Option.None)?
+    let key: str = version_id.clone()
+    let cached: Option<Vec<fb_book>> = std.sync.Shared.with_mutex<fb_cache, Option<Vec<fb_book>>>(
+        store,
+        |mut cache: fb_cache| -> Option<Vec<fb_book>> {
+            let value: Option<Vec<fb_book>> = cache.book_lists.lookup(key.clone())
+            if value.is_some() {
+                fb_cache_touch(mut cache, fb_cache_slot.Books { version: version_id.clone() })
+            }
+            value
+        },
+    )
+    match cached {
+        .Some(found) => return found,
+        .None => (),
+    }
+    let extra_url: str = "${endpoint}bibles/${url_encode(version_id)}/extra.json"
+    let raw: std.json.Value = fb_get_json(extra_url)?
+    if !raw.is_object() {
+        fail invalid_data()
+    }
+    let names: std.json.Value = match fb_json_get(raw, "book_names") {
+        .Some(found) => found,
+        .None => fail invalid_data(),
+    }
+    if !names.is_object() {
+        fail invalid_data()
+    }
+    let local_titles: Map<str, str> = Map.new<str, str>()
+    let name_entries: Vec<(str, std.json.Value)> = fb_json_entries(names)
+    for i in 0..name_entries.len() {
+        let book_id: str = name_entries[i].0.clone()
+        let value: std.json.Value = name_entries[i].1.clone()
+        let title: str = if value.is_object() {
+            let normal: str = fb_json_string_or(value, "normal")
+            normal.trim()
+        } else {
+            ""
+        }
+        if title.len() != 0u64 {
+            local_titles.insert(book_id, title)
+        }
+    }
+    let books: Vec<fb_book> = Vec.new<fb_book>()
+    for i in 0..fb_BOOKS.len() {
+        let book_id: str = fb_BOOKS[i]
+        if !bible.books.contains(book_id) {
+            continue
+        }
+        let local: str = match local_titles.lookup(book_id) {
+            .Some(text) => text,
+            .None => "",
+        }
+        let title: str = if local.len() != 0u64 {
+            local
+        } else {
+            let english: str = match catalog.english_names.lookup(book_id) {
+                .Some(text) => text,
+                .None => "",
+            }
+            let trimmed: str = english.trim()
+            if trimmed.len() != 0u64 {
+                trimmed
+            } else {
+                std.text.ascii_upper_str(book_id)
+            }
+        }
+        books.push(fb_book { id: book_id.clone(), title })
+    }
+    std.sync.Shared.with_mutex<fb_cache, ()>(store, |mut cache: fb_cache| {
+        cache.book_lists.insert(key, books.clone())
+        fb_cache_touch(mut cache, fb_cache_slot.Books { version: version_id.clone() })
+    })
+    books
+}
+
+priv fn fb_parse_text_part(value: std.json.Value) -> Option<fb_text_part> fails { Error } {
+    match value.as_str() {
+        .Some(text) => return .Some(fb_text_part.Text { value: text }),
+        .None => (),
+    }
+    if !value.is_object() {
+        fail invalid_data()
+    }
+    let kind: str = match fb_json_opt_string(value, "type") {
+        .Some(text) => text,
+        .None => fail invalid_data(),
+    }
+    let contents: str = match fb_json_opt_string(value, "contents") {
+        .Some(text) => text,
+        .None => fail invalid_data(),
+    }
+    if kind == "heading" {
+        .Some(fb_text_part.Heading { contents })
+    } else if kind == "note" {
+        .Some(fb_text_part.Note { contents })
+    } else {
+        fail invalid_data()
+    }
+}
+
+priv fn fb_parse_text_book(raw: std.json.Value, expected_book: str) -> Vec<Vec<Vec<fb_text_part>>> fails { Error } {
+    if !raw.is_object() {
+        fail invalid_data()
+    }
+    let book: str = match fb_json_opt_string(raw, "book") {
+        .Some(text) => text,
+        .None => fail invalid_data(),
+    }
+    if book != expected_book {
+        fail invalid_data()
+    }
+    let contents_value: std.json.Value = match fb_json_get(raw, "contents") {
+        .Some(found) => found,
+        .None => fail invalid_data(),
+    }
+    let chapters_out: Vec<Vec<Vec<fb_text_part>>> = Vec.new<Vec<Vec<fb_text_part>>>()
+    match contents_value {
+        .List { items } => {
+            let chapter_slice: [std.json.Value] = std.buf.view_of(items)
+            if chapter_slice.len() < 2u64 {
+                fail invalid_data()
+            }
+            for c in 0..chapter_slice.len() {
+                let verses_out: Vec<Vec<fb_text_part>> = Vec.new<Vec<fb_text_part>>()
+                match chapter_slice[c] {
+                    .List { items: verse_items } => {
+                        let verse_slice: [std.json.Value] = std.buf.view_of(verse_items)
+                        for v in 0..verse_slice.len() {
+                            let parts_out: Vec<fb_text_part> = Vec.new<fb_text_part>()
+                            match verse_slice[v] {
+                                .List { items: part_items } => {
+                                    let part_slice: [std.json.Value] = std.buf.view_of(part_items)
+                                    for p in 0..part_slice.len() {
+                                        let part_value: std.json.Value = part_slice[p].clone()
+                                        match fb_parse_text_part(part_value)? {
+                                            .Some(part) => parts_out.push(part),
+                                            .None => fail invalid_data(),
+                                        }
+                                    }
+                                }
+                                _ => fail invalid_data(),
+                            }
+                            verses_out.push(parts_out)
+                        }
+                    }
+                    _ => fail invalid_data(),
+                }
+                chapters_out.push(verses_out)
+            }
+        }
+        _ => fail invalid_data(),
+    }
+    chapters_out
+}
+
+priv fn fb_parse_html_book(raw: std.json.Value, expected_book: str) -> Vec<Vec<Vec<str>>> fails { Error } {
+    if !raw.is_object() {
+        fail invalid_data()
+    }
+    let book: str = match fb_json_opt_string(raw, "book") {
+        .Some(text) => text,
+        .None => fail invalid_data(),
+    }
+    if book != expected_book {
+        fail invalid_data()
+    }
+    let contents_value: std.json.Value = match fb_json_get(raw, "contents") {
+        .Some(found) => found,
+        .None => fail invalid_data(),
+    }
+    let chapters_out: Vec<Vec<Vec<str>>> = Vec.new<Vec<Vec<str>>>()
+    match contents_value {
+        .List { items } => {
+            let chapter_slice: [std.json.Value] = std.buf.view_of(items)
+            if chapter_slice.len() < 2u64 {
+                fail invalid_data()
+            }
+            for c in 0..chapter_slice.len() {
+                let verses_out: Vec<Vec<str>> = Vec.new<Vec<str>>()
+                match chapter_slice[c] {
+                    .List { items: verse_items } => {
+                        let verse_slice: [std.json.Value] = std.buf.view_of(verse_items)
+                        for v in 0..verse_slice.len() {
+                            let slot_out: Vec<str> = Vec.new<str>()
+                            match verse_slice[v] {
+                                .List { items: slot_items } => {
+                                    let slot_slice: [std.json.Value] = std.buf.view_of(slot_items)
+                                    for s in 0..slot_slice.len() {
+                                        match slot_slice[s].as_str() {
+                                            .Some(text) => slot_out.push(text),
+                                            .None => fail invalid_data(),
+                                        }
+                                    }
+                                }
+                                _ => fail invalid_data(),
+                            }
+                            verses_out.push(slot_out)
+                        }
+                    }
+                    _ => fail invalid_data(),
+                }
+                chapters_out.push(verses_out)
+            }
+        }
+        _ => fail invalid_data(),
+    }
+    chapters_out
+}
+
+priv fn fb_text_book(
+    store: std.sync.Shared<std.sync.Mutex<fb_cache>>,
+    endpoint: str,
+    version_id: str,
+    native_book: str,
+) -> Vec<Vec<Vec<fb_text_part>>> needs { http.Client } fails { Error } {
+    let key: str = fb_cache_book_key(version_id, native_book)
+    let cached: Option<Vec<Vec<Vec<fb_text_part>>>> = std.sync.Shared.with_mutex<fb_cache, Option<Vec<Vec<Vec<fb_text_part>>>>>(
+        store,
+        |mut cache: fb_cache| -> Option<Vec<Vec<Vec<fb_text_part>>>> {
+            let value: Option<Vec<Vec<Vec<fb_text_part>>>> = cache.text_books.lookup(key.clone())
+            if value.is_some() {
+                fb_cache_touch(mut cache, fb_cache_slot.Text { key: key.clone() })
+            }
+            value
+        },
+    )
+    match cached {
+        .Some(found) => return found,
+        .None => (),
+    }
+    let url: str = "${endpoint}bibles/${url_encode(version_id)}/txt/${native_book}.json"
+    let raw: std.json.Value = fb_get_json(url)?
+    let contents: Vec<Vec<Vec<fb_text_part>>> = fb_parse_text_book(raw, native_book)?
+    std.sync.Shared.with_mutex<fb_cache, ()>(store, |mut cache: fb_cache| {
+        cache.text_books.insert(key.clone(), contents.clone())
+        fb_cache_touch(mut cache, fb_cache_slot.Text { key: key.clone() })
+    })
+    contents
+}
+
+priv fn fb_html_book(
+    store: std.sync.Shared<std.sync.Mutex<fb_cache>>,
+    endpoint: str,
+    version_id: str,
+    native_book: str,
+) -> Vec<Vec<Vec<str>>> needs { http.Client } fails { Error } {
+    let key: str = fb_cache_book_key(version_id, native_book)
+    let cached: Option<Vec<Vec<Vec<str>>>> = std.sync.Shared.with_mutex<fb_cache, Option<Vec<Vec<Vec<str>>>>>(
+        store,
+        |mut cache: fb_cache| -> Option<Vec<Vec<Vec<str>>>> {
+            let value: Option<Vec<Vec<Vec<str>>>> = cache.html_books.lookup(key.clone())
+            if value.is_some() {
+                fb_cache_touch(mut cache, fb_cache_slot.Html { key: key.clone() })
+            }
+            value
+        },
+    )
+    match cached {
+        .Some(found) => return found,
+        .None => (),
+    }
+    let url: str = "${endpoint}bibles/${url_encode(version_id)}/html/${native_book}.json"
+    let raw: std.json.Value = fb_get_json(url)?
+    let contents: Vec<Vec<Vec<str>>> = fb_parse_html_book(raw, native_book)?
+    std.sync.Shared.with_mutex<fb_cache, ()>(store, |mut cache: fb_cache| {
+        cache.html_books.insert(key.clone(), contents.clone())
+        fb_cache_touch(mut cache, fb_cache_slot.Html { key: key.clone() })
+    })
+    contents
+}
+
+priv fn fb_stylesheet_href() -> str fails { Error } {
+    if !is_http_url(fb_STYLESHEET) {
+        fail unsupported("stylesheetUrl must be an HTTP(S) URL without credentials.")
+    }
+    fb_STYLESHEET
+}
+
+priv fn fb_stylesheet_host() -> str {
+    let parsed: std.url.Url = std.url.parse(fb_STYLESHEET) ?? return "cdn.jsdelivr.net"
+    let href: str = parsed.href()
+    let without_scheme: str = if href.starts_with("https://") {
+        href[8u64..].clone()
+    } else if href.starts_with("http://") {
+        href[7u64..].clone()
+    } else {
+        return "cdn.jsdelivr.net"
+    }
+    let at: Option<u64> = try without_scheme.find("/")
+    match at {
+        .Some(index) => without_scheme[0..index].clone(),
+        .None => without_scheme,
+    }
+}
+
+priv fn fb_mismatched_slots() -> Error {
+    invalid_response("fetch.bible HTML does not match the text chapter slots.")
+}
+
+priv fn fb_is_ws_byte(byte: u8) -> bool {
+    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' || byte == '\x0c'
+}
+
+priv fn fb_strip_ws(value: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(value.len())
+    for i in 0..value.len() {
+        let byte: u8 = value.byte(i)
+        if !fb_is_ws_byte(byte) {
+            out.push_byte(byte)
+        }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn fb_plain_verse_text(parts: Vec<fb_text_part>) -> str {
+    let out: str = ""
+    for i in 0..parts.len() {
+        match parts[i] {
+            .Text { value } => out.push(value),
+            .Heading { .. } => (),
+            .Note { .. } => (),
+        }
+    }
+    fb_strip_ws(out)
+}
+
+priv fn fb_parts_have_text(parts: Vec<fb_text_part>) -> bool {
+    for i in 0..parts.len() {
+        match parts[i] {
+            .Text { value } => {
+                if value.trim().len() != 0u64 {
+                    return true
+                }
+            }
+            .Heading { .. } => (),
+            .Note { .. } => (),
+        }
+    }
+    false
+}
+
+priv fn fb_validate_chapter(contents: Vec<Vec<Vec<fb_text_part>>>, chapter: u64, first: Option<u64>, last: Option<u64>) fails { Error } {
+    let numbers: Vec<u64> = Vec.new<u64>()
+    if chapter < contents.len() {
+        let count: u64 = contents[chapter].len()
+        if count > 1u64 {
+            for verse in 1..count {
+                numbers.push(verse)
+            }
+        }
+    }
+    validate_verses(numbers, first, last)?
+}
+
+priv fn fb_note_body(contents: str, chapter: u64, verse: u64) -> str {
+    let trimmed: str = contents.trim()
+    let prefix: str = "${chapter}:${verse}"
+    if trimmed.starts_with(prefix) {
+        let after: u64 = prefix.len()
+        if after < trimmed.len() && fb_is_ws_byte(trimmed.byte(after)) {
+            let at: u64 = after
+            while at < trimmed.len() && fb_is_ws_byte(trimmed.byte(at)) {
+                at += 1u64
+            }
+            return trimmed[at..].clone()
+        }
+    }
+    trimmed
+}
+
+priv fn fb_restrictions_json(restrictions: fb_restrictions) -> std.json.Value {
+    let entries: Vec<(str, std.json.Value)> = Vec.new<(str, std.json.Value)>()
+    entries.push(("forbid_limitless", json_bool(restrictions.forbid_limitless)))
+    entries.push(("forbid_commercial", json_bool(restrictions.forbid_commercial)))
+    let derivatives_value: std.json.Value = match restrictions.forbid_derivatives {
+        FetchDerivatives.None => json_bool(false),
+        FetchDerivatives.Any => json_bool(true),
+        FetchDerivatives.SameLicense => json_string("same-license"),
+    }
+    entries.push(("forbid_derivatives", derivatives_value))
+    entries.push(("forbid_attributionless", json_bool(restrictions.forbid_attributionless)))
+    entries.push(("forbid_other", json_bool(restrictions.forbid_other)))
+    json_object(entries)
+}
+
+priv fn fb_version_listed(value: str, allowed: [str]) -> bool {
+    for i in 0..allowed.len() {
+        if allowed[i] == value {
+            return true
+        }
+    }
+    false
+}
+
+priv fn fb_limit_applies(
+    book: str,
+    chapter: u64,
+    first: Option<u64>,
+    last: Option<u64>,
+    end_chapter: u64,
+    limit_book: str,
+    first_chapter: u64,
+    first_verse: u64,
+    last_chapter: u64,
+    last_verse: u64,
+) -> bool {
+    if book != limit_book {
+        return false
+    }
+    if end_chapter < first_chapter || chapter > last_chapter {
+        return false
+    }
+    if end_chapter == first_chapter {
+        match last {
+            .Some(value) => if value < first_verse { return false },
+            .None => (),
+        }
+    }
+    if chapter == last_chapter {
+        match first {
+            .Some(value) => if value > last_verse { return false },
+            .None => (),
+        }
+    }
+    true
+}
+
+priv fn fb_source_limitations(
+    version_id: str,
+    book: str,
+    chapter: u64,
+    first: Option<u64>,
+    last: Option<u64>,
+    end_chapter: u64,
+) -> Vec<SourceLimitation> {
+    let out: Vec<SourceLimitation> = Vec.new<SourceLimitation>()
+    let exo_versions: [str; 3] = ["eng_bstj", "eng_bstjb", "grc_lxx"]
+    if fb_version_listed(version_id, exo_versions) {
+        out.push(SourceLimitation {
+            kind: .SourceTrimming,
+            start_passage_id: "EXO.35.1",
+            end_passage_id: "EXO.40.38",
+            applies_to_request: fb_limit_applies(book, chapter, first, last, end_chapter, "EXO", 35u64, 1u64, 40u64, 38u64),
+        })
+    }
+    let jer_versions: [str; 6] = ["eng_bst", "eng_bstb", "eng_bstj", "eng_bstjb", "grc_bre", "grc_lxx"]
+    if fb_version_listed(version_id, jer_versions) {
+        out.push(SourceLimitation {
+            kind: .SourceTrimming,
+            start_passage_id: "JER.25.14",
+            end_passage_id: "JER.52.34",
+            applies_to_request: fb_limit_applies(book, chapter, first, last, end_chapter, "JER", 25u64, 14u64, 52u64, 34u64),
+        })
+    }
+    out
+}
+
+@derive(Copy)
+priv struct fb_html_frame {
+    id: u64,
+    include: bool,
+    in_note: bool,
+}
+
+priv fn fb_node_attr(node: html.Node, name: str) -> Option<str> {
+    for i in 0..node.attrs.len() {
+        if node.attrs[i].name == name {
+            return .Some(node.attrs[i].value.clone())
+        }
+    }
+    .None
+}
+
+priv fn fb_class_has(class_attr: str, token: str) -> bool {
+    let i: u64 = 0u64
+    while i < class_attr.len() {
+        while i < class_attr.len() && fb_is_ws_byte(class_attr.byte(i)) {
+            i += 1u64
+        }
+        let start: u64 = i
+        while i < class_attr.len() && !fb_is_ws_byte(class_attr.byte(i)) {
+            i += 1u64
+        }
+        if i > start && class_attr[start..i] == token {
+            return true
+        }
+    }
+    false
+}
+
+priv fn fb_is_heading_tag(tag: str) -> bool {
+    tag.len() == 2u64 && tag.byte(0u64) == 'h' && tag.byte(1u64) >= '1' && tag.byte(1u64) <= '6'
+}
+
+priv fn fb_is_nontext_tag(tag: str) -> bool {
+    tag == "script" || tag == "style" || tag == "textarea" || tag == "option"
+        || tag == "xmp" || tag == "iframe"
+}
+
+priv fn fb_is_exclusive_tag(tag: str) -> bool {
+    tag == "sup" || fb_is_heading_tag(tag) || fb_is_nontext_tag(tag)
+}
+
+priv fn fb_push_html_frame(
+    mut stack: Vec<fb_html_frame>,
+    node: html.Node,
+    include: bool,
+    in_note: bool,
+) {
+    let count: u64 = node.children.len()
+    let index: u64 = count
+    while index > 0u64 {
+        index -= 1u64
+        stack.push(fb_html_frame {
+            id: node.children[index],
+            include,
+            in_note,
+        })
+    }
+}
+
+priv fn fb_scripture_in_html(html_text: str, address: Option<str>) -> Option<str> {
+    let bytes: Vec<u8> = std.bytes.of_str(html_text)
+    let parsed: Result<html.Tree, html.ParseError> = try html.parse(bytes)
+    let tree: html.Tree = match parsed {
+        .Ok(value) => value,
+        .Err(_) => return .None,
+    }
+    let nodes: [html.Node] = tree.nodes()
+    let out: str = ""
+    let wrong: bool = false
+    let stack: Vec<fb_html_frame> = Vec.new<fb_html_frame>()
+    stack.push(fb_html_frame { id: 0u64, include: true, in_note: false })
+    while stack.len() > 0u64 {
+        let top: u64 = stack.len() - 1u64
+        let frame: fb_html_frame = stack[top]
+        stack.truncate(top)
+        if frame.id >= nodes.len() {
+            continue
+        }
+        let node: html.Node = nodes[frame.id]
+        match node.kind {
+            .Text => {
+                if frame.include && node.text.len() != 0u64 {
+                    out.push(node.text)
+                }
+            }
+            .Document => {
+                if frame.include && node.text.len() != 0u64 {
+                    out.push(node.text)
+                }
+                fb_push_html_frame(mut stack, node, frame.include, frame.in_note)
+            }
+            .Element => {
+                let class_attr: str = match fb_node_attr(node, "class") {
+                    .Some(value) => value,
+                    .None => "",
+                }
+                let note_element: bool = fb_class_has(class_attr, "fb-note")
+                    || fb_class_has(class_attr, "fb-fr")
+                    || fb_class_has(class_attr, "fb-x")
+                let next_note: bool = frame.in_note || note_element
+                if !next_note && node.tag == "sup" {
+                    match address {
+                        .Some(expected) => match fb_node_attr(node, "data-v") {
+                            .Some(value) => if value != expected {
+                                wrong = true
+                            },
+                            .None => (),
+                        },
+                        .None => (),
+                    }
+                }
+                let excluded: bool = fb_is_exclusive_tag(node.tag) || note_element || fb_class_has(class_attr, "fb-d")
+                let child_include: bool = frame.include && !excluded
+                if child_include && node.text.len() != 0u64 {
+                    out.push(node.text)
+                }
+                fb_push_html_frame(mut stack, node, child_include, next_note)
+            }
+        }
+    }
+    if wrong {
+        return .None
+    }
+    .Some(fb_strip_ws(out))
+}
+
+priv fn fb_join_verse_slot(contents: Vec<Vec<Vec<str>>>, chapter: u64, verse: u64) -> str fails { Error } {
+    if chapter >= contents.len() {
+        fail fb_mismatched_slots()
+    }
+    if verse >= contents[chapter].len() {
+        fail fb_mismatched_slots()
+    }
+    if contents[chapter][verse].len() != 3u64 {
+        fail fb_mismatched_slots()
+    }
+    let slot: Vec<str> = contents[chapter][verse].clone()
+    let joined: str = ""
+    joined.push(slot[0])
+    joined.push(slot[1])
+    joined.push(slot[2])
+    joined
+}
+
+priv fn fb_verify_html_slice(
+    html_contents: Vec<Vec<Vec<str>>>,
+    txt_contents: Vec<Vec<Vec<fb_text_part>>>,
+    chapter: u64,
+    first: Option<u64>,
+    last: Option<u64>,
+) fails { Error } {
+    if chapter >= txt_contents.len() || chapter >= html_contents.len() {
+        fail fb_mismatched_slots()
+    }
+    let txt_chapter: Vec<Vec<fb_text_part>> = txt_contents[chapter].clone()
+    if txt_chapter.len() == 0u64 {
+        fail fb_mismatched_slots()
+    }
+    let max_verse: u64 = txt_chapter.len() - 1u64
+    let first_num: u64 = first ?? 1u64
+    let expected_last: u64 = last ?? max_verse
+    if expected_last < first_num {
+        fail fb_mismatched_slots()
+    }
+    let expected_count: u64 = expected_last - first_num + 1u64
+    if expected_count == 0u64 {
+        fail fb_mismatched_slots()
+    }
+    let html_chapter: Vec<Vec<str>> = html_contents[chapter].clone()
+    let html_len: u64 = html_chapter.len()
+    let end_exclusive: u64 = match last {
+        .Some(value) => if value == std.u64.MAX { value } else { value + 1u64 },
+        .None => html_len,
+    }
+    if first_num >= html_len || end_exclusive <= first_num {
+        fail fb_mismatched_slots()
+    }
+    let clamped_end: u64 = if end_exclusive < html_len { end_exclusive } else { html_len }
+    if clamped_end - first_num != expected_count {
+        fail fb_mismatched_slots()
+    }
+    let expected_all: str = ""
+    for j in 0..expected_count {
+        let verse: u64 = first_num + j
+        if verse >= html_chapter.len() || verse >= txt_chapter.len() {
+            fail fb_mismatched_slots()
+        }
+        let slot: Vec<str> = html_chapter[verse].clone()
+        if slot.len() != 3u64 {
+            fail fb_mismatched_slots()
+        }
+        let words: str = fb_plain_verse_text(txt_chapter[verse].clone())
+        let joined: str = ""
+        joined.push(slot[0])
+        joined.push(slot[1])
+        joined.push(slot[2])
+        let address: str = "${chapter}:${verse}"
+        match fb_scripture_in_html(joined, .Some(address)) {
+            .Some(value) => if value != words {
+                fail fb_mismatched_slots()
+            },
+            .None => fail fb_mismatched_slots(),
+        }
+        expected_all.push(words)
+    }
+    let wrapped: str = ""
+    wrapped.push("<div class=\"fb-chapter\" data-c=\"${chapter}\">")
+    wrapped.push(html_chapter[first_num][0])
+    for j in 0..expected_count {
+        wrapped.push(html_chapter[first_num + j][1])
+    }
+    wrapped.push(html_chapter[first_num + expected_count - 1u64][2])
+    wrapped.push("</div>")
+    match fb_scripture_in_html(wrapped, Option.None) {
+        .Some(value) => if value != expected_all {
+            fail fb_mismatched_slots()
+        },
+        .None => fail fb_mismatched_slots(),
+    }
+}
+
+priv fn fb_title_element_text(nodes: [html.Node], root: u64) -> str {
+    let out: str = ""
+    let stack: Vec<u64> = Vec.new<u64>()
+    if root < nodes.len() {
+        let node: html.Node = nodes[root]
+        let count: u64 = node.children.len()
+        let index: u64 = count
+        while index > 0u64 {
+            index -= 1u64
+            stack.push(node.children[index])
+        }
+    }
+    while stack.len() > 0u64 {
+        let top: u64 = stack.len() - 1u64
+        let id: u64 = stack[top]
+        stack.truncate(top)
+        if id >= nodes.len() {
+            continue
+        }
+        let node: html.Node = nodes[id]
+        match node.kind {
+            .Text => if node.text.len() != 0u64 {
+                out.push(node.text)
+            },
+            .Document => {
+                if node.text.len() != 0u64 {
+                    out.push(node.text)
+                }
+                let count: u64 = node.children.len()
+                let index: u64 = count
+                while index > 0u64 {
+                    index -= 1u64
+                    stack.push(node.children[index])
+                }
+            }
+            .Element => {
+                let class_attr: str = match fb_node_attr(node, "class") {
+                    .Some(value) => value,
+                    .None => "",
+                }
+                let excluded: bool = node.tag == "sup"
+                    || fb_is_nontext_tag(node.tag)
+                    || fb_class_has(class_attr, "fb-note")
+                    || fb_class_has(class_attr, "fb-d")
+                if excluded {
+                    continue
+                }
+                if node.text.len() != 0u64 {
+                    out.push(node.text)
+                }
+                let count: u64 = node.children.len()
+                let index: u64 = count
+                while index > 0u64 {
+                    index -= 1u64
+                    stack.push(node.children[index])
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn fb_psalm_titles(html_text: str) -> Vec<str> {
+    let titles: Vec<str> = Vec.new<str>()
+    let bytes: Vec<u8> = std.bytes.of_str(html_text)
+    let parsed: Result<html.Tree, html.ParseError> = try html.parse(bytes)
+    let tree: html.Tree = match parsed {
+        .Ok(value) => value,
+        .Err(_) => return titles,
+    }
+    let nodes: [html.Node] = tree.nodes()
+    let stack: Vec<(u64, bool)> = Vec.new<(u64, bool)>()
+    stack.push((0u64, false))
+    while stack.len() > 0u64 {
+        let top: u64 = stack.len() - 1u64
+        let item: (u64, bool) = stack[top]
+        stack.truncate(top)
+        let id: u64 = item.0
+        let expanded: bool = item.1
+        if id >= nodes.len() {
+            continue
+        }
+        let node: html.Node = nodes[id]
+        if !expanded {
+            stack.push((id, true))
+            let count: u64 = node.children.len()
+            let index: u64 = count
+            while index > 0u64 {
+                index -= 1u64
+                stack.push((node.children[index], false))
+            }
+        } else if node.kind is .Element {
+            let class_attr: str = match fb_node_attr(node, "class") {
+                .Some(value) => value,
+                .None => "",
+            }
+            if fb_class_has(class_attr, "fb-d") {
+                let text: str = fb_title_element_text(nodes, id)
+                titles.push(text.trim())
+            }
+        }
+    }
+    titles
+}
+
+priv fn fb_passage_data(
+    store: std.sync.Shared<std.sync.Mutex<fb_cache>>,
+    endpoint: str,
+    catalog: fb_catalog,
+    version_id: str,
+    passage_id: str,
+    options: GetPassageOptions,
+) -> ScripturePassage needs { http.Client } fails { Error } {
+    let range: PassageRange = parse_passage_id(passage_id, true)?
+    let book: str = range.book.clone()
+    let requested_chapter: u64 = range.chapter
+    let requested_first: Option<u64> = range.first
+    let requested_last: Option<u64> = range.last
+    let requested_end_chapter: u64 = range.end_chapter ?? range.chapter
+    let native_book: str = std.text.ascii_lower_str(book)
+    let bible: fb_bible = fb_available_bible(catalog, version_id, .Some(native_book.clone()))?
+    let contents: Vec<Vec<Vec<fb_text_part>>> = fb_text_book(store, endpoint, version_id, native_book.clone())?
+    let slice_specs: Vec<ChapterSlice> = chapter_slices(range)
+    let resolved_slices: Vec<ResolvedSlice> = Vec.with_capacity<ResolvedSlice>(slice_specs.len())
+    for i in 0..slice_specs.len() {
+        let slice_spec: ChapterSlice = slice_specs[i]
+        let bridges: Vec<VerseBridge> = Vec.new<VerseBridge>()
+        if version_id == "por_tft" && endpoint == fb_DEFAULT_ENDPOINT && slice_spec.chapter < contents.len() {
+            let chapter_len: u64 = contents[slice_spec.chapter].len()
+            let present: Vec<u64> = Vec.new<u64>()
+            for verse in 0..chapter_len {
+                if contents[slice_spec.chapter][verse].len() > 0u64 {
+                    present.push(verse)
+                }
+            }
+            let candidates: Vec<VerseBridge> = tftp_bridges(book, slice_spec.chapter, present)
+            for j in 0..candidates.len() {
+                let candidate: VerseBridge = candidates[j]
+                if candidate.last < chapter_len
+                    && fb_parts_have_text(contents[slice_spec.chapter][candidate.first].clone()) {
+                    bridges.push(candidate)
+                }
+            }
+        }
+        resolved_slices.push(resolve_slice(slice_spec, bridges))
+    }
+    let resolved: ResolvedPassage = resolved_passage(passage_id, range, resolved_slices)
+    for i in 0..resolved_slices.len() {
+        let slice: ResolvedSlice = resolved_slices[i]
+        fb_validate_chapter(contents, slice.chapter, slice.first, slice.last)?
+    }
+    let marked: Option<Vec<Vec<Vec<str>>>> = if range.end_chapter is .Some(_) {
+        .Some(fb_html_book(store, endpoint, version_id, native_book.clone())?)
+    } else {
+        Option.None
+    }
+    let notes: Vec<Note> = Vec.new<Note>()
+    let combined: str = ""
+    for i in 0..resolved_slices.len() {
+        let slice: ResolvedSlice = resolved_slices[i]
+        let chapter_num: u64 = slice.chapter
+        let slice_first: Option<u64> = slice.first
+        let slice_last: Option<u64> = slice.last
+        if chapter_num != requested_chapter {
+            combined.push("\n\n")
+        }
+        match marked {
+            .Some(marked_contents) => fb_verify_html_slice(marked_contents, contents, chapter_num, slice_first, slice_last)?,
+            .None => (),
+        }
+        let text: str = ""
+        if book == "PSA" {
+            let first_is_one: bool = match slice_first {
+                .None => true,
+                .Some(value) => value == 1u64,
+            }
+            if first_is_one {
+                let first_html: str = match marked {
+                    .Some(marked_contents) => fb_join_verse_slot(marked_contents, chapter_num, 1u64)?,
+                    .None => {
+                        let html_contents: Vec<Vec<Vec<str>>> = fb_html_book(store, endpoint, version_id, native_book)?
+                        fb_verify_html_slice(html_contents, contents, chapter_num, .Some(1u64), .Some(1u64))?
+                        fb_join_verse_slot(html_contents, chapter_num, 1u64)?
+                    }
+                }
+                let titles: Vec<str> = fb_psalm_titles(first_html)
+                if titles.len() != 0u64 {
+                    let title_text: str = std.text.join(titles, "\n")
+                    text.push(title_text)
+                    text.push("\n\n")
+                }
+            }
+        }
+        let note_start: u64 = notes.len()
+        let chapter_len: u64 = if chapter_num < contents.len() { contents[chapter_num].len() } else { 0u64 }
+        let start: u64 = slice_first ?? 1u64
+        let end_exclusive: u64 = match slice_last {
+            .Some(value) => if value == std.u64.MAX { value } else { value + 1u64 },
+            .None => chapter_len,
+        }
+        if start < chapter_len && start < end_exclusive {
+            let upper: u64 = if end_exclusive < chapter_len { end_exclusive } else { chapter_len }
+            for verse in start..upper {
+                let verse_len: u64 = contents[chapter_num][verse].len()
+                for p in 0..verse_len {
+                    let part: fb_text_part = contents[chapter_num][verse][p].clone()
+                    match part {
+                        .Text { value } => text.push(value),
+                        .Heading { .. } => (),
+                        .Note { contents: note_contents } => {
+                            if options.include_notes {
+                                let body: str = fb_note_body(note_contents, chapter_num, verse)
+                                if body.len() != 0u64 {
+                                    notes.push(Note {
+                                        passage_id: "${book}.${chapter_num}.${verse}",
+                                        offset: text.trim_start().len(),
+                                        text: body,
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let trimmed: str = text.trim()
+        let trimmed_len: u64 = trimmed.len()
+        for n in note_start..notes.len() {
+            let note: Note = notes[n].clone()
+            let clamped: u64 = if note.offset < trimmed_len { note.offset } else { trimmed_len }
+            notes[n].offset = combined.len() + clamped
+        }
+        combined.push(trimmed)
+    }
+    for ni in 0..notes.len() {
+        let byte_offset: u64 = notes[ni].offset
+        notes[ni].offset = utf16_offset(combined, byte_offset)
+    }
+    let book_list: Vec<fb_book> = fb_book_list(store, endpoint, catalog, version_id)?
+    let book_title: str = fb_upper_book_title(book_list, native_book)
+    let reference: str = passage_reference(book_title, resolved.range)
+    let source_limitations: Vec<SourceLimitation> = fb_source_limitations(
+        version_id,
+        book,
+        requested_chapter,
+        requested_first,
+        requested_last,
+        requested_end_chapter,
+    )
+    let attribution_text: str = "[${bible.licenses[0].name} - ${bible.attribution}] · Source: fetch.bible"
+    let attribution_urls: Vec<str> = Vec.new<str>()
+    if bible.attribution_url.len() != 0u64 {
+        attribution_urls.push(bible.attribution_url.clone())
+    }
+    for i in 0..bible.licenses.len() {
+        if bible.licenses[i].url.len() != 0u64 {
+            attribution_urls.push(bible.licenses[i].url.clone())
+        }
+    }
+    attribution_urls.push(fb_FETCH_BIBLE_URL.clone())
+    let licenses: Vec<License> = Vec.with_capacity<License>(bible.licenses.len())
+    for i in 0..bible.licenses.len() {
+        let license: fb_license = bible.licenses[i].clone()
+        licenses.push(License {
+            name: .Some(license.name.clone()),
+            url: license.url.clone(),
+            restrictions: .Some(fb_restrictions_json(license.restrictions)),
+        })
+    }
+    let stylesheet: str = fb_stylesheet_href()?
+    let stylesheets: Vec<Stylesheet> = Vec.new<Stylesheet>()
+    stylesheets.push(Stylesheet { kind: StylesheetKind.Bible, href: stylesheet })
+    let container_entries: Vec<(str, std.json.Value)> = Vec.new<(str, std.json.Value)>()
+    container_entries.push((
+        "class",
+        json_string("fetch-bible fb-plain scripture-bible no-notes no-chapters"),
+    ))
+    let native_html: NativeHtml = NativeHtml {
+        container_attributes: json_object(container_entries),
+        stylesheets,
+    }
+    let direction: Direction = if bible.direction == "rtl" { Direction.Rtl } else { Direction.Ltr }
+    let instructions: Vec<DisplayInstruction> = text_instructions()
+    let norm_urls: Vec<str> = Vec.new<str>()
+    norm_urls.push("https://fetch.bible/content/")
+    norm_urls.push("https://fetch.bible/access/")
+    instructions.push(instruction(
+        "fetch-bible-normalization",
+        InstructionLevel.Notice,
+        InstructionScope.All,
+        "The official collection uses KJV-normalized numbering, retains empty verse slots, and contains only the Protestant 66-book canon. sourceLimitations identifies documented trimmed ranges for this edition and whether the request overlaps them, not why an individual verse is empty. This is not an exhaustive lossless-source guarantee.",
+        norm_urls,
+    ))
+    let license_urls: Vec<str> = Vec.new<str>()
+    license_urls.push("https://fetch.bible/legal/terms/")
+    instructions.push(instruction(
+        "fetch-bible-license",
+        InstructionLevel.Required,
+        InstructionScope.All,
+        "Usage filtering does not verify legal permission. Check the returned licenses and restrictions for the selected translation, including commercial, derivative, attribution, and share-alike conditions.",
+        license_urls,
+    ))
+    let html_urls: Vec<str> = Vec.new<str>()
+    html_urls.push("https://fetch.bible/access/client/")
+    instructions.push(instruction(
+        "fetch-bible-native-html",
+        InstructionLevel.Required,
+        InstructionScope.Html,
+        "If you request native HTML through the display provider, apply its returned .fetch-bible container class and client stylesheet. The stylesheet separates notes from Scripture. Do not append inline attribution when displaying the separate attribution field.",
+        html_urls,
+    ))
+    ScripturePassage {
+        provider: "fetch-bible",
+        source: PassageSource {
+            url: "${endpoint}bibles/${url_encode(version_id)}/txt/${native_book}.json",
+            version_id: version_id.clone(),
+            urls: .None,
+        },
+        requested_passage_id: passage_id.clone(),
+        passage_id: resolved.id.clone(),
+        reference,
+        text: combined,
+        notes: if options.include_notes { .Some(notes) } else { .None },
+        version: fb_passage_version(bible),
+        attribution: Attribution { text: attribution_text, urls: attribution_urls },
+        licenses,
+        numbering: .Kjv,
+        source_limitations: .Some(source_limitations),
+        display: Display {
+            format: "text",
+            whitespace: "pre-wrap",
+            attribution_placement: "after-passage",
+            direction: .Some(direction),
+            language: .Some(fb_normalized_language(bible.language)),
+            native_html: .Some(native_html),
+        },
+        instructions,
+    }
+}
+
+priv fn fb_upper_book_title(book_list: Vec<fb_book>, native_book: str) -> str {
+    for i in 0..book_list.len() {
+        if book_list[i].id == native_book {
+            return book_list[i].title.clone()
+        }
+    }
+    std.text.ascii_upper_str(native_book)
+}
+
+pub layer BibleSource.FetchBible(usage: FetchUsage, base_url: Option<str>): BibleSource needs { http.Client } {
+    let store: std.sync.Shared<std.sync.Mutex<fb_cache>> = std.sync.Shared.new_mutex<fb_cache>(fb_cache_new())
+
+    fn id() -> str { "fetch-bible" }
+
+    fn default_version_id() -> str { "eng_bsb" }
+    fn cross_chapter() -> bool { true }
+    fn notes() -> bool { true }
+
+    fn introductions() -> bool { false }
+
+    fn list_versions() -> Vec<BibleVersion> fails { Error } {
+        let endpoint: str = fb_endpoint(base_url)?
+        let catalog: fb_catalog = fb_load_catalog(store, usage, endpoint)?
+        let versions: Vec<BibleVersion> = Vec.with_capacity<BibleVersion>(catalog.bibles.len())
+        for i in 0..catalog.bibles.len() {
+            let bible: fb_bible = catalog.bibles[i].clone()
+            let version: BibleVersion = fb_version(bible)
+            version.language_name = catalog.languages.lookup(bible.language)
+            let listed: Vec<str> = Vec.with_capacity<str>(bible.books.len())
+            for j in 0..bible.books.len() {
+                listed.push(std.text.ascii_upper_str(bible.books[j]))
+            }
+            let partial: Vec<str> = Vec.with_capacity<str>(bible.partial.len())
+            for j in 0..bible.partial.len() {
+                partial.push(std.text.ascii_upper_str(bible.partial[j]))
+            }
+            version.catalog_books = .Some(CatalogBooks { listed, partial })
+            versions.push(version)
+        }
+        versions
+    }
+
+    fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
+        let endpoint: str = fb_endpoint(base_url)?
+        let catalog: fb_catalog = fb_load_catalog(store, usage, endpoint)?
+        let books: Vec<fb_book> = fb_book_list(store, endpoint, catalog, version_id)?
+        let out: Vec<BibleBook> = Vec.with_capacity<BibleBook>(books.len())
+        for i in 0..books.len() {
+            out.push(BibleBook {
+                id: std.text.ascii_upper_str(books[i].id),
+                title: books[i].title.clone(),
+            })
+        }
+        out
+    }
+
+    fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
+        validate_book_id(book_id)?
+        let endpoint: str = fb_endpoint(base_url)?
+        let catalog: fb_catalog = fb_load_catalog(store, usage, endpoint)?
+        let native_book: str = std.text.ascii_lower_str(book_id)
+        let _bible: fb_bible = fb_available_bible(catalog, version_id, .Some(native_book.clone()))?
+        let contents: Vec<Vec<Vec<fb_text_part>>> = fb_text_book(store, endpoint, version_id, native_book)?
+        let chapters: Vec<BibleChapter> = Vec.new<BibleChapter>()
+        for number in 0..contents.len() {
+            if number > 0u64 && contents[number].len() > 1u64 {
+                chapters.push(BibleChapter {
+                    passage_id: "${book_id}.${number}",
+                    number: .Some(number),
+                })
+            }
+        }
+        chapters
+    }
+
+    fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        if intro_book(passage_id) is .Some(_) {
+            fail unsupported_introduction()
+        }
+        let endpoint: str = fb_endpoint(base_url)?
+        let catalog: fb_catalog = fb_load_catalog(store, usage, endpoint)?
+        fb_passage_data(store, endpoint, catalog, version_id, passage_id, options)?
+    }
+
+    fn get_usage(version_id: str) -> VersionUsage fails { Error } {
+        let endpoint: str = fb_endpoint(base_url)?
+        let catalog: fb_catalog = fb_load_catalog(store, usage, endpoint)?
+        let bible: fb_bible = fb_available_bible(catalog, version_id, Option.None)?
+        let _stylesheet: str = fb_stylesheet_href()?
+        let assets: str = " HTML displays also request CSS from ${fb_stylesheet_host()}."
+        let hosted: bool = endpoint == fb_DEFAULT_ENDPOINT
+        let version: BibleVersion = fb_version(bible)
+        let links: Vec<UsageSource> = Vec.new<UsageSource>()
+        if bible.attribution_url.len() != 0u64 {
+            links.push(usage_source("Publisher", bible.attribution_url))
+        }
+        for i in 0..bible.licenses.len() {
+            let license: fb_license = bible.licenses[i].clone()
+            let label: str = if license.name.len() != 0u64 { license.name.clone() } else { "License" }
+            links.push(usage_source(label, license.url))
+        }
+        let all_forbid_commercial: bool = true
+        for i in 0..bible.licenses.len() {
+            if !bible.licenses[i].restrictions.forbid_commercial {
+                all_forbid_commercial = false
+            }
+        }
+        let restriction: Option<UsageDecision> = if all_forbid_commercial && bible.licenses.len() != 0u64 {
+            .Some(usage_decision(.Prohibited, "All matching licenses exclude commercial use."))
+        } else {
+            Option.None
+        }
+        if !hosted {
+            let attribution: str = if bible.attribution.len() != 0u64 {
+                bible.attribution.clone()
+            } else {
+                "Check the edition notice."
+            }
+            return local_usage("fetch-bible", fb_REVIEWED_AT, version, attribution, links, assets, restriction)
+        }
+        let ai: UsageDecision = usage_decision(.Unknown, "Confirm model use with the rights holder. Catalog filters do not check AI rights.")
+        let commercial: UsageDecision = match restriction {
+            .Some(decision) => decision,
+            .None => {
+                let any_usable: bool = false
+                for i in 0..bible.licenses.len() {
+                    let license: fb_license = bible.licenses[i].clone()
+                    if is_http_url(license.url)
+                        && !license.restrictions.forbid_commercial
+                        && !license.restrictions.forbid_other {
+                        any_usable = true
+                    }
+                }
+                if any_usable {
+                    usage_decision(.Conditional, "Verify a matching license. The provider does not guarantee its filters.")
+                } else {
+                    usage_decision(.Unknown, "Check the full license and any additional restrictions.")
+                }
+            }
+        }
+        let attribution_text: str = "Keep credit and license links. Check change notices and share-alike conditions. ${bible.attribution}".trim()
+        let sources: Vec<UsageSource> = Vec.new<UsageSource>()
+        sources.push(usage_source("Provider terms", "https://fetch.bible/legal/terms/"))
+        sources.push(usage_source_for("Privacy", "https://fetch.bible/legal/privacy/", []))
+        for i in 0..links.len() {
+            sources.push(links[i].clone())
+        }
+        VersionUsage {
+            provider: "fetch-bible",
+            version,
+            commercial,
+            offline: usage_decision(.Conditional, "Check edition storage and redistribution rights before bundling the collection and CSS."),
+            redistribution: .None,
+            cache: CacheUsage {
+                status: .Unknown,
+                reason: "No published provider deadline. Check the license. ${REFRESH_CATALOG}",
+                refresh_within_days: .None,
+                follow_response_headers: .None,
+            },
+            ai: AiUsage { prompt: ai.clone(), training: ai },
+            attribution: attribution_text,
+            reporting: check_reporting(),
+            privacy: "Gracious Tech may log IP, browser version and time. Paths identify the edition and whole book.${assets}",
+            sources,
+            reviewed_at: fb_REVIEWED_AT,
+        }
+    }
+
+    fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
+        let _ = date
+        fail unsupported("fetch.bible does not provide a verse-of-the-day calendar.")
+    }
+
+    fn clear_cache() {
+        std.sync.Shared.with_mutex<fb_cache, ()>(store, |mut cache: fb_cache| {
+            cache.catalog = Option.None
+            cache.book_lists.clear()
+            cache.text_books.clear()
+            cache.html_books.clear()
+            cache.order.clear()
+        })
+    }
+}

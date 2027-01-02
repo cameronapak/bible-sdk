@@ -1,0 +1,1923 @@
+namespace bible_sdk
+
+// Experimental YouVersion data provider for Blood.
+//
+// Scope and parity notes:
+// - This mirrors the TypeScript data path (createYouVersionProvider /
+//   getPassageData) and the YouVersion usage policy. The browser display HTML
+//   transform, search, audio, and installation-ID behavior are not ported here.
+// - No X-YVP-Installation-Id header is sent. The shared youVersionUsage privacy
+//   text still describes the browser provider's persistent installation ID so
+//   the policy stays identical to TypeScript; review that text before shipping
+//   this server/CLI experiment as a browser replacement.
+// - YouVersion's TypeScript transport retries transient failures and follows
+//   Retry-After on 429. This experiment makes one attempt per request and maps
+//   429 to rate_limit; callers can decide whether to retry after reviewing access.
+// - Daily-verse dates must be in the runtime's current local year, matching the
+//   TypeScript adapter, because the endpoint has no year parameter.
+
+priv const yv_max_safe: u64 = 9_007_199_254_740_991u64
+priv const yv_max_safe_plus_one: u64 = 9_007_199_254_740_992u64
+priv const yv_public_app_key_header: str = "X-YVP-App-Key"
+priv const yv_sdk_header: str = "X-YVP-Sdk"
+priv const yv_sdk_value: str = "BibleSDK=0.1.0"
+
+priv fn yv_is_ws_byte(byte: u8) -> bool {
+    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' || byte == '\x0c' || byte == '\x0b'
+}
+
+priv fn yv_is_digit_byte(byte: u8) -> bool {
+    byte >= '0' && byte <= '9'
+}
+
+priv fn yv_is_word_byte(byte: u8) -> bool {
+    (byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z')
+        || (byte >= 'a' && byte <= 'z') || byte == '_'
+}
+
+priv fn yv_hex_char(value: u8) -> str {
+    let digits: str = "0123456789ABCDEF"
+    let index: u64 = value.to_u64()
+    digits[index..index + 1u64].clone()
+}
+
+priv fn yv_byte_text(byte: u8) -> str {
+    let single: [u8] = [byte]
+    std.text.from_utf8_slice(single) ?? ""
+}
+
+/// application/x-www-form-urlencoded query encoding matching URLSearchParams:
+/// space becomes `+`; alphanumerics and `*-._` pass through; other UTF-8 bytes
+/// become uppercase %HH escapes.
+priv fn yv_query_encode(value: str) -> str {
+    let out: str = ""
+    for i in 0..value.len() {
+        let byte: u8 = value.byte(i)
+        if (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z')
+            || (byte >= '0' && byte <= '9') || byte == '*' || byte == '-'
+            || byte == '.' || byte == '_' {
+            out.push(yv_byte_text(byte))
+        } else if byte == ' ' {
+            out.push("+")
+        } else {
+            out.push("%")
+            out.push(yv_hex_char(byte >> 4u8))
+            out.push(yv_hex_char(byte & 0x0fu8))
+        }
+    }
+    out
+}
+
+priv fn yv_path_encode(value: str) -> str {
+    url_encode(value)
+}
+
+priv fn yv_require_public_app_key(public_app_key: str) -> () fails { Error } {
+    if public_app_key.trim().len() == 0u64 {
+        fail authentication("The YouVersion provider needs a public app key.")
+    }
+}
+
+priv fn yv_validate_version_id(version_id: str) -> () fails { Error } {
+    let bad = "Set a positive YouVersion Bible version ID."
+    if version_id.len() == 0u64 || version_id.byte(0) == '0' {
+        fail unavailable(bad)
+    }
+    let parsed: u64 = 0u64
+    for i in 0..version_id.len() {
+        let byte: u8 = version_id.byte(i)
+        if !yv_is_digit_byte(byte) {
+            fail unavailable(bad)
+        }
+        let digit: u64 = (byte - '0').to_u64()
+        if parsed > (yv_max_safe - digit) / 10u64 {
+            fail unavailable(bad)
+        }
+        parsed = parsed * 10u64 + digit
+    }
+    if parsed == 0u64 || parsed > yv_max_safe {
+        fail unavailable(bad)
+    }
+}
+
+priv fn yv_selected_host(api_host: Option<str>) -> str {
+    match api_host {
+        .None => "api.youversion.com",
+        .Some(value) => if value.len() == 0u64 { "api.youversion.com" } else { value.clone() },
+    }
+}
+
+priv fn yv_api_base(api_host: Option<str>) -> str fails { Error } {
+    let host: str = yv_selected_host(api_host)
+    let api: str = "https://${host}/v1"
+    if api.contains("?") || api.contains("#") {
+        fail unavailable("Invalid YouVersion API host.")
+    }
+    let parsed: std.url.Url = std.url.parse(api) catch {
+        std.Malformed { .. } => fail unavailable("Invalid YouVersion API host."),
+    }
+    let href: str = parsed.href()
+    if !href.starts_with("https://") || parsed.username().len() != 0u64
+        || parsed.password().len() != 0u64 {
+        fail unavailable("Invalid YouVersion API host.")
+    }
+    api
+}
+
+priv fn yv_usage_assets() -> str {
+    " HTML requests CSS from cdn.youversion.com and sends the public app key in the font stylesheet URL to the API host. Confirm credential confidentiality and reader consent requirements."
+}
+
+priv fn yv_commercial_reason() -> str {
+    "YouVersion Platform is free to use. Its public FAQ prohibits commercial use, including subscriptions, purchases, ads, sponsorships and indirect revenue. It lists no tip exception. Confirm your app’s eligibility and translation license with YouVersion. If YouVersion authorizes a paid app, you must clearly tell users that the YouVersion Bible App is free. That disclosure alone doesn’t grant permission."
+}
+
+priv fn yv_offline_reason() -> str {
+    "You can temporarily cache responses only as their Cache-Control headers allow. Don’t download Bibles in bulk or store Bible text permanently. Check your license before offering offline reading."
+}
+
+priv fn yv_redistribution_reason() -> str {
+    "Ordinary Platform access forbids bulk downloads and permanent copies. Don’t package a Bible from this API."
+}
+
+priv fn yv_cache_reason() -> str {
+    "Never reuse no-store or no-cache responses, even with max-age. Never store 5xx responses. Otherwise respect private and Vary, subtract Age from max-age and skip reuse without max-age. SDK results omit headers. Only cache at an HTTP layer that enforces these rules."
+}
+
+priv fn yv_ai_prompt_reason() -> str {
+    "Open-ended chat is prohibited except for exact, unaltered Scripture retrieval and display. Other unlisted uses need prior written approval."
+}
+
+priv fn yv_ai_training_reason() -> str {
+    "Do not train, develop, refine or improve models with the Tools."
+}
+
+priv fn yv_usage_privacy() -> str {
+    "YouVersion receives the requester’s IP, public app key, SDK version, requested edition, passages or searches, and a persistent browser installation ID when local storage works. Publishers may receive developer details for licensing.${yv_usage_assets()}"
+}
+
+priv fn yv_status_error(status: u16) -> Error {
+    if status == 401u16 || status == 403u16 {
+        authentication("Bible provider request failed (authentication).")
+    } else if status == 429u16 {
+        rate_limit("Bible provider request failed (rate_limit).")
+    } else if status >= 400u16 && status < 500u16 {
+        unavailable("Bible provider request failed (unavailable).")
+    } else {
+        network("Bible provider request failed (network).")
+    }
+}
+
+priv fn yv_client_error(err: http.ClientError) -> Error {
+    match err {
+        http.ClientError.Request { kind, .. } => match kind {
+            http.RequestError.Timeout { .. } => timeout("Bible provider request timed out."),
+            _ => network("Bible provider request failed (network)."),
+        },
+        http.ClientError.Response { status, kind, .. } => match kind {
+            http.ResponseError.Status => yv_status_error(status),
+            _ => if status >= 400u16 { yv_status_error(status) } else { invalid_data() },
+        },
+    }
+}
+
+priv enum YvFetch {
+    Ok(Option<std.json.Value>),
+    Failed { status: Option<u16>, error: Error },
+}
+
+priv fn yv_request_outcome(public_app_key: str, url: str) -> YvFetch needs { http.Client } {
+    let req: http.ClientRequest = http.ClientRequest.get(url)
+    try {
+        req.headers.set(yv_public_app_key_header, public_app_key)?
+        req.headers.set(yv_sdk_header, yv_sdk_value)?
+    } catch {
+        http.InvalidHeader.EmptyName
+        | http.InvalidHeader.BadNameByte { .. }
+        | http.InvalidHeader.BadValueByte { .. }
+        | http.InvalidHeader.EmptyBearerToken => return YvFetch.Failed {
+            status: .None,
+            error: network("Bible provider request failed (network)."),
+        },
+    }
+    let response: http.ClientResponse = try {
+        http.Client.execute(req)?
+    } catch {
+        err => return YvFetch.Failed { status: .None, error: yv_client_error(err) },
+    }
+    if response.status < 200u16 || response.status >= 300u16 {
+        return YvFetch.Failed {
+            status: .Some(response.status),
+            error: yv_status_error(response.status),
+        }
+    }
+    if response.status == 204u16 {
+        return YvFetch.Ok(Option.None)
+    }
+    let text: str = std.text.from_utf8_slice(response.body.view_of()) catch {
+        std.Malformed { .. } => return YvFetch.Failed { status: .None, error: invalid_data() },
+    }
+    let value: std.json.Value = try {
+        parse_json(text)?
+    } catch {
+        error => return YvFetch.Failed { status: .None, error },
+    }
+    YvFetch.Ok(.Some(value))
+}
+
+priv fn yv_get_json(public_app_key: str, url: str) -> Option<std.json.Value> needs { http.Client } fails { Error } {
+    match yv_request_outcome(public_app_key, url) {
+        .Ok(value) => value,
+        .Failed { error, .. } => fail error,
+    }
+}
+
+priv fn yv_required_value(value: Option<std.json.Value>) -> std.json.Value fails { Error } {
+    match value {
+        .Some(found) => found.clone(),
+        .None => fail invalid_data(),
+    }
+}
+
+priv fn yv_optional_strict_string(value: std.json.Value, key: str) -> Option<str> fails { Error } {
+    match optional_field(value, key) {
+        .None => .None,
+        .Some(found) => {
+            if found.is_null() {
+                fail invalid_data()
+            }
+            .Some(string_value(found)?)
+        },
+    }
+}
+
+priv fn yv_optional_nullable_string(value: std.json.Value, key: str) -> Option<str> fails { Error } {
+    optional_string_field(value, key)?
+}
+
+priv struct YvList {
+    items: Vec<std.json.Value>,
+    next_page_token: Option<str>,
+}
+
+priv fn yv_decode_list(value: Option<std.json.Value>) -> YvList fails { Error } {
+    match value {
+        .None => YvList { items: Vec.new<std.json.Value>(), next_page_token: .None },
+        .Some(found) => {
+            let items: Vec<std.json.Value> = array_field(found, "data")?
+            let token: Option<str> = optional_string_field(found, "next_page_token")?
+            YvList { items, next_page_token: token }
+        },
+    }
+}
+
+priv fn yv_language_tag_valid(tag: str) -> bool {
+    if tag.len() == 0u64 || tag.len() > 64u64 {
+        return false
+    }
+    let parts: Vec<str> = tag.split("-")
+    if parts.len() == 0u64 {
+        return false
+    }
+    for i in 0..parts.len() {
+        let part: str = parts[i]
+        if part.len() == 0u64 || part.len() > 8u64 {
+            return false
+        }
+        for j in 0..part.len() {
+            let byte: u8 = part.byte(j)
+            let alpha: bool = (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z')
+            if i == 0u64 {
+                if !alpha {
+                    return false
+                }
+            } else if !(alpha || yv_is_digit_byte(byte)) {
+                return false
+            }
+        }
+    }
+    let first: str = parts[0]
+    first.len() >= 2u64
+}
+
+priv fn yv_language_name(tag: str) -> Option<str> {
+    let parts: Vec<str> = tag.split("-")
+    let primary: str = if parts.len() > 0u64 { std.text.ascii_lower_str(parts[0]) } else { std.text.ascii_lower_str(tag) }
+    let name: str = match primary {
+        "af" => "Afrikaans", "am" => "Amharic", "ar" => "Arabic", "bg" => "Bulgarian",
+        "bn" => "Bengali", "ca" => "Catalan", "cs" => "Czech", "da" => "Danish",
+        "de" => "German", "el" => "Greek", "en" => "English", "es" => "Spanish",
+        "et" => "Estonian", "eu" => "Basque", "fa" => "Persian", "fi" => "Finnish",
+        "fil" => "Filipino", "fr" => "French", "gl" => "Galician", "gu" => "Gujarati", "ha" => "Hausa",
+        "he" => "Hebrew", "hi" => "Hindi", "hr" => "Croatian", "hu" => "Hungarian",
+        "id" => "Indonesian", "ig" => "Igbo", "it" => "Italian", "ja" => "Japanese",
+        "ka" => "Georgian", "kk" => "Kazakh", "km" => "Khmer", "kn" => "Kannada",
+        "ko" => "Korean", "lo" => "Lao", "lt" => "Lithuanian", "lv" => "Latvian",
+        "ml" => "Malayalam", "mn" => "Mongolian", "mr" => "Marathi", "ms" => "Malay",
+        "my" => "Burmese", "nb" => "Norwegian Bokmål", "ne" => "Nepali", "nl" => "Dutch",
+        "nn" => "Norwegian Nynorsk", "no" => "Norwegian", "pa" => "Punjabi",
+        "pl" => "Polish", "pt" => "Portuguese", "ro" => "Romanian", "ru" => "Russian",
+        "si" => "Sinhala", "sk" => "Slovak", "sl" => "Slovenian", "so" => "Somali",
+        "sr" => "Serbian", "sv" => "Swedish", "sw" => "Swahili", "ta" => "Tamil",
+        "te" => "Telugu", "th" => "Thai", "tr" => "Turkish", "uk" => "Ukrainian",
+        "ur" => "Urdu", "uz" => "Uzbek", "vi" => "Vietnamese", "yo" => "Yoruba",
+        "zh" => "Chinese", "zu" => "Zulu", _ => return .None,
+    }
+    .Some(name)
+}
+
+priv fn yv_decode_summary(value: std.json.Value) -> BibleVersion fails { Error } {
+    let id: u64 = u64_field(value, "id")?
+    if id == 0u64 || id > yv_max_safe {
+        fail invalid_data()
+    }
+    let title: str = string_field(value, "localized_title")?
+    let abbreviation: str = string_field(value, "localized_abbreviation")?
+    let language: str = string_field(value, "language_tag")?
+    if !yv_language_tag_valid(language) {
+        fail invalid_data()
+    }
+    BibleVersion {
+        id: "${id}",
+        abbreviation,
+        title,
+        language: .Some(language.clone()),
+        language_name: yv_language_name(language),
+        catalog_books: .None,
+    }
+}
+
+priv struct YvBible {
+    id: str,
+    localized_title: str,
+    localized_abbreviation: str,
+    language_tag: str,
+    copyright: Option<str>,
+    promotional_content: Option<str>,
+    publisher_url: Option<str>,
+}
+
+priv fn yv_decode_bible(value: std.json.Value, version_id: str) -> YvBible fails { Error } {
+    let id: u64 = u64_field(value, "id")?
+    if id == 0u64 || id > yv_max_safe || "${id}" != version_id {
+        fail invalid_data()
+    }
+    let localized_title: str = string_field(value, "localized_title")?
+    let localized_abbreviation: str = string_field(value, "localized_abbreviation")?
+    let language_tag: str = string_field(value, "language_tag")?
+    if !yv_language_tag_valid(language_tag) {
+        fail invalid_data()
+    }
+    // Validate the optional fields the TypeScript schema reads.
+    let _abbreviation: Option<str> = yv_optional_strict_string(value, "abbreviation")?
+    let _title: Option<str> = yv_optional_strict_string(value, "title")?
+    match optional_field(value, "books") {
+        .None => (),
+        .Some(books) => {
+            if books.is_null() {
+                fail invalid_data()
+            }
+            let list: Vec<std.json.Value> = array_values(books)?
+            for i in 0..list.len() {
+                let book: str = string_value(list[i])?
+                if book.len() != 3u64 {
+                    fail invalid_data()
+                }
+            }
+        },
+    }
+    let deep_link: Option<str> = yv_optional_strict_string(value, "youversion_deep_link")?
+    match deep_link {
+        .None => (),
+        .Some(link) => {
+            let _ = std.url.parse(link) catch {
+                std.Malformed { .. } => fail invalid_data(),
+            }
+        },
+    }
+    let _organization: Option<str> = yv_optional_nullable_string(value, "organization_id")?
+    let _info: Option<str> = yv_optional_nullable_string(value, "info")?
+    let copyright: Option<str> = yv_optional_nullable_string(value, "copyright")?
+    let promotional_content: Option<str> = yv_optional_nullable_string(value, "promotional_content")?
+    let publisher_url: Option<str> = yv_optional_nullable_string(value, "publisher_url")?
+    YvBible {
+        id: "${id}",
+        localized_title,
+        localized_abbreviation,
+        language_tag,
+        copyright,
+        promotional_content,
+        publisher_url,
+    }
+}
+
+priv fn yv_attribution_of(bible: YvBible) -> Option<str> {
+    match bible.copyright.clone() {
+        .Some(copyright) => {
+            if copyright.trim().len() != 0u64 {
+                return .Some(copyright.clone())
+            }
+        },
+        .None => (),
+    }
+    match bible.promotional_content.clone() {
+        .Some(promotional) => {
+            if promotional.trim().len() != 0u64 {
+                return .Some(promotional.clone())
+            }
+        },
+        .None => (),
+    }
+    .None
+}
+
+priv fn yv_load_bible(public_app_key: str, api: str, version_id: str) -> YvBible needs { http.Client } fails { Error } {
+    let maybe: Option<std.json.Value> = yv_get_json(public_app_key, "${api}/bibles/${version_id}")?
+    let value: std.json.Value = yv_required_value(maybe)?
+    yv_decode_bible(value, version_id)?
+}
+
+priv fn yv_decode_book(value: std.json.Value) -> BibleBook fails { Error } {
+    let id: str = string_field(value, "id")?
+    let title: str = string_field(value, "title")?
+    if id.len() == 0u64 {
+        fail invalid_data()
+    }
+    BibleBook { id, title }
+}
+
+priv fn yv_decode_chapter(value: std.json.Value) -> BibleChapter fails { Error } {
+    let id: str = string_field(value, "id")?
+    let passage_id: str = string_field(value, "passage_id")?
+    if id.len() == 0u64 || passage_id.len() == 0u64 {
+        fail invalid_data()
+    }
+    let parsed: u64 = 0u64
+    for i in 0..id.len() {
+        let byte: u8 = id.byte(i)
+        if !yv_is_digit_byte(byte) {
+            fail invalid_data()
+        }
+        let digit: u64 = (byte - '0').to_u64()
+        if parsed > (yv_max_safe - digit) / 10u64 {
+            fail invalid_data()
+        }
+        parsed = parsed * 10u64 + digit
+    }
+    if parsed == 0u64 {
+        fail invalid_data()
+    }
+    BibleChapter { passage_id, number: .Some(parsed) }
+}
+
+priv fn yv_number_from_text(value: str) -> u64 {
+    let trimmed: str = value.trim()
+    if trimmed.len() == 0u64 {
+        return 0u64
+    }
+    let start: u64 = if trimmed.byte(0) == '+' { 1u64 } else { 0u64 }
+    if start >= trimmed.len() || trimmed.byte(start) == '-' {
+        return 0u64
+    }
+    let parsed: u64 = 0u64
+    for i in start..trimmed.len() {
+        let byte: u8 = trimmed.byte(i)
+        if !yv_is_digit_byte(byte) {
+            return 0u64
+        }
+        let digit: u64 = (byte - '0').to_u64()
+        if parsed > (yv_max_safe - digit) / 10u64 {
+            return 0u64
+        }
+        parsed = parsed * 10u64 + digit
+    }
+    parsed
+}
+
+priv fn yv_decode_verse_numbers(items: Vec<std.json.Value>) -> Vec<u64> fails { Error } {
+    let numbers: Vec<u64> = Vec.with_capacity<u64>(items.len())
+    for i in 0..items.len() {
+        let id: str = string_field(items[i], "id")?
+        numbers.push(yv_number_from_text(id))
+    }
+    numbers
+}
+
+priv struct YvPassage {
+    id: str,
+    reference: str,
+    content: str,
+}
+
+priv fn yv_decode_passage(value: std.json.Value) -> YvPassage fails { Error } {
+    let id: str = string_field(value, "id")?
+    let reference: str = string_field(value, "reference")?
+    let content: str = string_field(value, "content")?
+    YvPassage { id, reference, content }
+}
+
+priv fn yv_find_byte(value: str, needle: u8, from: u64) -> Option<u64> {
+    if from >= value.len() {
+        return .None
+    }
+    for i in from..value.len() {
+        if value.byte(i) == needle {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+@derive(Copy)
+priv struct YvToken {
+    is_tag: bool,
+    start: u64,
+    end: u64,
+    next: u64,
+}
+
+/// Splits HTML the way `html.split(/(<[^>]*>)/)` does: `<...>` tokens stop at the
+/// first `>`; a `<` without a following `>` stays in the text token.
+priv fn yv_next_token(html: str, from: u64) -> Option<YvToken> {
+    if from >= html.len() {
+        return .None
+    }
+    let lt: Option<u64> = yv_find_byte(html, '<', from)
+    match lt {
+        .None => .Some(YvToken { is_tag: false, start: from, end: html.len(), next: html.len() }),
+        .Some(at) => {
+            if at > from {
+                return .Some(YvToken { is_tag: false, start: from, end: at, next: at })
+            }
+            match yv_find_byte(html, '>', at + 1u64) {
+                .Some(gt) => .Some(YvToken { is_tag: true, start: at, end: gt + 1u64, next: gt + 1u64 }),
+                .None => .Some(YvToken { is_tag: false, start: from, end: html.len(), next: html.len() }),
+            }
+        },
+    }
+}
+
+priv fn yv_is_void_tag(tag: str) -> bool {
+    if tag.len() >= 2u64 && tag.byte(tag.len() - 2u64) == '/' && tag.byte(tag.len() - 1u64) == '>' {
+        return true
+    }
+    if tag.len() < 2u64 || tag.byte(0) != '<' {
+        return false
+    }
+    let names: [str; 4] = ["br", "hr", "img", "wbr"]
+    for i in 0..4 {
+        let name: str = names[i]
+        let end: u64 = 1u64 + name.len()
+        if end <= tag.len() && std.text.eq_ignore_ascii_case(tag[1u64..end], name) {
+            if end >= tag.len() || !yv_is_word_byte(tag.byte(end)) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn yv_attribute(tag: str, name: str) -> Option<str> {
+    let nlen: u64 = name.len()
+    if nlen == 0u64 || tag.len() <= nlen {
+        return .None
+    }
+    for i in 1..tag.len() {
+        if !yv_is_ws_byte(tag.byte(i)) {
+            continue
+        }
+        let name_start: u64 = i + 1u64
+        if name_start + nlen > tag.len() {
+            continue
+        }
+        if !std.text.eq_ignore_ascii_case(tag[name_start..name_start + nlen], name) {
+            continue
+        }
+        let mut_j: u64 = name_start + nlen
+        while mut_j < tag.len() && yv_is_ws_byte(tag.byte(mut_j)) {
+            mut_j += 1u64
+        }
+        if mut_j >= tag.len() || tag.byte(mut_j) != '=' {
+            continue
+        }
+        mut_j += 1u64
+        while mut_j < tag.len() && yv_is_ws_byte(tag.byte(mut_j)) {
+            mut_j += 1u64
+        }
+        if mut_j >= tag.len() {
+            continue
+        }
+        let quote: u8 = tag.byte(mut_j)
+        if quote == '"' || quote == '\'' {
+            let value_start: u64 = mut_j + 1u64
+            match yv_find_byte(tag, quote, value_start) {
+                .Some(close) => return .Some(tag[value_start..close].clone()),
+                .None => (),
+            }
+        }
+        let value_start: u64 = mut_j
+        let mut_end: u64 = mut_j
+        while mut_end < tag.len() && !yv_is_ws_byte(tag.byte(mut_end)) && tag.byte(mut_end) != '>' {
+            mut_end += 1u64
+        }
+        if mut_end > value_start {
+            return .Some(tag[value_start..mut_end].clone())
+        }
+    }
+    .None
+}
+
+priv fn yv_classes_of(tag: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new<str>()
+    let raw: str = yv_attribute(tag, "class") ?? ""
+    let i: u64 = 0u64
+    while i < raw.len() {
+        while i < raw.len() && yv_is_ws_byte(raw.byte(i)) {
+            i += 1u64
+        }
+        if i >= raw.len() {
+            break
+        }
+        let start: u64 = i
+        while i < raw.len() && !yv_is_ws_byte(raw.byte(i)) {
+            i += 1u64
+        }
+        out.push(raw[start..i].clone())
+    }
+    out
+}
+
+priv fn yv_classes_have(classes: [str], name: str) -> bool {
+    for i in 0..classes.len() {
+        if classes[i] == name {
+            return true
+        }
+    }
+    false
+}
+
+priv fn yv_open_pop(mut open: Vec<Vec<str>>) {
+    if open.len() > 0u64 {
+        let _ = try {
+            open.pop()?
+        } catch {
+            std.NotFound { .. } => [],
+        }
+    }
+}
+
+priv fn yv_open_has_class(open: Vec<Vec<str>>, name: str) -> bool {
+    for i in 0..open.len() {
+        if yv_classes_have(open[i], name) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn yv_open_has_class_pair(open: Vec<Vec<str>>, first: str, second: str) -> bool {
+    for i in 0..open.len() {
+        if yv_classes_have(open[i], first) || yv_classes_have(open[i], second) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn yv_collapse_ws(raw: str) -> str {
+    let out: str = ""
+    let i: u64 = 0u64
+    while i < raw.len() {
+        if yv_is_ws_byte(raw.byte(i)) {
+            while i < raw.len() && yv_is_ws_byte(raw.byte(i)) {
+                i += 1u64
+            }
+            if out.len() > 0u64 && i < raw.len() {
+                out.push(" ")
+            }
+        } else {
+            let start: u64 = i
+            while i < raw.len() && !yv_is_ws_byte(raw.byte(i)) {
+                i += 1u64
+            }
+            out.push(raw[start..i].clone())
+        }
+    }
+    let cleaned: str = out.replace(" ,", ",")
+    cleaned = cleaned.replace(" .", ".")
+    cleaned = cleaned.replace(" ;", ";")
+    cleaned = cleaned.replace(" :", ":")
+    cleaned = cleaned.replace(" !", "!")
+    cleaned = cleaned.replace(" ?", "?")
+    cleaned
+}
+
+priv fn yv_note_text(html: str) -> str {
+    let text: str = ""
+    let open: Vec<Vec<str>> = Vec.new<Vec<str>>()
+    let i: u64 = 0u64
+    while i < html.len() {
+        let token_info: YvToken = match yv_next_token(html, i) {
+            .Some(found) => found,
+            .None => break,
+        }
+        i = token_info.next
+        let token: str = html[token_info.start..token_info.end].clone()
+        if token.starts_with("</") {
+            yv_open_pop(mut open)
+        } else if token.starts_with("<") {
+            if !yv_is_void_tag(token) {
+                open.push(yv_classes_of(token))
+            }
+        } else {
+            if !yv_open_has_class(open, "fr") {
+                text.push(html_decode(token))
+            }
+        }
+    }
+    yv_collapse_ws(text)
+}
+
+priv fn html_decode(value: str) -> str {
+    html.decode_entities(value)
+}
+
+priv fn yv_without_space(value: str) -> str {
+    let out: str = ""
+    let i: u64 = 0u64
+    while i < value.len() {
+        if yv_is_ws_byte(value.byte(i)) {
+            i += 1u64
+            continue
+        }
+        let start: u64 = i
+        while i < value.len() && !yv_is_ws_byte(value.byte(i)) {
+            i += 1u64
+        }
+        out.push(value[start..i].clone())
+    }
+    out
+}
+
+@derive(Copy)
+priv struct YvDigits {
+    value: u64,
+    safe: bool,
+    leading_zero: bool,
+}
+
+priv fn yv_parse_digits(value: str, start: u64, end: u64) -> YvDigits {
+    let acc: u64 = 0u64
+    let safe: bool = true
+    let leading_zero: bool = end > start && value.byte(start) == '0'
+    for i in start..end {
+        let digit: u64 = (value.byte(i) - '0').to_u64()
+        if !safe || acc > (yv_max_safe - digit) / 10u64 {
+            safe = false
+            acc = yv_max_safe_plus_one
+        } else {
+            acc = acc * 10u64 + digit
+        }
+    }
+    YvDigits { value: acc, safe, leading_zero }
+}
+
+@derive(Copy)
+priv struct YvMarker {
+    start: u64,
+    start_safe: bool,
+    start_leading_zero: bool,
+    end: Option<u64>,
+    end_safe: bool,
+    end_leading_zero: bool,
+}
+
+priv fn yv_marker_parts(marker: str) -> Option<YvMarker> {
+    let value: str = marker
+    if value.len() == 0u64 {
+        return .None
+    }
+    let i: u64 = 0u64
+    while i < value.len() && yv_is_digit_byte(value.byte(i)) {
+        i += 1u64
+    }
+    if i == 0u64 {
+        return .None
+    }
+    let start_digits: YvDigits = yv_parse_digits(value, 0u64, i)
+    if i == value.len() {
+        return .Some(YvMarker {
+            start: start_digits.value,
+            start_safe: start_digits.safe,
+            start_leading_zero: start_digits.leading_zero,
+            end: .None,
+            end_safe: start_digits.safe,
+            end_leading_zero: false,
+        })
+    }
+    let dash_ok: bool = if value.byte(i) == '-' {
+        i += 1u64
+        true
+    } else if i + 3u64 <= value.len() && value.byte(i) == 0xe2u8
+        && value.byte(i + 1u64) == 0x80u8 && value.byte(i + 2u64) == 0x93u8 {
+        i += 3u64
+        true
+    } else {
+        false
+    }
+    if !dash_ok || i >= value.len() {
+        return .None
+    }
+    let end_start: u64 = i
+    while i < value.len() && yv_is_digit_byte(value.byte(i)) {
+        i += 1u64
+    }
+    if i != value.len() || i == end_start {
+        return .None
+    }
+    let end_digits: YvDigits = yv_parse_digits(value, end_start, i)
+    .Some(YvMarker {
+        start: start_digits.value,
+        start_safe: start_digits.safe,
+        start_leading_zero: start_digits.leading_zero,
+        end: .Some(end_digits.value),
+        end_safe: end_digits.safe,
+        end_leading_zero: end_digits.leading_zero,
+    })
+}
+
+priv fn yv_marker_in_range(
+    parsed: Option<YvMarker>,
+    first: Option<u64>,
+    last: Option<u64>,
+) -> bool {
+    match parsed {
+        .None => true,
+        .Some(marker) => {
+            let end_value: u64 = match marker.end {
+                .Some(value) => value,
+                .None => marker.start,
+            }
+            let end_safe: bool = match marker.end {
+                .Some(_) => marker.end_safe,
+                .None => marker.start_safe,
+            }
+            let end_leading_zero: bool = match marker.end {
+                .Some(_) => marker.end_leading_zero,
+                .None => false,
+            }
+            if marker.start_leading_zero || end_leading_zero || !end_safe
+                || end_value < marker.start {
+                return false
+            }
+            match first {
+                .None => true,
+                .Some(value) => {
+                    let limit: u64 = last ?? 0u64
+                    marker.start <= limit && end_value >= value
+                },
+            }
+        },
+    }
+}
+
+priv struct YvFoundNote {
+    verse: str,
+    before: u64,
+    html: str,
+    keep: bool,
+}
+
+/// Port of TypeScript `youversionNotes`, including the `.yv-n.fe` endnote fix.
+/// Returns `.None` when a requested range could not be verified, or `.Some([])`
+/// when the HTML and text disagree on a single-chapter reading where markers are
+/// not required to prove coverage.
+priv fn yv_notes(
+    html_text: str,
+    plain: str,
+    book: str,
+    chapter: Option<u64>,
+    expected_markers: [u64],
+    verify_expected: bool,
+    check_range: bool,
+    range_first: Option<u64>,
+    range_last: Option<u64>,
+) -> Option<Vec<Note>> {
+    let found: Vec<YvFoundNote> = Vec.new<YvFoundNote>()
+    let markers: Vec<u64> = Vec.new<u64>()
+    let open: Vec<Vec<str>> = Vec.new<Vec<str>>()
+    let verse: str = ""
+    let depth: u64 = 0u64
+    let scripture: str = ""
+    let note_active: bool = false
+    let note_verse: str = ""
+    let note_before: u64 = 0u64
+    let note_html: str = ""
+    let note_keep: bool = false
+    let i: u64 = 0u64
+    while i < html_text.len() {
+        let token_info: YvToken = match yv_next_token(html_text, i) {
+            .Some(found_token) => found_token,
+            .None => break,
+        }
+        i = token_info.next
+        let token: str = html_text[token_info.start..token_info.end].clone()
+        if note_active {
+            if token.starts_with("</") {
+                if depth > 0u64 {
+                    depth -= 1u64
+                }
+            } else if token.starts_with("<") && !yv_is_void_tag(token) {
+                depth += 1u64
+            }
+            if depth > 0u64 {
+                note_html.push(token)
+            } else {
+                if note_keep {
+                    found.push(YvFoundNote {
+                        verse: note_verse.clone(),
+                        before: note_before,
+                        html: note_html.clone(),
+                        keep: true,
+                    })
+                }
+                note_active = false
+                note_verse = ""
+                note_before = 0u64
+                note_html = ""
+                note_keep = false
+            }
+            continue
+        }
+        if token.starts_with("</") {
+            yv_open_pop(mut open)
+        } else if token.starts_with("<") {
+            let empty: bool = yv_is_void_tag(token)
+            let classes: Vec<str> = yv_classes_of(token)
+            let number: Option<str> = yv_attribute(token, "v")
+            let is_note: bool = yv_classes_have(classes, "yv-n")
+                || (yv_attribute(token, "data-verse-footnote") is .Some(_)
+                    && yv_attribute(token, "data-verse-footnote-content") is .Some(_))
+            if is_note {
+                if empty {
+                    continue
+                }
+                note_active = true
+                note_verse = verse.clone()
+                note_before = scripture.len()
+                note_html = ""
+                note_keep = yv_classes_have(classes, "f") || yv_classes_have(classes, "fe")
+                depth = 1u64
+                continue
+            }
+            let has_verse_marker: bool = yv_classes_have(classes, "yv-v")
+            if has_verse_marker && number is .Some(raw_number) && raw_number.len() > 0u64 {
+                let marker: str = html_decode(raw_number).trim()
+                let parsed: Option<YvMarker> = yv_marker_parts(marker)
+                if check_range {
+                    if !yv_marker_in_range(parsed, range_first, range_last) {
+                        return .None
+                    }
+                }
+                if verify_expected {
+                    match parsed {
+                        .Some(parts) => {
+                            if parts.end is .Some(_) {
+                                return .None
+                            }
+                            verse = marker.replace("–", "-")
+                            markers.push(parts.start)
+                        },
+                        .None => return .None,
+                    }
+                } else {
+                    match parsed {
+                        .Some(_) => verse = marker.replace("–", "-"),
+                        .None => verse = "",
+                    }
+                }
+            }
+            if !empty {
+                open.push(classes)
+            }
+        } else {
+            if !yv_open_has_class_pair(open, "yv-vlbl", "va") {
+                let decoded: str = html_decode(token)
+                scripture.push(yv_without_space(decoded))
+            }
+        }
+    }
+    if verify_expected {
+        if !matches_verse_order(markers.view_of(), expected_markers) {
+            return .None
+        }
+    }
+    if scripture != yv_without_space(plain) {
+        if verify_expected {
+            return .None
+        }
+        let empty: Vec<Note> = Vec.new<Note>()
+        return .Some(empty)
+    }
+    let notes: Vec<Note> = Vec.new<Note>()
+    for idx in 0..found.len() {
+        let item: YvFoundNote = found[idx]
+        let content: str = yv_note_text(item.html)
+        let note_passage_id: str = match chapter {
+            .None => if content.len() > 0u64 { "${book}.INTRO" } else { "" },
+            .Some(chapter_number) => if item.verse.len() > 0u64 {
+                "${book}.${chapter_number}.${item.verse}"
+            } else {
+                ""
+            },
+        }
+        if content.len() == 0u64 || note_passage_id.len() == 0u64 {
+            continue
+        }
+        let offset: u64 = 0u64
+        let seen: u64 = 0u64
+        while seen < item.before && offset < plain.len() {
+            let byte: u8 = plain.byte(offset)
+            if !yv_is_ws_byte(byte) {
+                seen += 1u64
+            }
+            offset += 1u64
+        }
+        notes.push(Note {
+            passage_id: note_passage_id,
+            offset,
+            text: content,
+        })
+    }
+    .Some(notes)
+}
+
+priv fn yv_is_reference_suffix(value: str) -> bool {
+    let i: u64 = 0u64
+    while i < value.len() && yv_is_digit_byte(value.byte(i)) {
+        i += 1u64
+    }
+    if i == 0u64 || i >= value.len() || value.byte(i) != ':' {
+        return false
+    }
+    i += 1u64
+    let second_start: u64 = i
+    while i < value.len() && yv_is_digit_byte(value.byte(i)) {
+        i += 1u64
+    }
+    if i == second_start {
+        return false
+    }
+    if i == value.len() {
+        return true
+    }
+    if value.byte(i) == '-' {
+        i += 1u64
+    } else if i + 3u64 <= value.len() && value.byte(i) == 0xe2u8
+        && value.byte(i + 1u64) == 0x80u8 && value.byte(i + 2u64) == 0x93u8 {
+        i += 3u64
+    } else {
+        return false
+    }
+    let last_start: u64 = i
+    while i < value.len() && yv_is_digit_byte(value.byte(i)) {
+        i += 1u64
+    }
+    i != last_start && i == value.len()
+}
+
+/// Mirrors `/^(.+) \d+:\d+(?:[-–]\d+)?$/` and returns the reference's book name.
+priv fn yv_reference_name(label: str) -> Option<str> {
+    if label.len() == 0u64 {
+        return .None
+    }
+    let i: u64 = label.len()
+    while i > 0u64 {
+        i -= 1u64
+        if i == 0u64 {
+            break
+        }
+        if label.byte(i) == ' ' {
+            let suffix: str = label[i + 1u64..label.len()]
+            if yv_is_reference_suffix(suffix) {
+                return .Some(label[0..i].clone())
+            }
+        }
+    }
+    .None
+}
+
+priv fn yv_current_year() -> i64 needs { std.sys.Clock } {
+    let timestamp: std.time.Timestamp = std.time.Timestamp { ns: std.time.wall_ns() }
+    let now: std.time.DateTime = std.time.local(timestamp) catch {
+        std.sys.IoError { .. } => return std.time.utc(timestamp).date.year.to_i64(),
+    }
+    now.date.year.to_i64()
+}
+
+priv fn yv_day_of_year(date: std.time.Date) -> u64 {
+    let year: i64 = date.year.to_i64()
+    let leap: bool = (year % 4i64 == 0i64)
+        && ((year % 100i64 != 0i64) || (year % 400i64 == 0i64))
+    let month: u64 = date.month.to_u64()
+    let day: u64 = date.day.to_u64()
+    let lengths: [u64; 12] = [31u64, 28u64, 31u64, 30u64, 31u64, 30u64, 31u64, 31u64, 30u64, 31u64, 30u64, 31u64]
+    let total: u64 = day
+    let m: u64 = 1u64
+    while m < month {
+        let mut_len: u64 = lengths[m - 1u64]
+        if m == 2u64 && leap {
+            mut_len = 29u64
+        }
+        total += mut_len
+        m += 1u64
+    }
+    total
+}
+
+priv fn yv_nonempty(value: Option<str>) -> Option<str> {
+    match value {
+        .Some(text) => if text.len() > 0u64 { .Some(text.clone()) } else { .None },
+        .None => .None,
+    }
+}
+
+priv fn yv_usage_public(version: BibleVersion, notice: str, publisher: Option<str>) -> VersionUsage {
+    let sources: Vec<UsageSource> = Vec.new<UsageSource>()
+    sources.push(usage_source("Platform terms", "https://platform.youversion.com/terms"))
+    sources.push(usage_source_for("FAQ", "https://www.youversion.com/platform", ["commercial"]))
+    sources.push(usage_source_for(
+        "Caching",
+        "https://developers.youversion.com/guides/caching",
+        ["offline", "cache", "redistribution"],
+    ))
+    sources.push(usage_source_for("Privacy", "https://www.bible.com/privacy", []))
+    match yv_nonempty(publisher) {
+        .Some(url) => sources.push(usage_source("Publisher", url)),
+        .None => (),
+    }
+    let attribution: str = if notice.len() > 0u64 {
+        notice.clone()
+    } else {
+        "Check the publisher notice before display. Do not assume branding rights."
+    }
+    VersionUsage {
+        provider: "youversion",
+        version: version.clone(),
+        commercial: usage_decision(.Conflicting, yv_commercial_reason()),
+        offline: usage_decision(.Unknown, yv_offline_reason()),
+        redistribution: .Some(usage_decision(.Prohibited, yv_redistribution_reason())),
+        cache: CacheUsage {
+            status: .Conditional,
+            reason: yv_cache_reason(),
+            refresh_within_days: .None,
+            follow_response_headers: .Some(true),
+        },
+        ai: AiUsage {
+            prompt: usage_decision(.Conditional, yv_ai_prompt_reason()),
+            training: usage_decision(.Prohibited, yv_ai_training_reason()),
+        },
+        attribution,
+        reporting: ReportingUsage {
+            kind: .YouVersion,
+            text: "Maintain built-in reporting. Confirm requirements for your Tool and account.",
+        },
+        privacy: yv_usage_privacy(),
+        sources,
+        reviewed_at: "2026-12-28",
+    }
+}
+
+priv fn yv_usage_local(version: BibleVersion, notice: str, publisher: Option<str>) -> VersionUsage {
+    let sources: Vec<UsageSource> = Vec.new<UsageSource>()
+    match yv_nonempty(publisher) {
+        .Some(url) => sources.push(usage_source("Publisher", url)),
+        .None => (),
+    }
+    let assets: str = " Requests include the public app key, SDK version and browser installation ID when available.${yv_usage_assets()}"
+    local_usage("youversion", "2026-12-28", version, notice, sources, assets, .None)
+}
+
+priv fn yv_instructions() -> Vec<DisplayInstruction> {
+    let list: Vec<DisplayInstruction> = text_instructions()
+    list.push(instruction(
+        "youversion-commercial-use",
+        .Required,
+        .All,
+        "${yv_commercial_reason()} fetch.bible usage flags do not apply.",
+        ["https://www.youversion.com/platform", "https://platform.youversion.com/terms"],
+    ))
+    list.push(instruction(
+        "youversion-ai-use",
+        .Required,
+        .All,
+        "${yv_ai_prompt_reason()} ${yv_ai_training_reason()} The terms separately permit AI-assisted engineering and content generation subject to their stated conditions; review the full terms.",
+        ["https://platform.youversion.com/terms"],
+    ))
+    list.push(instruction(
+        "youversion-terms",
+        .Required,
+        .All,
+        "Follow your YouVersion account and content agreements. No persistent caching or offline rights are established. Attribution is refreshed on every data/display request. Official browser examples expose an app key, while general terms require confidential credentials: confirm the policy for your browser-intended public app key and never expose private credentials. Preserve built-in reporting; confirm reporting requirements for your application.",
+        ["https://platform.youversion.com/terms", "https://developers.youversion.com/guides/display-bible-html"],
+    ))
+    list.push(instruction(
+        "youversion-native-html",
+        .Required,
+        .Html,
+        "If you request native HTML through the display provider, apply its returned containerAttributes and stylesheets. Load Untitled Serif from the YouVersion Fonts API; do not download or self-host its font files. These HTML resources are not required to interpret the plain-text result.",
+        ["https://developers.youversion.com/guides/display-bible-html"],
+    ))
+    list
+}
+
+priv fn yv_single_verse_id(id: str) -> bool {
+    let parts: Vec<str> = id.split(".")
+    if parts.len() != 3u64 || parts[0].len() == 0u64 {
+        return false
+    }
+    if parts[1].len() == 0u64 || parts[2].len() == 0u64 {
+        return false
+    }
+    for i in 0..parts[1].len() {
+        if !yv_is_digit_byte(parts[1].byte(i)) {
+            return false
+        }
+    }
+    for i in 0..parts[2].len() {
+        if !yv_is_digit_byte(parts[2].byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn yv_single_verse_number(id: str) -> u64 {
+    let parts: Vec<str> = id.split(".")
+    if parts.len() != 3u64 {
+        return 0u64
+    }
+    yv_number_from_text(parts[2])
+}
+
+priv struct YvPart {
+    chapter: u64,
+    id: str,
+    expected: Vec<u64>,
+    verify: bool,
+}
+
+priv enum YvPartResult {
+    Ok { text: YvPassage, notes: Vec<Note> },
+    Failed { error: Error },
+}
+
+/// YouVersion metadata and requests use BOOK.INTRO, but passage responses can
+/// carry a numeric suffix such as GEN.INTRO1.
+priv fn yv_matches_passage_id(requested: str, actual: str) -> bool {
+    if actual == requested {
+        return true
+    }
+    let book: Option<str> = intro_book(requested)
+    if book is .Some(value) {
+        let prefix: str = "${value}.INTRO"
+        if !actual.starts_with(prefix) {
+            return false
+        }
+        let suffix: str = actual[prefix.len()..]
+        if suffix.len() == 0u64 || suffix.byte(0) < '1' || suffix.byte(0) > '9' {
+            return false
+        }
+        for i in 1..suffix.len() {
+            if !yv_is_digit_byte(suffix.byte(i)) {
+                return false
+            }
+        }
+        return true
+    }
+    false
+}
+
+priv fn yv_passage_from_maybe(maybe: Option<std.json.Value>, expected_id: str) -> YvPassage fails { Error } {
+    let value: std.json.Value = yv_required_value(maybe)?
+    let passage: YvPassage = yv_decode_passage(value)?
+    if !yv_matches_passage_id(expected_id, passage.id) {
+        fail invalid_data()
+    }
+    passage
+}
+
+priv fn yv_load_part(
+    public_app_key: str,
+    api: str,
+    version_id: str,
+    part: YvPart,
+    book: str,
+    include_notes: bool,
+    check_range: bool,
+    range_first: Option<u64>,
+    range_last: Option<u64>,
+) -> YvPartResult needs { http.Client } {
+    let encoded_id: str = yv_path_encode(part.id)
+    let text_url: str = "${api}/bibles/${version_id}/passages/${encoded_id}?format=text&include_headings=false&include_notes=false"
+    let html_url: str = "${api}/bibles/${version_id}/passages/${encoded_id}?format=html&include_headings=false&include_notes=true"
+    let plain_fetch: YvFetch = yv_request_outcome(public_app_key, text_url)
+    match plain_fetch {
+        .Ok(maybe) => {
+            let plain_outcome: Result<YvPassage, Error> = try { yv_passage_from_maybe(maybe, part.id)? }
+            match plain_outcome {
+                .Ok(text) => {
+                    let need_html: bool = part.verify || include_notes
+                    if need_html {
+                        let html_fetch: YvFetch = yv_request_outcome(public_app_key, html_url)
+                        match html_fetch {
+                            .Ok(html_maybe) => {
+                                let html_outcome: Result<YvPassage, Error> = try { yv_passage_from_maybe(html_maybe, part.id)? }
+                                match html_outcome {
+                                    .Ok(html_passage) => {
+                                        let notes_result: Option<Vec<Note>> = yv_notes(
+                                            html_passage.content,
+                                            text.content,
+                                            book,
+                                            .Some(part.chapter),
+                                            part.expected.view_of(),
+                                            part.verify,
+                                            check_range,
+                                            range_first,
+                                            range_last,
+                                        )
+                                        match notes_result {
+                                            .None => return YvPartResult.Failed {
+                                                error: invalid_response("YouVersion text and verse markers do not confirm the requested range."),
+                                            },
+                                            .Some(notes) => {
+                                                let kept: Vec<Note> = if include_notes { notes } else { Vec.new<Note>() }
+                                                return YvPartResult.Ok { text, notes: kept }
+                                            },
+                                        }
+                                    },
+                                    .Err(error) => return YvPartResult.Failed { error },
+                                }
+                            },
+                            .Failed { error, .. } => return YvPartResult.Failed { error },
+                        }
+                    } else {
+                        return YvPartResult.Ok { text, notes: Vec.new<Note>() }
+                    }
+                },
+                .Err(error) => return YvPartResult.Failed { error },
+            }
+        },
+        .Failed { status, error } => {
+            if status != .Some(404u16) || !yv_single_verse_id(part.id) {
+                return YvPartResult.Failed { error }
+            }
+            let plain_error: Error = error.clone()
+            let html_fetch: YvFetch = yv_request_outcome(public_app_key, html_url)
+            match html_fetch {
+                .Failed { error: html_error, .. } => {
+                    if html_error.code == .InvalidResponse {
+                        return YvPartResult.Failed { error: plain_error }
+                    }
+                    return YvPartResult.Failed { error: html_error }
+                },
+                .Ok(html_maybe) => {
+                    let html_outcome: Result<YvPassage, Error> = try { yv_passage_from_maybe(html_maybe, part.id)? }
+                    match html_outcome {
+                        .Err(html_error) => {
+                            if html_error.code == .InvalidResponse {
+                                return YvPartResult.Failed { error: plain_error }
+                            }
+                            return YvPartResult.Failed { error: html_error }
+                        },
+                        .Ok(html_passage) => {
+                            let verse_number: u64 = yv_single_verse_number(part.id)
+                            let notes_result: Option<Vec<Note>> = yv_notes(
+                                html_passage.content,
+                                "",
+                                book,
+                                .Some(part.chapter),
+                                [verse_number],
+                                true,
+                                check_range,
+                                range_first,
+                                range_last,
+                            )
+                            match notes_result {
+                                .None => return YvPartResult.Failed { error: plain_error },
+                                .Some(notes) => {
+                                    if notes.len() == 0u64 {
+                                        return YvPartResult.Failed { error: plain_error }
+                                    }
+                                    let empty_text: YvPassage = YvPassage {
+                                        id: html_passage.id,
+                                        reference: html_passage.reference,
+                                        content: "",
+                                    }
+                                    let kept: Vec<Note> = if include_notes { notes } else { Vec.new<Note>() }
+                                    return YvPartResult.Ok { text: empty_text, notes: kept }
+                                },
+                            }
+                        },
+                    }
+                },
+            }
+        },
+    }
+}
+
+priv fn yv_load_book_intro(
+    public_app_key: str,
+    book_url: str,
+    book_id: str,
+) -> Option<str> needs { http.Client } fails { Error } {
+    let maybe = yv_get_json(public_app_key, book_url)?
+    let info: std.json.Value = yv_required_value(maybe)?
+    if !info.is_object() {
+        fail invalid_data()
+    }
+    let id: str = string_field(info, "id")?
+    if id.len() == 0u64 {
+        fail invalid_data()
+    }
+    if id != book_id {
+        fail invalid_response("YouVersion returned a different book.")
+    }
+    match optional_field(info, "intro") {
+        .None => .None,
+        .Some(intro_value) => {
+            if intro_value.is_null() {
+                return .None
+            }
+            if !intro_value.is_object() {
+                fail invalid_data()
+            }
+            let passage_id: str = match intro_value.get_view("passage_id") {
+                .Some(found) => string_value(found.to_owned())?,
+                .None => fail invalid_data(),
+            }
+            if passage_id.len() == 0u64 {
+                fail invalid_data()
+            }
+            if passage_id != "${book_id}.INTRO" {
+                fail invalid_response("YouVersion returned an invalid book introduction.")
+            }
+            .Some(passage_id)
+        },
+    }
+}
+
+priv fn yv_build_passage(
+    public_app_key: str,
+    api_host: Option<str>,
+    api: str,
+    version_id: str,
+    bible: YvBible,
+    requested_passage_id: str,
+    passage: YvPassage,
+    notes: Option<Vec<Note>>,
+    attribution_text: str,
+) -> ScripturePassage {
+    let attribution_urls: Vec<str> = Vec.new<str>()
+    match bible.publisher_url.clone() {
+        .Some(url) => {
+            if url.len() > 0u64 {
+                attribution_urls.push(url)
+            }
+        },
+        .None => (),
+    }
+    let version_out: PassageVersion = PassageVersion {
+        id: version_id.clone(),
+        abbreviation: bible.localized_abbreviation.clone(),
+        title: bible.localized_title.clone(),
+        language: .Some(bible.language_tag.clone()),
+        language_name: .None,
+        source_language: .Some(bible.language_tag.clone()),
+    }
+    let host: str = yv_selected_host(api_host)
+    let font_href: str = "https://${host}/v1/fonts/1/stylesheet?app_key=${url_encode(public_app_key)}"
+    let stylesheets: Vec<Stylesheet> = [
+        Stylesheet {
+            kind: .Bible,
+            href: "https://cdn.youversion.com/platform/1/bible.css",
+        },
+        Stylesheet { kind: .Font, href: font_href },
+    ]
+    let container_attributes: std.json.Value = json_object([
+        ("data-yv-sdk", json_string("")),
+        ("data-slot", json_string("yv-bible-renderer")),
+    ])
+    let display: Display = Display {
+        format: "text",
+        whitespace: "pre-wrap",
+        attribution_placement: "after-passage",
+        direction: .None,
+        language: .Some(bible.language_tag.clone()),
+        native_html: .Some(NativeHtml {
+            container_attributes,
+            stylesheets,
+        }),
+    }
+    let notes_out: Option<Vec<Note>> = match notes {
+        .None => .None,
+        .Some(list) => {
+            let converted: Vec<Note> = Vec.with_capacity<Note>(list.len())
+            for i in 0..list.len() {
+                let note: Note = list[i].clone()
+                converted.push(Note {
+                    passage_id: note.passage_id,
+                    offset: utf16_offset(passage.content, note.offset),
+                    text: note.text,
+                })
+            }
+            .Some(converted)
+        },
+    }
+    ScripturePassage {
+        provider: "youversion",
+        source: PassageSource {
+            url: api.clone(),
+            version_id: version_id.clone(),
+            urls: .None,
+        },
+        requested_passage_id: requested_passage_id.clone(),
+        passage_id: passage.id.clone(),
+        reference: passage.reference.clone(),
+        text: passage.content.clone(),
+        notes: notes_out,
+        version: version_out,
+        attribution: Attribution {
+            text: attribution_text.clone(),
+            urls: attribution_urls,
+        },
+        publisher: .None,
+        reporting: .None,
+        cache: .None,
+        licenses: [],
+        numbering: .Unknown,
+        source_limitations: .None,
+        display,
+        instructions: yv_instructions(),
+    }
+}
+
+priv fn yv_get_intro_passage(
+    public_app_key: str,
+    api_host: Option<str>,
+    api: str,
+    version_id: str,
+    book: str,
+    options: GetPassageOptions,
+) -> ScripturePassage needs { http.Client } fails { Error } {
+    let passage_id = "${book}.INTRO"
+    let encoded: str = yv_path_encode(passage_id)
+    let base: str = "${api}/bibles/${version_id}/passages/${encoded}"
+    let text_maybe: Option<std.json.Value> = yv_get_json(
+        public_app_key,
+        "${base}?format=text&include_headings=false&include_notes=false",
+    )?
+    let text: YvPassage = yv_passage_from_maybe(text_maybe, passage_id)?
+    let notes: Option<Vec<Note>> = if options.include_notes {
+        let markup_maybe: Option<std.json.Value> = yv_get_json(
+            public_app_key,
+            "${base}?format=html&include_headings=false&include_notes=true",
+        )?
+        let markup: YvPassage = yv_passage_from_maybe(markup_maybe, passage_id)?
+        let parsed: Option<Vec<Note>> = yv_notes(
+            markup.content,
+            text.content,
+            book,
+            .None,
+            [],
+            false,
+            false,
+            .None,
+            .None,
+        )
+        match parsed {
+            .Some(list) => .Some(list),
+            .None => .Some(Vec.new<Note>()),
+        }
+    } else {
+        .None
+    }
+    if text.reference.trim().len() == 0u64 {
+        fail invalid_response("YouVersion returned an empty passage reference.")
+    }
+    let bible: YvBible = yv_load_bible(public_app_key, api, version_id)?
+    let attribution_text: str = match yv_attribution_of(bible) {
+        .Some(value) => value,
+        .None => fail unavailable("This Bible version has no display attribution."),
+    }
+    yv_build_passage(
+        public_app_key,
+        api_host,
+        api,
+        version_id,
+        bible,
+        passage_id,
+        YvPassage { id: passage_id.clone(), reference: text.reference, content: text.content },
+        notes,
+        attribution_text,
+    )
+}
+
+pub layer BibleSource.YouVersion(public_app_key: str, api_host: Option<str>): BibleSource needs { http.Client, std.sys.Clock } {
+    fn id() -> str { "youversion" }
+    fn default_version_id() -> str { "3034" }
+    fn cross_chapter() -> bool { true }
+    fn notes() -> bool { true }
+    fn introductions() -> bool { true }
+
+    fn list_versions() -> Vec<BibleVersion> fails { Error } {
+        yv_require_public_app_key(public_app_key)?
+        let api: str = yv_api_base(api_host)?
+        let versions: Vec<BibleVersion> = Vec.new<BibleVersion>()
+        let seen: Vec<str> = Vec.new<str>()
+        let token: Option<str> = .None
+        let more: bool = true
+        while more {
+            let base_query: str = "language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag"
+            let url: str = "${api}/bibles?${base_query}"
+            match token.clone() {
+                .Some(value) => {
+                    if value.len() > 0u64 {
+                        url.push("&page_token=${yv_query_encode(value)}")
+                    }
+                },
+                .None => (),
+            }
+            let maybe: Option<std.json.Value> = yv_get_json(public_app_key, url)?
+            let list: YvList = yv_decode_list(maybe)?
+            for i in 0..list.items.len() {
+                versions.push(yv_decode_summary(list.items[i])?)
+            }
+            match list.next_page_token {
+                .Some(next) => {
+                    if next.len() > 0u64 {
+                        if seen.contains(next) {
+                            fail invalid_response("Bible provider repeated a catalog page token.")
+                        }
+                        let stored: str = next.clone()
+                        seen.push(stored.clone())
+                        token = .Some(stored)
+                    } else {
+                        token = .None
+                        more = false
+                    }
+                },
+                .None => {
+                    token = .None
+                    more = false
+                },
+            }
+        }
+        versions
+    }
+
+    fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
+        yv_require_public_app_key(public_app_key)?
+        yv_validate_version_id(version_id)?
+        let api: str = yv_api_base(api_host)?
+        let maybe: Option<std.json.Value> = yv_get_json(public_app_key, "${api}/bibles/${version_id}/books")?
+        let list: YvList = yv_decode_list(maybe)?
+        let books: Vec<BibleBook> = Vec.with_capacity<BibleBook>(list.items.len())
+        for i in 0..list.items.len() {
+            books.push(yv_decode_book(list.items[i])?)
+        }
+        books
+    }
+
+    fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
+        validate_book_id(book_id)?
+        yv_require_public_app_key(public_app_key)?
+        yv_validate_version_id(version_id)?
+        let api: str = yv_api_base(api_host)?
+        let book_url = "${api}/bibles/${version_id}/books/${book_id}"
+        let chapters_maybe = yv_get_json(public_app_key, "${book_url}/chapters")?
+        let intro = yv_load_book_intro(public_app_key, book_url, book_id)?
+        let list: YvList = yv_decode_list(chapters_maybe)?
+        let chapters: Vec<BibleChapter> = Vec.with_capacity<BibleChapter>(list.items.len() + 1u64)
+        if intro is .Some(passage_id) {
+            chapters.push(BibleChapter {
+                passage_id,
+                kind: .Some(.Intro),
+            })
+        }
+        for i in 0..list.items.len() {
+            chapters.push(yv_decode_chapter(list.items[i])?)
+        }
+        chapters
+    }
+
+    fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        if intro_book(passage_id) is .Some(book) {
+            yv_require_public_app_key(public_app_key)?
+            yv_validate_version_id(version_id)?
+            let api: str = yv_api_base(api_host)?
+            return yv_get_intro_passage(
+                public_app_key,
+                api_host,
+                api,
+                version_id,
+                book,
+                options,
+            )?
+        }
+        let range: PassageRange = parse_passage_id(passage_id, true)?
+        yv_require_public_app_key(public_app_key)?
+        yv_validate_version_id(version_id)?
+        let api: str = yv_api_base(api_host)?
+        let slices: Vec<ChapterSlice> = chapter_slices(range)
+        let parts: Vec<YvPart> = Vec.with_capacity<YvPart>(slices.len())
+        for i in 0..slices.len() {
+            let slice: ChapterSlice = slices[i]
+            let verses_url: str = "${api}/bibles/${version_id}/books/${range.book}/chapters/${slice.chapter}/verses"
+            let maybe: Option<std.json.Value> = yv_get_json(public_app_key, verses_url)?
+            let list: YvList = yv_decode_list(maybe)?
+            let numbers: Vec<u64> = yv_decode_verse_numbers(list.items)?
+            validate_verses(numbers, slice.first, slice.last)?
+            if range.end_chapter is .None {
+                parts.push(YvPart {
+                    chapter: slice.chapter,
+                    id: passage_id.clone(),
+                    expected: Vec.new<u64>(),
+                    verify: false,
+                })
+            } else {
+                if list.next_page_token is .Some(token) && token.len() > 0u64 {
+                    fail invalid_response("YouVersion returned incomplete or inconsistent chapter numbering.")
+                }
+                for ni in 0..numbers.len() {
+                    if numbers[ni] == 0u64 || (ni > 0u64 && numbers[ni] <= numbers[ni - 1u64]) {
+                        fail invalid_response("YouVersion returned incomplete or inconsistent chapter numbering.")
+                    }
+                }
+                let expected: Vec<u64> = Vec.new<u64>()
+                for ni in 0..numbers.len() {
+                    let value: u64 = numbers[ni]
+                    let ge_first: bool = match slice.first {
+                        .None => true,
+                        .Some(first) => value >= first,
+                    }
+                    let le_last: bool = match slice.last {
+                        .None => true,
+                        .Some(last) => value <= last,
+                    }
+                    if ge_first && le_last {
+                        expected.push(value)
+                    }
+                }
+                if expected.len() == 0u64 {
+                    fail invalid_response("YouVersion returned incomplete or inconsistent chapter numbering.")
+                }
+                let last_number: u64 = expected[expected.len() - 1u64]
+                let part_id: str = if expected.len() > 1u64 {
+                    "${range.book}.${slice.chapter}.${expected[0]}-${last_number}"
+                } else {
+                    "${range.book}.${slice.chapter}.${expected[0]}"
+                }
+                parts.push(YvPart {
+                    chapter: slice.chapter,
+                    id: part_id,
+                    expected,
+                    verify: true,
+                })
+            }
+        }
+        let check_range: bool = range.end_chapter is .None
+        let part_texts: Vec<YvPassage> = Vec.with_capacity<YvPassage>(parts.len())
+        let part_notes: Vec<Vec<Note>> = Vec.with_capacity<Vec<Note>>(parts.len())
+        for pi in 0..parts.len() {
+            let part: YvPart = parts[pi].clone()
+            let loaded: YvPartResult = yv_load_part(
+                public_app_key,
+                api,
+                version_id,
+                part,
+                range.book,
+                options.include_notes,
+                check_range,
+                range.first,
+                range.last,
+            )
+            match loaded {
+                .Ok { text, notes } => {
+                    part_texts.push(text)
+                    part_notes.push(notes)
+                },
+                .Failed { error } => fail error,
+            }
+        }
+        let bible: YvBible = yv_load_bible(public_app_key, api, version_id)?
+        let attribution_text: str = match yv_attribution_of(bible) {
+            .Some(text) => text,
+            .None => fail unavailable("This Bible version has no display attribution."),
+        }
+        let text: str = ""
+        let notes: Vec<Note> = Vec.new<Note>()
+        for pi in 0..part_texts.len() {
+            if pi > 0u64 {
+                text.push("\n\n")
+            }
+            if options.include_notes {
+                let chapter_notes: Vec<Note> = part_notes[pi].clone()
+                for ni in 0..chapter_notes.len() {
+                    let note: Note = chapter_notes[ni].clone()
+                    notes.push(Note {
+                        passage_id: note.passage_id,
+                        offset: note.offset + text.len(),
+                        text: note.text,
+                    })
+                }
+            }
+            text.push(part_texts[pi].content.clone())
+        }
+        let final_passage_id: str = if parts.len() == 1u64 {
+            part_texts[0].id.clone()
+        } else {
+            passage_id.clone()
+        }
+        let reference_text: str = if range.end_chapter is .None {
+            part_texts[0].reference.clone()
+        } else {
+            let name: str = match yv_reference_name(part_texts[0].reference) {
+                .Some(found) => found,
+                .None => range.book.clone(),
+            }
+            passage_reference(name, range)
+        }
+        let notes_option: Option<Vec<Note>> = if options.include_notes { .Some(notes) } else { .None }
+        yv_build_passage(
+            public_app_key,
+            api_host,
+            api,
+            version_id,
+            bible,
+            passage_id,
+            YvPassage { id: final_passage_id, reference: reference_text, content: text },
+            notes_option,
+            attribution_text,
+        )
+    }
+
+    fn get_usage(version_id: str) -> VersionUsage fails { Error } {
+        yv_require_public_app_key(public_app_key)?
+        yv_validate_version_id(version_id)?
+        let api: str = yv_api_base(api_host)?
+        let bible: YvBible = yv_load_bible(public_app_key, api, version_id)?
+        let notice: str = match yv_attribution_of(bible) {
+            .Some(text) => text,
+            .None => "Check the publisher notice before display.",
+        }
+        let version_out: BibleVersion = BibleVersion {
+            id: version_id.clone(),
+            abbreviation: bible.localized_abbreviation.clone(),
+            title: bible.localized_title.clone(),
+            language: .Some(bible.language_tag.clone()),
+            language_name: .None,
+            catalog_books: .None,
+        }
+        let publisher_value: Option<str> = match bible.publisher_url.clone() {
+            .Some(url) => if url.len() > 0u64 { .Some(url) } else { .None },
+            .None => .None,
+        }
+        let custom_host: bool = match api_host {
+            .Some(host) => host.len() > 0u64 && host != "api.youversion.com",
+            .None => false,
+        }
+        if custom_host {
+            yv_usage_local(version_out, notice, publisher_value)
+        } else {
+            yv_usage_public(version_out, notice, publisher_value)
+        }
+    }
+
+    fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
+        let date_value: std.time.Date = validate_calendar_date(date)?
+        if date_value.year.to_i64() != yv_current_year() {
+            fail unsupported("YouVersion's daily verse API has no year parameter. Only dates in the runtime's current year are supported.")
+        }
+        let day: u64 = yv_day_of_year(date_value)
+        yv_require_public_app_key(public_app_key)?
+        let api: str = yv_api_base(api_host)?
+        let url: str = "${api}/verse-of-the-days/${day}"
+        let maybe: Option<std.json.Value> = yv_get_json(public_app_key, url)?
+        let value: std.json.Value = yv_required_value(maybe)?
+        let returned_day: u64 = u64_field(value, "day")?
+        if returned_day != day {
+            fail invalid_data()
+        }
+        let selected_id: str = string_field(value, "passage_id")?
+        if selected_id.len() == 0u64 {
+            fail invalid_data()
+        }
+        DailyVerseReference {
+            passage_id: selected_id,
+            source_url: url,
+        }
+    }
+
+    fn clear_cache() {}
+}

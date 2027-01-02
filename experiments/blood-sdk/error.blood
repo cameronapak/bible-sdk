@@ -1,0 +1,83 @@
+namespace bible_sdk
+
+/// Failure categories shared by the TypeScript data SDK.
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum ErrorCode {
+    @std.Json(rename: "invalid_reference")
+    InvalidReference,
+    @std.Json(rename: "unavailable")
+    Unavailable,
+    @std.Json(rename: "unsupported")
+    Unsupported,
+    @std.Json(rename: "authentication")
+    Authentication,
+    @std.Json(rename: "rate_limit")
+    RateLimit,
+    @std.Json(rename: "network")
+    Network,
+    @std.Json(rename: "timeout")
+    Timeout,
+    @std.Json(rename: "invalid_response")
+    InvalidResponse,
+}
+
+/// Recoverable provider or SDK failure. Messages are technical; display guidance stays in
+/// `ScripturePassage.instructions` and `VersionUsage`.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct Error {
+    pub code: ErrorCode,
+    pub message: str,
+    /// Present when a verified AO Lab reading requires the caller to declare noncommercial use.
+    @std.Json(omit_empty)
+    pub required_declaration: Option<str> = .None,
+}
+
+pub fn invalid_reference(message: str) -> Error {
+    Error { code: .InvalidReference, message: message.clone() }
+}
+
+pub fn unavailable(message: str) -> Error {
+    Error { code: .Unavailable, message: message.clone() }
+}
+
+pub fn unsupported(message: str) -> Error {
+    Error { code: .Unsupported, message: message.clone() }
+}
+
+pub fn unsupported_introduction() -> Error {
+    unsupported("This provider does not support book introductions.")
+}
+
+pub fn authentication(message: str) -> Error {
+    Error { code: .Authentication, message: message.clone() }
+}
+
+pub fn rate_limit(message: str) -> Error {
+    Error { code: .RateLimit, message: message.clone() }
+}
+
+pub fn network(message: str) -> Error {
+    Error { code: .Network, message: message.clone() }
+}
+
+pub fn timeout(message: str) -> Error {
+    Error { code: .Timeout, message: message.clone() }
+}
+
+pub fn invalid_response(message: str) -> Error {
+    Error { code: .InvalidResponse, message: message.clone() }
+}
+
+/// Generic schema/decoding failure used by JSON and API helpers.
+pub fn invalid_data() -> Error {
+    invalid_response("Bible provider returned invalid data.")
+}
+
+pub fn noncommercial_required(message: str) -> Error {
+    Error {
+        code: .Unsupported,
+        message: message.clone(),
+        required_declaration: .Some("noncommercial"),
+    }
+}

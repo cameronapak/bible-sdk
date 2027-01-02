@@ -1,0 +1,1143 @@
+namespace bible_sdk
+
+// Synthetic-fixture tests for the experimental YouVersion Blood provider.
+// Every response below is a made-up fixture derived from the TypeScript tests
+// and openapi/youversion/openapi.json. No real ESV text, credentials, live
+// response bodies, snapshots, or logs are included.
+
+priv fn yv_stub_get(target: str, status: u16, body: str) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.on(
+        http.Method.Get,
+        http.StubMatch.Target { target: target.clone() },
+        status,
+        body,
+    )
+}
+
+priv fn yv_stub_error(target: str, kind: http.RequestError) needs { http.ClientStubCtrl } {
+    let owned_kind: http.RequestError = kind.clone()
+    let route: http.StubRoute = http.StubRoute.err(
+        http.Method.Get,
+        http.StubMatch.Target { target: target.clone() },
+        move owned_kind,
+    )
+    http.ClientStubCtrl.add_route(route)
+}
+
+priv fn yv_check_headers(key: str) needs { http.ClientStubCtrl } {
+    let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+    for i in 0..requests.len() {
+        let req: http.ClientRequest = requests[i]
+        match req.headers.get("X-YVP-App-Key") {
+            .Some(value) => assert value == key,
+            .None => assert false,
+        }
+        match req.headers.get("X-YVP-Sdk") {
+            .Some(value) => assert value == "BibleSDK=0.1.0",
+            .None => assert false,
+        }
+        assert !req.headers.contains("X-YVP-Installation-Id")
+    }
+}
+
+priv fn yv_books_error(version_id: str, code: ErrorCode) needs { BibleSource } {
+    let outcome: Result<Vec<BibleBook>, Error> = try BibleSource.list_books(version_id)
+    match outcome {
+        .Ok(_) => assert false,
+        .Err(error) => assert error.code == code,
+    }
+}
+
+priv fn yv_usage_error(version_id: str, code: ErrorCode) needs { BibleSource } {
+    let outcome: Result<VersionUsage, Error> = try BibleSource.get_usage(version_id)
+    match outcome {
+        .Ok(_) => assert false,
+        .Err(error) => assert error.code == code,
+    }
+}
+
+priv fn yv_passage_error(
+    version_id: str,
+    passage_id: str,
+    options: GetPassageOptions,
+    code: ErrorCode,
+) needs { BibleSource } {
+    let outcome: Result<ScripturePassage, Error> = try BibleSource.get_passage(version_id, passage_id, options)
+    match outcome {
+        .Ok(_) => assert false,
+        .Err(error) => assert error.code == code,
+    }
+}
+
+priv fn yv_list_versions_error(code: ErrorCode) needs { BibleSource } {
+    let outcome: Result<Vec<BibleVersion>, Error> = try BibleSource.list_versions()
+    match outcome {
+        .Ok(_) => assert false,
+        .Err(error) => assert error.code == code,
+    }
+}
+
+test "youversion layer exposes the provider contract" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        assert BibleSource.id() == "youversion"
+        assert BibleSource.default_version_id() == "3034"
+        assert BibleSource.cross_chapter()
+        assert BibleSource.notes()
+        assert BibleSource.introductions()
+        assert supports_introductions()
+        BibleSource.clear_cache()
+    }
+}
+
+test "youversion rejects missing or blank app keys before any request" {
+    provide { BibleSource.YouVersion("", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        assert BibleSource.id() == "youversion"
+        yv_list_versions_error(.Authentication)
+        yv_books_error("3034", .Authentication)
+        match try BibleSource.get_verse_of_the_day("1970-01-01") {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .Authentication,
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+    provide { BibleSource.YouVersion("   ", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_list_versions_error(.Authentication)
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "youversion lists paged versions with exact query and headers" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
+            200,
+            r#"{"data":[{"id":3034,"localized_abbreviation":"SYN","localized_title":"Synthetic First","language_tag":"en"},{"id":3035,"localized_abbreviation":"SY2","localized_title":"Synthetic Second","language_tag":"es"}],"next_page_token":"page-two"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag&page_token=page-two",
+            200,
+            r#"{"data":[{"id":3036,"localized_abbreviation":"SY3","localized_title":"Synthetic Third","language_tag":"en-US"}],"next_page_token":null}"#,
+        )
+        let versions: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions.len() == 3u64
+        assert versions[0u64].id == "3034"
+        assert versions[0u64].title == "Synthetic First"
+        assert versions[0u64].abbreviation == "SYN"
+        assert versions[0u64].language is .Some("en")
+        assert versions[1u64].id == "3035"
+        assert versions[2u64].id == "3036"
+        assert versions[2u64].language is .Some("en-US")
+        assert http.ClientStubCtrl.request_count() == 2u64
+        yv_check_headers("test-key")
+    }
+}
+
+test "youversion rejects a repeated catalog page token" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
+            200,
+            r#"{"data":[],"next_page_token":"same"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag&page_token=same",
+            200,
+            r#"{"data":[],"next_page_token":"same"}"#,
+        )
+        yv_list_versions_error(.InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "youversion encodes page tokens like URLSearchParams" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
+            200,
+            r#"{"data":[],"next_page_token":" a+b&c "}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag&page_token=+a%2Bb%26c+",
+            200,
+            r#"{"data":[],"next_page_token":""}"#,
+        )
+        let versions: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions.len() == 0u64
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "youversion reads empty 204 collections as empty lists" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
+            204,
+            "",
+        )
+        yv_stub_get("/v1/bibles/3034/books", 204, "")
+        yv_stub_get("/v1/bibles/3034/books/JHN/chapters", 204, "")
+        yv_stub_get("/v1/bibles/3034/books/JHN", 200, r#"{"id":"JHN","intro":null}"#)
+        assert BibleSource.list_versions()?.len() == 0u64
+        assert BibleSource.list_books("3034")?.len() == 0u64
+        assert BibleSource.list_chapters("3034", "JHN")?.len() == 0u64
+    }
+}
+
+test "youversion lists books and chapters and validates identifiers" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books",
+            200,
+            r#"{"data":[{"id":"JHN","title":"Synthetic Gospel"},{"id":"PSA","title":"Synthetic Psalms"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters",
+            200,
+            r#"{"data":[{"id":"3","passage_id":"JHN.3"},{"id":"4","passage_id":"JHN.4"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN",
+            200,
+            r#"{"id":"JHN","intro":{"id":"INTRO","passage_id":"JHN.INTRO","title":"Intro"}}"#,
+        )
+        let books: Vec<BibleBook> = BibleSource.list_books("3034")?
+        assert books.len() == 2u64
+        assert books[0u64].id == "JHN"
+        assert books[0u64].title == "Synthetic Gospel"
+        let chapters: Vec<BibleChapter> = BibleSource.list_chapters("3034", "JHN")?
+        assert chapters.len() == 3u64
+        assert chapters[0u64].passage_id == "JHN.INTRO"
+        assert chapters[0u64].kind is .Some(.Intro)
+        assert chapters[0u64].number is .None
+        assert chapters[1u64].passage_id == "JHN.3"
+        assert chapters[1u64].number is .Some(3u64)
+        assert chapters[2u64].number is .Some(4u64)
+        assert http.ClientStubCtrl.request_count() == 3u64
+        yv_check_headers("test-key")
+        let before: u64 = http.ClientStubCtrl.request_count()
+        let bad_book: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("3034", "jhn")
+        match bad_book {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidReference,
+        }
+        yv_books_error("03034", .Unavailable)
+        yv_books_error("0", .Unavailable)
+        yv_books_error("9007199254740992", .Unavailable)
+        yv_books_error("abc", .Unavailable)
+        assert http.ClientStubCtrl.request_count() == before
+    }
+}
+
+test "youversion reads a book introduction with endnotes and a canonical passage ID" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/111/passages/GEN.INTRO?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"GEN.INTRO1","reference":"Introduction to Genesis","content":"Intro body."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/111/passages/GEN.INTRO?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"GEN.INTRO1","reference":"Introduction to Genesis","content":"<p>Intro body.<span class=\"yv-n fe\"><span class=\"fr\">1 </span><span class=\"ft\">Intro endnote</span></span></p>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/111",
+            200,
+            r#"{"id":111,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic notice"}"#,
+        )
+        let passage: ScripturePassage = BibleSource.get_passage(
+            "111", "GEN.INTRO", GetPassageOptions { include_notes: true },
+        )?
+        assert passage.provider == "youversion"
+        assert passage.requested_passage_id == "GEN.INTRO"
+        assert passage.passage_id == "GEN.INTRO"
+        assert passage.reference == "Introduction to Genesis"
+        assert passage.text == "Intro body."
+        match passage.notes {
+            .Some(notes) => {
+                assert notes.len() == 1u64
+                assert notes[0u64].passage_id == "GEN.INTRO"
+                assert notes[0u64].offset == 11u64
+                assert notes[0u64].text == "Intro endnote"
+            }
+            .None => assert false,
+        }
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 3u64
+        for i in 0..sent.len() {
+            assert !sent[i].url.contains("/verses")
+        }
+    }
+}
+
+test "youversion rejects introduction IDs from another book" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/111/passages/GEN.INTRO?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"PSA.INTRO1","reference":"Introduction to Genesis","content":"Intro body."}"#,
+        )
+        yv_passage_error("111", "GEN.INTRO", GetPassageOptions {}, .InvalidResponse)
+    }
+}
+
+test "youversion rejects empty book and chapter identifiers" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get("/v1/bibles/3034/books", 200, r#"{"data":[{"id":"","title":"Synthetic"}]}"#)
+        let books: Result<Vec<BibleBook>, Error> = try BibleSource.list_books("3034")
+        match books {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+    }
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters",
+            200,
+            r#"{"data":[{"id":"3","passage_id":""}]}"#,
+        )
+        yv_stub_get("/v1/bibles/3034/books/JHN", 200, r#"{"id":"JHN","intro":null}"#)
+        let chapters: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("3034", "JHN")
+        match chapters {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+    }
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters",
+            200,
+            r#"{"data":[{"id":"0","passage_id":"JHN.0"}]}"#,
+        )
+        yv_stub_get("/v1/bibles/3034/books/JHN", 200, r#"{"id":"JHN","intro":null}"#)
+        let chapters: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("3034", "JHN")
+        match chapters {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+    }
+}
+
+test "youversion rejects malformed hosts before fetching" {
+    provide { BibleSource.YouVersion("test-key", .Some("bad host")), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_list_versions_error(.Unavailable)
+        yv_books_error("3034", .Unavailable)
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "youversion reads single-chapter text, attribution, display, and instructions" {
+    provide { BibleSource.YouVersion("test&key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters/3/verses",
+            200,
+            r#"{"data":[{"id":"15"},{"id":"16"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.15-16?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.15-16","reference":"John 3:15-16","content":"Synthetic first sentence. Synthetic second sentence."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic copyright notice","promotional_content":null,"publisher_url":"https://publisher.example/notice"}"#,
+        )
+        let passage: ScripturePassage = BibleSource.get_passage("3034", "JHN.3.15-16", GetPassageOptions {})?
+        assert passage.provider == "youversion"
+        assert passage.source.url == "https://api.youversion.com/v1"
+        assert passage.source.version_id == "3034"
+        assert passage.requested_passage_id == "JHN.3.15-16"
+        assert passage.passage_id == "JHN.3.15-16"
+        assert passage.reference == "John 3:15-16"
+        assert passage.text == "Synthetic first sentence. Synthetic second sentence."
+        assert passage.notes is .None
+        assert passage.version.id == "3034"
+        assert passage.version.abbreviation == "SYN"
+        assert passage.version.title == "Synthetic Bible"
+        assert passage.version.language is .Some("en")
+        assert passage.version.source_language is .Some("en")
+        assert passage.attribution.text == "Synthetic copyright notice"
+        assert passage.attribution.urls.len() == 1u64
+        assert passage.attribution.urls[0u64] == "https://publisher.example/notice"
+        assert passage.licenses.len() == 0u64
+        assert passage.numbering is .Unknown
+        assert passage.display.format == "text"
+        assert passage.display.whitespace == "pre-wrap"
+        assert passage.display.attribution_placement == "after-passage"
+        assert passage.display.language is .Some("en")
+        if passage.display.native_html is .Some(native) {
+            let encoded_attrs: str = native.container_attributes.encode()
+            assert encoded_attrs.contains("\"data-yv-sdk\":\"\"")
+            assert encoded_attrs.contains("\"data-slot\":\"yv-bible-renderer\"")
+            assert native.stylesheets.len() == 2u64
+            assert native.stylesheets[0u64].kind is .Bible
+            assert native.stylesheets[0u64].href == "https://cdn.youversion.com/platform/1/bible.css"
+            assert native.stylesheets[1u64].kind is .Font
+            assert native.stylesheets[1u64].href == "https://api.youversion.com/v1/fonts/1/stylesheet?app_key=test%26key"
+        } else {
+            assert false
+        }
+        let instructions: Vec<DisplayInstruction> = passage.instructions
+        assert instructions.len() == 8u64
+        assert instructions[0u64].code == "display-attribution"
+        assert instructions[3u64].code == "plain-text-limits"
+        assert instructions[3u64].level is .Notice
+        assert instructions[4u64].code == "youversion-commercial-use"
+        assert instructions[4u64].level is .Required
+        assert instructions[4u64].text.contains("prohibits commercial use")
+        assert instructions[4u64].text.contains("fetch.bible usage flags do not apply.")
+        assert instructions[4u64].urls.len() == 2u64
+        assert instructions[5u64].code == "youversion-ai-use"
+        assert instructions[5u64].text.contains("Do not train, develop, refine or improve models")
+        assert instructions[6u64].code == "youversion-terms"
+        assert instructions[7u64].code == "youversion-native-html"
+        assert instructions[7u64].applies_to is .Html
+        assert http.ClientStubCtrl.request_count() == 3u64
+        yv_check_headers("test&key")
+        let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        for i in 0..requests.len() {
+            assert !requests[i].url.contains("format=html")
+        }
+    }
+}
+
+test "youversion uses promotional content when copyright is blank and rejects missing attribution" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters/3/verses",
+            200,
+            r#"{"data":[{"id":"16"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.16","reference":"John 3:16","content":"Synthetic text."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"  ","promotional_content":"Synthetic promotional credit"}"#,
+        )
+        let with_promo: ScripturePassage = BibleSource.get_passage("3034", "JHN.3.16", GetPassageOptions {})?
+        assert with_promo.attribution.text == "Synthetic promotional credit"
+        assert with_promo.attribution.urls.len() == 0u64
+    }
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters/3/verses",
+            200,
+            r#"{"data":[{"id":"16"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.16","reference":"John 3:16","content":"Synthetic text."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"","promotional_content":null}"#,
+        )
+        yv_passage_error("3034", "JHN.3.16", GetPassageOptions {}, .Unavailable)
+    }
+}
+
+test "youversion places footnotes and endnotes at matching Scripture offsets" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters/3/verses",
+            200,
+            r#"{"data":[{"id":"15"},{"id":"16"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.15-16?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.15-16","reference":"John 3:15-16","content":"Synthetic first clause. Synthetic second clause."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.15-16?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"JHN.3.15-16","reference":"John 3:15-16","content":"<div class=\"p\"><span class=\"yv-v\" v=\"15\"></span><span class=\"yv-vlbl\">15</span>Synthetic first clause.<span class=\"yv-n x\"><span class=\"xt\">Ref 1:2</span></span><span class=\"yv-n f\"><span class=\"fr\">3:15 </span><span class=\"ft\">Or </span><span class=\"fqa\">first</span><span class=\"ft\">.</span></span> <span class=\"yv-v\" v=\"16\"></span><span class=\"yv-vlbl\">16</span> <span class=\"wj\">Synthetic second</span> <span class=\"yv-n fe\"><span class=\"fr\">3:16 </span><span class=\"ft\">Endnote </span><span class=\"fqa\">variant</span><span class=\"ft\"> ; &amp; more</span></span><span class=\"wj\"> clause.</span></div>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic copyright notice"}"#,
+        )
+        let passage: ScripturePassage = BibleSource.get_passage(
+            "3034",
+            "JHN.3.15-16",
+            GetPassageOptions { include_notes: true },
+        )?
+        assert passage.text == "Synthetic first clause. Synthetic second clause."
+        if passage.notes is .Some(notes) {
+            assert notes.len() == 2u64
+            assert notes[0u64].passage_id == "JHN.3.15"
+            assert notes[0u64].offset == 23u64
+            assert notes[0u64].text == "Or first."
+            assert notes[1u64].passage_id == "JHN.3.16"
+            assert notes[1u64].offset == 40u64
+            assert notes[1u64].text == "Endnote variant; & more"
+        } else {
+            assert false
+        }
+        let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        let mut_html: u64 = 0u64
+        for i in 0..requests.len() {
+            if requests[i].url.contains("format=html") {
+                mut_html += 1u64
+                assert requests[i].url.ends_with("format=html&include_headings=false&include_notes=true")
+            }
+        }
+        assert mut_html == 1u64
+        http.ClientStubCtrl.clear_requests()
+        let without_notes: ScripturePassage = BibleSource.get_passage("3034", "JHN.3.15-16", GetPassageOptions {})?
+        assert without_notes.notes is .None
+        let second_requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        for i in 0..second_requests.len() {
+            assert !second_requests[i].url.contains("format=html")
+        }
+    }
+}
+
+test "youversion decodes entities and places nothing when HTML and text disagree" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters/3/verses",
+            200,
+            r#"{"data":[{"id":"16"},{"id":"17"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.16","reference":"John 3:16","content":"God’s Son."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"JHN.3.16","reference":"John 3:16","content":"<span class='yv-v' v='16'></span>God&rsquo;s<span class='yv-n f'><span class='ft'>Note</span></span> Son."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.17?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.17","reference":"John 3:17","content":"Alpha beta."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.17?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"JHN.3.17","reference":"John 3:17","content":"<span class=\"yv-v\" v=\"17\"></span>His<span class=\"yv-n f\"><span class=\"ft\">Note</span></span> one Son."}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic copyright notice"}"#,
+        )
+        let entity_passage: ScripturePassage = BibleSource.get_passage(
+            "3034",
+            "JHN.3.16",
+            GetPassageOptions { include_notes: true },
+        )?
+        if entity_passage.notes is .Some(notes) {
+            assert notes.len() == 1u64
+            assert notes[0u64].text == "Note"
+            assert notes[0u64].offset == 5u64 // God’s
+        } else {
+            assert false
+        }
+        let mismatch: ScripturePassage = BibleSource.get_passage(
+            "3034",
+            "JHN.3.17",
+            GetPassageOptions { include_notes: true },
+        )?
+        if mismatch.notes is .Some(notes) {
+            assert notes.len() == 0u64
+        } else {
+            assert false
+        }
+    }
+}
+
+test "youversion recovers a listed note-only single verse after text 404" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3254/books/MAT/chapters/17/verses",
+            200,
+            r#"{"data":[{"id":"21"},{"id":"22"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=text&include_headings=false&include_notes=false",
+            404,
+            "",
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"MAT.17.21","reference":"Matthew 17:21","content":"<span class=\"yv-v\" v=\"21\"></span><span class=\"yv-vlbl\">21</span><span class=\"yv-n f\"><span class=\"ft\">Publisher note</span></span>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3254",
+            200,
+            r#"{"id":3254,"localized_title":"Synthetic Note Bible","localized_abbreviation":"SNB","language_tag":"en","copyright":"Synthetic note credit"}"#,
+        )
+        let passage: ScripturePassage = BibleSource.get_passage(
+            "3254",
+            "MAT.17.21",
+            GetPassageOptions { include_notes: true },
+        )?
+        assert passage.text == ""
+        assert passage.reference == "Matthew 17:21"
+        assert passage.passage_id == "MAT.17.21"
+        if passage.notes is .Some(notes) {
+            assert notes.len() == 1u64
+            assert notes[0u64].passage_id == "MAT.17.21"
+            assert notes[0u64].offset == 0u64
+            assert notes[0u64].text == "Publisher note"
+        } else {
+            assert false
+        }
+        http.ClientStubCtrl.clear_requests()
+        let plain_only: ScripturePassage = BibleSource.get_passage("3254", "MAT.17.21", GetPassageOptions {})?
+        assert plain_only.text == ""
+        assert plain_only.notes is .None
+        let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        let mut_html: u64 = 0u64
+        for i in 0..requests.len() {
+            if requests[i].url.contains("format=html") {
+                mut_html += 1u64
+            }
+        }
+        assert mut_html == 1u64
+    }
+}
+
+test "youversion rejects unconfirmed note-only fallback HTML" {
+    // Text 404 with a wrong marker, extra Scripture, non-note class, or combined marker.
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3254/books/MAT/chapters/17/verses",
+            200,
+            r#"{"data":[{"id":"21"},{"id":"22"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=text&include_headings=false&include_notes=false",
+            404,
+            "",
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"MAT.17.21","reference":"Matthew 17:21","content":"<span class=\"yv-v\" v=\"22\"></span><span class=\"yv-n f\"><span class=\"ft\">Publisher note</span></span>"}"#,
+        )
+        yv_passage_error("3254", "MAT.17.21", GetPassageOptions {}, .Unavailable)
+        http.ClientStubCtrl.clear_routes()
+        yv_stub_get(
+            "/v1/bibles/3254/books/MAT/chapters/17/verses",
+            200,
+            r#"{"data":[{"id":"21"},{"id":"22"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=text&include_headings=false&include_notes=false",
+            404,
+            "",
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"MAT.17.21","reference":"Matthew 17:21","content":"<span class=\"yv-v\" v=\"21\"></span>Extra words<span class=\"yv-n f\"><span class=\"ft\">Publisher note</span></span>"}"#,
+        )
+        yv_passage_error("3254", "MAT.17.21", GetPassageOptions {}, .Unavailable)
+        http.ClientStubCtrl.clear_routes()
+        yv_stub_get(
+            "/v1/bibles/3254/books/MAT/chapters/17/verses",
+            200,
+            r#"{"data":[{"id":"21"},{"id":"22"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=text&include_headings=false&include_notes=false",
+            404,
+            "",
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"MAT.17.21","reference":"Matthew 17:21","content":"<span class=\"yv-v\" v=\"21\"></span><span class=\"yv-n x\"><span class=\"ft\">Not a footnote</span></span>"}"#,
+        )
+        yv_passage_error("3254", "MAT.17.21", GetPassageOptions {}, .Unavailable)
+        http.ClientStubCtrl.clear_routes()
+        yv_stub_get(
+            "/v1/bibles/3254/books/MAT/chapters/17/verses",
+            200,
+            r#"{"data":[{"id":"21"},{"id":"22"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=text&include_headings=false&include_notes=false",
+            404,
+            "",
+        )
+        yv_stub_get(
+            "/v1/bibles/3254/passages/MAT.17.21?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"MAT.17.21","reference":"Matthew 17:21","content":"<span class=\"yv-v\" v=\"21\"></span><span class=\"yv-n f\"><span class=\"ft\">Publisher note</span></span>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3254",
+            200,
+            r#"{"id":3254,"localized_title":"Synthetic Note Bible","localized_abbreviation":"SNB","language_tag":"en","copyright":"Synthetic note credit"}"#,
+        )
+        let recovered: ScripturePassage = BibleSource.get_passage(
+            "3254",
+            "MAT.17.21",
+            GetPassageOptions { include_notes: true },
+        )?
+        assert recovered.text == ""
+        if recovered.notes is .Some(notes) {
+            assert notes.len() == 1u64
+        } else {
+            assert false
+        }
+    }
+}
+
+test "youversion verifies cross-chapter passages with marked HTML and offsets notes" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/52/verses",
+            200,
+            r#"{"data":[{"id":"12"},{"id":"13"},{"id":"15"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/53/verses",
+            200,
+            r#"{"data":[{"id":"2"},{"id":"3"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/ISA.52.13-15?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"ISA.52.13-15","reference":"Isaiah 52:13-15","content":"AB"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/ISA.52.13-15?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"ISA.52.13-15","reference":"Isaiah 52:13-15","content":"<p><span class=\"yv-v\" v=\"13\"></span>A<span class=\"yv-v\" v=\"15\"></span>B</p>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/ISA.53.2?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"ISA.53.2","reference":"Isaiah 53:2","content":"C"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/ISA.53.2?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"ISA.53.2","reference":"Isaiah 53:2","content":"<p><span class=\"yv-v\" v=\"2\"></span>C<span class=\"yv-n f\"><span class=\"ft\">Detail</span></span></p>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic copyright notice"}"#,
+        )
+        let passage: ScripturePassage = BibleSource.get_passage(
+            "3034",
+            "ISA.52.13-53.2",
+            GetPassageOptions { include_notes: true },
+        )?
+        assert passage.requested_passage_id == "ISA.52.13-53.2"
+        assert passage.passage_id == "ISA.52.13-53.2"
+        assert passage.reference == "Isaiah 52:13-53:2"
+        assert passage.text == "AB\n\nC"
+        if passage.notes is .Some(notes) {
+            assert notes.len() == 1u64
+            assert notes[0u64].passage_id == "ISA.53.2"
+            assert notes[0u64].offset == 5u64
+            assert notes[0u64].text == "Detail"
+        } else {
+            assert false
+        }
+        let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        let mut_html: u64 = 0u64
+        let mut_text: u64 = 0u64
+        for i in 0..requests.len() {
+            if requests[i].url.contains("format=html") {
+                mut_html += 1u64
+            }
+            if requests[i].url.contains("format=text") {
+                mut_text += 1u64
+            }
+        }
+        assert mut_html == 2u64
+        assert mut_text == 2u64
+        http.ClientStubCtrl.clear_requests()
+        let without_notes: ScripturePassage = BibleSource.get_passage("3034", "ISA.52.13-53.2", GetPassageOptions {})?
+        assert without_notes.text == "AB\n\nC"
+        assert without_notes.notes is .None
+        let requests_again: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        let mut_html_again: u64 = 0u64
+        for i in 0..requests_again.len() {
+            if requests_again[i].url.contains("format=html") {
+                mut_html_again += 1u64
+            }
+        }
+        assert mut_html_again == 2u64
+    }
+}
+
+test "youversion rejects incomplete or contradictory cross-chapter verification" {
+    // Missing endpoint verse -> unavailable before passages.
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/52/verses",
+            200,
+            r#"{"data":[{"id":"12"},{"id":"14"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/53/verses",
+            200,
+            r#"{"data":[{"id":"2"}]}"#,
+        )
+        yv_passage_error("3034", "ISA.52.13-53.2", GetPassageOptions {}, .Unavailable)
+    }
+    // Descending/duplicate verse numbering -> invalid_response.
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/52/verses",
+            200,
+            r#"{"data":[{"id":"15"},{"id":"13"}]}"#,
+        )
+        yv_passage_error("3034", "ISA.52.13-53.2", GetPassageOptions {}, .InvalidResponse)
+    }
+    // Page token in cross-chapter verse listing -> invalid_response.
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/52/verses",
+            200,
+            r#"{"data":[{"id":"13"},{"id":"15"}],"next_page_token":"more"}"#,
+        )
+        yv_passage_error("3034", "ISA.52.13-53.2", GetPassageOptions {}, .InvalidResponse)
+    }
+    // HTML markers disagree with the verse list -> invalid_response.
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/52/verses",
+            200,
+            r#"{"data":[{"id":"13"},{"id":"15"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/books/ISA/chapters/53/verses",
+            200,
+            r#"{"data":[{"id":"2"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/ISA.52.13-15?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"ISA.52.13-15","reference":"Isaiah 52:13-15","content":"AB"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/ISA.52.13-15?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"ISA.52.13-15","reference":"Isaiah 52:13-15","content":"<p><span class=\"yv-v\" v=\"15\"></span>A<span class=\"yv-v\" v=\"13\"></span>B</p>"}"#,
+        )
+        yv_passage_error("3034", "ISA.52.13-53.2", GetPassageOptions {}, .InvalidResponse)
+    }
+}
+
+test "youversion returns current-year daily verse references and validates the day response" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/verse-of-the-days/365",
+            200,
+            r#"{"day":365,"passage_id":"PSA.1.1","image_id":null}"#,
+        )
+        yv_stub_get("/v1/verse-of-the-days/1", 200, r#"{"day":2,"passage_id":"JHN.3.16"}"#)
+        yv_stub_get("/v1/verse-of-the-days/2", 200, r#"{"day":2,"passage_id":""}"#)
+        let end_of_year: DailyVerseReference = BibleSource.get_verse_of_the_day("1970-12-31")?
+        assert end_of_year.passage_id == "PSA.1.1"
+        assert end_of_year.source_url == "https://api.youversion.com/v1/verse-of-the-days/365"
+        let wrong_year: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2028-01-01")
+        match wrong_year {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .Unsupported,
+        }
+        let wrong_day: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("1970-01-01")
+        match wrong_day {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+        let empty_id: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("1970-01-02")
+        match empty_id {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+        let before: u64 = http.ClientStubCtrl.request_count()
+        let invalid_date: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("1970-02-29")
+        match invalid_date {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidReference,
+        }
+        assert http.ClientStubCtrl.request_count() == before
+        yv_check_headers("test-key")
+    }
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.seconds(1_830_297_600))
+        yv_stub_get(
+            "/v1/verse-of-the-days/60",
+            200,
+            r#"{"day":60,"passage_id":"JHN.3.16","image_id":null}"#,
+        )
+        yv_stub_get(
+            "/v1/verse-of-the-days/366",
+            200,
+            r#"{"day":366,"passage_id":"JHN.3.17","image_id":null}"#,
+        )
+        let leap: DailyVerseReference = BibleSource.get_verse_of_the_day("2028-02-29")?
+        assert leap.passage_id == "JHN.3.16"
+        assert leap.source_url == "https://api.youversion.com/v1/verse-of-the-days/60"
+        let leap_end: DailyVerseReference = BibleSource.get_verse_of_the_day("2028-12-31")?
+        assert leap_end.passage_id == "JHN.3.17"
+        assert leap_end.source_url == "https://api.youversion.com/v1/verse-of-the-days/366"
+    }
+}
+
+test "youversion returns the public usage policy and current attribution" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic copyright notice","promotional_content":null,"publisher_url":"https://publisher.example/notice"}"#,
+        )
+        let usage: VersionUsage = BibleSource.get_usage("3034")?
+        assert usage.provider == "youversion"
+        assert usage.version.id == "3034"
+        assert usage.version.title == "Synthetic Bible"
+        assert usage.version.abbreviation == "SYN"
+        assert usage.version.language is .Some("en")
+        assert usage.commercial.status is .Conflicting
+        assert usage.commercial.reason.contains("prohibits commercial use")
+        assert usage.commercial.reason.contains("subscriptions, purchases, ads, sponsorships")
+        assert usage.offline.status is .Unknown
+        assert usage.offline.reason.contains("temporarily cache responses")
+        if usage.redistribution is .Some(redist) {
+            assert redist.status is .Prohibited
+            assert redist.reason.contains("permanent copies")
+        } else {
+            assert false
+        }
+        assert usage.cache.status is .Conditional
+        assert usage.cache.follow_response_headers is .Some(true)
+        assert usage.cache.refresh_within_days is .None
+        assert usage.cache.reason.contains("no-store")
+        assert usage.cache.reason.contains("no-cache")
+        assert usage.cache.reason.contains("5xx")
+        assert usage.ai.prompt.status is .Conditional
+        assert usage.ai.prompt.reason.contains("Open-ended chat is prohibited")
+        assert usage.ai.training.status is .Prohibited
+        assert usage.ai.training.reason.contains("Do not train")
+        assert usage.attribution == "Synthetic copyright notice"
+        assert usage.reporting.kind is .YouVersion
+        assert usage.reporting.text == "Maintain built-in reporting. Confirm requirements for your Tool and account."
+        assert usage.privacy.contains("installation ID")
+        assert usage.privacy.contains("cdn.youversion.com")
+        assert usage.privacy.contains("font stylesheet")
+        assert usage.reviewed_at == "2026-12-28"
+        assert usage.sources.len() == 5u64
+        assert usage.sources[0u64].label == "Platform terms"
+        assert usage.sources[0u64].url == "https://platform.youversion.com/terms"
+        assert usage.sources[0u64].uses is .None
+        assert usage.sources[1u64].label == "FAQ"
+        assert usage.sources[1u64].url == "https://www.youversion.com/platform"
+        if usage.sources[1u64].uses is .Some(uses) {
+            assert uses.len() == 1u64
+            assert uses[0u64] == "commercial"
+        } else {
+            assert false
+        }
+        assert usage.sources[2u64].label == "Caching"
+        assert usage.sources[2u64].url == "https://developers.youversion.com/guides/caching"
+        if usage.sources[2u64].uses is .Some(uses) {
+            assert uses.len() == 3u64
+            assert uses[0u64] == "offline"
+            assert uses[1u64] == "cache"
+            assert uses[2u64] == "redistribution"
+        } else {
+            assert false
+        }
+        assert usage.sources[3u64].label == "Privacy"
+        assert usage.sources[3u64].url == "https://www.bible.com/privacy"
+        if usage.sources[3u64].uses is .Some(uses) {
+            assert uses.len() == 0u64
+        } else {
+            assert false
+        }
+        assert usage.sources[4u64].label == "Publisher"
+        assert usage.sources[4u64].url == "https://publisher.example/notice"
+        assert usage.sources[4u64].uses is .None
+        assert http.ClientStubCtrl.request_count() == 1u64
+        yv_check_headers("test-key")
+    }
+}
+
+test "youversion usage uses promotional content and fallback notices" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"  ","promotional_content":"Synthetic promotional credit"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3035",
+            200,
+            r#"{"id":3035,"localized_title":"Synthetic Bible Two","localized_abbreviation":"SY2","language_tag":"en","copyright":"","promotional_content":null}"#,
+        )
+        let with_promo: VersionUsage = BibleSource.get_usage("3034")?
+        assert with_promo.attribution == "Synthetic promotional credit"
+        assert with_promo.sources.len() == 4u64
+        let fallback: VersionUsage = BibleSource.get_usage("3035")?
+        assert fallback.attribution == "Check the publisher notice before display."
+        assert fallback.sources.len() == 4u64
+    }
+}
+
+test "youversion usage uses local guidance for a custom host" {
+    provide { BibleSource.YouVersion("test-key", .Some("mirror.example")), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic copyright notice","publisher_url":"https://publisher.example/notice"}"#,
+        )
+        let usage: VersionUsage = BibleSource.get_usage("3034")?
+        assert usage.provider == "youversion"
+        assert usage.commercial.status is .Unknown
+        assert usage.offline.status is .Unknown
+        assert usage.cache.status is .Unknown
+        assert usage.cache.follow_response_headers is .None
+        assert usage.ai.prompt.status is .Unknown
+        assert usage.ai.training.status is .Unknown
+        assert usage.attribution == "Synthetic copyright notice"
+        assert usage.reporting.kind is .Unknown
+        assert usage.privacy.starts_with("The configured host receives")
+        assert usage.privacy.contains("public app key")
+        assert usage.privacy.contains("browser installation ID")
+        assert usage.sources.len() == 1u64
+        assert usage.sources[0u64].label == "Publisher"
+        assert usage.sources[0u64].url == "https://publisher.example/notice"
+        assert usage.reviewed_at == "2026-12-28"
+        let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert requests.len() == 1u64
+        assert requests[0u64].url == "https://mirror.example/v1/bibles/3034"
+        yv_check_headers("test-key")
+    }
+}
+
+test "youversion rejects malformed metadata before exposing it" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        let ids: [str; 9] = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109"]
+        let bodies: [str; 9] = [
+            r#"{"id":3034.5,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en"}"#,
+            r#"{"id":111,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en"}"#,
+            r#"{"id":4103,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","books":42}"#,
+            r#"{"id":4104,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","books":["J"]}"#,
+            r#"{"id":4105,"localized_title":{},"localized_abbreviation":"SYN","language_tag":"en"}"#,
+            r#"{"id":4106,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","organization_id":{}}"#,
+            r#"{"id":4107,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","youversion_deep_link":"bad url"}"#,
+            r#"{"id":4108,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","copyright":42}"#,
+            r#"{"id":4109,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"not_valid"}"#,
+        ]
+        for i in 0..9 {
+            yv_stub_get("/v1/bibles/${ids[i]}", 200, bodies[i])
+            yv_usage_error(ids[i], .InvalidResponse)
+        }
+        yv_stub_get(
+            "/v1/bibles/4110",
+            200,
+            r#"{"id":4110,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en","books":["JHN"],"abbreviation":"S","title":"Synthetic","youversion_deep_link":"https://example.test/deep","organization_id":null,"info":null,"copyright":"Synthetic notice","publisher_url":"","unknown_field":"ignored"}"#,
+        )
+        let valid: VersionUsage = BibleSource.get_usage("4110")?
+        assert valid.attribution == "Synthetic notice"
+        assert valid.sources.len() == 4u64
+    }
+}
+
+test "youversion maps HTTP, transport, and schema failures" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        let ids: [str; 7] = ["5101", "5102", "5103", "5104", "5105", "5106", "5107"]
+        let statuses: [u16; 7] = [401u16, 403u16, 429u16, 404u16, 422u16, 400u16, 503u16]
+        let codes: [ErrorCode; 7] = [.Authentication, .Authentication, .RateLimit, .Unavailable, .Unavailable, .Unavailable, .Network]
+        for i in 0..7 {
+            yv_stub_get("/v1/bibles/${ids[i]}/books", statuses[i], "Synthetic upstream diagnostics")
+            yv_books_error(ids[i], codes[i])
+        }
+        yv_stub_get("/v1/bibles/5201/books", 200, "{")
+        yv_books_error("5201", .InvalidResponse)
+        yv_stub_get("/v1/bibles/5202/books", 200, r#"{"data":null}"#)
+        yv_books_error("5202", .InvalidResponse)
+        yv_stub_get("/v1/bibles/5203/books", 200, r#"{"data":[{"id":42,"title":"Synthetic"}]}"#)
+        yv_books_error("5203", .InvalidResponse)
+        yv_stub_error(
+            "/v1/bibles/5204/books",
+            http.RequestError.Timeout { phase: .Total },
+        )
+        yv_books_error("5204", .Timeout)
+        yv_stub_error(
+            "/v1/bibles/5205/books",
+            http.RequestError.Connect { detail: "synthetic offline" },
+        )
+        yv_books_error("5205", .Network)
+        http.ClientStubCtrl.clear_requests()
+        yv_books_error("5103", .RateLimit)
+        assert http.ClientStubCtrl.request_count() == 1u64
+        yv_check_headers("test-key")
+    }
+}
+
+test "youversion checks explicit single-chapter markers when notes are requested" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters/3/verses",
+            200,
+            r#"{"data":[{"id":"15"},{"id":"16"},{"id":"17"}]}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.16","reference":"John 3:16","content":"Words"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"JHN.3.16","reference":"John 3:16","content":"<p><span class=\"yv-v\" v=\"18\"></span>Words<span class=\"yv-n f\"><span class=\"ft\">Detail</span></span></p>"}"#,
+        )
+        yv_passage_error(
+            "3034",
+            "JHN.3.16",
+            GetPassageOptions { include_notes: true },
+            .InvalidResponse,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16-17?format=text&include_headings=false&include_notes=false",
+            200,
+            r#"{"id":"JHN.3.16-17","reference":"John 3:16-17","content":"Words"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034/passages/JHN.3.16-17?format=html&include_headings=false&include_notes=true",
+            200,
+            r#"{"id":"JHN.3.16-17","reference":"John 3:16-17","content":"<p><span class=\"yv-v\" v=\"16-17\"></span>Words<span class=\"yv-n f\"><span class=\"ft\">Detail</span></span></p>"}"#,
+        )
+        yv_stub_get(
+            "/v1/bibles/3034",
+            200,
+            r#"{"id":3034,"localized_title":"Synthetic Bible","localized_abbreviation":"SYN","language_tag":"en","copyright":"Synthetic copyright notice"}"#,
+        )
+        let combined: ScripturePassage = BibleSource.get_passage(
+            "3034",
+            "JHN.3.16-17",
+            GetPassageOptions { include_notes: true },
+        )?
+        if combined.notes is .Some(notes) {
+            assert notes.len() == 1u64
+            assert notes[0u64].passage_id == "JHN.3.16-17"
+            assert notes[0u64].offset == 5u64
+            assert notes[0u64].text == "Detail"
+        } else {
+            assert false
+        }
+    }
+}

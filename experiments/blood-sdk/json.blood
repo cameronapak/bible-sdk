@@ -1,0 +1,100 @@
+namespace bible_sdk
+
+/// Parses a provider JSON document, mapping syntax failures to the shared invalid-response code.
+pub fn parse_json(text: str) -> std.json.Value fails { Error } {
+    try {
+        std.json.Value.parse(text)?
+    } catch {
+        std.json.Bad { .. } => fail invalid_data(),
+    }
+}
+
+/// Looks up a required field in a JSON object.
+pub fn field(value: std.json.Value, key: str) -> std.json.Value fails { Error } {
+    match value.get_view(key) {
+        .Some(found) => found.to_owned(),
+        .None => fail invalid_data(),
+    }
+}
+
+/// Looks up an optional field. A present null is still returned as `Some(.Null)`; typed helpers
+/// treat null as absent where the TypeScript schemas use `NullOr`.
+pub fn optional_field(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    match value.get_view(key) {
+        .Some(found) => .Some(found.to_owned()),
+        .None => .None,
+    }
+}
+
+pub fn array_values(value: std.json.Value) -> Vec<std.json.Value> fails { Error } {
+    match value {
+        .List { items } => {
+            let slice: [std.json.Value] = std.buf.view_of(items)
+            let values: Vec<std.json.Value> = Vec.with_capacity<std.json.Value>(slice.len())
+            for i in 0..slice.len() {
+                values.push(slice[i].clone())
+            }
+            values
+        }
+        _ => fail invalid_data(),
+    }
+}
+
+pub fn array_field(value: std.json.Value, key: str) -> Vec<std.json.Value> fails { Error } {
+    array_values(field(value, key)?)?
+}
+
+pub fn string_value(value: std.json.Value) -> str fails { Error } {
+    match value.as_str() {
+        .Some(text) => text,
+        .None => fail invalid_data(),
+    }
+}
+
+pub fn string_field(value: std.json.Value, key: str) -> str fails { Error } {
+    string_value(field(value, key)?)?
+}
+
+pub fn optional_string(value: std.json.Value) -> Option<str> fails { Error } {
+    if value.is_null() { return .None }
+    match value.as_str() {
+        .Some(text) => .Some(text),
+        .None => fail invalid_data(),
+    }
+}
+
+pub fn optional_string_field(value: std.json.Value, key: str) -> Option<str> fails { Error } {
+    match optional_field(value, key) {
+        .Some(found) => optional_string(found)?,
+        .None => .None,
+    }
+}
+
+pub fn u64_value(value: std.json.Value) -> u64 fails { Error } {
+    match value.as_u64() {
+        .Some(number) => number,
+        .None => fail invalid_data(),
+    }
+}
+
+pub fn u64_field(value: std.json.Value, key: str) -> u64 fails { Error } {
+    u64_value(field(value, key)?)?
+}
+
+pub fn json_string(value: str) -> std.json.Value {
+    std.json.Value.Str { value: value.clone() }
+}
+
+pub fn json_bool(value: bool) -> std.json.Value {
+    std.json.Value.Bool { value }
+}
+
+/// Builds an object from key/value pairs while preserving insertion order.
+pub fn json_object(entries: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let builder: std.json.ObjectBuilder = std.json.object()
+    for i in 0..entries.len() {
+        let entry = entries[i]
+        builder.push(entry.0, entry.1)
+    }
+    builder.finish()
+}

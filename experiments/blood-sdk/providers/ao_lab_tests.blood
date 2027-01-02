@@ -1,0 +1,1453 @@
+namespace bible_sdk
+
+// Synthetic fixtures only. No live network requests, credentials, or real ESV text.
+
+test "AO Lab exposes metadata and normalizes catalog discovery with caching" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, r#"{"translations":[
+            {"id":"ENGWEBP","shortName":"WEB","name":"World English Bible","language":"eng","languageEnglishName":"English"},
+            {"id":"spa_rv","shortName":"RV","name":"Reina Valera","language":"spa","languageEnglishName":"Spanish"},
+            {"id":"noshort","name":"Synthetic Bible","language":"heb","languageName":"Hebrew"}
+        ]}"#)
+        assert provider_id() == "helloao"
+        assert default_version_id() == "BSB"
+        assert supports_cross_chapter()
+        assert supports_notes()
+        assert !supports_introductions()
+        let versions = list_versions()?
+        assert versions.len() == 3u64
+        assert versions[0].id == "ENGWEBP"
+        assert versions[0].abbreviation == "WEB"
+        assert versions[0].title == "World English Bible"
+        assert versions[0].language is .Some("en")
+        assert versions[0].language_name is .Some("English")
+        assert versions[1].language is .Some("es")
+        assert versions[1].language_name is .Some("Spanish")
+        assert versions[2].abbreviation == "noshort"
+        assert versions[2].language is .Some("he")
+        assert versions[2].language_name is .Some("Hebrew")
+        assert http.ClientStubCtrl.request_count() == 1u64
+        let again = list_versions()?
+        assert again.len() == 3u64
+        assert http.ClientStubCtrl.request_count() == 1u64
+        BibleSource.clear_cache()
+        let refreshed = list_versions()?
+        assert refreshed.len() == 3u64
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "AO Lab rejects book introductions before requesting Scripture" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        let through_facade: Result<ScripturePassage, Error> = try get_passage("GEN.INTRO")
+        match through_facade {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        let direct: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+            "BSB", "GEN.INTRO", GetPassageOptions {},
+        )
+        match direct {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                assert error.code == .Unsupported
+                assert error.message == "This provider does not support book introductions."
+            },
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+priv fn ao_test_catalog(entries: str) -> str {
+    "{\"translations\":[${entries}]}"
+}
+
+priv fn ao_test_reviewed_template() -> str {
+    r#"{"id":"__ID__","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}"#
+}
+
+priv fn ao_test_reviewed_entry(id: str) -> str {
+    ao_test_reviewed_template().replace("__ID__", id)
+}
+
+priv fn ao_test_reviewed_catalog(id: str) -> str {
+    ao_test_catalog(ao_test_reviewed_entry(id))
+}
+
+priv fn ao_test_base_translation(extra: str) -> str {
+    "{\"id\":\"BSB\",\"name\":\"Synthetic Bible\",\"language\":\"eng\",\"licenseUrl\":\"https://publisher.example/license\",\"license\":{\"publicDomain\":true,\"commercialUse\":\"allowed\",\"attribution\":\"not-required\",\"derivatives\":\"allowed\",\"copyleft\":false}${extra}}"
+}
+
+priv fn ao_test_base_book() -> str {
+    "{\"id\":\"JHN\",\"name\":\"John\",\"translationId\":\"BSB\"}"
+}
+
+priv fn ao_test_reference(translation_id: str, book: str, chapter: str) -> str {
+    "{\"translationId\":\"${translation_id}\",\"book\":\"${book}\",\"chapter\":${chapter}}"
+}
+
+priv fn ao_test_chapter_body(
+    translation: str,
+    book: str,
+    reference: str,
+    chapter: str,
+) -> str {
+    "{\"translation\":${translation},\"book\":${book},\"thisChapterReference\":${reference},\"chapter\":${chapter}}"
+}
+
+priv fn ao_test_verse16_chapter() -> str {
+    "{\"number\":3,\"content\":[{\"type\":\"verse\",\"number\":16,\"content\":[\"Fixture\"]}]}"
+}
+
+priv fn ao_test_strict_chapter_ok() -> str {
+    ao_test_chapter_body(
+        ao_test_base_translation(""),
+        ao_test_base_book(),
+        ao_test_reference("BSB", "JHN", "3"),
+        ao_test_verse16_chapter(),
+    )
+}
+
+test "AO Lab normalizes base URLs and keeps local mirrors unprivileged" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.AOLab(false, Option.Some("https://bible.helloao.org/api/")),
+    } {
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, ao_test_reviewed_catalog("BSB"))
+        let usage = get_usage(Option.Some("BSB"))?
+        assert usage.provider == "helloao"
+        assert usage.commercial.status == .Allowed
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.AOLab(false, Option.Some("https://mirror.example")),
+    } {
+        http.ClientStubCtrl.on_get("/available_translations.json", 200, r#"{"translations":[
+            {"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","website":"https://publisher.example/site","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}
+        ]}"#)
+        let usage = get_usage(Option.Some("BSB"))?
+        assert usage.commercial.status == .Unknown
+        assert usage.offline.status == .Unknown
+        assert usage.cache.status == .Unknown
+        assert usage.attribution.contains("configured host")
+        assert usage.sources.len() == 2u64
+        assert usage.sources[0].url == "https://publisher.example/license"
+        assert usage.sources[1].url == "https://publisher.example/site"
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.AOLab(false, Option.Some("https://user:pass@example.org")),
+    } {
+        let outcome: Result<Vec<BibleVersion>, Error> = try list_versions()
+        assert outcome.is_err()
+        if outcome is .Err(err) {
+            assert err.code == .Unsupported
+            assert err.message == "baseUrl must be an HTTP(S) URL without credentials, query, or fragment."
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.AOLab(false, Option.Some("https://example.org/?token=x")),
+    } {
+        let outcome: Result<Vec<BibleVersion>, Error> = try list_versions()
+        assert outcome.is_err()
+        if outcome is .Err(err) {
+            assert err.code == .Unsupported
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "AO Lab isolates malformed rights and rejects ambiguous or unknown editions" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, r#"{"translations":[
+            {"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}},
+            {"id":"broken","name":"Broken","language":"eng","licenseUrl":"https://publisher.example/license","license":{"commercialUse":null}},
+            {"id":"unsafe","name":"Unsafe","language":"eng","licenseUrl":"https://publisher.example@other.example/license","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}},
+            {"id":"notes","name":"Notes","language":"eng","licenseUrl":"https://publisher.example/license","licenseNotes":"Noncommercial only","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}
+        ]}"#)
+        let versions = list_versions()?
+        assert versions.len() == 4u64
+        let broken: Result<VersionUsage, Error> = try get_usage(Option.Some("broken"))
+        assert broken.is_err()
+        if broken is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+        let unsafe = get_usage(Option.Some("unsafe"))?
+        assert unsafe.commercial.status == .Unknown
+        for i in 0..unsafe.sources.len() {
+            assert !unsafe.sources[i].url.contains("other.example")
+        }
+        let notes = get_usage(Option.Some("notes"))?
+        assert notes.commercial.status == .Conditional
+        assert notes.attribution.contains("Noncommercial only")
+        assert notes.reporting.kind == .None
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, r#"{"translations":[
+            {"id":"dup","name":"First","language":"eng","licenseUrl":"https://publisher.example/license"},
+            {"id":"dup","name":"Second","language":"eng","licenseUrl":"https://publisher.example/license"}
+        ]}"#)
+        let ambiguous: Result<VersionUsage, Error> = try get_usage(Option.Some("dup"))
+        assert ambiguous.is_err()
+        if ambiguous is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Ambiguous Free Use Bible API edition."
+        }
+        let missing: Result<VersionUsage, Error> = try get_usage(Option.Some("missing"))
+        assert missing.is_err()
+        if missing is .Err(err) {
+            assert err.code == .Unavailable
+            assert err.message == "Unknown Free Use Bible API edition."
+        }
+    }
+}
+
+test "AO Lab lists books and chapters and validates book metadata" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, r#"{"books":[
+            {"id":"JHN","name":"John","firstChapterNumber":2,"lastChapterNumber":3},
+            {"id":"3JN","name":"Third","firstChapterNumber":1,"lastChapterNumber":1}
+        ]}"#)
+        let books = list_books()?
+        assert books.len() == 2u64
+        assert books[0].id == "JHN"
+        assert books[0].title == "John"
+        assert books[1].id == "3JN"
+        let chapters = list_chapters("JHN")?
+        assert chapters.len() == 2u64
+        assert chapters[0].number is .Some(2u64)
+        assert chapters[0].passage_id == "JHN.2"
+        assert chapters[1].number is .Some(3u64)
+        assert chapters[1].passage_id == "JHN.3"
+        assert http.ClientStubCtrl.request_count() == 1u64
+        let missing: Result<Vec<BibleChapter>, Error> = try list_chapters("GEN")
+        assert missing.is_err()
+        if missing is .Err(err) {
+            assert err.code == .Unavailable
+            assert err.message == "Book is not available in this version."
+        }
+        let bad_id: Result<Vec<BibleChapter>, Error> = try list_chapters("jhn")
+        assert bad_id.is_err()
+        if bad_id is .Err(err) {
+            assert err.code == .InvalidReference
+        }
+        assert http.ClientStubCtrl.request_count() == 1u64
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, r#"{"books":[
+            {"id":"JHN","name":"John","firstChapterNumber":3,"lastChapterNumber":2}
+        ]}"#)
+        BibleSource.clear_cache()
+        let malformed: Result<Vec<BibleBook>, Error> = try list_books()
+        assert malformed.is_err()
+        if malformed is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Bible provider returned invalid data."
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, r#"{"books":[
+            {"id":"JHN","name":"John","firstChapterNumber":1,"lastChapterNumber":1001}
+        ]}"#)
+        let wide: Result<Vec<BibleBook>, Error> = try list_books()
+        assert wide.is_err()
+        if wide is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+    }
+}
+
+test "AO Lab strict discovery verifies both book identity fields" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, r#"{"translation":{"id":"OTHER"},"books":[]}"#)
+        let bad_translation: Result<Vec<BibleBook>, Error> = try list_books()
+        assert bad_translation.is_err()
+        if bad_translation is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Book metadata belongs to a different edition."
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, r#"{"translation":{"id":"BSB"},"books":[
+            {"id":"JHN","name":"John","firstChapterNumber":1,"lastChapterNumber":3,"translationId":"OTHER"}
+        ]}"#)
+        let bad_book: Result<Vec<BibleBook>, Error> = try list_books()
+        assert bad_book.is_err()
+        if bad_book is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Book metadata belongs to a different edition."
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, r#"{"translation":{"id":"BSB"},"books":[
+            {"id":"JHN","name":"John","firstChapterNumber":1,"lastChapterNumber":3,"translationId":"BSB"}
+        ]}"#)
+        let books = list_books()?
+        assert books.len() == 1u64
+        let chapters = list_chapters("JHN")?
+        assert chapters.len() == 3u64
+        assert chapters[2].passage_id == "JHN.3"
+        assert http.ClientStubCtrl.request_count() == 3u64
+    }
+}
+
+test "AO Lab classifies HTTP, transport and body failures" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 401, "Synthetic upstream diagnostics")
+        let auth: Result<Vec<BibleBook>, Error> = try list_books()
+        assert auth.is_err()
+        if auth is .Err(err) {
+            assert err.code == .Authentication
+            assert err.message == "Bible provider request failed (authentication)."
+            assert !err.message.contains("Synthetic upstream diagnostics")
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 403, "Synthetic upstream diagnostics")
+        let forbidden: Result<Vec<BibleBook>, Error> = try list_books()
+        if forbidden is .Err(err) {
+            assert err.code == .Authentication
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 404, "Synthetic upstream diagnostics")
+        let missing: Result<Vec<BibleBook>, Error> = try list_books()
+        if missing is .Err(err) {
+            assert err.code == .Unavailable
+            assert err.message == "Bible provider request failed (unavailable)."
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 400, "Synthetic upstream diagnostics")
+        let bad_request: Result<Vec<BibleBook>, Error> = try list_books()
+        if bad_request is .Err(err) {
+            assert err.code == .Unavailable
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 429, "Synthetic upstream diagnostics")
+        let limited: Result<Vec<BibleBook>, Error> = try list_books()
+        if limited is .Err(err) {
+            assert err.code == .RateLimit
+            assert err.message == "Bible provider request failed (rate_limit)."
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 503, "Synthetic upstream diagnostics")
+        let server: Result<Vec<BibleBook>, Error> = try list_books()
+        if server is .Err(err) {
+            assert err.code == .Network
+            assert err.message == "Bible provider request failed (network)."
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 302, "")
+        let redirect: Result<Vec<BibleBook>, Error> = try list_books()
+        if redirect is .Err(err) {
+            assert err.code == .Network
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(
+            http.Method.Get,
+            http.StubMatch.Exact { path: "/api/BSB/books.json" },
+            http.RequestError.Transport { detail: "synthetic transport failure" },
+        )
+        let transport: Result<Vec<BibleBook>, Error> = try list_books()
+        if transport is .Err(err) {
+            assert err.code == .Network
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(
+            http.Method.Get,
+            http.StubMatch.Exact { path: "/api/BSB/books.json" },
+            http.RequestError.Timeout { phase: .Total },
+        )
+        let timeout_outcome: Result<Vec<BibleBook>, Error> = try list_books()
+        if timeout_outcome is .Err(err) {
+            assert err.code == .Timeout
+            assert err.message == "Bible provider request timed out."
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, "{")
+        let invalid_body: Result<Vec<BibleBook>, Error> = try list_books()
+        if invalid_body is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Bible provider returned invalid data."
+        }
+        let before_dot = http.ClientStubCtrl.request_count()
+        let dot_segments: Result<Vec<BibleBook>, Error> = try list_books(Option.Some(".."))
+        assert dot_segments.is_err()
+        if dot_segments is .Err(err) {
+            assert err.code == .Unavailable
+            assert err.message == "Use a Free Use Bible API translation identifier."
+        }
+        assert http.ClientStubCtrl.request_count() == before_dot
+    }
+}
+
+test "AO Lab public-domain usage allows uses and keeps provider guidance" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, ao_test_reviewed_catalog("BSB"))
+        let usage = get_usage(Option.Some("BSB"))?
+        assert usage.provider == "helloao"
+        assert usage.version.id == "BSB"
+        assert usage.version.abbreviation == "BSB"
+        assert usage.version.title == "Synthetic Bible"
+        assert usage.version.language is .Some("en")
+        assert usage.version.language_name is .Some("eng")
+        assert usage.commercial.status == .Allowed
+        assert usage.commercial.reason == "AO Lab identifies this edition as public domain."
+        assert usage.offline.status == .Allowed
+        assert usage.offline.reason == "Download or self-host the translation."
+        assert usage.cache.status == .Allowed
+        assert usage.cache.reason.contains("No provider expiry.")
+        assert usage.ai.prompt.status == .Allowed
+        assert usage.ai.prompt.reason.contains("model context")
+        assert usage.ai.training.status == .Allowed
+        assert usage.ai.training.reason.contains("model development")
+        assert usage.attribution.contains("Publisher credit is optional.")
+        assert usage.attribution.contains("Synthetic Bible")
+        assert usage.attribution.contains("Rename any altered translation.")
+        assert usage.reporting.kind == .None
+        assert usage.reporting.text == "AO Lab requires no view reports. Follow any separate edition requirements."
+        assert usage.privacy.contains("aggregate statistics")
+        assert usage.reviewed_at == "2026-12-28"
+        match usage.redistribution {
+            .Some(decision) => {
+                assert decision.status == .Allowed
+                assert decision.reason == "Share unchanged text with its credit and source links."
+            },
+            .None => assert false,
+        }
+        assert usage.sources.len() == 3u64
+        assert usage.sources[0].label == "Provider terms"
+        assert usage.sources[0].url == "https://bible.helloao.org/docs/terms.html"
+        assert usage.sources[1].label == "Privacy"
+        assert usage.sources[1].url == "https://bible.helloao.org/docs/privacy.html"
+        assert usage.sources[1].uses is .Some(_)
+        assert usage.sources[2].label == "Edition license"
+        assert usage.sources[2].url == "https://publisher.example/license"
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "AO Lab usage preserves prohibitions, CC obligations, conflicts and unknown evidence" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        let restricted = r#"{"id":"restricted","name":"Restricted Bible","language":"eng","licenseUrl":"https://publisher.example/license","licenseNotice":"Publisher","licenseNotes":"Noncommercial only","license":{"commercialUse":"not-allowed"}}"#
+        let ccsa = r#"{"id":"ccsa","name":"Synthetic Bible","language":"eng","licenseUrl":"https://creativecommons.org/licenses/by-sa/4.0/","licenseNotice":"Example Society","website":"https://publisher.example/","license":{"publicDomain":false,"commercialUse":"allowed","attribution":"required","derivatives":"allowed","copyleft":true}}"#
+        let ccnc = r#"{"id":"ccnc","name":"Synthetic Bible","language":"eng","licenseUrl":"https://creativecommons.org/licenses/by-nc/4.0/","licenseNotice":"Example Society","license":{"publicDomain":false,"commercialUse":"not-allowed","attribution":"required","derivatives":"allowed","copyleft":false}}"#
+        let conflict1 = r#"{"id":"conflict1","name":"Conflict One","language":"eng","licenseUrl":"https://publisher.example/license","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":true}}"#
+        let conflictcc = r#"{"id":"conflictcc","name":"Conflict CC","language":"eng","licenseUrl":"https://creativecommons.org/licenses/by-nc/4.0/","license":{"publicDomain":false,"commercialUse":"allowed","attribution":"required","derivatives":"allowed","copyleft":false}}"#
+        let incomplete = r#"{"id":"incomplete","name":"Incomplete","language":"eng","licenseUrl":"https://creativecommons.org/licenses/by-sa/4.0/extra","licenseNotice":"Example Society","license":{"publicDomain":false,"commercialUse":"allowed","attribution":"required","derivatives":"allowed","copyleft":true}}"#
+        let unknown = r#"{"id":"unknown","name":"Unknown Bible","language":"eng","licenseUrl":"https://publisher.example/license"}"#
+        let extra = r#"{"id":"extra","name":"Extra Terms","language":"eng","licenseUrl":"https://publisher.example/license","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false,"training":"not-allowed"}}"#
+        let entries = "${restricted},${ccsa},${ccnc},${conflict1},${conflictcc},${incomplete},${unknown},${extra}"
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, ao_test_catalog(entries))
+
+        let r = get_usage(Option.Some("restricted"))?
+        assert r.commercial.status == .Prohibited
+        assert r.commercial.reason == "The edition excludes commercial use."
+        assert r.offline.status == .Unknown
+        assert r.ai.prompt.status == .Unknown
+        assert r.attribution.contains("Publisher")
+        assert r.attribution.contains("Noncommercial only")
+        assert r.attribution.contains("Noncommercial only.")
+        assert r.reporting.kind == .None
+
+        let sa = get_usage(Option.Some("ccsa"))?
+        assert sa.commercial.status == .Conditional
+        assert sa.commercial.reason.contains("Share adaptations under the same license")
+        assert sa.offline.status == .Conditional
+        assert sa.offline.reason.contains("unchanged")
+        assert sa.cache.status == .Conditional
+        assert sa.ai.prompt.status == .Conditional
+        assert sa.ai.prompt.reason.contains("same license")
+        assert sa.ai.training.status == .Conditional
+        assert sa.ai.training.reason.contains("same license")
+        assert sa.attribution.contains("Example Society")
+        assert sa.attribution.contains("compatible license")
+        assert sa.attribution.contains("Rename any altered translation.")
+        match sa.redistribution {
+            .Some(decision) => {
+                assert decision.status == .Conditional
+                assert decision.reason.contains("CC BY-SA 4.0")
+                assert decision.reason.contains("compatible license")
+                assert decision.reason.contains("unchanged")
+            },
+            .None => assert false,
+        }
+
+        let nc = get_usage(Option.Some("ccnc"))?
+        assert nc.commercial.status == .Prohibited
+        assert nc.commercial.reason == "The edition excludes commercial use."
+        assert nc.offline.status == .Conditional
+        assert nc.offline.reason.contains("Noncommercial only")
+        assert nc.ai.prompt.status == .Conditional
+        assert nc.ai.prompt.reason.contains("Noncommercial only")
+        assert nc.attribution.contains("Noncommercial only")
+        assert nc.attribution.contains("Give attribution.")
+        match nc.redistribution {
+            .Some(decision) => {
+                assert decision.status == .Conditional
+                assert decision.reason.contains("CC BY-NC 4.0")
+                assert decision.reason.contains("Noncommercial only")
+            },
+            .None => assert false,
+        }
+
+        let c1 = get_usage(Option.Some("conflict1"))?
+        assert c1.commercial.status == .Conflicting
+        assert c1.offline.status == .Conflicting
+        assert c1.cache.status == .Conflicting
+        assert c1.ai.prompt.status == .Conflicting
+        assert c1.ai.training.status == .Conflicting
+        assert c1.commercial.reason == "The catalog and edition terms disagree. Resolve the discrepancy before use."
+        assert c1.attribution.contains("same license")
+
+        let c2 = get_usage(Option.Some("conflictcc"))?
+        assert c2.commercial.status == .Conflicting
+        assert c2.offline.status == .Conflicting
+        assert c2.ai.training.status == .Conflicting
+
+        let incomplete = get_usage(Option.Some("incomplete"))?
+        assert incomplete.commercial.status == .Unknown
+        assert incomplete.commercial.reason.contains("Creative Commons license link")
+        assert incomplete.offline.status == .Unknown
+        assert incomplete.cache.status == .Unknown
+        assert incomplete.ai.prompt.status == .Unknown
+        assert incomplete.attribution.contains("Example Society")
+        assert incomplete.attribution.contains("same license")
+
+        let unknown = get_usage(Option.Some("unknown"))?
+        assert unknown.commercial.status == .Unknown
+        assert unknown.commercial.reason == "Check the edition’s identity and full license. The available metadata does not establish this use."
+        assert unknown.offline.status == .Unknown
+        assert unknown.ai.training.status == .Unknown
+        assert unknown.reporting.kind == .None
+
+        let extra = get_usage(Option.Some("extra"))?
+        assert extra.commercial.status == .Unknown
+        assert extra.offline.status == .Unknown
+        assert extra.ai.training.status == .Unknown
+        assert extra.reporting.kind == .None
+
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+priv fn ao_test_hold_entry(id: str) -> str {
+    r#"{"id":"__ID__","name":"Held Bible","language":"eng","licenseUrl":"https://publisher.example/license","license":{"publicDomain":false,"commercialUse":"not-allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}"#.replace("__ID__", id)
+}
+
+test "AO Lab usage applies territorial guidance and unresolved holds" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        let kjv = ao_test_reviewed_entry("eng_kjv")
+        let fin = ao_test_reviewed_entry("fin_wp").replace("\"name\":\"Synthetic Bible\"", "\"name\":\"Synthetic Bible\",\"licenseNotice\":\"Example credit\"")
+        let ron = ao_test_reviewed_entry("ron_wp")
+        let car = ao_test_hold_entry("car_wbt")
+        let ron_bayash = ao_test_hold_entry("ron_bayash")
+        let arb = ao_test_hold_entry("ARBNAV")
+        let amh = ao_test_hold_entry("amh_amh")
+        let leb = ao_test_hold_entry("eng_leb")
+        let entries = "${kjv},${fin},${ron},${car},${ron_bayash},${arb},${amh},${leb}"
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, ao_test_catalog(entries))
+
+        let uk = get_usage(Option.Some("eng_kjv"))?
+        assert uk.commercial.status == .Conditional
+        assert uk.commercial.reason.contains("United Kingdom")
+        assert uk.offline.status == .Conditional
+        assert uk.offline.reason.contains("reproduction by any means")
+        assert uk.cache.status == .Conditional
+        assert uk.cache.reason.contains("reproduction by any means")
+        assert uk.ai.prompt.status == .Conditional
+        assert uk.ai.prompt.reason.contains("reproduction by any means")
+        let has_cambridge: bool = false
+        for i in 0..uk.sources.len() {
+            if uk.sources[i].url == "https://www.cambridge.org/gb/universitypress/bibles/about/rights-and-permissions" {
+                has_cambridge = true
+            }
+        }
+        assert has_cambridge
+
+        let us = get_usage(Option.Some("fin_wp"))?
+        assert us.commercial.status == .Conditional
+        assert us.commercial.reason.contains("United States")
+        assert us.attribution.contains("Example credit")
+        match us.redistribution {
+            .Some(decision) => assert decision.reason.contains("United States"),
+            .None => assert false,
+        }
+        let has_wordproject: bool = false
+        for i in 0..us.sources.len() {
+            if us.sources[i].url.contains("wordproject-licenses.md") {
+                has_wordproject = true
+            }
+        }
+        assert has_wordproject
+
+        let death = get_usage(Option.Some("ron_wp"))?
+        assert death.commercial.status == .Conditional
+        assert death.commercial.reason.contains("death")
+        match death.redistribution {
+            .Some(decision) => assert decision.reason.contains("death"),
+            .None => assert false,
+        }
+
+        let holds: Vec<str> = ["car_wbt", "ron_bayash", "ARBNAV", "amh_amh", "eng_leb"]
+        for i in 0..holds.len() {
+            let id = holds[i].clone()
+            let usage = get_usage(Option.Some(id.clone()))?
+            assert usage.commercial.status == .Prohibited
+            assert usage.reporting.text.contains("AO Lab")
+            assert usage.reporting.kind == .None
+            if id == "car_wbt" {
+                assert usage.ai.prompt.status == .Conflicting
+                assert usage.offline.status == .Conflicting
+            } else {
+                assert usage.ai.prompt.status == .Unknown
+                assert usage.offline.status == .Unknown
+            }
+            if id == "eng_leb" {
+                assert usage.commercial.reason.contains("Lexham")
+                let has_lexham: bool = false
+                for j in 0..usage.sources.len() {
+                    if usage.sources[j].url == "https://biblia.com/books/leb/article/TITLE" {
+                        has_lexham = true
+                    }
+                }
+                assert has_lexham
+            } else {
+                assert usage.commercial.reason == "The edition excludes commercial use."
+            }
+        }
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "AO Lab strict passages require a fresh noncommercial declaration" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        let catalog = ao_test_catalog(r#"{"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://creativecommons.org/licenses/by-nc/4.0/","licenseNotice":"Example Society","license":{"publicDomain":false,"commercialUse":"not-allowed","attribution":"required","derivatives":"allowed","copyleft":false}}"#)
+        let translation = r#"{"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://creativecommons.org/licenses/by-nc/4.0/","licenseNotice":"Example Society","license":{"publicDomain":false,"commercialUse":"not-allowed","attribution":"required","derivatives":"allowed","copyleft":false}}"#
+        let chapter = ao_test_chapter_body(
+            translation,
+            ao_test_base_book(),
+            ao_test_reference("BSB", "JHN", "3"),
+            ao_test_verse16_chapter(),
+        )
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, chapter)
+
+        let denied: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert denied.is_err()
+        if denied is .Err(err) {
+            assert err.code == .Unsupported
+            assert err.required_declaration is .Some("noncommercial")
+            assert err.message == "CC BY-NC 4.0: Confirm a noncommercial purpose for this reading."
+        }
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        let allowed = get_passage("JHN.3.16", Option.None, GetPassageOptions { noncommercial: true })?
+        assert allowed.text == "Fixture"
+        assert allowed.provider == "helloao"
+        assert allowed.reference == "John 3:16"
+        assert allowed.attribution.text.contains("Example Society · CC BY-NC 4.0")
+        assert allowed.attribution.text.contains("Noncommercial only")
+        assert allowed.attribution.text.contains("Free Use Bible API")
+        assert allowed.licenses.len() == 1u64
+        assert allowed.licenses[0].url == "https://creativecommons.org/licenses/by-nc/4.0/"
+        assert allowed.licenses[0].restrictions is .Some(_)
+        assert http.ClientStubCtrl.request_count() == 2u64
+
+        let again: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert again.is_err()
+        if again is .Err(err) {
+            assert err.code == .Unsupported
+            assert err.required_declaration is .Some("noncommercial")
+        }
+        assert http.ClientStubCtrl.request_count() == 2u64
+
+        let changed_translation = r#"{"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://creativecommons.org/licenses/by-nc/4.0/","licenseNotice":"Example Society","license":{"publicDomain":false,"commercialUse":"allowed","attribution":"required","derivatives":"allowed","copyleft":false}}"#
+        let changed_chapter = ao_test_chapter_body(
+            changed_translation,
+            ao_test_base_book(),
+            ao_test_reference("BSB", "JHN", "3"),
+            ao_test_verse16_chapter(),
+        )
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, changed_chapter)
+        BibleSource.clear_cache()
+        let mismatch: Result<ScripturePassage, Error> = try get_passage(
+            "JHN.3.16",
+            Option.None,
+            GetPassageOptions { noncommercial: true },
+        )
+        assert mismatch.is_err()
+        if mismatch is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+    }
+}
+
+test "AO Lab renders plain text, headings, poetry, notes and display metadata" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, r#"{
+            "translation":{"id":"BSB","name":"Test Bible","shortName":"TB","language":"heb","textDirection":"rtl","licenseNotice":"Copyright notice","licenseUrl":"https://example.com/license"},
+            "book":{"name":"John"},
+            "chapter":{"number":3,"content":[
+                {"type":"hebrew_subtitle","content":["Scriptural title"]},
+                {"type":"verse","number":1,"content":["Outside before"]},
+                {"type":"heading","content":["Editorial heading"]},
+                {"type":"verse","number":2,"content":["Word",{"heading":"Editorial"},{"noteId":1},"next",{"lineBreak":true},{"heading":"Section"},{"text":"Poetry","poem":1},"Selah",{"text":"Second line","poem":2},{"noteId":3},"After poem. Jesus said,",{"text":"“Follow me.”","wordsOfJesus":true}]},
+                {"type":"line_break"},
+                {"type":"verse","number":3,"content":["Last selected",{"noteId":2},"."]},
+                {"type":"verse","number":4,"content":["Outside after"]}
+            ],"footnotes":[{"noteId":1,"text":"First note"},{"noteId":2,"text":" Second note "}]}
+        }"#)
+        let expected_text = "Word next\nPoetry\nSelah\nSecond line\nAfter poem. Jesus said, “Follow me.”\n\nLast selected."
+        let passage = get_passage("JHN.3.2-3")?
+        assert passage.provider == "helloao"
+        assert passage.requested_passage_id == "JHN.3.2-3"
+        assert passage.passage_id == "JHN.3.2-3"
+        assert passage.reference == "John 3:2-3"
+        assert passage.text == expected_text
+        assert passage.notes is .None
+        assert passage.source.url == "https://bible.helloao.org/api/BSB/JHN/3.json"
+        assert passage.source.version_id == "BSB"
+        assert passage.source.urls is .None
+        assert passage.version.id == "BSB"
+        assert passage.version.abbreviation == "TB"
+        assert passage.version.title == "Test Bible"
+        assert passage.version.language is .Some("he")
+        assert passage.version.source_language is .Some("heb")
+        assert passage.attribution.text == "Copyright notice · Source: Free Use Bible API"
+        assert passage.attribution.urls.len() == 2u64
+        assert passage.attribution.urls[0] == "https://example.com/license"
+        assert passage.attribution.urls[1] == "https://bible.helloao.org/docs/"
+        assert passage.licenses.len() == 1u64
+        assert passage.licenses[0].url == "https://example.com/license"
+        assert passage.licenses[0].restrictions is .None
+        assert passage.numbering == .Unknown
+        assert passage.display.direction is .Some(Direction.Rtl)
+        assert passage.display.language is .Some("heb")
+        assert passage.instructions.len() == 4u64
+        assert passage.instructions[0].code == "display-attribution"
+        assert passage.instructions[3].code == "plain-text-limits"
+
+        let noted = get_passage("JHN.3.2-3", Option.None, GetPassageOptions { include_notes: true })?
+        assert noted.text == expected_text
+        assert noted.notes is .Some(_)
+        if noted.notes is .Some(notes) {
+            assert notes.len() == 2u64
+            assert notes[0].passage_id == "JHN.3.2"
+            assert notes[0].offset == 4u64
+            assert notes[0].text == "First note"
+            assert notes[1].passage_id == "JHN.3.3"
+            assert notes[1].offset == 86u64 // UTF-16 units before the final period
+            assert notes[1].text == "Second note"
+        }
+
+        let titled = get_passage("JHN.3.1")?
+        assert titled.text == "Scriptural title\n\nOutside before"
+        let whole = get_passage("JHN.3")?
+        assert whole.text.contains("Outside before")
+        assert whole.text.contains("Outside after")
+        assert !whole.text.contains("Editorial")
+        assert whole.text.contains("Scriptural title")
+        let unavailable: Result<ScripturePassage, Error> = try get_passage("JHN.3.4-5")
+        assert unavailable.is_err()
+        if unavailable is .Err(err) {
+            assert err.code == .Unavailable
+        }
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "AO Lab renders Psalm titles, poetry across notes and unspaced scripts" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/PSA/3.json", 200, r#"{
+            "translation":{"id":"BSB","name":"Synthetic Psalms","language":"eng","licenseUrl":"https://example.com/license"},
+            "book":{"name":"Psalms"},
+            "chapter":{"number":3,"content":[
+                {"type":"heading","content":["Deliver Me"]},
+                {"type":"verse","number":1,"content":[{"text":"A Psalm of David,","descriptive":true},{"noteId":1},{"text":"when he fled.","descriptive":true},{"lineBreak":true},{"text":"O LORD, how my foes have increased!","poem":1}]},
+                {"type":"verse","number":2,"content":["Many say of me"]}
+            ],"footnotes":[{"noteId":1,"text":"Title note"}]}
+        }"#)
+        http.ClientStubCtrl.on_get("/api/BSB/PSA/119.json", 200, r#"{
+            "translation":{"id":"BSB","name":"Synthetic Psalms","language":"eng","licenseUrl":"https://example.com/license"},
+            "book":{"name":"Psalms"},
+            "chapter":{"number":119,"content":[
+                {"type":"verse","number":1,"content":[{"text":"Blessed","poem":1},{"noteId":258},{"text":"are those whose way is blameless,","poem":1},{"text":"who walk in the Law of the LORD.","poem":2},{"text":"A separate line at the same indent.","poem":2}]},
+                {"type":"verse","number":2,"content":["耶稣回答说：",{"text":"“我告诉你：人若不重生","wordsOfJesus":true},{"noteId":1},{"text":"，就不能见神的国。”","wordsOfJesus":true}]}
+            ]}
+        }"#)
+        let psalm = get_passage("PSA.3.1-2", Option.None, GetPassageOptions { include_notes: true })?
+        assert psalm.text == "A Psalm of David, when he fled.\n\nO LORD, how my foes have increased!\nMany say of me"
+        assert psalm.notes is .Some(_)
+        if psalm.notes is .Some(notes) {
+            assert notes.len() == 1u64
+            assert notes[0].passage_id == "PSA.3.1"
+            assert notes[0].offset == 17u64
+            assert notes[0].text == "Title note"
+        }
+        assert get_passage("PSA.3.2")?.text == "Many say of me"
+
+        let poetry = get_passage("PSA.119.1")?
+        assert poetry.text == "Blessed are those whose way is blameless,\nwho walk in the Law of the LORD.\nA separate line at the same indent."
+        let chinese = get_passage("PSA.119.2")?
+        assert chinese.text == "耶稣回答说：“我告诉你：人若不重生，就不能见神的国。”"
+    }
+}
+
+test "AO Lab keeps note-only verses and omits empty notes when requested" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/MAT/17.json", 200, r#"{
+            "translation":{"id":"BSB","name":"Synthetic Matthew","language":"eng","licenseUrl":"https://example.com/license"},
+            "book":{"name":"Matthew"},
+            "chapter":{"number":17,"content":[
+                {"type":"verse","number":20,"content":["Before."]},
+                {"type":"verse","number":21,"content":[{"noteId":103}]},
+                {"type":"verse","number":22,"content":["After."]}
+            ],"footnotes":[{"noteId":103,"text":"Publisher <note>"}]}
+        }"#)
+        let only = get_passage("MAT.17.21", Option.None, GetPassageOptions { include_notes: true })?
+        assert only.text == ""
+        assert only.notes is .Some(_)
+        if only.notes is .Some(notes) {
+            assert notes.len() == 1u64
+            assert notes[0].passage_id == "MAT.17.21"
+            assert notes[0].offset == 0u64
+            assert notes[0].text == "Publisher <note>"
+        }
+        let range = get_passage("MAT.17.20-22", Option.None, GetPassageOptions { include_notes: true })?
+        assert range.text == "Before. After."
+        assert range.notes is .Some(_)
+        if range.notes is .Some(notes) {
+            assert notes.len() == 1u64
+            assert notes[0].passage_id == "MAT.17.21"
+            assert notes[0].offset == 7u64
+            assert notes[0].text == "Publisher <note>"
+        }
+        let without = get_passage("MAT.17.20", Option.None, GetPassageOptions { include_notes: true })?
+        assert without.notes is .Some(_)
+        if without.notes is .Some(notes) {
+            assert notes.len() == 0u64
+        }
+        let hidden = get_passage("MAT.17.21")?
+        assert hidden.text == ""
+        assert hidden.notes is .None
+        let direct_hidden = BibleSource.get_passage("BSB", "MAT.17.21", GetPassageOptions {})?
+        assert direct_hidden.notes is .None
+        let direct_noted = BibleSource.get_passage("BSB", "MAT.17.21", GetPassageOptions { include_notes: true })?
+        assert direct_noted.notes is .Some(_)
+    }
+}
+
+test "AO Lab preserves license notices, restrictions, instructions and attribution fallbacks" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/1.json", 200, r#"{
+            "translation":{"id":"BSB","name":"Test Bible","shortName":"TB","language":"eng","licenseUrl":"https://example.com/license","licenseNotice":"Publisher notice","licenseNotes":"Special conditions","license":{"commercialUse":"not-allowed","attribution":"required"}},
+            "book":{"name":"John"},
+            "chapter":{"number":1,"content":[{"type":"verse","number":1,"content":["Text"]}]}
+        }"#)
+        let passage = get_passage("JHN.1.1")?
+        assert passage.text == "Text"
+        assert passage.attribution.text == "Publisher notice · Source: Free Use Bible API"
+        assert passage.attribution.urls.len() == 2u64
+        assert passage.attribution.urls[0] == "https://example.com/license"
+        assert passage.attribution.urls[1] == "https://bible.helloao.org/docs/"
+        assert passage.licenses.len() == 1u64
+        assert passage.licenses[0].restrictions is .Some(_)
+        assert passage.instructions.len() == 5u64
+        assert passage.instructions[4].code == "translation-license-notes"
+        assert passage.instructions[4].level == .Notice
+        assert passage.instructions[4].applies_to == .All
+        assert passage.instructions[4].text == "Special conditions"
+        assert passage.display.direction is .None
+        assert passage.display.language is .Some("eng")
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/1.json", 200, r#"{
+            "translation":{"id":"BSB","name":"Test Bible","language":"eng","licenseUrl":"https://example.com/license","licenseNotice":"   "},
+            "book":{"name":"John"},
+            "chapter":{"number":1,"content":[{"type":"verse","number":1,"content":["Text"]}]}
+        }"#)
+        BibleSource.clear_cache()
+        let fallback = get_passage("JHN.1.1")?
+        assert fallback.attribution.text == "Test Bible. https://example.com/license · Source: Free Use Bible API"
+        assert fallback.attribution.urls.len() == 2u64
+        assert fallback.attribution.urls[0] == "https://example.com/license"
+        assert fallback.attribution.urls[1] == "https://bible.helloao.org/docs/"
+    }
+}
+
+test "AO Lab rejects inconsistent or malformed chapters" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(
+            ao_test_base_translation("").replace("\"id\":\"BSB\"", "\"id\":\"OTHER\""),
+            ao_test_base_book(),
+            ao_test_reference("BSB", "JHN", "3"),
+            ao_test_verse16_chapter(),
+        ))
+        let wrong_edition: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert wrong_edition.is_err()
+        if wrong_edition is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Free Use Bible API returned a different edition, book or chapter."
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(
+            ao_test_base_translation(""),
+            r#"{"id":"ROM","name":"John"}"#,
+            ao_test_reference("BSB", "JHN", "3"),
+            ao_test_verse16_chapter(),
+        ))
+        BibleSource.clear_cache()
+        let wrong_book: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        if wrong_book is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(
+            ao_test_base_translation(""),
+            r#"{"id":"JHN","name":"John"}"#,
+            ao_test_reference("BSB", "JHN", "3"),
+            r#"{"number":4,"content":[{"type":"verse","number":16,"content":["Fixture"]}]}"#,
+        ))
+        BibleSource.clear_cache()
+        let wrong_chapter: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        if wrong_chapter is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(
+            ao_test_base_translation(""),
+            r#"{"name":"John"}"#,
+            ao_test_reference("BSB", "JHN", "3"),
+            r#"{"content":[{"type":"verse","number":2,"content":["Two"]},{"type":"verse","number":1,"content":["One"]}]}"#,
+        ))
+        BibleSource.clear_cache()
+        let out_of_order: Result<ScripturePassage, Error> = try get_passage("JHN.3")
+        assert out_of_order.is_err()
+        if out_of_order is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Free Use Bible API returned verses out of order."
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        let count_translation = ao_test_base_translation("")
+        let count_book = r#"{"name":"John"}"#
+        let count_chapter = r#"{"content":[{"type":"verse","number":16,"content":["One"]}]}"#
+        http.ClientStubCtrl.on_get(
+            "/api/BSB/JHN/3.json",
+            200,
+            "{\"numberOfVerses\":2,\"translation\":${count_translation},\"book\":${count_book},\"chapter\":${count_chapter}}",
+        )
+        BibleSource.clear_cache()
+        let count_mismatch: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert count_mismatch.is_err()
+        if count_mismatch is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Free Use Bible API's chapter does not match its declared verse count."
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(
+            ao_test_base_translation(""),
+            r#"{"name":"John"}"#,
+            ao_test_reference("BSB", "JHN", "3"),
+            r#"{"content":[{"type":"verse","number":16,"content":["Fixture"]}]}"#,
+        ))
+        BibleSource.clear_cache()
+        let minimal = get_passage("JHN.3.16")?
+        assert minimal.text == "Fixture"
+        assert minimal.reference == "John 3:16"
+    }
+}
+
+test "AO Lab resolves cross-chapter passages with edition numbering and local notes" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        let body52 = ao_test_cross_fixture("52", "Isaiah", 52, "Note 52")
+        let body53 = ao_test_cross_fixture("53", "Isaiah", 53, "Note 53")
+        http.ClientStubCtrl.on_get("/api/BSB/ISA/52.json", 200, body52)
+        http.ClientStubCtrl.on_get("/api/BSB/ISA/53.json", 200, body53)
+        let passage = get_passage("ISA.52.13-53.12", Option.None, GetPassageOptions { include_notes: true })?
+        assert passage.requested_passage_id == "ISA.52.13-53.12"
+        assert passage.passage_id == "ISA.52.13-53.12"
+        assert passage.reference == "Isaiah 52:13-53:12"
+        assert passage.text == "52:13\n52:15\n\n53:2\n53:12"
+        assert passage.source.url == "https://bible.helloao.org/api/BSB/ISA/52.json"
+        assert passage.source.urls is .Some(_)
+        if passage.source.urls is .Some(urls) {
+            assert urls.len() == 2u64
+            assert urls[0] == "https://bible.helloao.org/api/BSB/ISA/52.json"
+            assert urls[1] == "https://bible.helloao.org/api/BSB/ISA/53.json"
+        }
+        assert passage.notes is .Some(_)
+        if passage.notes is .Some(notes) {
+            assert notes.len() == 4u64
+            assert notes[0].passage_id == "ISA.52.13"
+            assert notes[0].offset == 5u64
+            assert notes[0].text == "Note 52"
+            assert notes[2].passage_id == "ISA.53.2"
+            assert notes[2].offset == 17u64
+            assert notes[2].text == "Note 53"
+            assert notes[3].passage_id == "ISA.53.12"
+        }
+        let auto = get_passage("ISA.52.13-53.12")?
+        assert auto.notes is .None
+        assert auto.text == "52:13\n52:15\n\n53:2\n53:12"
+        let requests = http.ClientStubCtrl.requests()
+        assert requests.len() == 2u64
+        assert requests[0].url == "https://bible.helloao.org/api/BSB/ISA/52.json"
+        assert requests[1].url == "https://bible.helloao.org/api/BSB/ISA/53.json"
+        let bad_start: Result<ScripturePassage, Error> = try get_passage("ISA.52.14-53.12")
+        assert bad_start.is_err()
+        if bad_start is .Err(err) {
+            assert err.code == .Unavailable
+        }
+        let bad_end: Result<ScripturePassage, Error> = try get_passage("ISA.52.13-53.1")
+        assert bad_end.is_err()
+        if bad_end is .Err(err) {
+            assert err.code == .Unavailable
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/BSB/ISA/52.json", 200, body52)
+        let other53 = ao_test_cross_fixture_with_name("53", "Other Bible", 53, "Note 53")
+        http.ClientStubCtrl.on_get("/api/BSB/ISA/53.json", 200, other53)
+        BibleSource.clear_cache()
+        let changed: Result<ScripturePassage, Error> = try get_passage("ISA.52.13-53.12")
+        assert changed.is_err()
+        if changed is .Err(err) {
+            assert err.code == .InvalidResponse
+            assert err.message == "Chapter edition or attribution changed within the passage."
+        }
+    }
+}
+
+priv fn ao_test_cross_fixture_with_name(book: str, name: str, chapter: u64, note: str) -> str {
+    let content: str = ""
+    if book == "52" {
+        content = r#"[
+            {"type":"verse","number":12,"content":[{"text":"52:12","poem":1},{"noteId":1}]},
+            {"type":"verse","number":13,"content":[{"text":"52:13","poem":1},{"noteId":1}]},
+            {"type":"verse","number":15,"content":[{"text":"52:15","poem":1},{"noteId":1}]}
+        ]"#
+    } else {
+        content = r#"[
+            {"type":"verse","number":2,"content":[{"text":"53:2","poem":1},{"noteId":1}]},
+            {"type":"verse","number":12,"content":[{"text":"53:12","poem":1},{"noteId":1}]},
+            {"type":"verse","number":13,"content":[{"text":"53:13","poem":1},{"noteId":1}]}
+        ]"#
+    }
+    "{\"translation\":{\"id\":\"BSB\",\"name\":\"${name}\",\"language\":\"eng\",\"licenseUrl\":\"https://example.com/license\",\"licenseNotice\":\"Required\"},\"book\":{\"id\":\"ISA\",\"name\":\"Isaiah\"},\"chapter\":{\"number\":${chapter},\"content\":${content},\"footnotes\":[{\"noteId\":1,\"text\":\"${note}\"}]}}"
+}
+
+priv fn ao_test_cross_fixture(book: str, name: str, chapter: u64, note: str) -> str {
+    ao_test_cross_fixture_with_name(book, name, chapter, note)
+}
+
+test "AO Lab resolves only confirmed hosted TfTP ranges and keeps split endpoints" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/por_tft/JHN/4.json", 200, r#"{
+            "translation":{"id":"por_tft","name":"Synthetic Portuguese","language":"por","licenseUrl":"https://example.com/license"},
+            "book":{"name":"João"},
+            "chapter":{"number":4,"content":[
+                {"type":"verse","number":1,"content":["Word1"]},
+                {"type":"verse","number":2,"content":["Word2"]},
+                {"type":"verse","number":6,"content":["Word6"]},
+                {"type":"verse","number":9,"content":["Word9"]}
+            ]}
+        }"#)
+        let passage = get_passage("JHN.4.2-7", Option.Some("por_tft"))?
+        assert passage.requested_passage_id == "JHN.4.2-7"
+        assert passage.passage_id == "JHN.4.2-8"
+        assert passage.reference == "João 4:2-8"
+        assert passage.text == "Word2 Word6"
+        assert passage.version.language is .Some("pt")
+        assert passage.version.source_language is .Some("por")
+        let missing: Result<ScripturePassage, Error> = try get_passage("JHN.4.5", Option.Some("por_tft"))
+        assert missing.is_err()
+        if missing is .Err(err) {
+            assert err.code == .Unavailable
+        }
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.AOLab(false, Option.Some("https://mirror.example")),
+    } {
+        http.ClientStubCtrl.on_get("/por_tft/JHN/4.json", 200, r#"{
+            "translation":{"id":"por_tft","name":"Synthetic Portuguese","language":"por","licenseUrl":"https://example.com/license"},
+            "book":{"name":"João"},
+            "chapter":{"number":4,"content":[
+                {"type":"verse","number":1,"content":["Word1"]},
+                {"type":"verse","number":2,"content":["Word2"]},
+                {"type":"verse","number":6,"content":["Word6"]},
+                {"type":"verse","number":9,"content":["Word9"]}
+            ]}
+        }"#)
+        let unbridged: Result<ScripturePassage, Error> = try get_passage("JHN.4.2-7", Option.Some("por_tft"))
+        assert unbridged.is_err()
+        if unbridged is .Err(err) {
+            assert err.code == .Unavailable
+        }
+    }
+}
+
+test "AO Lab strict passages verify chapter identity and returned credit" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        let catalog = ao_test_reviewed_catalog("BSB")
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_strict_chapter_ok())
+        let ok = get_passage("JHN.3.16")?
+        assert ok.text == "Fixture"
+
+        let base_translation = ao_test_base_translation("")
+        let base_book = ao_test_base_book()
+        let verse_content = ao_test_verse16_chapter()
+        let bad_cases: Vec<str> = [
+            "{\"translation\":${base_translation},\"book\":${base_book},\"chapter\":${verse_content}}",
+            ao_test_chapter_body(base_translation, base_book, ao_test_reference("OTHER", "JHN", "3"), verse_content),
+            ao_test_chapter_body(base_translation, base_book, ao_test_reference("BSB", "ROM", "3"), verse_content),
+            ao_test_chapter_body(base_translation, base_book, ao_test_reference("BSB", "JHN", "4"), verse_content),
+            ao_test_chapter_body(base_translation, r#"{"id":"JHN","name":"John","translationId":"OTHER"}"#, ao_test_reference("BSB", "JHN", "3"), verse_content),
+            ao_test_chapter_body(ao_test_base_translation(",\"licenseNotice\":\"Changed notice\""), base_book, ao_test_reference("BSB", "JHN", "3"), verse_content),
+            ao_test_chapter_body(ao_test_base_translation(",\"licenseNotes\":\"Changed conditions\""), base_book, ao_test_reference("BSB", "JHN", "3"), verse_content),
+            ao_test_chapter_body(ao_test_base_translation("").replace("\"copyleft\":false", "\"copyleft\":true"), base_book, ao_test_reference("BSB", "JHN", "3"), verse_content),
+            ao_test_chapter_body(ao_test_base_translation(",\"website\":\"javascript:alert(1)\""), base_book, ao_test_reference("BSB", "JHN", "3"), verse_content),
+            ao_test_chapter_body(ao_test_base_translation(",\"website\":\"https://user@example.org\""), base_book, ao_test_reference("BSB", "JHN", "3"), verse_content),
+            ao_test_chapter_body(ao_test_base_translation("").replace("Synthetic Bible", "Other Name"), base_book, ao_test_reference("BSB", "JHN", "3"), verse_content),
+            ao_test_chapter_body(ao_test_base_translation("").replace("https://publisher.example/license", "https://publisher.example/other"), base_book, ao_test_reference("BSB", "JHN", "3"), verse_content),
+        ]
+        for i in 0..bad_cases.len() {
+            http.ClientStubCtrl.clear_routes()
+            http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
+            http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, bad_cases[i].clone())
+            BibleSource.clear_cache()
+            let outcome: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+            assert outcome.is_err()
+            if outcome is .Err(err) {
+                assert err.code == .InvalidResponse
+            }
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_strict_chapter_ok())
+        BibleSource.clear_cache()
+        let restored = get_passage("JHN.3.16")?
+        assert restored.text == "Fixture"
+    }
+}
+
+test "AO Lab strict passages compare canonical language tags" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        let catalog_zh = ao_test_catalog(ao_test_reviewed_entry("BSB").replace("\"eng\"", "\"zh-Hans\""))
+        let tr_zh_hant = ao_test_base_translation("").replace("\"eng\"", "\"zh-Hant\"")
+        let tr_zh_lower = ao_test_base_translation("").replace("\"eng\"", "\"zh-hans\"")
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_zh)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(tr_zh_hant, ao_test_base_book(), ao_test_reference("BSB", "JHN", "3"), ao_test_verse16_chapter()))
+        let mismatch: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert mismatch.is_err()
+        if mismatch is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_zh)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(tr_zh_lower, ao_test_base_book(), ao_test_reference("BSB", "JHN", "3"), ao_test_verse16_chapter()))
+        BibleSource.clear_cache()
+        let matched = get_passage("JHN.3.16")?
+        assert matched.text == "Fixture"
+
+        let catalog_es = ao_test_catalog(ao_test_reviewed_entry("BSB").replace("\"eng\"", "\"es-MX\""))
+        let tr_es_es = ao_test_base_translation("").replace("\"eng\"", "\"es-ES\"")
+        let tr_es_lower = ao_test_base_translation("").replace("\"eng\"", "\"es-mx\"")
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_es)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(tr_es_es, ao_test_base_book(), ao_test_reference("BSB", "JHN", "3"), ao_test_verse16_chapter()))
+        BibleSource.clear_cache()
+        let es_mismatch: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert es_mismatch.is_err()
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_es)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_chapter_body(tr_es_lower, ao_test_base_book(), ao_test_reference("BSB", "JHN", "3"), ao_test_verse16_chapter()))
+        BibleSource.clear_cache()
+        let es_matched = get_passage("JHN.3.16")?
+        assert es_matched.text == "Fixture"
+    }
+}
+
+test "AO Lab strict reads recheck catalog terms and do not cache failed chapters" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        let restricted_catalog = ao_test_catalog(r#"{"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","licenseNotice":"Publisher","licenseNotes":"Noncommercial only","license":{"commercialUse":"not-allowed"}}"#)
+        let reviewed_catalog = ao_test_catalog(r#"{"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","licenseNotice":"","licenseNotes":"","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}"#)
+        let chapter_copyleft = ao_test_chapter_body(
+            ao_test_base_translation("").replace("\"copyleft\":false", "\"copyleft\":true"),
+            ao_test_base_book(),
+            ao_test_reference("BSB", "JHN", "3"),
+            ao_test_verse16_chapter(),
+        )
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, restricted_catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, chapter_copyleft)
+        let unsupported: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert unsupported.is_err()
+        if unsupported is .Err(err) {
+            assert err.code == .Unsupported
+        }
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, reviewed_catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, chapter_copyleft)
+        BibleSource.clear_cache()
+        let changed: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert changed.is_err()
+        if changed is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+        assert http.ClientStubCtrl.request_count() == 3u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, reviewed_catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_strict_chapter_ok())
+        let fixed = get_passage("JHN.3.16")?
+        assert fixed.text == "Fixture"
+        assert http.ClientStubCtrl.request_count() == 4u64
+    }
+}
+
+test "AO Lab resolves daily holiday ranges through the selected version" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        http.ClientStubCtrl.on_get("/api/d/verse-of-the-day/verses.json", 200, r#"{
+            "verses":[
+                {"book":"JHN","chapter":3,"verse":1,"categories":["faith"]},
+                {"book":"JHN","chapter":3,"verse":16,"endVerse":17,"categories":["christmas"]}
+            ],
+            "holidays":[{"id":"christmas","month":12,"day":25}]
+        }"#)
+        http.ClientStubCtrl.on_get("/api/custom-version/JHN/3.json", 200, r#"{
+            "translation":{"id":"custom-version","name":"Chosen Bible","language":"eng","licenseUrl":"https://example.com/license","licenseNotice":"Owner notice"},
+            "book":{"name":"John"},
+            "chapter":{"content":[
+                {"type":"verse","number":1,"content":["Regular."]},
+                {"type":"verse","number":16,"content":["First selected."]},
+                {"type":"verse","number":17,"content":["Second selected."]}
+            ]}
+        }"#)
+        let daily = get_verse_of_the_day("2026-12-25", Option.Some("custom-version"))?
+        assert daily.date == "2026-12-25"
+        assert daily.calendar_source.provider == "helloao"
+        assert daily.calendar_source.source_url == "https://bible.helloao.org/api/d/verse-of-the-day/verses.json"
+        assert daily.passage.provider == "helloao"
+        assert daily.passage.passage_id == "JHN.3.16-17"
+        assert daily.passage.reference == "John 3:16-17"
+        assert daily.passage.text == "First selected. Second selected."
+        assert daily.passage.version.id == "custom-version"
+        assert daily.passage.attribution.text == "Owner notice · Source: Free Use Bible API"
+        assert daily.passage.licenses.len() == 1u64
+        assert daily.passage.licenses[0].url == "https://example.com/license"
+        assert daily.passage.notes is .None
+        let has_attribution_instruction: bool = false
+        for i in 0..daily.passage.instructions.len() {
+            if daily.passage.instructions[i].code == "display-attribution" {
+                has_attribution_instruction = true
+            }
+        }
+        assert has_attribution_instruction
+        let regular = get_verse_of_the_day("2026-01-01", Option.Some("custom-version"))?
+        assert regular.calendar_source.source_url == "https://bible.helloao.org/api/d/verse-of-the-day/verses.json"
+        assert regular.passage.passage_id == "JHN.3.1"
+        assert regular.passage.text == "Regular."
+    }
+}
+
+test "AO Lab selects daily verses with AO Lab's calendar algorithm" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        let calendar = r#"{
+            "verses":[
+                {"book":"JHN","chapter":3,"verse":1,"categories":["faith"],"addedIn":2020,"removedIn":2027},
+                {"book":"JHN","chapter":3,"verse":16,"endVerse":17,"categories":["christmas"],"removedIn":2030},
+                {"book":"PSA","chapter":23,"verse":1,"categories":null,"addedIn":2021},
+                {"book":"ROM","chapter":8,"verse":28,"categories":["faith","hope"],"addedIn":2020,"removedIn":2028},
+                {"book":"GEN","chapter":1,"verse":1,"categories":["new-year"],"addedIn":2020}
+            ],
+            "holidays":[
+                {"id":"christmas","month":12,"day":25},
+                {"id":"new-year","dates":["2026-01-01","2027-01-01","2029-01-01"]},
+                {"id":"hope-day","month":1,"day":2}
+            ]
+        }"#
+        http.ClientStubCtrl.on_get("/api/d/verse-of-the-day/verses.json", 200, calendar)
+        let source_url = "https://bible.helloao.org/api/d/verse-of-the-day/verses.json"
+        let dates: Vec<str> = ["2026-01-01", "2026-01-02", "2026-03-01", "2026-12-25", "2025-01-01", "2027-06-15", "2028-01-01", "2028-02-29", "2029-01-01", "2030-01-01"]
+        let expected: Vec<str> = ["GEN.1.1", "ROM.8.28", "JHN.3.1", "JHN.3.16-17", "ROM.8.28", "PSA.23.1", "PSA.23.1", "PSA.23.1", "GEN.1.1", "PSA.23.1"]
+        for i in 0..dates.len() {
+            let selected = BibleSource.get_verse_of_the_day(dates[i].clone())?
+            assert selected.passage_id == expected[i]
+            assert selected.source_url == source_url
+        }
+        let count_after_queries = http.ClientStubCtrl.request_count()
+        let bad_date: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2026-02-29")
+        assert bad_date.is_err()
+        if bad_date is .Err(err) {
+            assert err.code == .InvalidReference
+            assert err.message == "Use a valid YYYY-MM-DD calendar date."
+        }
+        assert http.ClientStubCtrl.request_count() == count_after_queries
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/d/verse-of-the-day/verses.json", 200, r#"{"verses":[]}"#)
+        let empty: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2026-01-01")
+        assert empty.is_err()
+        if empty is .Err(err) {
+            assert err.code == .Unavailable
+            assert err.message == "The daily verse calendar has no selection for this date."
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/d/verse-of-the-day/verses.json", 200, r#"{"verses":[{"book":"","chapter":3,"verse":1}]}"#)
+        let empty_book: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2026-01-01")
+        assert empty_book.is_err()
+        if empty_book is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/d/verse-of-the-day/verses.json", 200, r#"{"verses":[{"book":"JHN","chapter":0,"verse":1}]}"#)
+        let zero_chapter: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2026-01-01")
+        assert zero_chapter.is_err()
+        if zero_chapter is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/d/verse-of-the-day/verses.json", 200, r#"{"verses":[{"book":"JHN","chapter":3,"verse":16,"endVerse":0}]}"#)
+        let zero_end: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2026-01-01")
+        assert zero_end.is_err()
+        if zero_end is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/d/verse-of-the-day/verses.json", 200, r#"{"verses":[{"book":"JHN","chapter":"3","verse":1}]}"#)
+        let malformed: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2026-01-01")
+        assert malformed.is_err()
+        if malformed is .Err(err) {
+            assert err.code == .InvalidResponse
+        }
+    }
+}
+
+test "AO Lab strict usage keeps public-domain rights when credit is unsafe and blocks the reading" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        let catalog = ao_test_catalog(r#"{"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","website":"https://user@example.org","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}"#)
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, ao_test_strict_chapter_ok())
+        let usage = get_usage(Option.Some("BSB"))?
+        assert usage.commercial.status == .Allowed
+        match usage.redistribution {
+            .Some(decision) => assert decision.status == .Allowed,
+            .None => assert false,
+        }
+        let blocked: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert blocked.is_err()
+        if blocked is .Err(err) {
+            assert err.code == .Unsupported
+        }
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "AO Lab strict passages include territorial conditions with verified credit" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        let catalog = ao_test_catalog(r#"{"id":"fin_wp","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","licenseNotice":"Example credit","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}"#)
+        let translation = r#"{"id":"fin_wp","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","licenseNotice":"Example credit","license":{"publicDomain":true,"commercialUse":"allowed","attribution":"not-required","derivatives":"allowed","copyleft":false}}"#
+        let chapter = ao_test_chapter_body(
+            translation,
+            r#"{"id":"JHN","name":"John","translationId":"fin_wp"}"#,
+            ao_test_reference("fin_wp", "JHN", "3"),
+            ao_test_verse16_chapter(),
+        )
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog)
+        http.ClientStubCtrl.on_get("/api/fin_wp/JHN/3.json", 200, chapter)
+        let passage = get_passage("JHN.3.16", Option.Some("fin_wp"))?
+        assert passage.text == "Fixture"
+        assert passage.attribution.text.contains("Example credit")
+        assert passage.attribution.text.contains("Free Use Bible API")
+        assert passage.attribution.text.contains("United States")
+    }
+}
+
+test "AO Lab strict reads recheck a newer catalog denial with a cached chapter" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(true, Option.None) } {
+        let catalog_ok = ao_test_reviewed_catalog("BSB")
+        let catalog_denied = ao_test_catalog(r#"{"id":"BSB","name":"Synthetic Bible","language":"eng","licenseUrl":"https://publisher.example/license","licenseNotice":"Publisher","licenseNotes":"Noncommercial only","license":{"commercialUse":"not-allowed"}}"#)
+        let chapter = ao_test_strict_chapter_ok()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_ok)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, chapter)
+        assert get_passage("JHN.3.16")?.text == "Fixture"
+        assert get_passage("JHN.3.16")?.text == "Fixture"
+        assert http.ClientStubCtrl.request_count() == 2u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, catalog_denied)
+        http.ClientStubCtrl.on_get("/api/BSB/JHN/3.json", 200, chapter)
+        for i in 0..255u64 {
+            let version = "test${i}"
+            let body = "{\"translation\":{\"id\":\"${version}\"},\"books\":[]}"
+            http.ClientStubCtrl.on_get("/api/${version}/books.json", 200, body)
+            let books = list_books(Option.Some(version))?
+            assert books.len() == 0u64
+        }
+        let denied: Result<ScripturePassage, Error> = try get_passage("JHN.3.16")
+        assert denied.is_err()
+        if denied is .Err(err) {
+            assert err.code == .Unsupported
+        }
+        let usage = get_usage(Option.Some("BSB"))?
+        assert usage.commercial.status == .Prohibited
+        let requests = http.ClientStubCtrl.requests()
+        let chapter_requests: u64 = 0u64
+        for i in 0..requests.len() {
+            if requests[i].url == "https://bible.helloao.org/api/BSB/JHN/3.json" {
+                chapter_requests += 1u64
+            }
+        }
+        assert chapter_requests == 1u64
+    }
+}
+
+test "AO Lab recognizes Creative Commons labels, jurisdictions and trailing-dot hosts" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), BibleSource.AOLab(false, Option.None) } {
+        let ccbr = r#"{"id":"ccbr","name":"Synthetic Bible","language":"eng","licenseUrl":"http://creativecommons.org/licenses/by-nd/3.0/br/","licenseNotice":"Example Society","license":{"publicDomain":false,"commercialUse":"allowed","attribution":"required","derivatives":"not-allowed","copyleft":false}}"#
+        let ccdot = r#"{"id":"ccdot","name":"Synthetic Bible","language":"eng","licenseUrl":"https://creativecommons.org./licenses/by-nc/4.0/","licenseNotice":"Example Society","license":{"publicDomain":false,"commercialUse":"not-allowed","attribution":"required","derivatives":"allowed","copyleft":false}}"#
+        http.ClientStubCtrl.on_get("/api/available_translations.json", 200, ao_test_catalog("${ccbr},${ccdot}"))
+        let bynd = get_usage(Option.Some("ccbr"))?
+        assert bynd.commercial.status == .Conditional
+        assert bynd.offline.status == .Conditional
+        assert bynd.offline.reason.contains("unchanged")
+        assert bynd.ai.prompt.status == .Conditional
+        assert bynd.attribution.contains("Example Society")
+        match bynd.redistribution {
+            .Some(decision) => {
+                assert decision.status == .Conditional
+                assert decision.reason.contains("CC BY-ND 3.0 BR")
+            },
+            .None => assert false,
+        }
+        let bync = get_usage(Option.Some("ccdot"))?
+        assert bync.commercial.status == .Prohibited
+        assert bync.commercial.reason == "The edition excludes commercial use."
+        match bync.redistribution {
+            .Some(decision) => {
+                assert decision.status == .Conditional
+                assert decision.reason.contains("CC BY-NC 4.0")
+                assert decision.reason.contains("Noncommercial only")
+            },
+            .None => assert false,
+        }
+    }
+}
