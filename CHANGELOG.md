@@ -1,5 +1,11 @@
 # @faith-tools/bible-sdk
 
+## 0.22.0
+
+### Minor Changes
+
+- 5351797: Add `BOOK.INTRO` support for YouVersion and API.Bible book introductions in data, displays, chapter discovery, and passage components. `BibleChapter` now includes `{ passageId, kind: "intro" }`, clients expose `capabilities.introductions`, and notes on introductions work. Accept YouVersion's numeric-suffix introduction response IDs while reporting canonical `BOOK.INTRO`. Render YouVersion endnotes (`.yv-n.fe`) through the note pipeline. bible-api.com combined verse ranges now use `verse_end` with the pinned TfTP table kept as a fallback.
+
 ## 0.21.0
 
 ### Minor Changes

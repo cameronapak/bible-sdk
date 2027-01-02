@@ -1,5 +1,12 @@
 # @faith-tools/bible-sdk-cli
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [5351797]
+  - @faith-tools/bible-sdk@0.22.0
+
 ## 0.1.2
 
 ### Patch Changes
