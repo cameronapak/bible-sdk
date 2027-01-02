@@ -3,9 +3,9 @@ import { it } from "@effect/vitest";
 import { Effect, Fiber, Layer, Schema, Tracer } from "effect";
 import { RequestInit } from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
-import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, type BibleDataProvider } from "./data-effect";
+import { BibleSource, RequestPolicy, ScriptureError, createScriptureClient, scripture, validatePassageId, type BibleDataProvider } from "./data-effect";
 import { createScriptureClient as createAsyncClient, ScriptureError as AsyncScriptureError, usageDecisions } from "./data";
-import { createAOLabProvider, createHelloAOProvider, createYouVersionProvider, fetchDisplay, type BibleProvider } from "./providers";
+import { aoLabProvider, createAOLabProvider, createHelloAOProvider, createYouVersionProvider, fetchDisplay, type BibleProvider } from "./providers";
 import { createFetchBibleProvider } from "./providers/fetch-bible";
 import { createBibleApiProvider } from "./providers/bible-api";
 import { stubAOLab } from "./test/ao-lab-fetch";
@@ -906,10 +906,29 @@ it.effect("discovers AO Lab and YouVersion books and chapters through the same p
   expect(yield* helloao.listBooks()).toEqual([{ id: "JHN", title: "John" }]);
   expect(yield* helloao.listChapters({ bookId: "JHN" })).toEqual([{ number: 2, passageId: "JHN.2" }, { number: 3, passageId: "JHN.3" }]);
   expect(yield* Effect.flip(helloao.listChapters({ bookId: "GEN" }))).toMatchObject({ code: "unavailable" });
-  stubYouVersion((path) => path.endsWith("/chapters") ? { data: [{ id: "2", passage_id: "JHN.2" }] } : { data: [{ id: "JHN", title: "John" }] });
+  stubYouVersion((path) => path.endsWith("/chapters") ? { data: [{ id: "2", passage_id: "JHN.2" }] }
+    : path === "/bibles/3034/books/JHN" ? { id: "JHN", intro: { id: "INTRO", passage_id: "JHN.INTRO", title: "Intro" } }
+    : { data: [{ id: "JHN", title: "John" }] });
   const yv = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
+  expect(yv.capabilities.introductions).toBe(true);
   expect(yield* yv.listBooks()).toEqual([{ id: "JHN", title: "John" }]);
-  expect(yield* yv.listChapters({ bookId: "JHN" })).toEqual([{ number: 2, passageId: "JHN.2" }]);
+  expect(yield* yv.listChapters({ bookId: "JHN" })).toEqual([
+    { passageId: "JHN.INTRO", kind: "intro" }, { number: 2, passageId: "JHN.2" },
+  ]);
+  expect(helloao.capabilities.introductions).toBe(false);
+}));
+
+it.effect("accepts introduction IDs in validation and rejects them before providers without support", () => Effect.gen(function*() {
+  yield* validatePassageId("GEN.INTRO");
+  expect(yield* Effect.flip(validatePassageId("GEN.INTRO.1"))).toMatchObject({ code: "invalid_reference" });
+  const paths = stubAOLab(() => ({ books: [] }));
+  const client = createScriptureClient();
+  expect(client.capabilities.introductions).toBe(false);
+  expect(yield* Effect.flip(client.getPassage({ passageId: "GEN.INTRO" }))).toMatchObject({ code: "unsupported" });
+  expect(yield* Effect.flip(Effect.tryPromise({
+    try: () => aoLabProvider.getPassage("BSB", "GEN.INTRO"), catch: (error) => error instanceof ScriptureError ? error : new ScriptureError({ code: "invalid_response", message: "Unexpected failure." }),
+  }))).toMatchObject({ code: "unsupported" });
+  expect(paths).toEqual([]);
 }));
 
 it("classifies source HTTP failures without exposing upstream diagnostics in the message", async () => {
@@ -1089,6 +1108,14 @@ it("keeps discovery, data, calendars and displays on their configured collection
   await expect(local.getPassage({ passageId: "JHN.3.16" })).rejects.toMatchObject({ code: "unavailable" });
   await expect(collection.getPassage({ passageId: "PSA.1" })).rejects.toMatchObject({ code: "unavailable" });
   expect(requests).toEqual([`${origin}/ao/api/d/verse-of-the-day/verses.json`, `${origin}/ao/api/BSB/JHN/3.json`, `${origin}/fb/bibles/eng_bsb/txt/psa.json`]);
+});
+
+it("rejects fetch.bible book introductions without requesting files", async () => {
+  const { counts } = fetchResources();
+  const provider = createFetchBibleProvider({ usage: { commercial: true } });
+  await expect(createAsyncClient({ provider }).getPassage({ passageId: "GEN.INTRO" })).rejects.toMatchObject({ code: "unsupported" });
+  await expect(provider.getPassage("eng_bsb", "GEN.INTRO")).rejects.toMatchObject({ code: "unsupported" });
+  expect(counts.size).toBe(0);
 });
 
 it("rejects invalid stylesheet URLs before requesting data", () => {

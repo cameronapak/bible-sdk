@@ -172,7 +172,42 @@ it("discovers provider-specific editions and numbered chapters through both data
   const { client, native } = setup();
   expect(await client.listVersions()).toEqual([{ id: "edition", title: "Test Bible", abbreviation: "TB", language: "he", languageName: "Hebrew" }]);
   expect(await client.listBooks()).toEqual([{ id: "PSA", title: "Psalms" }]);
-  expect(await Effect.runPromise(native.listChapters({ bookId: "PSA" }))).toEqual([{ passageId: "PSA.3", number: 3 }]);
+  expect(await Effect.runPromise(native.listChapters({ bookId: "PSA" }))).toEqual([
+    { passageId: "PSA.INTRO", kind: "intro" }, { passageId: "PSA.3", number: 3 },
+  ]);
+});
+
+it("lists and reads book introductions with notes and reporting", async () => {
+  const { upstream, client, native, provider } = setup({ copyrightUrl: "/copyright" });
+  expect(client.capabilities.introductions).toBe(true);
+  expect(await Effect.runPromise(native.listChapters({ bookId: "PSA" }))).toEqual([
+    { passageId: "PSA.INTRO", kind: "intro" }, { passageId: "PSA.3", number: 3 },
+  ]);
+  expect(upstream.chapters.list).toHaveBeenCalledOnce();
+  const intro = content("PSA.intro", [
+    para("ip", text("Intro body.")),
+    { type: "tag", name: "para", attrs: { style: "p" }, items: [
+      text("More intro."), { type: "tag", name: "note", attrs: { style: "f" }, items: [text("Intro note")] },
+    ] },
+  ]);
+  intro.data.reference = "Introduction to Psalms";
+  upstream.chapters.get.mockResolvedValueOnce(intro);
+  const data = await client.getPassage({ passageId: "PSA.INTRO", includeNotes: true });
+  expect(data).toMatchObject({
+    provider: "api-bible", requestedPassageId: "PSA.INTRO", passageId: "PSA.INTRO",
+    reference: "Introduction to Psalms", text: "Intro body.\n\nMore intro.",
+    notes: [{ passageId: "PSA.INTRO", offset: 24, text: "Intro note" }],
+    reporting: { token: "invented-reporting-token" },
+  });
+  expect(upstream.chapters.get).toHaveBeenLastCalledWith("edition", "PSA.intro", expect.objectContaining({ contentType: "json" }), expect.any(AbortSignal));
+  const html = '<div class="ip">Intro body.<span class="f">Intro note</span></div>';
+  upstream.chapters.get.mockResolvedValueOnce({ data: { ...intro.data, content: html }, meta: { fumsToken: "display-token" } });
+  const display = await Effect.runPromise(provider.getPassageDisplay("edition", "PSA.INTRO"));
+  expect(display).toMatchObject({ reference: "Introduction to Psalms", reporting: { token: "display-token" } });
+  expect(display.html).toContain("Intro body.");
+  expect(display.html).toContain('class="scripture-note-text"');
+  expect(display.html).toContain(">Intro note<");
+  expect(upstream.passages.get).not.toHaveBeenCalled();
 });
 
 it("preserves superscriptions, poetry, publisher notices and FUMS through the shared passage schema", async () => {

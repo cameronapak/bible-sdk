@@ -181,8 +181,9 @@ renderAttribution(creditElement, passage.attribution);</textarea>
           <textarea readonly>import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
-const { notes, verseOfTheDay, search } = client.capabilities;
+const { notes, introductions, verseOfTheDay, search } = client.capabilities;
 console.log(notes); // true
+console.log(introductions); // false
 console.log(verseOfTheDay); // true
 console.log(client.capabilities.crossChapter); // true
 console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
@@ -190,25 +191,26 @@ console.log(Boolean(search &amp;&amp; search.passages)); // false</textarea>
         <h2>Compare provider features</h2>
         <div class="table-scroll">
           <table>
-            <thead><tr><th scope="col">Provider</th><th scope="col">Audio</th><th scope="col">Notes</th><th scope="col">Native calendar</th><th scope="col">Search</th><th scope="col">Cross-chapter ranges</th><th scope="col">Display source</th></tr></thead>
+            <thead><tr><th scope="col">Provider</th><th scope="col">Audio</th><th scope="col">Notes</th><th scope="col">Introductions</th><th scope="col">Native calendar</th><th scope="col">Search</th><th scope="col">Cross-chapter ranges</th><th scope="col">Display source</th></tr></thead>
             <tbody>
-              <tr><td>Free Use Bible API</td><td>MP3</td><td>Yes</td><td>Yes</td><td>None</td><td>SDK-assembled</td><td>Structured data</td></tr>
-              <tr><td>fetch.bible</td><td>No</td><td>Yes</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Native HTML</td></tr>
-              <tr><td>bible-api.com</td><td>No</td><td>No</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Plain text</td></tr>
-              <tr><td>YouVersion</td><td>MP3 or HLS</td><td>Yes</td><td>Current year</td><td>All kinds</td><td>SDK-assembled</td><td>Native HTML</td></tr>
-              <tr><td>API.Bible</td><td>Server only</td><td>Yes</td><td>No</td><td>Passages if configured</td><td>Native (200 verses max)</td><td>Native HTML on your server</td></tr>
+              <tr><td>Free Use Bible API</td><td>MP3</td><td>Yes</td><td>No</td><td>Yes</td><td>None</td><td>SDK-assembled</td><td>Structured data</td></tr>
+              <tr><td>fetch.bible</td><td>No</td><td>Yes</td><td>No</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Native HTML</td></tr>
+              <tr><td>bible-api.com</td><td>No</td><td>No</td><td>No</td><td>No</td><td>None</td><td>SDK-assembled</td><td>Plain text</td></tr>
+              <tr><td>YouVersion</td><td>MP3 or HLS</td><td>Yes</td><td>Yes</td><td>Current year</td><td>All kinds</td><td>SDK-assembled</td><td>Native HTML</td></tr>
+              <tr><td>API.Bible</td><td>Server only</td><td>Yes</td><td>Yes</td><td>No</td><td>Passages if configured</td><td>Native (200 verses max)</td><td>Native HTML on your server</td></tr>
             </tbody>
           </table>
         </div>
         <ul class="stack">
           <li><code>notes</code> means the adapter can extract publisher footnotes. With <code>includeNotes: true</code>, <code>notes: []</code> can mean either no footnotes in this passage or no adapter support.</li>
+          <li><code>introductions</code> means <code>getPassage</code> accepts a book introduction such as <code>GEN.INTRO</code>. <code>listChapters</code> returns one as <code>{ passageId, kind: "intro" }</code> when the provider reports it. The other providers reject introductions with <code>unsupported</code>.</li>
           <li><code>verseOfTheDay</code> checks the provider’s own calendar. Opt into <a href="#verse-of-the-day"><code>calendarSource: "ao-lab"</code></a> to use the Free Use Bible API reference while keeping your chosen text provider and version.</li>
           <li><code>search</code> is <code>false</code> or a <a href="#search">map of supported kinds</a> with scope and paging limits. API.Bible supports passage search directly or through an injected client that implements search.</li>
           <li><code>crossChapter</code> is true when one <code>getPassage</code> call can read a range within one book, such as <a href="#data-reference"><code>ISA.52.13-53.12</code></a>. The SDK either combines chapters or requests one native passage.</li>
           <li><a href="#audio"><code>audio</code> supports recording discovery</a> on AO Lab, YouVersion and API.Bible (direct or with an audio-capable client). It doesn’t guarantee a recording for this chapter.</li>
         </ul>
         <p>Display source describes how the SDK renders a passage. <a href="#api-bible-components">API.Bible display</a> requires <code>copyrightUrl</code>. YouVersion needs a public app key. Formatted passages work on servers without a DOM.</p>
-        <p>All five adapters read verses, whole chapters and ranges within or across chapters of one book. <code>listVersions()</code>, <code>listBooks({ versionId })</code> and <code>listChapters({ versionId, bookId })</code> can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.</p>
+        <p>All five adapters read verses, whole chapters and ranges within or across chapters of one book. YouVersion and API.Bible also read book introductions through <code>BOOK.INTRO</code>; YouVersion uses its book metadata and API.Bible maps its <code>intro</code> chapter. <code>listVersions()</code>, <code>listBooks({ versionId })</code> and <code>listChapters({ versionId, bookId })</code> can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.</p>
       </section>
 
       <section class="stack" id="cli">
@@ -1322,7 +1324,7 @@ const passage = await scripture.getPassage({ passageId: "JHN.3.16-18" });
 // Your application renders text/attribution, preserves publisher metadata,
 // and reports passage.reporting.token on each actual web display.</textarea>
             </sensible-code>
-            <p>With <code>client</code>, set upstream <code>maxAttempts: 1</code> so Effect owns retries and deadlines. The adapter cannot change a client you pass in; without that setting, the SDK makes up to three total attempts per call for 429, 5xx, and network failures, beneath Effect's own retries. Avoid SDK hooks/custom transports that log credentials or response bodies. Choose <code>defaultVersionId</code> from your account's <code>listVersions()</code> results. No edition is chosen automatically. Chapters exclude intro entries; plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes. Numbering remains unknown. Incomplete endpoint coverage fails rather than silently claiming the whole range; upstream passages can be limited to 200 verses.</p>
+            <p>With <code>client</code>, set upstream <code>maxAttempts: 1</code> so Effect owns retries and deadlines. The adapter cannot change a client you pass in; without that setting, the SDK makes up to three total attempts per call for 429, 5xx, and network failures, beneath Effect's own retries. Avoid SDK hooks/custom transports that log credentials or response bodies. Choose <code>defaultVersionId</code> from your account's <code>listVersions()</code> results. No edition is chosen automatically. Book introductions appear in <code>listChapters</code> as <code>{ passageId: "BOOK.INTRO", kind: "intro" }</code> and work with <code>getPassage</code> and <code>getPassageDisplay</code>; plain text preserves scriptural superscriptions and poetry line breaks, not style-derived indentation, alignment, italics, or small caps. It omits editorial headings and notes. Numbering remains unknown. Incomplete endpoint coverage fails rather than silently claiming the whole range; upstream passages can be limited to 200 verses.</p>
             <p><strong>Application obligations:</strong> review the <a href="https://api.bible/terms-and-conditions">Terms</a>, <a href="https://care.api.bible/article/392-how-to-create-a-new-app">AUP and account agreements</a>, and each translation's metadata. Returned instructions are guidance, not certification of compliance.</p>
             <ul>
               <li><strong>Display reporting:</strong> report <code>reporting.token</code> for each actual web view to <a href="https://care.api.bible/article/417-understanding-fums">FUMS</a>, including cache hits, not fetches/prefetches. The host owns device/session IDs and privacy requirements. No analytics are sent automatically.</li>
@@ -1610,10 +1612,10 @@ for (const url of daily.passage.attribution.urls) console.log(url);</textarea>
 
       <section class="stack" id="data-reference">
         <h2>Data reference</h2>
-        <p>Pass <code>getPassage</code> an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>) or a range within one chapter (<code>JHN.3.16-18</code>). The returned <a href="#passage-data">passage fields</a> are listed below.</p>
+        <p>Pass <code>getPassage</code> an uppercase <a href="https://ubsicap.github.io/usfm/">USFM</a> book ID. Request a chapter (<code>JHN.3</code>), a verse (<code>JHN.3.16</code>), a range within one chapter (<code>JHN.3.16-18</code>), or a book introduction (<code>GEN.INTRO</code>) where <code>capabilities.introductions</code> is true. The returned <a href="#passage-data">passage fields</a> are listed below.</p>
         <p>For audio Bibles, see the <a href="#audio-data">recording and playback fields</a> or <a href="#audio">play a chapter</a>.</p>
         <p>Before requesting a passage, call <a href="#permissions"><code>client.getUsage({ versionId })</code></a> for edition guidance. Omit the ID to check the provider’s default. <code>usage.cache.refreshWithinDays</code> describes a contractual refresh interval when known. If <code>followResponseHeaders</code> is true, check each response. Missing limits do not mean unlimited storage.</p>
-        <p>All five built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
+        <p>All five built-in providers accept <code>ISA.52.13-53.12</code> for Isaiah 52:13 through 53:12. YouVersion and API.Bible also accept <code>BOOK.INTRO</code>; both implement <code>getPassageDisplay</code> for introductions and list them through <code>listChapters</code> when the edition supplies them. Use <code>getPassage</code> or the passage component with the usual provider setup. Check <code>client.capabilities.crossChapter</code> and <code>client.capabilities.introductions</code> for custom providers. One SDK call returns one attribution and the earliest applicable cache deadline.</p>
         <p>Free Use Bible API and bible-api.com load each uncached chapter (<code>source.urls</code> lists them in order; <code>source.url</code> points to the first). YouVersion looks up the edition’s verse numbers and requests each chapter separately. For cross-chapter data, YouVersion and fetch.bible check the text against publisher HTML even when notes are off. API.Bible uses one native passage with one FUMS token and a 200-verse limit. It must return a matching <code>verseCount</code> for cross-chapter requests.</p>
         <p>Valid empty verses stay empty. Missing chapters, missing endpoints, conflicting credits or detected truncation fail the entire request. The SDK rejects spans over 150 chapters with <code>unsupported</code> before loading data. The passage input still accepts only single-chapter references.</p>
         <p>The hosted bible-api.com quota counts requests, not chapters. Each provider instance returns <code>rate_limit</code> before sending a 16th request in 30 seconds, including discovery and single chapters. Cache hits cost nothing. Other clients on the same IP may exhaust the quota sooner. This guard does not apply to self-hosted servers.</p>

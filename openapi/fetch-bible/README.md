@@ -31,12 +31,12 @@ The schemas restate the MIT-0 collector types. The two response examples are cop
 
 | Source | Revision checked |
 | --- | --- |
-| Bible SDK adapter | Direct Effect adapter, rebased on `origin/main` `9e392e4` |
-| Official client the adapter ports | 2.6.0, with `@gracious.tech/bible-references` 1.2.1. Neither is installed. |
-| gracious-tech/fetch | `fbf0e41a47331549b81cf6e05920c7bfa1bab607` (2026-11-24). Client there is 2.7.0, which only adds categorized cross-references. |
-| Upstream types | `collector/src/parts/shared_types.ts`, SHA-256 `8408641cea40750d1a1d6df18c926784dddede642f0e6c96b1adeb19302b5ac3` |
-| Live collection | `manifest.json` `ETag "a4f3be86e4ca59e71ca592124d5a7232"`, `Last-Modified: Wed, 25 Nov 2026 03:20:49 GMT`, 781,995 bytes, 1,465 Bibles |
-| fetch.bible docs | Read 2026-12-17 |
+| Bible SDK adapter | Direct Effect adapter, checked on `origin/main` `d15485a` (2027-01-01) |
+| Official client the adapter ports | 2.6.0 (npm latest, 2026-10-25), with `@gracious.tech/bible-references` 1.2.1. Neither is installed. |
+| gracious-tech/fetch | `f141e267eccc0439ba2897c213184d77a4284f20` (2026-12-26). Source declares client 2.7.0 and adds section-heading methods and types; npm still publishes 2.6.0. |
+| Upstream types | `collector/src/parts/shared_types.ts`, SHA-256 `3296c0cf5a259a22e0457fb59e2a7f3ac820adfcd836b29c2b5deb3d9ff3af77` |
+| Live collection | `manifest.json` `ETag "4fa25e59c7d4072bfe3b73418985eeba"`, `Last-Modified: Sun, 27 Dec 2026 12:24:49 GMT`, 788,761 bytes, 1,464 Bibles |
+| fetch.bible docs | Read 2027-01-01 |
 
 `info.version` is the date this description was checked. fetch.bible has two kinds of revision:
 
@@ -64,7 +64,7 @@ Each schema maps to an upstream type, so a diff of `shared_types.ts` shows which
 
 `extra.json` is a real public file, but only the client's code fixes its URL, so it can change without a docs change. The client docs make the method call required for local book names.
 
-The spec leaves out the USX and USFM files, descriptions, glosses, study notes, cross-references, sections, and search data, because the adapter does not request them. It describes no client behavior.
+The spec leaves out the USX and USFM files, descriptions, glosses, study notes, cross-references, sections, section headings, and search data, because the adapter does not request them. It describes no client behavior. Upstream `f141e267` adds section-heading methods and types and fixes heading conversion so notes embedded in headings are omitted; the four requested files and their schemas are unchanged.
 
 ## No authentication or usage reporting
 
@@ -110,7 +110,7 @@ The four files are only the transport. To return what the official client return
 
 1. **Usage defaults:** `commercial`, `attributionless`, and `derivatives` default to `false`, and `limitless` defaults to `true`.
 2. **License filter:** `forbid_other` is ignored. `derivatives: "same-license"` allows only licenses whose `forbid_derivatives` is `"same-license"` or `false`. A translation with no allowed license disappears.
-3. **Manifest repair, one entry at a time:** drop an item that lacks a name, a numeric year, any books, or a usable license, or whose ID prefix is not a known language. Drop unknown tags and book codes. Treat a direction other than `rtl` as `ltr`, a non-number `pop` as null, and missing strings or maps as empty. Use the bundled 66-book order instead of `books_ordered`. Decoding the whole manifest as one value would let one bad entry hide all 1,465 translations.
+3. **Manifest repair, one entry at a time:** drop an item that lacks a name, a numeric year, any books, or a usable license, or whose ID prefix is not a known language. Drop unknown tags and book codes. Treat a direction other than `rtl` as `ltr`, a non-number `pop` as null, and missing strings or maps as empty. Use the bundled 66-book order instead of `books_ordered`. Decoding the whole manifest as one value would let one bad entry hide all 1,464 translations.
 4. **Language and books:** a translation's language is the first three letters of its ID. Ignore malformed language tags and their editions without discarding the rest of the catalog. `books_ot: true` or `books_nt: true` expands to the bundled 39 or 27 books. Availability ignores `partial`. Before caching either a TXT or HTML file, check that its `book` matches the requested lowercase book code.
 5. **Book names:** prefer local `normal` names from `extra.json`. Unlike the upstream client, use the collection’s `book_names_english` fallback rather than bundling names. If neither source has a name, show the uppercase book ID.
 6. **Verse ranges:** index 0 is a placeholder at both levels of `contents`, and empty verse slots stay. An omitted end verse means the end of the chapter. HTML ranges join the first verse's opening, every verse's contents, and the last verse's closing, inside the chapter wrapper described above.

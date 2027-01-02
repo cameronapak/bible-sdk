@@ -129,7 +129,7 @@ it("distinguishes unsupported, empty, stale, and mismatched catalogs", async () 
 it("rejects non-chapter IDs before native audio operations contact a provider", async () => {
   const paths = stubAOLab(() => ({}));
   const audio = createAOLabProvider().effects.audio!;
-  for (const [id, code] of [["JHN.3.16-4.2", "unsupported"], ["JHN.3.16", "invalid_reference"], ["JHN.3.16-17", "invalid_reference"]]) {
+  for (const [id, code] of [["GEN.INTRO", "unsupported"], ["JHN.3.16-4.2", "unsupported"], ["JHN.3.16", "invalid_reference"], ["JHN.3.16-17", "invalid_reference"]]) {
     await expect(Effect.runPromise(audio.listRecordings("BSB", id))).rejects.toMatchObject({ code });
     await expect(Effect.runPromise(audio.getAudio("BSB", id, "reader"))).rejects.toMatchObject({ code });
   }

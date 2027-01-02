@@ -162,7 +162,7 @@ for (const url of new Set(passage.attribution.urls)) console.log(url);
 
 Already using Effect? [Load two related passages together](https://bible-sdk.com/docs/native-effect/). The `/data/effect` client gives you the same operations as lazy Effects. The `/data` client runs them for you, so you can use async/await without installing or importing Effect yourself.
 
-HTML and JavaScript share the same passage IDs. Try `JHN.3.16` for one verse, `JHN.3` for the whole chapter or `PSA.119.105` for the verse above.
+HTML and JavaScript share the same passage IDs. Try `JHN.3.16` for one verse, `JHN.3` for the whole chapter or `PSA.119.105` for the verse above. YouVersion and API.Bible also accept a book introduction such as `GEN.INTRO`; call `getPassage` with that ID or pass it directly to a passage component.
 
 **Keep the credit with the text.** For a custom layout, use `textContent`, preserve line breaks and text direction, and put the [attribution and links](https://bible-sdk.com/docs/#attribution) below the passage. Read `passage.instructions` for edition-specific requirements. Scripture cards and embedded passages already display the credit.
 
@@ -283,7 +283,7 @@ Data clients load no CSS. Free Use Bible API displays need no external styleshee
 [Passages and notes](https://bible-sdk.com/docs/data-reference/) · [Errors and caching](https://bible-sdk.com/docs/data-reference/#request-policy) · [Use Effect](https://bible-sdk.com/docs/native-effect/) · [Custom providers](https://bible-sdk.com/docs/data-reference/#advanced-effect)
 
 <details>
-<summary>Provider capabilities: notes, calendars, search, ranges and audio</summary>
+<summary>Provider capabilities: notes, introductions, calendars, search, ranges and audio</summary>
 
 Read `client.capabilities` without a network request on either `/data` or `/data/effect`. This example checks the default Free Use Bible API client.
 
@@ -291,22 +291,24 @@ Read `client.capabilities` without a network request on either `/data` or `/data
 import { createScriptureClient } from "@faith-tools/bible-sdk/data";
 
 const client = createScriptureClient();
-const { notes, verseOfTheDay, search } = client.capabilities;
+const { notes, introductions, verseOfTheDay, search } = client.capabilities;
 console.log(notes); // true
+console.log(introductions); // false
 console.log(verseOfTheDay); // true
 console.log(client.capabilities.crossChapter); // true
 console.log(Boolean(search && search.passages)); // false
 ```
 
-| Provider | Audio | Notes | Native calendar | Search | Cross-chapter ranges | Display source |
-| --- | --- | --- | --- | --- | --- | --- |
-| Free Use Bible API | MP3 | Yes | Yes | None | SDK-assembled | Structured data |
-| fetch.bible | No | Yes | No | None | SDK-assembled | Native HTML |
-| bible-api.com | No | No | No | None | SDK-assembled | Plain text |
-| YouVersion | MP3 or HLS | Yes | Current year | All kinds | SDK-assembled | Native HTML |
-| API.Bible | Server only | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
+| Provider | Audio | Notes | Introductions | Native calendar | Search | Cross-chapter ranges | Display source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Free Use Bible API | MP3 | Yes | No | Yes | None | SDK-assembled | Structured data |
+| fetch.bible | No | Yes | No | No | None | SDK-assembled | Native HTML |
+| bible-api.com | No | No | No | No | None | SDK-assembled | Plain text |
+| YouVersion | MP3 or HLS | Yes | Yes | Current year | All kinds | SDK-assembled | Native HTML |
+| API.Bible | Server only | Yes | Yes | No | Passages if configured | Native (200 verses max) | Native HTML on your server |
 
 - `notes` means the adapter can extract publisher footnotes. With `includeNotes: true`, `notes: []` can mean either no footnotes in this passage or no adapter support.
+- `introductions` means `getPassage` accepts a book introduction such as `GEN.INTRO`. `listChapters` returns an introduction as `{ passageId, kind: "intro" }` when the provider reports one. The other providers reject introductions with `unsupported`.
 - `verseOfTheDay` checks the provider’s own calendar. Opt into `calendarSource: "ao-lab"` to use the Free Use Bible API reference while keeping your chosen text provider and version.
 - `search` is `false` or a [map of supported kinds](#search-the-selected-provider) with scope and paging limits. API.Bible supports passage search directly or through an injected client that implements search.
 - `crossChapter` is true when one `getPassage` call can read a range within one book, such as `ISA.52.13-53.12`. The SDK either combines chapters or requests one native passage.
@@ -314,7 +316,7 @@ console.log(Boolean(search && search.passages)); // false
 
 Display source describes how the SDK renders a passage. API.Bible display requires `copyrightUrl`. YouVersion needs a public app key. Browsers use `DOMParser`; servers load `parse5` for formatted YouVersion passages without installing `jsdom`.
 
-All five adapters read verses, whole chapters and ranges within or across chapters of one book. `listVersions()`, `listBooks({ versionId })` and `listChapters({ versionId, bookId })` can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.
+All five adapters read verses, whole chapters and ranges within or across chapters of one book. YouVersion and API.Bible also read book introductions through `BOOK.INTRO`; YouVersion exposes an introduction from its book metadata and API.Bible maps its `intro` chapter. `listVersions()`, `listBooks({ versionId })` and `listChapters({ versionId, bookId })` can make requests. For example, fetch.bible loads the book’s text to list chapters. A listed chapter doesn’t guarantee a particular verse is available.
 
 </details>
 

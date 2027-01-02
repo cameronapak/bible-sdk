@@ -1,6 +1,6 @@
 # Free Use Bible API: OpenAPI subset
 
-**Verdict: AO Lab works for open-source Effect clients.** AO Lab publishes an official OpenAPI 3.1 document, its source is MIT licensed, the API needs no key, and its terms allow caching, storage, and redistribution. `openapi.json` here is a verbatim subset of that document. It covers only the five HTTP operations Bible SDK's AO Lab adapter calls. **Treat it as a guide, not a strict validator:** every live response sampled on 2026-12-22 includes fields the official schemas reject.
+**Verdict: AO Lab works for open-source Effect clients.** AO Lab publishes an official OpenAPI 3.1 document, its source is MIT licensed, the API needs no key, and its terms allow caching, storage, and redistribution. `openapi.json` here is a verbatim subset of that document. It covers only the five HTTP operations Bible SDK's AO Lab adapter calls. **Treat it as a guide, not a strict validator:** the official schema now declares `sha256`, but two fields seen in the 2026-12-22 live responses remain undeclared.
 
 This file records where the spec came from, what the adapter needs from it, and where the spec, the live API, and the adapter disagree. Nothing here is published with the npm package, which ships only `dist`.
 
@@ -17,14 +17,14 @@ AO Lab also maintains MIT clients for JavaScript (`free-use-bible-api`, which th
 | Item | Value |
 | --- | --- |
 | Source URL | `https://bible.helloao.org/openapi.json` |
-| Retrieved | 2026-12-22 04:00 UTC |
-| `Last-Modified` / `ETag` | `Thu, 17 Dec 2026 23:03:08 GMT` / `"1a0d06c4a25ade7ef1bcdb425339197a"` (compressed responses send the weak `W/` form) |
-| Upstream document | OpenAPI 3.1.0, `info.version` 1.0.0, 31 paths, 228,077 bytes, SHA-256 `38df56be0a3a1d99ff59606d8de2e89006f3906638639e5b9c46e001339b5530` |
-| This subset | 5 paths, 24 schemas, SHA-256 `73e2b42441eea83cfaeaa5a1311eef9f7c58c0e0b0cfe9fec4b5a402019a322c` |
-| Generator source checked | HelloAOLab/bible-api `main` at `fd5acbb62d1e51d6cb3d09782d0c2ac7e971f437` (2026-12-16), still the head on 2026-12-22. Its generator emits the same 31 paths |
-| License notice | HelloAOLab/bible-api `LICENSE` at that commit, SHA-256 `c0c0f34437e984508bfccfd483bbbd98c4398009f753074fe9dde016ffa9b149` |
+| Retrieved | 2027-01-01 13:42 UTC |
+| `Last-Modified` / `ETag` | `Wed, 30 Dec 2026 02:29:37 GMT` / `"20feb1edd34d26478cfac2c70360c5bc"` (compressed responses send the weak `W/` form) |
+| Upstream document | OpenAPI 3.1.0, `info.version` 1.0.0, 36 paths, 283,185 bytes, SHA-256 `f2e5193c12bf2fd64612f5466b1f0cfe4bd27084e88e04ba32d2e6e57cf3409a` |
+| This subset | 5 paths, 24 schemas, SHA-256 `7927e5f73c042de353d322500773ada5a2861a0161ee86af5d013eed72633e7f` |
+| Generator source checked | HelloAOLab/bible-api `main` at `44c2e44e0b0b61e7a79b1fde57c08ca61f79ac16` (2026-12-28). Its generator emits 35 paths; the served document additionally includes a commentary audio-timings path |
+| License notice | HelloAOLab/bible-api `LICENSE` at `fd5acbb62d1e51d6cb3d09782d0c2ac7e971f437`, SHA-256 `c0c0f34437e984508bfccfd483bbbd98c4398009f753074fe9dde016ffa9b149` |
 | Client the adapter uses | None. Direct calls through the shared `httpGetJson` helper; the daily verse selection is ported from `free-use-bible-api` 1.16.0 (MIT) |
-| Bible SDK revision | `aa5137b5cfdef9544c4f9dc738d0df78376a6883` |
+| Bible SDK revision | `d15485a65d04d01f2e83156f77c3ed63325be20b` |
 
 `info.version` has stayed at 1.0.0 while the schemas changed, so compare the SHA-256 and `Last-Modified` values rather than the version to detect a new revision. To refresh the subset, download the upstream document, save this script as `extract.mjs`, and run `node extract.mjs upstream.json openapi.json`. It copies `openapi`, `info`, `servers`, the five paths, and every schema they reference, in upstream order, without editing any text.
 
@@ -69,7 +69,7 @@ The hosted catalog and structured BSB snapshot both identify the translation wit
 | `getTranslationBookChapter` | `/api/{translation}/{book}/{chapter}.json` | `getPassageData`, `getPassageDisplay`; a verse or range is cut from the whole chapter |
 | `getDatasetVerses` | `/api/d/{dataset}/verses.json` | `getVerseOfTheDay`, always with `dataset` = `verse-of-the-day` |
 
-The other 26 upstream paths (simple formats, complete downloads, words, commentaries, and other datasets) are left out because the adapter does not call them. The 2026-12-17 document added two of them, `/api/c/{commentary}/complete.json` and `/api/c/{commentary}/complete.simple.json`, from upstream commit `1f7c122` (2026-11-24). The 2026-10-29 document already had the dataset `categories` paths. Missing resources return `404` with an HTML body. Four of the five GETs document `404` without a body schema; only the translation catalog omits it.
+The other 31 upstream paths (simple formats, complete downloads, words, commentaries, author texts, and other datasets) are left out because the adapter does not call them. The 2026-12-30 document added `/api/available_authors.json` and four `/api/t/...` author-text paths, plus a commentary audio-timings path not yet emitted by the repository generator at `44c2e44`. The 2026-12-17 document had already added two commentary complete paths from upstream commit `1f7c122` (2026-11-24). Missing resources return `404` with an HTML body. Four of the five GETs document `404` without a body schema; only the translation catalog omits it.
 
 **The daily verse is not an HTTP feature.** The endpoint returns the whole calendar dataset (750 verses and 14 holidays). The npm client then picks a verse with its `pickVerseOfTheDay` algorithm in the browser. The spec does not describe that algorithm. Bible SDK ports that algorithm, with AO Lab's MIT notice, in `src/providers/ao-lab-verse-of-the-day.ts`. On the 2026-12-17 calendar it picks the same verse as `free-use-bible-api` 1.16.0 on every day from 1990 through 2060.
 
@@ -165,15 +165,14 @@ In `por_tft`, John 4:1–2, 6–8 and 43–44 appear under their first numbers w
 
 For hosted `por_tft`, the SDK checks the [TfTP range table](../bible-api/README.md#portuguese-edition-fidelity) against each chapter. Only a present first number followed by absent covered numbers qualifies. The display label, text target, reference and resolved passage ID cover the full range. [The publisher’s John 4](https://ebible.org/portft/JHN04.htm) confirms all three examples. Custom endpoints retain their own numbering.
 
-**The official schemas reject live data.** All ten sampled responses fail strict validation against this subset, and pass once `additionalProperties: false` is relaxed. Every object in the spec is closed, but live responses add fields the spec does not declare:
+**Strict validation still depends on undeclared live fields.** The ten live responses sampled on 2026-12-22 failed strict validation because every object is closed and added fields the spec did not declare. The 2026-12-30 served spec now declares `sha256` on relevant objects, including `ApiTranslation`, `ApiTranslationBook` and `ApiDataset` in this subset. Strict validation was not rerun against live data for this revision. Two known fields declared by the live samples remain absent from the current schemas:
 
 | Undeclared field | Where |
 | --- | --- |
-| `sha256` | every translation, book, and dataset object |
 | `translationId` | every book object |
 | `descriptive` | formatted text, such as the `BSB` Psalm 3 superscription |
 
-Upstream `main` at `fd5acbb` does not declare these fields in its Zod schemas either, so regenerating the spec would not fix this.
+Upstream `main` at `44c2e44` still does not declare these two fields in its Zod schemas.
 
 Other gaps:
 
@@ -186,7 +185,7 @@ Other gaps:
 
 - Redocly CLI 2.95.0 with the `spec` ruleset: the subset and the full upstream document are both valid. The `recommended` ruleset reports only missing summaries and `security`, one missing `4XX` response, and the missing license.
 - `@apidevtools/swagger-parser` validates both documents.
-- Ajv 2020-12 against ten live responses, rerun on 2026-12-22 with the same results: the catalog; books for `BSB`, `HBOMAS`, and `aab_wft`; chapters `BSB` John 3 and Psalm 3, `HBOMAS` Genesis 1, `ARBNAV` John 1, and `aab_wft` Mark 1; and the calendar. All fail strictly for the reasons above, and all pass with open objects. A malformed verse still fails.
+- Ajv 2020-12 against ten live responses on 2026-12-22: the catalog; books for `BSB`, `HBOMAS`, and `aab_wft`; chapters `BSB` John 3 and Psalm 3, `HBOMAS` Genesis 1, `ARBNAV` John 1, and `aab_wft` Mark 1; and the calendar. All failed strictly at that time, and all passed with open objects. A malformed verse still fails. This was not rerun against live data after the 2026-12-30 schema revision.
 - `@tim-smart/openapi-gen` 1.0.5 generated an Effect `HttpClient` client that typechecked against Effect 4.2.1. It fetched the four operations in the subset at the time and returned `HttpClientError` for a missing chapter. That live check did not cover audio timings.
 - The Bible SDK adapter decodes live `BSB`, `HBOMAS`, `ARBNAV`, and `aab_wft` data and the calendar.
 - `@effect/openapi-generator` 4.2.1 generates a client whose decoders accept all ten live responses, because Effect structs ignore unknown keys. The adapter does not use it: the generated client adds about 30 KB minified (6 KB gzip) plus Effect's HTTP client, makes every upstream field required, and still needs AO Lab's error mapping and the adapter's own validation. The adapter now uses five hand-written GETs.

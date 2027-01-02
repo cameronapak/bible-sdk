@@ -4,7 +4,7 @@ import { showCode } from "../docs/code";
 import { passageCode } from "../docs/examples";
 import { correctionLinks } from "./corrections";
 import { Effect, Schema } from "effect";
-import { createScriptureClient, ScriptureError, type BibleVersion, type ScripturePassage, type VersionUsage } from "../src/data";
+import { createScriptureClient, ScriptureError, type BibleChapter, type BibleVersion, type ScripturePassage, type VersionUsage } from "../src/data";
 import { aoLab } from "../src/providers";
 import { createFetchBibleProvider } from "../src/providers/fetch-bible";
 import { createBibleApiProvider } from "../src/providers/bible-api";
@@ -190,8 +190,12 @@ const completeTranslation = Schema.Struct({
 
 const downloadUses = ["offline", "redistribution"];
 
-function coversBook(listed: readonly { number: number }[], expected: number) {
-  return expected > 0 && listed.length >= expected && listed[0]?.number === 1;
+const numberedChapters = (listed: readonly BibleChapter[]) =>
+  listed.filter((chapter): chapter is Extract<BibleChapter, { number: number }> => "number" in chapter);
+
+function coversBook(listed: readonly BibleChapter[], expected: number) {
+  const numbered = numberedChapters(listed);
+  return expected > 0 && numbered.length >= expected && numbered[0]?.number === 1;
 }
 
 function bookDownload(versionId: string, uses: string[], bookId: string, chapters: number) {
@@ -263,7 +267,7 @@ function bookDownload(versionId: string, uses: string[], bookId: string, chapter
       const files: { bookId: string; chapters: ScripturePassage[] }[] = [];
       for (const { id } of books) {
         if (!panel.isConnected || panel.closest("[inert]")) return;
-        const listed = await verified.listChapters({ versionId, bookId: id });
+        const listed = numberedChapters(await verified.listChapters({ versionId, bookId: id }));
         if (complete) {
           const source = complete.books.find(b => b.id === id);
           if (!source || !listed.length || source.numberOfChapters !== listed.length || source.chapters.length !== listed.length
@@ -805,7 +809,7 @@ async function compare() {
               if (!books.some(b => b.id === bookId)) coverage = "Book not listed";
               else {
                 const listed = await client.listChapters({ versionId, bookId });
-                count = listed.length;
+                count = numberedChapters(listed).length;
                 if (!coversBook(listed, chapters)) coverage = "Check chapter range";
               }
             } catch { coverage = "Coverage unknown. Retry comparison."; }

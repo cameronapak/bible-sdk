@@ -2,7 +2,7 @@ import { Clock, Effect, Option, Redacted, Schema, Stream } from "effect";
 import { FetchHttpClient, Headers, HttpClient, UrlParams } from "effect/http";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScriptureErrorCode } from "../data-types.js";
-import { attributionLink, bookId, displayCredit, escapeHtml, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, introBook, passageRange, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
 import { request, requestEffect } from "../runtime.js";
 import { audioSection, audioUrl, catalogAudio, invalidAudio, optionalTimings, timingHint } from "../audio.js";
 import { passageHit, unsupportedSearch } from "../search.js";
@@ -238,10 +238,12 @@ const compactId = (id: string) => id.replace(/^([A-Z0-9]{3}\.[1-9]\d*\.)([1-9]\d
   .replace(/^([A-Z0-9]{3}\.)(\d+\.\d+)-\1(\d+\.\d+)$/, "$1$2-$3");
 
 const nativePassage = Effect.fnUntraced(function*(passageId: string) {
+  const introduction = introBook(passageId);
+  if (introduction) return { book: introduction, first: undefined, nativeId: `${introduction}.intro`, introduction: true };
   const { book, chapter, first, endChapter, last } = yield* passageRange(passageId, true);
   const start = `${book}.${chapter}${first === undefined ? "" : `.${first}`}`;
   const nativeId = endChapter || last !== first ? `${start}-${book}.${endChapter ?? chapter}.${last}` : start;
-  return { book, first, nativeId };
+  return { book, first, nativeId, introduction: false };
 });
 
 const validateCoverage = Effect.fnUntraced(function*(verseIds: readonly string[], nativeId: string, resolvedId: string, verseCount?: number) {
@@ -288,7 +290,7 @@ function noteText(node: Node): string {
   return node.attrs?.style === "fr" || node.name === "note" ? "" : node.items.map(noteText).join("");
 }
 
-function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
+function scriptureText(nodes: readonly Node[], includeNotes: boolean, introPassageId?: string) {
   const verseIds: string[] = [];
   const notes: PublisherNote[] = [];
   let verse: string | undefined;
@@ -303,9 +305,10 @@ function scriptureText(nodes: readonly Node[], includeNotes: boolean) {
     }
     const style = node.attrs?.style ?? "";
     if (node.name === "note") {
-      if (includeNotes && style === "f" && verse && verse === node.attrs?.verseId) {
+      const passageId = verse ? compactId(verse) : introPassageId;
+      if (includeNotes && style === "f" && passageId && (!verse || verse === node.attrs?.verseId)) {
         const text = node.items.map(noteText).join("").trim();
-        if (text) notes.push({ passageId: compactId(verse), offset: raw.length, text });
+        if (text) notes.push({ passageId, offset: raw.length, text });
       }
       return;
     }
@@ -386,7 +389,7 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
     } }));
   });
   return {
-    id: "api-bible", defaultVersionId, notes: true, crossChapter: true, cacheTimeToLive: ttl, clearCache: cache.clear,
+    id: "api-bible", defaultVersionId, notes: true, crossChapter: true, introductions: true, cacheTimeToLive: ttl, clearCache: cache.clear,
     audio: client && !client.audioBibles ? undefined : catalogAudio(recordings, Effect.fn("apiBible.audioChapter")(function*({ recording }, chapterId) {
       const id = recording.recordingId;
       const { data, meta } = yield* send({
@@ -453,7 +456,11 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       );
       const chapters = [];
       for (const chapter of data) {
-        if (chapter.number === "intro") continue;
+        if (chapter.number.toLowerCase() === "intro") {
+          if (chapter.id.toLowerCase() !== `${book}.intro`.toLowerCase()) return yield* invalid();
+          chapters.push({ passageId: `${book}.INTRO`, kind: "intro" as const });
+          continue;
+        }
         const range = yield* passageRange(chapter.id).pipe(Effect.mapError(invalid));
         if (range.book !== book || range.first !== undefined || String(range.chapter) !== chapter.number) return yield* invalid();
         chapters.push({ passageId: chapter.id, number: range.chapter });
@@ -461,18 +468,18 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
       return chapters;
     }),
     getPassageData: Effect.fn("apiBible.getPassageData")(function*(id, passageId, options) {
-      const { first, nativeId } = yield* nativePassage(passageId);
+      const { book, first, nativeId, introduction } = yield* nativePassage(passageId);
       const { data: bible, expiresAt } = yield* details(id);
       const params = { ...rendering, includeNotes: options?.includeNotes ?? false };
       const { data, meta } = yield* send(passageCall("apiBible.passage", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(Content)));
-      if (data.bibleId !== id) return yield* invalid();
-      const { text, verseIds, notes } = scriptureText(data.content, params.includeNotes);
-      yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
+      if (data.bibleId !== id || (introduction && data.id.toLowerCase() !== nativeId.toLowerCase())) return yield* invalid();
+      const { text, verseIds, notes } = scriptureText(data.content, params.includeNotes, introduction ? `${book}.INTRO` : undefined);
+      if (!introduction) yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
       const usage = apiBibleUsage();
       const edition = version(bible);
       return {
         provider: "api-bible", source: { url: sourceUrl, versionId: id }, ...(params.includeNotes && { notes }),
-        requestedPassageId: passageId, passageId: compactId(data.id), reference: data.reference, text,
+        requestedPassageId: passageId, passageId: introduction ? `${book}.INTRO` : compactId(data.id), reference: data.reference, text,
         version: { ...edition, sourceLanguage: bible.language.id },
         attribution: { text: `${plainNotice(data.copyright)} · ${edition.abbreviation} · Source: API.Bible`, urls: [sourceUrl, termsUrl] },
         publisher: { copyrightHtml: bible.copyright!, infoHtml: bible.info ?? "" },
@@ -496,17 +503,17 @@ export function createApiBibleProvider({ client, apiKey, defaultVersionId, copyr
     }),
     getPassageDisplay: Effect.fn("apiBible.getPassageDisplay")(function*(id: string, passageId: string) {
       if (!copyrightUrl) return yield* new ScriptureError({ code: "unsupported", message: "Set copyrightUrl to your app's full publisher copyright page before displaying API.Bible Scripture." });
-      const { book, first, nativeId } = yield* nativePassage(passageId);
+      const { book, first, nativeId, introduction } = yield* nativePassage(passageId);
       const { data: bible, expiresAt } = yield* details(id);
       const params: Rendering = { ...rendering, contentType: "html", includeNotes: true, includeVerseSpans: true };
       const { data, meta } = yield* send(passageCall("apiBible.passageDisplay", id, nativeId, first === undefined, params)).pipe(Effect.flatMap(response(HtmlContent)));
-      if (data.bibleId !== id) return yield* invalid();
+      if (data.bibleId !== id || (introduction && data.id.toLowerCase() !== nativeId.toLowerCase())) return yield* invalid();
       const { html, verseIds, conflictingVerses } = sanitizePassage(data.content, {
         allowedTags: ["p", "span", "sup", "br", "div", "section", "h1", "h2", "h3", "h4", "h5", "h6", "em", "strong", "i", "b", "table", "thead", "tbody", "tfoot", "tr", "th", "td"],
         allowedAttributes: { "*": ["class", "dir", "lang", "data-verse-id", "data-verse-org-ids", "data-number", "data-sid", "data-vid"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
-      }, "api-bible", book, data.reference);
+      }, "api-bible", book, data.reference, [], introduction ? `${book}.INTRO` : undefined);
       if (conflictingVerses) return yield* invalid();
-      yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
+      if (!introduction) yield* validateCoverage(verseIds, nativeId, data.id, data.verseCount);
       const notice = plainNotice(data.copyright);
       const edition = version(bible);
       const label = edition.abbreviation || edition.title;

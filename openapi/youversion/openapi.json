@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "YouVersion Platform HTTP used by the Bible SDK adapter (unofficial)",
-    "version": "2026-12-23",
-    "summary": "Independent description of the fifteen YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
-    "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes directly through httpGetJson (previously through @youversion/platform-core 3.4.0), checked against YouVersion's public developer documentation on 2026-12-17. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
+    "version": "2027-01-02",
+    "summary": "Independent description of the sixteen YouVersion Platform requests the Bible SDK YouVersion adapter makes.",
+    "description": "Written independently for Bible SDK. This is not YouVersion's specification and is not endorsed by YouVersion. It covers only the requests that src/providers.ts makes directly through httpGetJson (previously through @youversion/platform-core 3.4.0), checked against YouVersion's public developer documentation on 2027-01-01 and live-checked for book-introduction response IDs on 2027-01-02. It lists only the fields the adapter or that SDK reads. Responses can contain other fields. YouVersion's terms and the publisher license for each Bible version govern any use of the API. See README.md in this directory.",
     "license": {
       "name": "MIT-0 (this description only; grants no rights to YouVersion services or Bible content)",
       "identifier": "MIT-0"
@@ -625,6 +625,84 @@
         }
       }
     },
+    "/v1/bibles/{bible_id}/books/{book_id}": {
+      "get": {
+        "operationId": "getBook",
+        "tags": [
+          "bibles"
+        ],
+        "summary": "Get a book's metadata, including its optional introduction",
+        "description": "Used by listChapters to discover a book introduction. The adapter reads id and intro; other fields are ignored.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BibleId"
+          },
+          {
+            "$ref": "#/components/parameters/BookId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "intro": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "passage_id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "passage_id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "id": "GEN",
+                  "intro": {
+                    "id": "INTRO",
+                    "passage_id": "GEN.INTRO",
+                    "title": "Intro"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Message"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
     "/v1/bibles/{bible_id}/books/{book_id}/chapters": {
       "get": {
         "operationId": "listChapters",
@@ -632,7 +710,7 @@
           "bibles"
         ],
         "summary": "List a book's chapters",
-        "description": "Used by listChapters.",
+        "description": "Used with getBook by listChapters to return numbered chapters and an optional introduction.",
         "parameters": [
           {
             "$ref": "#/components/parameters/BibleId"
@@ -749,7 +827,7 @@
           "bibles"
         ],
         "summary": "Get a passage's text or HTML",
-        "description": "The adapter requests plain text without headings or notes. It also requests marked HTML with notes but no headings when the caller asks for notes, to verify verse boundaries, or to check for a note-only verse after a single-verse text request returns 404. Display HTML includes headings and notes and is transformed locally. Each request stays within one chapter.",
+        "description": "The adapter requests plain text without headings or notes. It also requests marked HTML with notes but no headings when the caller asks for notes, to verify verse boundaries, or to check for a note-only verse after a single-verse text request returns 404. Display HTML includes headings and notes and is transformed locally. Each request stays within one chapter. Book introductions use the same route with a BOOK.INTRO ID and no verse markers.",
         "parameters": [
           {
             "$ref": "#/components/parameters/BibleId"
@@ -758,7 +836,7 @@
             "name": "passage_id",
             "in": "path",
             "required": true,
-            "description": "A USFM verse, verse range within one chapter, or chapter.",
+            "description": "A USFM verse, verse range within one chapter, chapter, or book introduction such as GEN.INTRO.",
             "schema": {
               "type": "string"
             },
@@ -1354,7 +1432,8 @@
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "A canonical representation of the passage. A book introduction requested as BOOK.INTRO may return an upstream numeric-suffix alias such as GEN.INTRO1; the adapter accepts that alias and reports canonical BOOK.INTRO."
           },
           "reference": {
             "type": "string"

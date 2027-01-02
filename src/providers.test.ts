@@ -330,6 +330,44 @@ it("never recovers denied HTML or contradictory verse markers, even with a broke
   expect(requests.some(({ url }) => url.searchParams.get("format") === "text")).toBe(false);
 });
 
+it("reads and displays a YouVersion book introduction with notes and endnotes", async () => {
+  const requests = stubYouVersion((path, url) => {
+    if (path === "/bibles/111/passages/GEN.INTRO") {
+      if (url.searchParams.get("format") === "text") return { id: "GEN.INTRO1", reference: "Introduction to Genesis", content: "Intro body." };
+      const heading = url.searchParams.get("include_headings") === "true" ? '<h1 class="yv-h">Welcome</h1>' : "";
+      return { id: "GEN.INTRO1", reference: "Introduction to Genesis",
+        content: `${heading}<p>Intro body.<span class="yv-n fe"><span class="fr">1 </span><span class="ft">Intro endnote</span></span></p>` };
+    }
+    return { id: 111, localized_title: "Test", localized_abbreviation: "T", language_tag: "en", copyright: "Notice" };
+  });
+  const provider = createYouVersionProvider({ yvpPublicAppKey: "test" });
+  const client = createScriptureClient({ provider });
+  expect(client.capabilities.introductions).toBe(true);
+  const data = await client.getPassage({ versionId: "111", passageId: "GEN.INTRO", includeNotes: true });
+  expect(data).toMatchObject({
+    provider: "youversion", requestedPassageId: "GEN.INTRO", passageId: "GEN.INTRO",
+    reference: "Introduction to Genesis", text: "Intro body.",
+    notes: [{ passageId: "GEN.INTRO", offset: "Intro body.".length, text: "Intro endnote" }],
+  });
+  expect(data.notes?.[0]).toEqual({ passageId: "GEN.INTRO", offset: 11, text: "Intro endnote" });
+  const display = await provider.getPassage("111", "GEN.INTRO");
+  expect(display.reference).toBe("Introduction to Genesis");
+  const root = document.createElement("section");
+  root.innerHTML = display.html;
+  expect(root.textContent).toContain("Welcome");
+  expect(root.textContent).toContain("Intro body.");
+  expect(root.querySelector(".scripture-note-text")?.textContent).toBe("Intro endnote");
+  expect(requests.some(({ url }) => url.pathname.endsWith("/verses"))).toBe(false);
+});
+
+it("rejects a YouVersion introduction response from another book", async () => {
+  stubYouVersion((path) => path === "/bibles/111/passages/GEN.INTRO"
+    ? { id: "PSA.INTRO1", reference: "Introduction to Genesis", content: "Intro body." }
+    : { id: 111, localized_title: "Test", localized_abbreviation: "T", language_tag: "en", copyright: "Notice" });
+  const client = createScriptureClient({ provider: createYouVersionProvider({ yvpPublicAppKey: "test" }) });
+  await expect(client.getPassage({ versionId: "111", passageId: "GEN.INTRO" })).rejects.toMatchObject({ code: "invalid_response" });
+});
+
 it("renders raw notes and existing anchors without joining words or exposing HTML", async () => {
   const content = '<p><span class="yv-v" v="16"></span>One<span class="yv-n f">A &amp; B</span>two<span class="yv-n f">C</span>,' +
     '<span data-verse-footnote-content="&lt;span class=fr&gt;3:17&lt;/span&gt;&lt;script&gt;bad&lt;/script&gt;D &amp;lt;tag&amp;gt;" data-verse-footnote="17"></span></p>';

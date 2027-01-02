@@ -1,6 +1,6 @@
 # YouVersion Platform HTTP description
 
-`openapi.json` is an independent OpenAPI 3.1 description of the fifteen YouVersion Platform HTTP requests that Bible SDK's YouVersion adapter makes. YouVersion did not write or endorse it. It describes the interface only. It contains no Scripture, no copyright notices, and no credentials.
+`openapi.json` is an independent OpenAPI 3.1 description of the sixteen YouVersion Platform HTTP requests that Bible SDK's YouVersion adapter makes. YouVersion did not write or endorse it. It describes the interface only. It contains no Scripture, no copyright notices, and no credentials.
 
 **Verdict:** YouVersion publishes no reusable spec, so this description was written from public documentation and the Apache-2.0 SDK. It is good for documentation, drift checks, and response validation in tests. **The adapter calls these requests directly through `httpGetJson` and no longer depends on `@youversion/platform-core`.** The reporting basis is the maintainer's confirmation, recorded under [Reporting](#reporting-bible-sdk-identifies-itself-and-keeps-the-installation-id). It is not a public YouVersion statement or separate written approval from YouVersion.
 
@@ -16,15 +16,15 @@
 
 | Source | Revision checked |
 | --- | --- |
-| Bible SDK adapter, [`src/providers.ts`](../../src/providers.ts) `createYouVersionProvider` | this change, based on `origin/main` `41562fe` |
-| `@youversion/platform-core` (Apache-2.0), the former transport | Parity baseline: 3.5.0 in the packed ES module (resolved from `^3.4.0`), 3.4.0 bundled in the packed script tag |
-| [`youversion/platform-sdk-react`](https://github.com/youversion/platform-sdk-react) source, as an optional reference for reporting, installation ID, and display | `324af21` (core 3.4.0) and `9a181e8` (`main`, 2026-12-17) |
-| [API Usage](https://developers.youversion.com/api-usage), [Bibles API](https://developers.youversion.com/api/bibles), [Verse of the day API](https://developers.youversion.com/api/verse-of-the-days), [Fonts API](https://developers.youversion.com/api/fonts), [Error Codes](https://developers.youversion.com/error-codes), [Caching](https://developers.youversion.com/guides/caching), [Display Bible HTML](https://developers.youversion.com/guides/display-bible-html) | Read 2026-12-17. Most pages say they were last modified 2026-12-17 |
-| [Platform Terms of Use](https://platform.youversion.com/terms) and [Platform FAQ](https://www.youversion.com/platform) | Read 2026-12-17. Terms last modified 2026-08-17 |
+| Bible SDK adapter, [`src/providers.ts`](../../src/providers.ts) `createYouVersionProvider` | this change, based on `origin/main` `d15485a` |
+| `@youversion/platform-core` (Apache-2.0), the former transport | Parity baseline: 3.5.0 in the packed ES module (resolved from `^3.4.0`), 3.4.0 bundled in the packed script tag; upstream latest 3.6.0 (2026-12-21) |
+| [`youversion/platform-sdk-react`](https://github.com/youversion/platform-sdk-react) source, as an optional reference for reporting, installation ID, and display | `324af21` (core 3.4.0), `ecc9a6d` (endnotes, 2026-12-28) and `bbe497a` (`main`, 2026-12-30) |
+| [API Usage](https://developers.youversion.com/api-usage), [Bibles API](https://developers.youversion.com/api/bibles), [Verse of the day API](https://developers.youversion.com/api/verse-of-the-days), [Fonts API](https://developers.youversion.com/api/fonts), [Error Codes](https://developers.youversion.com/error-codes), [Caching](https://developers.youversion.com/guides/caching), [Display Bible HTML](https://developers.youversion.com/guides/display-bible-html) | Read 2027-01-01. Docs sitemap last modified 2026-12-22 |
+| [Platform Terms of Use](https://platform.youversion.com/terms) and [Platform FAQ](https://www.youversion.com/platform) | Read 2027-01-01. Terms last modified 2026-08-17 |
 
-`info.version` is the date of the latest revision, including search on 2026-12-20. When the SDK or the docs change, check them again and change that date.
+`info.version` is the date of the latest revision, including search, book introductions, the book detail route and the live introduction ID alias on 2027-01-02. When the SDK or the docs change, check them again and change that date.
 
-## Adapter operations map to fifteen requests
+## Adapter operations map to sixteen requests
 
 [Audio Bibles](https://developers.youversion.com/api/audio-bibles), checked 2026-12-23: keep the same direct transport, public app key and reporting headers. Match `bible_id` and use `stable_id` for selection, never for routing. The app-private chapter carries nullable timings, MP3 and HLS sources. Load playback URLs unchanged without API headers. Preserve the recording copyright. No persistent or offline rights inferred.
 
@@ -36,12 +36,14 @@ Streaming review, 2026-12-24: the [REST contract](https://developers.youversion.
 | `getAudio` | Recheck the recording, then `GET /v1/audio-bibles/{audio_bible_id}/books/{book_id}/chapters/{chapter_id}` (`getAudioChapter`) |
 | `listVersions` | `GET /v1/bibles?language_ranges[]=*&page_size=99&fields[]=…` (`listBibles`), repeated until `next_page_token` is empty |
 | `listBooks` | `GET /v1/bibles/{bible_id}/books` (`listBooks`) |
-| `listChapters` | `GET /v1/bibles/{bible_id}/books/{book_id}/chapters` (`listChapters`) |
-| `getPassageData` | `listVerses`, `getPassage` with `format=text&include_headings=false&include_notes=false`, `getBible`, and `getPassage` with `format=html&include_headings=false&include_notes=true` for notes, cross-chapter verification or a single-verse text 404 |
-| `getPassageDisplay` | `getPassage` with `format=html&include_headings=true&include_notes=true` and `getBible`, then the ported HTML transform |
+| `listChapters` | `GET /v1/bibles/{bible_id}/books/{book_id}/chapters` (`listChapters`) plus `GET /v1/bibles/{bible_id}/books/{book_id}` (`getBook`) for an optional introduction |
+| `getPassageData` | `listVerses`, `getPassage` with `format=text&include_headings=false&include_notes=false`, `getBible`, and `getPassage` with `format=html&include_headings=false&include_notes=true` for notes, cross-chapter verification or a single-verse text 404. Book introductions skip `listVerses` and verse-marker checks. |
+| `getPassageDisplay` | `getPassage` with `format=html&include_headings=true&include_notes=true` and `getBible`, then the ported HTML transform. Book introductions use their `BOOK.INTRO` ID without verse markers. |
 | `getVerseOfTheDay` | `GET /v1/verse-of-the-days/{day}` (`getVerseOfTheDay`) |
 | Native HTML display | The adapter only builds `GET /v1/fonts/1/stylesheet?app_key=…` (`getFontStylesheet`); the browser fetches it from a `<link>` |
 | `search` | `GET /v1/search-{verses,images,videos,topics,unified}` (one route per request) |
+
+Book introductions (2027-01-01, live-checked 2027-01-02): public docs accept `BOOK.INTRO` on passages and expose optional `intro.passage_id` metadata on a book. `listChapters` requests the book and chapter list together and prepends `{ passageId, kind: "intro" }` only when `intro.passage_id` matches `BOOK.INTRO`. Data and display requests use the passage endpoint without verse-list validation; notes keep `passageId` equal to the introduction. In the live check, book metadata advertised `GEN.INTRO` while passage responses returned `GEN.INTRO1`; the adapter accepts that numeric-suffix alias and keeps the SDK's `passageId` canonical as `BOOK.INTRO`. Edition 3034's BSB exposed no introduction metadata, while edition 111 did. `capabilities.introductions` is true for YouVersion.
 
 Cross-chapter ranges (2026-12-21): BSB returned 404 for both `ISA.52.13-53.12` and `ISA.52.13-ISA.53.12`. For data and displays, use `listVerses` per chapter and send single-chapter IDs (`ISA.52.13-15`, `ISA.53.1-12`). Keep reporting headers on every request, fetch attribution once per SDK call and transform HTML separately per chapter so verse and note numbers stay local.
 
@@ -53,7 +55,7 @@ BLT (3254) lists Matthew 17:21 but returns 404 for that verse in text format. It
 
 Search revision (2026-12-20): checked the Apache-2.0 platform-core 3.5.0 search methods and authenticated response shapes. Keep direct GETs and reporting headers. Verses, images and videos page by token. Topics and unified results do not page. Videos use Accept-Language rather than a Bible ID. Live video hits can have null passage_ids. Return identifiers and descriptive metadata only, without playback, media display or storage rights. Search queries go to YouVersion.
 
-The file describes no other endpoint. Suggestions, highlights, notes, media detail, languages, licenses, sign-in, and the full-year verse calendar are out of scope because the adapter does not use them. Schemas list only the fields that the adapter reads.
+The file describes no other endpoint. Suggestions, highlights, notes, media detail, languages, licenses, sign-in, and the full-year verse calendar are out of scope because the adapter does not use them. Schemas list only the fields that the adapter reads. The 3.6.0 `VideosClient.getVideos()` route and `parseUsfmReferenceWithIntro` utility are upstream additions; the adapter supports `BOOK.INTRO` directly and does not expose video browsing.
 
 ## The adapter keeps what the SDK added beyond plain HTTP
 
@@ -62,7 +64,7 @@ SDK 3.4.0 added these on top of the HTTP contract. The direct adapter keeps each
 - **Headers:** `X-YVP-App-Key` on every request, `X-YVP-Sdk: BibleSDK=<package version>` instead of the SDK's `ReactSDK=<version>`, and `X-YVP-Installation-Id` when storage allows. It drops the SDK's `Content-Type: application/json`, which a GET has no body for. The version is stamped from `package.json` at build time.
 - **Timeout and cancellation:** `RequestPolicy` (15 seconds across two retries) replaces the SDK's 10-second per-request timer. Interruption and the deadline now abort the fetch, which the SDK could not do.
 - **Response checks:** Effect Schema validates the 13 fields exposed through `yvpBibleVersion`, discards other keys and checks the returned version ID against the request. `abbreviation`, `title`, `books`, and `youversion_deep_link` are optional but validated when present.
-- **HTML transform:** `src/providers/youversion-html.ts` adapts the Apache-2.0 transform from `324af21`. It sanitizes markup, wraps verses, normalizes tables and renders Bible SDK note buttons directly. It also accepts previously transformed footnote anchors. Browsers use `DOMParser`. Servers load `parse5` for display only. `/server` applies the same rules with native note popovers, restricted data attributes, hosted stylesheets and credit. Render per request with a browser-approved public app key. Share upgrades independently, without another passage request. This grants no storage or redistribution rights.
+- **HTML transform:** `src/providers/youversion-html.ts` adapts the Apache-2.0 transform from `324af21`, including the endnote fix in `ecc9a6d`. It sanitizes markup, wraps verses, normalizes tables and renders Bible SDK note buttons directly for both `.yv-n.f` footnotes and `.yv-n.fe` endnotes. It also accepts previously transformed footnote anchors. Browsers use `DOMParser`. Servers load `parse5` for display only. `/server` applies the same rules with native note popovers, restricted data attributes, hosted stylesheets and credit. Render per request with a browser-approved public app key. Share upgrades independently, without another passage request. This grants no storage or redistribution rights.
 - **Plain-text fallback:** If single-chapter HTML returns 404, lacks content in a matching response, or sanitizes to an empty display, request the same edition and passage through `getPassageData`. A formatting failure can also use that path after the HTML passes marker checks. Cross-chapter requests still require complete marked HTML. Never recover authorization errors, inconsistent IDs or contradictory markers. Require nonblank text and matching fresh credit, and keep the same reporting headers. `plainTextFallback: true` tells renderers to disclose that formatting and notes are unavailable. The component shows that notice separately from the Scripture. This does not expand the app's permitted uses.
 - **Display resources:** for native HTML the adapter returns the same container attributes (`data-yv-sdk`, `data-slot="yv-bible-renderer"`), Bible CSS URL, and font stylesheet URL with the app key URL-encoded. The escaped plain-text fallback preserves whitespace without native HTML resources.
 - **Optional allowlists:** the SDK could restrict versions to an allowlist. The adapter never configured one.
@@ -121,7 +123,6 @@ Packed sizes: the script tag fell from 340 KB (109 KB gzip) to 259 KB (87 KB gzi
 - **204 No Content has no body.** `httpGetJson` returns `undefined` for a 204, which decodes as an empty collection. A 200 with an empty body is `invalid_response`, where the SDK returned an empty collection.
 - **412 (archived app)** and **422** surface as `unavailable`, with no distinct message.
 - **The verse-of-the-day path has no year**, so the adapter rejects other years. It sends no `language_ranges[]`, so `image_id` is always null.
-- **Book introductions** (`GEN.INTRO`) are valid upstream passage IDs. Bible SDK's `PassageId` pattern rejects them.
 - **Parameter names differ from the official reference.** Path parameters are named `bible_id` here but `bible_id_path` there. That does not affect requests, but tools that compare names will report a difference.
 - **Bible SDK maintains its adapted transform independently.** Check verse targeting, notes and table layout if YouVersion changes its HTML or `bible.css`.
 - **Custom headers make browser requests CORS preflighted.** A preflight on 2026-12-17 allowed any origin and header. If YouVersion narrows that, browser requests fail as `network`.

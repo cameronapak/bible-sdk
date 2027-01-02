@@ -1,6 +1,6 @@
 import { Clock, Effect, Schema } from "effect";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
-import { attributionLink, bookId, displayCredit, escapeHtml, passageChapters, tftpBridges, requestCache, SourceLanguage, textInstructions } from "../data-helpers.js";
+import { attributionLink, bookId, displayCredit, escapeHtml, introBook, passageChapters, tftpBridges, requestCache, SourceLanguage, textInstructions, unsupportedIntroduction } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises } from "../runtime.js";
 import { bibleApiUsage, localUsage } from "../usage.js";
 
@@ -25,6 +25,7 @@ const booksResponse = decodeResponse(Schema.Struct({ translation, books: Schema.
 const chaptersResponse = decodeResponse(Schema.Struct({ translation, chapters: Schema.Array(Schema.Struct({ book_id: Schema.String, chapter: positive })) }));
 const chapterResponse = decodeResponse(Schema.Struct({ translation, verses: Schema.Array(Schema.Struct({
   book_id: Schema.String, book: Schema.NonEmptyString, chapter: positive, verse: positive, text: Schema.String,
+  verse_end: Schema.optional(positive),
 })) }));
 const version = (item: typeof translation.Type) => ({
   id: item.identifier, title: item.name, abbreviation: item.identifier,
@@ -66,15 +67,24 @@ export function createBibleApiProvider({ baseUrl = termsUrl }: BibleApiOptions =
     return yield* load(url(id, book, number), (value) => chapterResponse(value).pipe(Effect.flatMap((data) => {
       const verses = data.verses;
       return data.translation.identifier !== id || !verses.length || verses.some((verse, index) =>
-        verse.book_id !== book || verse.chapter !== number || (index > 0 && verse.verse <= verses[index - 1].verse))
+        verse.book_id !== book || verse.chapter !== number
+        || (verse.verse_end !== undefined && verse.verse_end < verse.verse)
+        || (index > 0 && verse.verse <= verses[index - 1].verse))
         ? Effect.fail(invalidResponse()) : Effect.succeed(data);
     })));
   });
   const passage = Effect.fnUntraced(function*(id: string, passageId: string) {
+    if (introBook(passageId)) return yield* unsupportedIntroduction();
     const load = (book: string, number: number) => Effect.gen(function*() {
       const { data, expiresAt } = yield* chapter(id, book, number);
       const numbers = data.verses.map((v) => v.verse);
-      const bridges = hosted && id === "tftp" ? tftpBridges(book, number, numbers) : [];
+      const explicit: (readonly [number, number])[] = data.verses.flatMap((verse) =>
+        verse.verse_end !== undefined && verse.verse_end > verse.verse ? [[verse.verse, verse.verse_end] as const] : []);
+      const explicitStarts = new Set(explicit.map(([first]) => first));
+      const bridges = [
+        ...explicit,
+        ...(hosted && id === "tftp" ? tftpBridges(book, number, numbers).filter(([first]) => !explicitStarts.has(first)) : []),
+      ].sort(([a], [b]) => a - b);
       return { ...data, expiresAt, name: data.verses[0].book, numbers, bridges, url: url(id, book, number) };
     });
     const { parts, source, reference, resolvedId } = yield* passageChapters(passageId, id, load);

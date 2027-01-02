@@ -78,6 +78,13 @@ it("requests only the routes in openapi/bible-api and decodes their documented e
   expect(transport).toHaveBeenCalledTimes(4);
 });
 
+it("rejects book introductions before requesting a chapter", async () => {
+  const { transport, client, provider } = setup();
+  await expect(client.getPassage({ passageId: "GEN.INTRO" })).rejects.toMatchObject({ code: "unsupported" });
+  await expect(provider.getPassage("web", "GEN.INTRO")).rejects.toMatchObject({ code: "unsupported" });
+  expect(transport).not.toHaveBeenCalled();
+});
+
 it("discovers actual versions, localized books and chapters through both data surfaces", async () => {
   const { client, native } = setup();
   expect(typeof document).toBe("undefined");
@@ -210,6 +217,29 @@ it("adds no SDK line breaks around an empty source verse", async () => {
   expect((await client.getPassage({ versionId: "blt", passageId: "MAT.17.21-22" })).text).toBe("Twenty-two.");
   expect((await client.getPassage({ versionId: "blt", passageId: "MAT.17.22-18.1" })).text).toBe("Twenty-two.\n\nOne.");
   expect((await client.getPassage({ versionId: "blt", passageId: "MAT.17.21" })).text).toBe("");
+});
+
+it("uses explicit verse_end ranges and retains the tftp fallback table", async () => {
+  const { transport, client, provider } = setup();
+  const tftp = { ...spanish, identifier: "tftp", name: "Synthetic TfTP" };
+  const verses = [
+    { verse: 6, text: "Six to eight." }, { verse: 9, text: "Nine." },
+    { verse: 10, text: "Ten to twelve.", verse_end: 12 }, { verse: 13, text: "Thirteen." },
+  ].map((item) => ({ book_id: "JHN", book: "João", chapter: 4, ...item }));
+  transport.mockResolvedValueOnce(Response.json({ translation: tftp, verses }));
+  for (const requested of ["JHN.4.10", "JHN.4.11", "JHN.4.10-12"]) {
+    const data = await client.getPassage({ versionId: "tftp", passageId: requested });
+    expect(data).toMatchObject({ requestedPassageId: requested, passageId: "JHN.4.10-12", reference: "João 4:10-12", text: "Ten to twelve." });
+    expect(data.instructions?.some(({ code }) => code === "bible-api-verse-gap")).toBe(false);
+  }
+  expect((await client.getPassage({ versionId: "tftp", passageId: "JHN.4.7" })).passageId).toBe("JHN.4.6-8");
+  const display = await provider.getPassage("tftp", "JHN.4.10-13");
+  expect(display.html).toContain('class="scripture-verse-number">10-12</sup>');
+  expect(display.html).toContain('data-scripture-passage-id="JHN.4.10-12"');
+  transport.mockResolvedValueOnce(Response.json({ translation: tftp, verses: [
+    { book_id: "JHN", book: "João", chapter: 5, verse: 4, verse_end: 3, text: "Invalid." },
+  ] }));
+  await expect(client.getPassage({ versionId: "tftp", passageId: "JHN.5.4" })).rejects.toMatchObject({ code: "invalid_response" });
 });
 
 // Synthetic shape of open-bibles' tftp ranges: <v id="6-8"/> imports as verse 6, and 7-8 are absent.

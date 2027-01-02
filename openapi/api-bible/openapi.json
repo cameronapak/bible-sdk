@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "API.Bible subset used by Bible SDK",
-    "version": "2026-12-23",
+    "version": "2027-01-01",
     "description": "Independently written description of the nine API.Bible v1 HTTP operations that Bible SDK's server-only API.Bible adapter calls directly or through @americanbible/api-bible-sdk 2.0.2. It is not the official API.Bible specification, it covers no other endpoints, and it grants no right to API.Bible content. See README.md for sources, rights, and known drift.",
     "termsOfService": "https://api.bible/terms-and-conditions",
     "license": {
@@ -225,7 +225,7 @@
         ],
         "operationId": "listChapters",
         "summary": "List the chapters in a book",
-        "description": "Adapter: listChapters. The list can include a book introduction whose number is \"intro\"; the adapter skips it.",
+        "description": "Adapter: listChapters. A chapter whose number is \"intro\" becomes { passageId: BOOK.INTRO, kind: \"intro\" }; the adapter maps the native BOOK.intro ID to that canonical form.",
         "parameters": [
           {
             "$ref": "#/components/parameters/bibleId"
@@ -275,7 +275,7 @@
         ],
         "operationId": "getChapter",
         "summary": "Get a whole chapter's content",
-        "description": "Adapter: getPassageData (content-type=json) and getPassageDisplay (content-type=html) for whole-chapter passage IDs.",
+        "description": "Adapter: getPassageData (content-type=json) and getPassageDisplay (content-type=html) for whole-chapter and book-introduction passage IDs.",
         "parameters": [
           {
             "$ref": "#/components/parameters/bibleId"
@@ -287,7 +287,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Book code and chapter number.",
+            "description": "Book code and chapter number, or a book introduction such as `PSA.intro`.",
             "example": "JHN.3"
           },
           {

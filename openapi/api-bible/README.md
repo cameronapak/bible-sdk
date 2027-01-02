@@ -1,6 +1,6 @@
 # API.Bible OpenAPI subset
 
-Public finder review (2026-12-28): [Terms](https://api.bible/terms-and-conditions) §§2.4, 4.2, 8 and 9.5 cover API information, written distribution approval, database extraction and substitute services. [Authenticated discovery](https://docs.api.bible/guides/bibles/#fetching-your-available-bibles) reflects one account. A server protects credentials but does not establish permission to republish that catalog. Link to the [public directory](https://api.bible/bibles) instead. Before expanding, obtain written scope for comparison, fields, indexing, attribution, reporting, refresh and removal. No scraping or public proxy.
+Public finder review (2027-01-01): [Terms](https://api.bible/terms-and-conditions) §§2.4, 4.2, 8 and 9.5 cover API information, written distribution approval, database extraction and substitute services; the terms page is dated December 15, 2026. [Authenticated discovery](https://docs.api.bible/guides/bibles/#fetching-your-available-bibles) reflects one account. A server protects credentials but does not establish permission to republish that catalog. Link to the [public directory](https://api.bible/bibles) instead. Before expanding, obtain written scope for comparison, fields, indexing, attribution, reporting, refresh and removal. No scraping or public proxy.
 
 `openapi.json` here is an **independently written** OpenAPI 3.0.3 description of the nine API.Bible v1 `GET` operations that Bible SDK's server-only adapter (`src/providers/api-bible.ts`) calls. It is not the official specification and is not a copy of it. It describes HTTP only and grants no right to any API.Bible content.
 
@@ -18,7 +18,7 @@ Verdict: **offer both transports.** `createApiBibleProvider({ apiKey })` calls t
 
 ## Provenance and revisions
 
-- Written on 2026-12-17 (`info.version` `2026-12-17`) against official spec 1.6.3. That spec's SHA-256 at retrieval was `cd448ce4…3bbc7` (69,954 bytes). It sends no `ETag` or `Last-Modified`, so check revisions by `info.version` and hash.
+- Written on 2026-12-17 and revised on 2027-01-01 (`info.version` `2027-01-01`) against official spec 1.6.3. That spec's SHA-256 at retrieval was `cd448ce4…3bbc7` (69,954 bytes); it remained unchanged on 2027-01-01. It sends no `ETag` or `Last-Modified`, so check revisions by `info.version` and hash.
 - SDK 2.0.2 (`api-bible-sdk-js/2.0.2` User-Agent, default base `https://rest.api.bible/v1`). It is pinned exactly in `devDependencies`.
 - Names, descriptions, and structure are original. Only facts are shared: paths, parameter names, defaults, and field names.
 - To revise, compare a fresh `swagger.json` and SDK release against the nine operations below. Rerun the checks at the end, then bump `info.version` to the revision date.
@@ -38,12 +38,14 @@ Streaming review, 2026-12-24: accept a special audio agreement for the covered c
 | `bibles.list` (`listVersions`) | `GET /bibles` | `include-full-details=true` |
 | `bibles.get` (cached details for attribution, language, direction) | `GET /bibles/{bibleId}` | none |
 | `books.list` (`listBooks`) | `GET /bibles/{bibleId}/books` | none |
-| `chapters.list` (`listChapters`, skips `number: "intro"`) | `GET /bibles/{bibleId}/books/{bookId}/chapters` | none |
-| `chapters.get` (whole-chapter `getPassageData` / `getPassageDisplay`) | `GET /bibles/{bibleId}/chapters/{chapterId}` | data: `content-type=json`, `include-titles=true`, `include-chapter-numbers=false`, `include-verse-numbers=true`, `include-notes=<option>`; display: `content-type=html`, `include-notes=true`, `include-verse-numbers=true`, `include-verse-spans=true` |
+| `chapters.list` (`listChapters`; `number: "intro"` becomes `{ passageId: BOOK.INTRO, kind: "intro" }`) | `GET /bibles/{bibleId}/books/{bookId}/chapters` | none |
+| `chapters.get` (whole-chapter and book-introduction `getPassageData` / `getPassageDisplay`) | `GET /bibles/{bibleId}/chapters/{chapterId}` | data: `content-type=json`, `include-titles=true`, `include-chapter-numbers=false`, `include-verse-numbers=true`, `include-notes=<option>`; display: `content-type=html`, `include-notes=true`, `include-verse-numbers=true`, `include-verse-spans=true`. Introductions use the native `BOOK.intro` ID and skip verse-coverage checks. |
 | `passages.get` (verse and range passages) | `GET /bibles/{bibleId}/passages/{passageId}` | same as `chapters.get`; ranges use two full verse IDs, including `ISA.52.13-ISA.53.12` |
 | `search.search` | `GET /bibles/{bibleId}/search` | `query`, `limit`, `offset`, optional `range`, `sort`, `fuzziness` |
 
 Verified 2026-12-21 with BSB: a single native passage returned both chapters, all 15 verse IDs and one FUMS token in each format (JSON and HTML). Reject truncated responses rather than splitting a request into multiple reporting tokens.
+
+Live introduction check (2027-01-02): BSB edition `317e03834065a236-01` listed a `GEN.intro` chapter with `number: "intro"`. JSON and HTML requests returned only the book title as an `mt1` heading and no body prose, so `getPassageData` returned empty text while `getPassageDisplay` kept the heading. Both responses carried FUMS tokens. API.Bible editions may supply different introduction content.
 
 Verified 2026-12-22 with Portuguese TfTP: `JHN.4.7` resolves to `JHN.4.6-8` in JSON and HTML. The SDK accepts a wider endpoint only when a grouped verse ID spans that endpoint. `JHN.3.36-4.9` returns seven records covering ten numbers. In Portuguese BLT, `MAT.17.21` contains a publisher note without Scripture text. The JSON request includes verse markers so the SDK can identify the verse by its USX `sid` and number, even when notes are off. Marker labels never enter the returned text.
 

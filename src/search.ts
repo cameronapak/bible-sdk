@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { ScriptureError } from "./data-types.js";
-import { passageRange } from "./data-helpers.js";
+import { passageTarget } from "./data-helpers.js";
 
 const text = Schema.NonEmptyString.check(Schema.isTrimmed());
 const query = Schema.Trim.check(Schema.isNonEmpty());
@@ -119,6 +119,6 @@ export const search = Effect.fnUntraced(function*(provider: string, defaultVersi
 
 /** Preserve source IDs even when search cannot project them to single-chapter passage IDs. */
 export const passageHit = Effect.fnUntraced(function*(sourceId: string, id = sourceId, reference?: string) {
-  const valid = yield* Effect.isSuccess(passageRange(id));
+  const valid = yield* Effect.isSuccess(passageTarget(id));
   return { sourceId, ...(valid && { passageId: id }), ...(reference && { reference }) };
 });

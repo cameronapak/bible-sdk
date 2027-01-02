@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "bible-api.com Parameterized API (Bible SDK subset)",
-    "version": "2026-12-17",
+    "version": "2027-01-01",
     "summary": "Unofficial description of the four documented /data GET routes that the Bible SDK bible-api.com adapter calls.",
-    "description": "Independently written by the Bible SDK project from the public documentation at https://bible-api.com/ and the MIT-licensed service source at https://github.com/seven1m/bible_api/blob/86d091ee9a0df09ec0b938e941e9467a2552071d/app.rb. bible-api.com publishes no official OpenAPI document. This file is not endorsed by the service owner. It covers only the routes the adapter uses; see README.md in this folder for omitted routes, licensing, and drift.",
+    "description": "Independently written by the Bible SDK project from the public documentation at https://bible-api.com/ and the MIT-licensed service source at https://github.com/seven1m/bible_api/blob/9fc05d2eeb3c349bc73cac8512b3534065e14b5d/app.rb. bible-api.com publishes no official OpenAPI document. This file is not endorsed by the service owner. It covers only the routes the adapter uses; see README.md in this folder for omitted routes, licensing, and drift.",
     "license": {
       "name": "MIT-0 (this description only; grants no rights to Bible text)",
       "identifier": "MIT-0"
@@ -339,6 +339,7 @@
                 "book": { "type": "string", "description": "Book name from the translation language's reference file, falling back to the edition's book title." },
                 "chapter": { "type": "integer", "minimum": 1 },
                 "verse": { "type": "integer", "minimum": 1, "description": "Integer verse number. Lettered source fragments may be joined into one record." },
+                "verse_end": { "type": "integer", "minimum": 1, "description": "Present on a combined verse record; the inclusive final verse number covered by the same text. Greater than or equal to `verse`." },
                 "text": { "type": "string", "description": "Plain verse text as imported. May contain line breaks." }
               }
             }

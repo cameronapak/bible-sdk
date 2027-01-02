@@ -24,6 +24,7 @@ export function displayCredit(editionHtml: string, providerHtml: string, warning
 
 const PassageId = Schema.String.check(Schema.isPattern(/^[1-4A-Z][A-Z0-9]{2}\.[1-9]\d*(?:\.[1-9]\d*(?:-(?:[1-9]\d*\.)?[1-9]\d*)?)?$/));
 const BookId = Schema.String.check(Schema.isPattern(/^[1-4A-Z][A-Z0-9]{2}$/));
+const IntroPassage = /^([1-4A-Z][A-Z0-9]{2})\.INTRO$/;
 const PassageNumber = Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER));
 const Range = Schema.Struct({
   book: BookId,
@@ -32,7 +33,17 @@ const Range = Schema.Struct({
   endChapter: Schema.optional(PassageNumber),
   last: Schema.optional(PassageNumber),
 }).check(Schema.makeFilter(({ chapter, first, endChapter, last }) => endChapter === undefined ? first === undefined || last! >= first : endChapter > chapter));
-const invalidReference = (cause: unknown) => new ScriptureError({ code: "invalid_reference", message: "Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.", cause });
+const invalidReference = (cause: unknown) => new ScriptureError({ code: "invalid_reference", message: "Use an uppercase USFM verse, ascending range, chapter, or book introduction (BOOK.INTRO) with positive safe integers.", cause });
+export const unsupportedIntroduction = () => new ScriptureError({ code: "unsupported", message: "This provider does not support book introductions." });
+
+export const introBook = (passageId: string) => IntroPassage.exec(passageId)?.[1];
+
+/** Validate an intro or ordinary passage and reveal which shape the caller must handle. */
+export const passageTarget = Effect.fnUntraced(function*(passageId: string, crossChapter = false) {
+  const book = introBook(passageId);
+  if (book) return { kind: "intro" as const, book };
+  return { kind: "range" as const, range: yield* passageRange(passageId, crossChapter) };
+});
 
 /** Structural validation only. Availability always comes from the selected source. */
 export const passageRange = Effect.fnUntraced(function*(passageId: string, crossChapter = false) {

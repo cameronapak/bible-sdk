@@ -436,6 +436,10 @@
             ],
             "description": "The direction that the language is written in. `ltr` indicates that the text is written from the left side of the page to the right. `rtl` indicates that the text is written from the right side of the page to the left."
           },
+          "sha256": {
+            "description": "The SHA-256 hash (lowercase hex) of the translation and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole translation (books.json, complete.json and available_translations.json). Files about a part of it, such as a chapter, leave it out, so that they only change when their own content does.",
+            "type": "string"
+          },
           "listOfBooksApiLink": {
             "type": "string",
             "description": "The API link for the list of books for this translation. Relative to the API origin."
@@ -612,6 +616,10 @@
           "isApocryphal": {
             "description": "Whether the book is an apocryphal book.",
             "type": "boolean"
+          },
+          "sha256": {
+            "description": "The SHA-256 hash (lowercase hex) of the book and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the list of books (books.json). The files of single chapters leave it out, so that they only change when their own content does.",
+            "type": "string"
           },
           "firstChapterNumber": {
             "type": "number",
@@ -1320,6 +1328,10 @@
               "rtl"
             ],
             "description": "The direction that the language is written in."
+          },
+          "sha256": {
+            "description": "The SHA-256 hash (lowercase hex) of the dataset and everything in it. Changes whenever any of its content changes, so it can be used to check whether a downloaded copy is up to date. Only in the files about the whole dataset (books.json and available_datasets.json). Files about a part of it, such as a chapter or a person, leave it out, so that they only change when their own content does.",
+            "type": "string"
           },
           "listOfBooksApiLink": {
             "type": "string",

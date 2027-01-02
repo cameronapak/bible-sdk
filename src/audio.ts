@@ -1,6 +1,6 @@
 import { Clock, Effect, Option, Schema } from "effect";
 import { ScriptureError, ScripturePassage, type BibleDataProvider, type VersionUsage } from "./data-types.js";
-import { passageRange } from "./data-helpers.js";
+import { introBook, passageRange, unsupportedIntroduction } from "./data-helpers.js";
 import { request } from "./runtime.js";
 import type { BibleProvider } from "./providers.js";
 import { usableSource } from "./usage.js";
@@ -64,6 +64,7 @@ export function catalogAudio<Row extends { recording: Recording }>(
   resolve: (row: Row, chapterId: string) => Effect.Effect<Resource, ScriptureError>,
 ): ProviderAudio {
   const chapterCatalog = Effect.fnUntraced(function*(versionId: string, chapterId: string, target?: string) {
+    if (introBook(chapterId)) return yield* unsupportedIntroduction();
     const { first } = yield* passageRange(chapterId);
     if (first !== undefined) return yield* new ScriptureError({ code: "invalid_reference", message: "Use a whole chapter ID for provider audio operations." });
     return yield* catalog(versionId, chapterId, target);
@@ -111,12 +112,14 @@ export function displayAudio(provider: BibleProvider): ProviderAudio | undefined
   if (!bridge) return provider.effects?.audio;
   return {
     listRecordings: Effect.fnUntraced(function*(versionId, passageId) {
+      if (introBook(passageId)) return yield* unsupportedIntroduction();
       const raw = yield* request("custom.listRecordings", () => bridge.listRecordings({ versionId, passageId }), false);
       const rows = yield* Schema.decodeUnknownEffect(Schema.Array(recording))(raw).pipe(Effect.mapError(invalidAudio));
       if (rows.some(row => row.provider !== provider.id || row.versionId !== versionId)) return yield* invalidAudio();
       return rows;
     }),
     getAudio: Effect.fnUntraced(function*(versionId, passageId, recordingId) {
+      if (introBook(passageId)) return yield* unsupportedIntroduction();
       const raw = yield* request("custom.getAudio", () => bridge.getAudio({ versionId, passageId, recordingId }), false);
       const { scope, section, ...data } = yield* Schema.decodeUnknownEffect(stream)(raw).pipe(Effect.mapError(invalidAudio));
       if (data.provider !== provider.id || data.versionId !== versionId || data.requestedPassageId !== passageId || data.recordingId !== recordingId) return yield* invalidAudio();
@@ -144,6 +147,7 @@ const before = (a: Verse, b: Verse) => a.chapter < b.chapter || (a.chapter === b
 type AudioProvider = Pick<BibleDataProvider, "id" | "defaultVersionId" | "audio">;
 const selectionFor = Effect.fnUntraced(function*(source: AudioProvider, { versionId = source.defaultVersionId, passageId }: RecordingOptions) {
   if (!source.audio) return yield* new ScriptureError({ code: "unsupported", message: "This provider does not support audio Bibles." });
+  if (introBook(passageId)) return yield* unsupportedIntroduction();
   const { book, chapter, first, last } = yield* passageRange(passageId);
   if (typeof versionId !== "string" || !versionId || versionId.trim() !== versionId || /^\.{1,2}$/.test(versionId)) return yield* unavailable();
   const chapterId = `${book}.${chapter}`;

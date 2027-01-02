@@ -17,3 +17,13 @@ it.each([
   expect(continuation.textContent).toBe("Continuation");
   expect(continuation.querySelector(".yv-v")?.getAttribute("v")).toBe(verse);
 });
+
+it("renders endnotes through the same note pipeline as footnotes", async () => {
+  const root = document.createElement("section");
+  root.innerHTML = await transformYouVersionHtml(
+    '<p><span class="yv-v" v="1"></span>Text<span class="yv-n fe">Endnote</span></p>',
+    (key, text) => `<button data-note="${key}">${text}</button>`,
+  );
+  expect(root.querySelector("button")?.textContent).toBe("Endnote");
+  expect(root.textContent).toBe("TextEndnote");
+});

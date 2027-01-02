@@ -1174,6 +1174,28 @@ it("renders cross-chapter readings without single-chapter link or sharing contro
   expect(passage.shadowRoot!.querySelector('bible-sdk-share, a[href^="https://route.bible/"]')).toBeNull();
 });
 
+it("renders a book introduction without route links, sharing, or audio", async () => {
+  const passage = document.createElement("bible-sdk-passage");
+  passage.bibleProvider = { id: "youversion", defaultVersionId: "3034", async getPassage() { return {
+    html: "<p>Intro words.</p>",
+    reference: "Introduction to Genesis",
+    version: { id: "3034", title: "Test Bible", abbreviation: "TB" },
+    attribution: "Notice",
+  }; } };
+  passage.setAttribute("passage-id", "GEN.INTRO");
+  passage.setAttribute("reference-link", "route.bible");
+  passage.setAttribute("share", "");
+  passage.setAttribute("audio", "");
+  const loaded = nextEvent(passage);
+  document.body.append(passage);
+  await loaded;
+  const root = passage.shadowRoot!;
+  expect(root.querySelector('[part="citation"]')?.textContent).toBe("Introduction to Genesis TB");
+  expect(root.querySelector('[part="text"]')?.textContent).toContain("Intro words.");
+  expect(root.querySelector('bible-sdk-share, a[href^="https://route.bible/"], bible-sdk-audio')).toBeNull();
+  expect(passage.audio).toBeUndefined();
+});
+
 it("offers a valid single-chapter passage on route.bible after a loading failure unless reference-link is none", async () => {
   const passage = document.createElement("bible-sdk-passage");
   passage.bibleProvider = { id: "down", defaultVersionId: "down", async getPassage() { throw new Error("Outage"); } };

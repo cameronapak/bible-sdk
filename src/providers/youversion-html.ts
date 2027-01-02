@@ -1,4 +1,4 @@
-/*! @license YouVersion HTML transform adapted from youversion/platform-sdk-react at 324af21.
+/*! @license YouVersion HTML transform adapted from youversion/platform-sdk-react at 324af21 and ecc9a6d.
  * Copyright 2026 Life.Church Operations, LLC. Apache-2.0. See THIRD_PARTY_NOTICES.md.
  * Bible SDK shares the passage rules across native browser and parse5 trees.
  */
@@ -23,7 +23,8 @@ function transform<N extends object>(tree: PassageTree<N>, renderNote: RenderNot
   const classes = (node: N) => attr(node, "class")?.split(/[\t\n\f\r ]+/) ?? [];
   const verse = (node: N) => classes(node).includes("yv-v") && attr(node, "v") !== undefined;
   const block = (node: N) => tag(node) === "p" || classes(node).some(c => blocks.has(c));
-  const footnote = (node: N) => (classes(node).includes("yv-n") && classes(node).includes("f")) ||
+  const noteClass = (node: N) => classes(node).includes("yv-n") && (classes(node).includes("f") || classes(node).includes("fe"));
+  const footnote = (node: N) => noteClass(node) ||
     (tag(node) === "span" && attr(node, anchor) !== undefined && attr(node, embedded) !== undefined);
 
   // Snapshot in document order before mutating. Don't recurse on untrusted nesting depth.
@@ -64,7 +65,7 @@ function transform<N extends object>(tree: PassageTree<N>, renderNote: RenderNot
         // Keep notes and headings distinct from Scripture even when removing their tags.
         if (footnote(el) || /^h[1-6]$/.test(name)) {
           const span = tree.span();
-          set(span, "class", footnote(el) ? "yv-n f" : "yv-h");
+          set(span, "class", footnote(el) ? (classes(el).includes("fe") && noteClass(el) ? "yv-n fe" : "yv-n f") : "yv-h");
           append(span, children(el));
           replace(el, [span]);
         } else replace(el, classes(el).includes("yv-n") ? [] : children(el));

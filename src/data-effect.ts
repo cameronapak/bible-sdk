@@ -1,7 +1,7 @@
 import { Clock, Effect, Layer, Schema } from "effect";
 import { createAOLabProvider, aoLabProvider, listBooksEffect, type BibleProvider } from "./providers.js";
 import { BibleBook, BibleChapter, BibleSource, BibleVersion, CalendarDate, DailyVerseReference, ScriptureError, ScripturePassage, VerseOfTheDay, VersionUsage, type BibleDataProvider, type GetPassageOptions, type VerseOfTheDayOptions } from "./data-types.js";
-import { bookId, passageRange, providerCache } from "./data-helpers.js";
+import { bookId, passageRange, passageTarget, providerCache, unsupportedIntroduction } from "./data-helpers.js";
 import { decodeResponse as response, request } from "./runtime.js";
 import { displayAudio, getAudio, listRecordings, type RecordingOptions, type AudioOptions } from "./audio.js";
 export type { AudioCue, AudioOptions, AudioSource, AudioUsage, BibleAudio, BibleRecording, ProviderAudio, RecordingOptions } from "./audio.js";
@@ -17,8 +17,8 @@ export type { BibleDataProvider, BibleDisplayProvider, GetPassageOptions, VerseO
 export { RequestPolicy } from "./runtime.js";
 export { findReferences, type FoundReference } from "./find.js";
 
-/** Check USFM syntax and range bounds without consulting a provider. */
-export const validatePassageId = (passageId: string) => Effect.asVoid(passageRange(passageId, true));
+/** Check USFM syntax, range bounds and introduction IDs without consulting a provider. */
+export const validatePassageId = (passageId: string) => Effect.asVoid(passageTarget(passageId, true));
 
 const VersionId = Schema.NonEmptyString.check(Schema.isTrimmed());
 const version = (provider: BibleDataProvider, value?: string) => Schema.decodeUnknownEffect(VersionId)(value ?? provider.defaultVersionId).pipe(
@@ -67,7 +67,8 @@ export const scripture = {
   }),
   getPassage: Effect.fn("scripture.getPassage")(function*({ versionId, passageId, includeNotes = false, noncommercial }: GetPassageOptions) {
     const source = yield* BibleSource;
-    yield* passageRange(passageId, source.crossChapter);
+    const target = yield* passageTarget(passageId, source.crossChapter);
+    if (target.kind === "intro" && !source.introductions) return yield* unsupportedIntroduction();
     const id = yield* version(source, versionId);
     const passage = yield* source.getPassageData(id, passageId, { includeNotes, noncommercial }).pipe(Effect.flatMap(response(ScripturePassage)));
     return includeNotes ? { ...passage, notes: passage.notes ?? [] } : withoutNotes(passage);
@@ -120,6 +121,7 @@ export function createScriptureClient<Id extends string = "helloao", S extends L
     cacheTimeToLive: source.cacheTimeToLive,
     notes: source.notes,
     crossChapter: source.crossChapter,
+    introductions: source.introductions,
     search: adapter,
     audio,
     getUsage: source.getUsage ? (id) => source.getUsage!(id) : undefined,
@@ -134,7 +136,7 @@ export function createScriptureClient<Id extends string = "helloao", S extends L
     provider: source.id, layer,
     capabilities: {
       verseOfTheDay: typeof source.getVerseOfTheDay === "function", notes: source.notes === true,
-      crossChapter: source.crossChapter === true,
+      crossChapter: source.crossChapter === true, introductions: source.introductions === true,
       search: adapter?.capabilities ?? false as const,
       audio: !!audio,
     },

@@ -1,7 +1,7 @@
 import { Effect, Predicate, Schema } from "effect";
 import sanitizeHtml from "sanitize-html";
 import { ScriptureError, type BibleDisplayProvider, type ScripturePassage } from "../data-types.js";
-import { attributionLink, bookId, chapterSlices, displayCredit, escapeHtml, passageRange, passageReference, requestCache, resolvedPassage, resolveSlice, SourceLanguage, textInstructions, tftpBridges, validateVerses } from "../data-helpers.js";
+import { attributionLink, bookId, chapterSlices, displayCredit, escapeHtml, introBook, passageRange, passageReference, requestCache, resolvedPassage, resolveSlice, SourceLanguage, textInstructions, tftpBridges, unsupportedIntroduction, validateVerses } from "../data-helpers.js";
 import { decodeResponse, httpGetJson, providerBaseUrl, withPromises, type HttpGetOptions } from "../runtime.js";
 import { sanitizePassage, type PublisherNote } from "./publisher-notes.js";
 import { fetchUsage } from "../usage.js";
@@ -239,6 +239,7 @@ export function createFetchBibleProvider(options: FetchBibleOptions) {
     });
   }));
   const passage = Effect.fnUntraced(function*(versionId: string, passageId: string, options: { includeNotes?: boolean; display?: boolean } = {}) {
+    if (introBook(passageId)) return yield* unsupportedIntroduction();
     const range = yield* passageRange(passageId, true);
     const { book, chapter, first, last, endChapter = chapter } = range;
     const nativeBook = book.toLowerCase();

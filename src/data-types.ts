@@ -69,7 +69,10 @@ export type DisplayInstruction = typeof DisplayInstruction.Type;
 
 export const BibleBook = Schema.Struct({ id: Schema.NonEmptyString, title: Schema.String });
 export type BibleBook = typeof BibleBook.Type;
-export const BibleChapter = Schema.Struct({ passageId: Schema.NonEmptyString, number: Schema.Int.check(Schema.isGreaterThan(0)) });
+export const BibleChapter = Schema.Union([
+  Schema.Struct({ passageId: Schema.NonEmptyString, number: Schema.Int.check(Schema.isGreaterThan(0)) }),
+  Schema.Struct({ passageId: Schema.NonEmptyString, kind: Schema.Literal("intro") }),
+]);
 export type BibleChapter = typeof BibleChapter.Type;
 
 export const ScripturePassage = Schema.Struct({
@@ -162,6 +165,8 @@ export interface BibleDataProvider {
   readonly notes?: boolean;
   /** Accepts same-book verse ranges such as ISA.52.13-53.12. */
   readonly crossChapter?: boolean;
+  /** Accepts book introductions such as GEN.INTRO. */
+  readonly introductions?: boolean;
   readonly search?: ProviderSearch;
   readonly audio?: ProviderAudio;
   /** Edition metadata only. Never request a passage to infer permissions. */
