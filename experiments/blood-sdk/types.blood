@@ -52,6 +52,7 @@ pub struct BibleChapter {
 }
 
 @derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
 pub enum InstructionLevel {
     Required,
     Recommended,
@@ -59,6 +60,7 @@ pub enum InstructionLevel {
 }
 
 @derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
 pub enum InstructionScope {
     All,
     Text,
@@ -143,6 +145,7 @@ pub struct License {
 }
 
 @derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
 pub enum Numbering {
     Kjv,
     Unknown,
@@ -164,12 +167,14 @@ pub struct SourceLimitation {
 }
 
 @derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
 pub enum Direction {
     Ltr,
     Rtl,
 }
 
 @derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
 pub enum StylesheetKind {
     Bible,
     Font,
@@ -263,6 +268,7 @@ pub struct VerseOfTheDay {
 }
 
 @derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
 pub enum UsageStatus {
     Allowed,
     Conditional,

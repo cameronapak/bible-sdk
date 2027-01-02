@@ -1,0 +1,1670 @@
+namespace bible_sdk
+
+priv fn ba_test_array(items: Vec<str>) -> str {
+    let out: str = "["
+    for i in 0..items.len() {
+        if i > 0u64 { out.push(",") }
+        out.push(items[i])
+    }
+    out.push("]")
+    out
+}
+
+priv fn ba_test_translation_json(
+    identifier: str,
+    name: str,
+    language: str,
+    language_code: str,
+    license: str,
+) -> str {
+    let out: str = "{\"identifier\":"
+    out.push(std.json.encode<str>(identifier))
+    out.push(",\"name\":")
+    out.push(std.json.encode<str>(name))
+    out.push(",\"language\":")
+    out.push(std.json.encode<str>(language))
+    out.push(",\"language_code\":")
+    out.push(std.json.encode<str>(language_code))
+    out.push(",\"license\":")
+    out.push(std.json.encode<str>(license))
+    out.push("}")
+    out
+}
+
+priv fn ba_test_web_translation() -> str {
+    ba_test_translation_json("web", "World English Bible", "English", "eng", "Public Domain")
+}
+
+priv fn ba_test_spanish_translation() -> str {
+    ba_test_translation_json(
+        "pddpt",
+        "Palabra de Dios para ti",
+        "Spanish",
+        "spa",
+        "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); © 2026 Synthetic Publisher",
+    )
+}
+
+priv fn ba_test_hebrew_translation() -> str {
+    ba_test_translation_json(
+        "leningrad",
+        "Hebrew Leningrad Codex",
+        "Hebrew",
+        "heb",
+        "See https://github.com/seven1m/open-bibles#hebrew-leningrad-codex",
+    )
+}
+
+priv fn ba_test_tftp_translation() -> str {
+    ba_test_translation_json(
+        "tftp",
+        "Synthetic Portuguese Edition",
+        "Portuguese (Brazil)",
+        "por",
+        "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)",
+    )
+}
+
+priv fn ba_test_catalog_response(translations: Vec<str>) -> str {
+    let out: str = "{\"translations\":"
+    out.push(ba_test_array(translations))
+    out.push("}")
+    out
+}
+
+priv fn ba_test_book_json(id: str, name: str) -> str {
+    let out: str = "{\"id\":"
+    out.push(std.json.encode<str>(id))
+    out.push(",\"name\":")
+    out.push(std.json.encode<str>(name))
+    out.push("}")
+    out
+}
+
+priv fn ba_test_books_response(translation: str, books: Vec<str>) -> str {
+    let out: str = "{\"translation\":"
+    out.push(translation)
+    out.push(",\"books\":")
+    out.push(ba_test_array(books))
+    out.push("}")
+    out
+}
+
+priv fn ba_test_chapter_entry_json(book_id: str, chapter: u64) -> str {
+    let out: str = "{\"book_id\":"
+    out.push(std.json.encode<str>(book_id))
+    out.push(",\"chapter\":")
+    std.text.push_u64(mut out, chapter)
+    out.push("}")
+    out
+}
+
+priv fn ba_test_chapters_response(translation: str, chapters: Vec<str>) -> str {
+    let out: str = "{\"translation\":"
+    out.push(translation)
+    out.push(",\"chapters\":")
+    out.push(ba_test_array(chapters))
+    out.push("}")
+    out
+}
+
+priv fn ba_test_verse_json_with_end(
+    book_id: str,
+    book: str,
+    chapter: u64,
+    verse: u64,
+    verse_end: Option<u64>,
+    text: str,
+) -> str {
+    let out: str = "{\"book_id\":"
+    out.push(std.json.encode<str>(book_id))
+    out.push(",\"book\":")
+    out.push(std.json.encode<str>(book))
+    out.push(",\"chapter\":")
+    std.text.push_u64(mut out, chapter)
+    out.push(",\"verse\":")
+    std.text.push_u64(mut out, verse)
+    if verse_end is .Some(end) {
+        out.push(",\"verse_end\":")
+        std.text.push_u64(mut out, end)
+    }
+    out.push(",\"text\":")
+    out.push(std.json.encode<str>(text))
+    out.push("}")
+    out
+}
+
+priv fn ba_test_verse_json(
+    book_id: str,
+    book: str,
+    chapter: u64,
+    verse: u64,
+    text: str,
+) -> str {
+    ba_test_verse_json_with_end(book_id, book, chapter, verse, .None, text)
+}
+
+priv fn ba_test_chapter_response(translation: str, verses: Vec<str>) -> str {
+    let out: str = "{\"translation\":"
+    out.push(translation)
+    out.push(",\"verses\":")
+    out.push(ba_test_array(verses))
+    out.push("}")
+    out
+}
+
+priv fn ba_test_instruction(
+    instructions: Vec<DisplayInstruction>,
+    code: str,
+) -> Option<DisplayInstruction> {
+    for i in 0..instructions.len() {
+        if instructions[i].code == code {
+            return .Some(instructions[i].clone())
+        }
+    }
+    .None
+}
+
+priv fn ba_test_some_str(value: Option<str>, expected: str) -> bool {
+    match value {
+        .Some(found) => found == expected,
+        .None => false,
+    }
+}
+
+priv fn ba_test_expires(data: ScripturePassage) -> u64 {
+    match data.cache {
+        .Some(deadline) => deadline.expires_at,
+        .None => 0u64,
+    }
+}
+
+priv fn ba_test_passage_error(
+    version_id: str,
+    passage_id: str,
+    code: ErrorCode,
+) needs { BibleSource } {
+    let outcome: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+        version_id,
+        passage_id,
+        GetPassageOptions {},
+    )
+    match outcome {
+        .Err(err) => assert err.code == code,
+        .Ok(_) => assert false,
+    }
+}
+
+priv fn ba_test_passage_error_contains(
+    version_id: str,
+    passage_id: str,
+    code: ErrorCode,
+    fragment: str,
+) needs { BibleSource } {
+    let outcome: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+        version_id,
+        passage_id,
+        GetPassageOptions {},
+    )
+    match outcome {
+        .Err(err) => {
+            assert err.code == code
+            assert err.message.contains(fragment)
+        }
+        .Ok(_) => assert false,
+    }
+}
+
+priv fn ba_test_versions_error(code: ErrorCode) needs { BibleSource } {
+    let outcome: Result<Vec<BibleVersion>, Error> = try BibleSource.list_versions()
+    match outcome {
+        .Err(err) => assert err.code == code,
+        .Ok(_) => assert false,
+    }
+}
+
+priv fn ba_test_books_error(version_id: str, code: ErrorCode) needs { BibleSource } {
+    let outcome: Result<Vec<BibleBook>, Error> = try BibleSource.list_books(version_id)
+    match outcome {
+        .Err(err) => assert err.code == code,
+        .Ok(_) => assert false,
+    }
+}
+
+priv fn ba_test_chapters_error(
+    version_id: str,
+    book_id: str,
+    code: ErrorCode,
+) needs { BibleSource } {
+    let outcome: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters(version_id, book_id)
+    match outcome {
+        .Err(err) => assert err.code == code,
+        .Ok(_) => assert false,
+    }
+}
+
+priv fn ba_test_usage_error(version_id: str, code: ErrorCode) needs { BibleSource } {
+    let outcome: Result<VersionUsage, Error> = try BibleSource.get_usage(version_id)
+    match outcome {
+        .Err(err) => assert err.code == code,
+        .Ok(_) => assert false,
+    }
+}
+
+test "bible-api discovery maps translations, books, and chapters through exact paths" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        assert BibleSource.id() == "bible-api"
+        assert BibleSource.default_version_id() == "web"
+        assert BibleSource.cross_chapter()
+        assert !BibleSource.notes()
+        let dutch = ba_test_translation_json("dut", "Synthetic Dutch Edition", "Dutch", "dut", "Synthetic rights")
+        let czech = ba_test_translation_json("cze", "Synthetic Czech Edition", "Czech", "cze", "Synthetic rights")
+        let chinese = ba_test_translation_json("zh", "Synthetic Chinese Edition", "Chinese", "zh-cn", "Synthetic rights")
+        let catalog = ba_test_catalog_response([
+            ba_test_web_translation(),
+            ba_test_spanish_translation(),
+            ba_test_hebrew_translation(),
+            dutch,
+            czech,
+            chinese,
+        ])
+        let books = ba_test_books_response(
+            ba_test_web_translation(),
+            [
+                ba_test_book_json("JHN", "Synthetic Gospel"),
+                ba_test_book_json("JUD", "Synthetic Letter"),
+            ],
+        )
+        let chapters = ba_test_chapters_response(
+            ba_test_spanish_translation(),
+            [
+                ba_test_chapter_entry_json("JHN", 1),
+                ba_test_chapter_entry_json("JHN", 3),
+            ],
+        )
+        http.ClientStubCtrl.on_get("/data", 200, catalog)
+        http.ClientStubCtrl.on_get("/data/web", 200, books)
+        http.ClientStubCtrl.on_get("/data/pddpt/JHN", 200, chapters)
+
+        let versions: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions.len() == 6u64
+        assert versions[0u64].id == "web"
+        assert versions[0u64].abbreviation == "web"
+        assert versions[0u64].title == "World English Bible"
+        assert ba_test_some_str(versions[0u64].language, "en")
+        assert ba_test_some_str(versions[0u64].language_name, "English")
+        assert ba_test_some_str(versions[1u64].language, "es")
+        assert ba_test_some_str(versions[2u64].language, "he")
+        assert ba_test_some_str(versions[3u64].language, "nl")
+        assert ba_test_some_str(versions[4u64].language, "cs")
+        assert ba_test_some_str(versions[5u64].language, "zh-CN")
+
+        let listed: Vec<BibleBook> = list_books(.None)?
+        assert listed.len() == 2u64
+        assert listed[0u64].id == "JHN"
+        assert listed[0u64].title == "Synthetic Gospel"
+        assert listed[1u64].id == "JUD"
+
+        let listed_chapters: Vec<BibleChapter> = BibleSource.list_chapters("pddpt", "JHN")?
+        assert listed_chapters.len() == 2u64
+        assert listed_chapters[0u64].passage_id == "JHN.1"
+        assert listed_chapters[0u64].number == 1u64
+        assert listed_chapters[1u64].passage_id == "JHN.3"
+        assert listed_chapters[1u64].number == 3u64
+
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 3u64
+        assert sent[0u64].method == http.Method.Get
+        assert sent[0u64].url == "https://bible-api.com/data"
+        assert sent[1u64].url == "https://bible-api.com/data/web"
+        assert sent[2u64].url == "https://bible-api.com/data/pddpt/JHN"
+        for i in 0..sent.len() {
+            assert !sent[i].url.contains("?")
+            assert sent[i].headers.len() == 0u64
+        }
+    }
+}
+
+test "bible-api passages cover verse, chapter, and cross-chapter ranges without changing text" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let chapter2 = ba_test_chapter_response(
+            web,
+            [ba_test_verse_json("JHN", "Synthetic Gospel", 2, 2, "Synthetic chapter two.")],
+        )
+        let chapter3 = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("JHN", "Synthetic Gospel", 3, 1, "Synthetic first.\nSecond line."),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 3, 2, "<script>literal</script> & words."),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 3, 4, "Synthetic last."),
+            ],
+        )
+        let chapter4 = ba_test_chapter_response(
+            web,
+            [ba_test_verse_json("JHN", "Synthetic Gospel", 4, 1, "Synthetic chapter four.")],
+        )
+        http.ClientStubCtrl.on_get("/data/web/JHN/2", 200, chapter2)
+        http.ClientStubCtrl.on_get("/data/web/JHN/3", 200, chapter3)
+        http.ClientStubCtrl.on_get("/data/web/JHN/4", 200, chapter4)
+
+        let verse = BibleSource.get_passage("web", "JHN.3.1", GetPassageOptions {})?
+        assert verse.provider == "bible-api"
+        assert verse.requested_passage_id == "JHN.3.1"
+        assert verse.passage_id == "JHN.3.1"
+        assert verse.reference == "Synthetic Gospel 3:1"
+        assert verse.text == "Synthetic first.\nSecond line."
+        assert verse.notes is .None
+        assert verse.numbering == .Unknown
+        assert verse.version.id == "web"
+        assert verse.version.abbreviation == "web"
+        assert verse.version.title == "World English Bible"
+        assert ba_test_some_str(verse.version.language, "en")
+        assert ba_test_some_str(verse.version.language_name, "English")
+        assert ba_test_some_str(verse.version.source_language, "eng")
+        assert verse.source.version_id == "web"
+        assert verse.source.url == "https://bible-api.com/data/web/JHN/3"
+        assert verse.source.urls is .None
+        match verse.cache {
+            .Some(deadline) => assert deadline.expires_at == 86_400_000u64,
+            .None => assert false,
+        }
+
+        let whole = BibleSource.get_passage("web", "JHN.3", GetPassageOptions {})?
+        assert whole.text == "Synthetic first.\nSecond line.\n<script>literal</script> & words.\nSynthetic last."
+        assert whole.requested_passage_id == "JHN.3"
+        assert whole.passage_id == "JHN.3"
+        assert whole.reference == "Synthetic Gospel 3"
+
+        let range = BibleSource.get_passage("web", "JHN.3.2-4", GetPassageOptions {})?
+        assert range.text == "<script>literal</script> & words.\nSynthetic last."
+        assert range.reference == "Synthetic Gospel 3:2-4"
+        assert range.source.urls is .None
+
+        let cross = BibleSource.get_passage("web", "JHN.2.2-4.1", GetPassageOptions {})?
+        assert cross.requested_passage_id == "JHN.2.2-4.1"
+        assert cross.passage_id == "JHN.2.2-4.1"
+        assert cross.reference == "Synthetic Gospel 2:2-4:1"
+        assert cross.text == "Synthetic chapter two.\n\nSynthetic first.\nSecond line.\n<script>literal</script> & words.\nSynthetic last.\n\nSynthetic chapter four."
+        assert cross.source.url == "https://bible-api.com/data/web/JHN/2"
+        match cross.source.urls {
+            .Some(urls) => {
+                assert urls.len() == 3u64
+                assert urls[0u64] == "https://bible-api.com/data/web/JHN/2"
+                assert urls[1u64] == "https://bible-api.com/data/web/JHN/3"
+                assert urls[2u64] == "https://bible-api.com/data/web/JHN/4"
+            }
+            .None => assert false,
+        }
+
+        let problems: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert problems.len() == 3u64
+        ba_test_passage_error("web", "JHN.3.1-5", .Unavailable)
+        ba_test_passage_error("web", "JHN.3.4-2", .InvalidReference)
+        assert http.ClientStubCtrl.request_count() == 3u64
+    }
+}
+
+test "bible-api preserves breaks, whitespace, Unicode, and skips empty verses" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let first = "“Synthetic,”\r\n\u{A0}e\u{301} / <literal> & words.\n"
+        let second = " \n"
+        let third = "  Leading and trailing  \n"
+        let fifth = " «Otra voz»; בְּ/רֵאשִׁ֖ית "
+        let chapter = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("PSA", "Synthetic Psalms", 23, 1, first),
+                ba_test_verse_json("PSA", "Synthetic Psalms", 23, 2, second),
+                ba_test_verse_json("PSA", "Synthetic Psalms", 23, 3, third),
+                ba_test_verse_json("PSA", "Synthetic Psalms", 23, 4, ""),
+                ba_test_verse_json("PSA", "Synthetic Psalms", 23, 5, fifth),
+            ],
+        )
+        http.ClientStubCtrl.on_get("/data/web/PSA/23", 200, chapter)
+
+        let one = BibleSource.get_passage("web", "PSA.23.1", GetPassageOptions {})?
+        assert one.text == first
+        let blank = BibleSource.get_passage("web", "PSA.23.2", GetPassageOptions {})?
+        assert blank.text == ""
+        let no_blank = BibleSource.get_passage("web", "PSA.23.1-3", GetPassageOptions {})?
+        assert no_blank.text == "${first}\n${third}"
+        let third_only = BibleSource.get_passage("web", "PSA.23.3-4", GetPassageOptions {})?
+        assert third_only.text == third
+        let all = BibleSource.get_passage("web", "PSA.23", GetPassageOptions {})?
+        assert all.text == "${first}\n${third}\n${fifth}"
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "bible-api reports source gaps only for included verses" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let mark9 = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("MRK", "Synthetic Mark", 9, 1, "Synthetic one."),
+                ba_test_verse_json("MRK", "Synthetic Mark", 9, 2, "Synthetic two."),
+                ba_test_verse_json("MRK", "Synthetic Mark", 9, 5, "Synthetic five."),
+                ba_test_verse_json("MRK", "Synthetic Mark", 9, 6, "Synthetic six."),
+            ],
+        )
+        let mark10 = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("MRK", "Synthetic Mark", 10, 4, "Synthetic four."),
+                ba_test_verse_json("MRK", "Synthetic Mark", 10, 6, "Synthetic six."),
+            ],
+        )
+        http.ClientStubCtrl.on_get("/data/web/MRK/9", 200, mark9)
+        http.ClientStubCtrl.on_get("/data/web/MRK/10", 200, mark10)
+
+        let whole = BibleSource.get_passage("web", "MRK.9", GetPassageOptions {})?
+        assert whole.text == "Synthetic one.\nSynthetic two.\nSynthetic five.\nSynthetic six."
+        match ba_test_instruction(whole.instructions, "bible-api-verse-gap") {
+            .Some(gap) => {
+                assert gap.level == .Notice
+                assert gap.applies_to == .All
+                assert gap.text == "This source has no MRK.9.3-4. bible-api.com does not say whether the verse before each gap also contains the missing verses (a combined range stored under its first number) or the edition omits them. Labels and references follow the received numbers, and displays give those preceding verses no text target."
+                assert gap.urls.len() == 1u64
+                assert gap.urls[0u64] == "https://github.com/seven1m/open-bibles#translation-details"
+            }
+            .None => assert false,
+        }
+
+        let partial = BibleSource.get_passage("web", "MRK.9.2-5", GetPassageOptions {})?
+        assert partial.text == "Synthetic two.\nSynthetic five."
+        match ba_test_instruction(partial.instructions, "bible-api-verse-gap") {
+            .Some(gap) => assert gap.text.contains("This source has no MRK.9.3-4."),
+            .None => assert false,
+        }
+
+        let no_gap = BibleSource.get_passage("web", "MRK.9.5", GetPassageOptions {})?
+        assert no_gap.text == "Synthetic five."
+        assert ba_test_instruction(no_gap.instructions, "bible-api-verse-gap") is .None
+        let last = BibleSource.get_passage("web", "MRK.9.6", GetPassageOptions {})?
+        assert last.text == "Synthetic six."
+        assert ba_test_instruction(last.instructions, "bible-api-verse-gap") is .None
+
+        ba_test_passage_error("web", "MRK.9.3", .Unavailable)
+
+        let single_gap = BibleSource.get_passage("web", "MRK.10", GetPassageOptions {})?
+        match ba_test_instruction(single_gap.instructions, "bible-api-verse-gap") {
+            .Some(gap) => assert gap.text.contains("This source has no MRK.10.5."),
+            .None => assert false,
+        }
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "bible-api reads verse_end for combined ranges, resolved IDs, and gaps" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let chapter4 = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("JHN", "Synthetic Gospel", 4, 5, "Synthetic five."),
+                ba_test_verse_json_with_end(
+                    "JHN",
+                    "Synthetic Gospel",
+                    4,
+                    6,
+                    .Some(8u64),
+                    "Synthetic six through eight.",
+                ),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 4, 9, "Synthetic nine."),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 4, 10, "Synthetic ten."),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 4, 11, "Synthetic eleven."),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 4, 13, "Synthetic thirteen."),
+            ],
+        )
+        let chapter5 = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("JHN", "Synthetic Gospel", 5, 1, "Synthetic one."),
+                ba_test_verse_json_with_end(
+                    "JHN",
+                    "Synthetic Gospel",
+                    5,
+                    3,
+                    .Some(4u64),
+                    "Synthetic three and four.",
+                ),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 5, 5, "Synthetic five."),
+            ],
+        )
+        let mark9 = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json_with_end(
+                    "MRK",
+                    "Synthetic Mark",
+                    9,
+                    6,
+                    .Some(8u64),
+                    "Synthetic six through eight.",
+                ),
+                ba_test_verse_json("MRK", "Synthetic Mark", 9, 10, "Synthetic ten."),
+            ],
+        )
+        http.ClientStubCtrl.on_get("/data/web/JHN/4", 200, chapter4)
+        http.ClientStubCtrl.on_get("/data/web/JHN/5", 200, chapter5)
+        http.ClientStubCtrl.on_get("/data/web/MRK/9", 200, mark9)
+
+        let requested_ids: Vec<str> = ["JHN.4.6", "JHN.4.7", "JHN.4.6-8"]
+        for requested in requested_ids {
+            let data = BibleSource.get_passage("web", requested, GetPassageOptions {})?
+            assert data.requested_passage_id == requested
+            assert data.passage_id == "JHN.4.6-8"
+            assert data.reference == "Synthetic Gospel 4:6-8"
+            assert data.text == "Synthetic six through eight."
+            assert ba_test_instruction(data.instructions, "bible-api-verse-gap") is .None
+        }
+
+        let range = BibleSource.get_passage("web", "JHN.4.5-7", GetPassageOptions {})?
+        assert range.passage_id == "JHN.4.5-8"
+        assert range.reference == "Synthetic Gospel 4:5-8"
+        assert range.text == "Synthetic five.\nSynthetic six through eight."
+
+        let cross = BibleSource.get_passage("web", "JHN.4.7-5.3", GetPassageOptions {})?
+        assert cross.passage_id == "JHN.4.6-5.4"
+        assert cross.reference == "Synthetic Gospel 4:6-5:4"
+        assert cross.text == "Synthetic six through eight.\nSynthetic nine.\nSynthetic ten.\nSynthetic eleven.\nSynthetic thirteen.\n\nSynthetic one.\nSynthetic three and four."
+
+        let whole = BibleSource.get_passage("web", "JHN.4.5-13", GetPassageOptions {})?
+        match ba_test_instruction(whole.instructions, "bible-api-verse-gap") {
+            .Some(gap) => {
+                assert gap.text == "This source has no JHN.4.12. bible-api.com does not say whether the verse before each gap also contains the missing verses (a combined range stored under its first number) or the edition omits them. Labels and references follow the received numbers, and displays give those preceding verses no text target."
+            }
+            .None => assert false,
+        }
+        let last = BibleSource.get_passage("web", "JHN.4.13", GetPassageOptions {})?
+        assert ba_test_instruction(last.instructions, "bible-api-verse-gap") is .None
+        ba_test_passage_error("web", "JHN.4.12", .Unavailable)
+
+        let explicit_gap = BibleSource.get_passage("web", "MRK.9.6-10", GetPassageOptions {})?
+        match ba_test_instruction(explicit_gap.instructions, "bible-api-verse-gap") {
+            .Some(gap) => assert gap.text.contains("This source has no MRK.9.9."),
+            .None => assert false,
+        }
+        assert http.ClientStubCtrl.request_count() == 3u64
+    }
+}
+
+test "bible-api uses explicit verse_end even when the hosted tftp fallback also matches" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let tftp = ba_test_tftp_translation()
+        let chapter4 = ba_test_chapter_response(
+            tftp,
+            [
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 5, "Synthetic cinco."),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 6, "Synthetic seis oito."),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 9, "Synthetic nove."),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 10, "Synthetic dez."),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 11, "Synthetic onze."),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 13, "Synthetic treze."),
+            ],
+        )
+        let chapter5 = ba_test_chapter_response(
+            tftp,
+            [
+                ba_test_verse_json_with_end(
+                    "JHN",
+                    "Synthetic Portuguese Gospel",
+                    5,
+                    3,
+                    .Some(5u64),
+                    "Synthetic three through five.",
+                ),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 5, 6, "Synthetic six."),
+            ],
+        )
+        let mark1 = ba_test_chapter_response(
+            tftp,
+            [
+                ba_test_verse_json("MRK", "Synthetic Portuguese Mark", 1, 1, "Synthetic um."),
+                ba_test_verse_json("MRK", "Synthetic Portuguese Mark", 1, 2, "Synthetic dois."),
+            ],
+        )
+        let mark15 = ba_test_chapter_response(
+            tftp,
+            [
+                ba_test_verse_json_with_end(
+                    "MRK",
+                    "Synthetic Portuguese Mark",
+                    15,
+                    1,
+                    .Some(2u64),
+                    "Synthetic one two.",
+                ),
+                ba_test_verse_json("MRK", "Synthetic Portuguese Mark", 15, 42, "Synthetic forty two."),
+                ba_test_verse_json("MRK", "Synthetic Portuguese Mark", 15, 44, "Synthetic forty four."),
+            ],
+        )
+        http.ClientStubCtrl.on_get("/data/tftp/JHN/4", 200, chapter4)
+        http.ClientStubCtrl.on_get("/data/tftp/JHN/5", 200, chapter5)
+        http.ClientStubCtrl.on_get("/data/tftp/MRK/1", 200, mark1)
+        http.ClientStubCtrl.on_get("/data/tftp/MRK/15", 200, mark15)
+
+        let requested_ids: Vec<str> = ["JHN.4.6", "JHN.4.7", "JHN.4.6-8"]
+        for requested in requested_ids {
+            let data = BibleSource.get_passage("tftp", requested, GetPassageOptions {})?
+            assert data.requested_passage_id == requested
+            assert data.passage_id == "JHN.4.6-8"
+            assert data.reference == "Synthetic Portuguese Gospel 4:6-8"
+            assert data.text == "Synthetic seis oito."
+            assert ba_test_instruction(data.instructions, "bible-api-verse-gap") is .None
+            assert ba_test_some_str(data.version.language, "pt")
+            assert ba_test_some_str(data.version.source_language, "por")
+        }
+
+        let overridden = BibleSource.get_passage("tftp", "JHN.5.4", GetPassageOptions {})?
+        assert overridden.passage_id == "JHN.5.3-5"
+        assert overridden.reference == "Synthetic Portuguese Gospel 5:3-5"
+        assert overridden.text == "Synthetic three through five."
+
+        let split = BibleSource.get_passage("tftp", "MRK.1.2", GetPassageOptions {})?
+        assert split.passage_id == "MRK.1.2"
+        assert split.reference == "Synthetic Portuguese Mark 1:2"
+        assert split.text == "Synthetic dois."
+
+        let explicit_single = BibleSource.get_passage("tftp", "MRK.15.1", GetPassageOptions {})?
+        assert explicit_single.passage_id == "MRK.15.1-2"
+        assert explicit_single.reference == "Synthetic Portuguese Mark 15:1-2"
+        assert explicit_single.text == "Synthetic one two."
+        let fallback_in_mixed = BibleSource.get_passage("tftp", "MRK.15.42", GetPassageOptions {})?
+        assert fallback_in_mixed.passage_id == "MRK.15.42-43"
+        assert fallback_in_mixed.reference == "Synthetic Portuguese Mark 15:42-43"
+        assert fallback_in_mixed.text == "Synthetic forty two."
+        assert http.ClientStubCtrl.request_count() == 4u64
+    }
+}
+
+test "bible-api self-hosting keeps shared contracts without hosted quota or tftp fallback" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.Some("https://mirror.example/mount/")),
+    } {
+        let tftp = ba_test_tftp_translation()
+        let chapter4 = ba_test_chapter_response(
+            tftp,
+            [
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 5, "Synthetic cinco."),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 6, "Synthetic seis oito."),
+                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 9, "Synthetic nove."),
+            ],
+        )
+        http.ClientStubCtrl.on_get("/mount/data/tftp/JHN/4", 200, chapter4)
+
+        let data = BibleSource.get_passage("tftp", "JHN.4.6", GetPassageOptions {})?
+        assert data.source.url == "https://mirror.example/mount/data/tftp/JHN/4"
+        assert data.passage_id == "JHN.4.6"
+        assert data.reference == "Synthetic Portuguese Gospel 4:6"
+        assert data.text == "Synthetic seis oito."
+        assert data.attribution.urls[0u64] == "https://mirror.example/mount"
+        match ba_test_instruction(data.instructions, "bible-api-verse-gap") {
+            .Some(gap) => assert gap.text.contains("This source has no JHN.4.7-8."),
+            .None => assert false,
+        }
+        assert ba_test_instruction(data.instructions, "bible-api-hosted-limits") is .Some(_)
+
+        let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert requests.len() == 1u64
+        assert requests[0u64].url == "https://mirror.example/mount/data/tftp/JHN/4"
+    }
+}
+
+test "bible-api hosted passages keep WEB credit, full notices, and exact instructions" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let other_title = ba_test_translation_json(
+            "web",
+            "Another edition",
+            "English",
+            "eng",
+            "Public Domain",
+        )
+        let multi = ba_test_translation_json(
+            "syn",
+            "Synthetic Edition",
+            "English",
+            "eng",
+            "Synthetic terms (https://example.test/a and https://example.test/b)",
+        )
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN/3",
+            200,
+            ba_test_chapter_response(
+                web,
+                [ba_test_verse_json("JHN", "Synthetic Gospel", 3, 1, "Synthetic verse.")],
+            ),
+        )
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN/4",
+            200,
+            ba_test_chapter_response(
+                other_title,
+                [ba_test_verse_json("JHN", "Synthetic Gospel", 4, 1, "Synthetic second.")],
+            ),
+        )
+        http.ClientStubCtrl.on_get(
+            "/data/pddpt/JHN/1",
+            200,
+            ba_test_chapter_response(
+                ba_test_spanish_translation(),
+                [ba_test_verse_json("JHN", "Sintético Evangelio", 1, 1, "Sintético uno.")],
+            ),
+        )
+        http.ClientStubCtrl.on_get(
+            "/data/syn/JHN/1",
+            200,
+            ba_test_chapter_response(
+                multi,
+                [ba_test_verse_json("JHN", "Synthetic Edition", 1, 1, "Synthetic multi.")],
+            ),
+        )
+
+        let web_passage = BibleSource.get_passage("web", "JHN.3.1", GetPassageOptions {})?
+        assert web_passage.attribution.text == "World English Bible. Public Domain · Source: Bible API"
+        assert web_passage.attribution.urls.len() == 2u64
+        assert web_passage.attribution.urls[0u64] == "https://bible-api.com"
+        assert web_passage.attribution.urls[1u64] == "https://github.com/seven1m/open-bibles#translation-details"
+        assert web_passage.licenses.len() == 1u64
+        match web_passage.licenses[0u64].name {
+            .Some(name) => assert name == "Public Domain",
+            .None => assert false,
+        }
+        assert web_passage.licenses[0u64].url == "https://github.com/seven1m/open-bibles#translation-details"
+        assert web_passage.licenses[0u64].restrictions is .None
+        assert web_passage.display.format == "text"
+        assert web_passage.display.whitespace == "pre-wrap"
+        assert web_passage.display.attribution_placement == "after-passage"
+        assert ba_test_some_str(web_passage.display.language, "en")
+        match web_passage.display.direction {
+            .Some(direction) => assert direction == .Ltr,
+            .None => assert false,
+        }
+        let expected_codes: Vec<str> = [
+            "display-attribution",
+            "preserve-scripture",
+            "verify-license",
+            "plain-text-limits",
+            "bible-api-source",
+            "bible-api-hosted-limits",
+            "bible-api-license",
+        ]
+        assert web_passage.instructions.len() == 7u64
+        for i in 0..expected_codes.len() {
+            assert web_passage.instructions[i].code == expected_codes[i]
+        }
+        match ba_test_instruction(web_passage.instructions, "bible-api-source") {
+            .Some(item) => {
+                assert item.level == .Notice
+                assert item.applies_to == .All
+                assert item.text == "Plain-text extract: Psalm superscriptions, headings, notes, translator emphasis and poetry structure may be missing. Verse-per-line layout is SDK formatting, not publisher layout. Received verse strings, including Unicode, punctuation and internal line breaks, are preserved; the SDK adds a line break between verses that have text. Missing content and red-letter markers cannot be reconstructed from this JSON. Source numbering is not mapped to another edition. This is SDK guidance, not an edition attribution notice."
+                assert item.urls.len() == 2u64
+                assert item.urls[0u64] == "https://bible-api.com/"
+                assert item.urls[1u64] == "https://github.com/seven1m/open-bibles#translation-details"
+            }
+            .None => assert false,
+        }
+        match ba_test_instruction(web_passage.instructions, "bible-api-hosted-limits") {
+            .Some(item) => {
+                assert item.level == .Required
+                assert item.applies_to == .All
+                assert item.text == "The public bible-api.com service allows 15 requests per 30 seconds per IP, prohibits whole-Bible downloads, and guarantees neither availability nor correctness. This adapter does not retry automatically. Independent clients can share an IP quota; self-hosted deployments have their own policies."
+                assert item.urls.len() == 1u64
+                assert item.urls[0u64] == "https://bible-api.com/"
+            }
+            .None => assert false,
+        }
+        match ba_test_instruction(web_passage.instructions, "bible-api-license") {
+            .Some(item) => {
+                assert item.level == .Required
+                assert item.applies_to == .All
+                assert item.text == "World English Bible is public domain. Use its name only for faithful copies of the translation."
+                assert item.urls.len() == 1u64
+                assert item.urls[0u64] == "https://github.com/seven1m/open-bibles#translation-details"
+            }
+            .None => assert false,
+        }
+
+        let other = BibleSource.get_passage("web", "JHN.4.1", GetPassageOptions {})?
+        assert other.attribution.text == "Another edition. Public Domain · Source: Bible API"
+        match ba_test_instruction(other.instructions, "bible-api-license") {
+            .Some(item) => assert item.text == "Preserve this edition's notice: Public Domain. Follow its source terms. Creative Commons editions require attribution and license links and may require change notices and share-alike licensing of adaptations. A Public Domain label is the provider's assertion, not a worldwide rights guarantee.",
+            .None => assert false,
+        }
+
+        let spanish = BibleSource.get_passage("pddpt", "JHN.1.1", GetPassageOptions {})?
+        let spanish_license = "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); © 2026 Synthetic Publisher"
+        assert spanish.attribution.text == "Palabra de Dios para ti. ${spanish_license} · Source: Bible API"
+        assert spanish.attribution.urls.len() == 3u64
+        assert spanish.attribution.urls[0u64] == "https://bible-api.com"
+        assert spanish.attribution.urls[1u64] == "https://github.com/seven1m/open-bibles#translation-details"
+        assert spanish.attribution.urls[2u64] == "https://creativecommons.org/licenses/by-sa/4.0/"
+        assert spanish.licenses[0u64].url == "https://creativecommons.org/licenses/by-sa/4.0/"
+        match spanish.licenses[0u64].name {
+            .Some(name) => assert name == spanish_license,
+            .None => assert false,
+        }
+        assert ba_test_some_str(spanish.version.language, "es")
+        assert ba_test_some_str(spanish.version.source_language, "spa")
+        assert ba_test_some_str(spanish.display.language, "es")
+        match ba_test_instruction(spanish.instructions, "bible-api-license") {
+            .Some(item) => {
+                assert item.text == "Preserve this edition's notice: ${spanish_license}. Follow its source terms. Creative Commons editions require attribution and license links and may require change notices and share-alike licensing of adaptations. A Public Domain label is the provider's assertion, not a worldwide rights guarantee."
+                assert item.urls.len() == 2u64
+                assert item.urls[0u64] == "https://github.com/seven1m/open-bibles#translation-details"
+                assert item.urls[1u64] == "https://creativecommons.org/licenses/by-sa/4.0/"
+            }
+            .None => assert false,
+        }
+
+        let multiple = BibleSource.get_passage("syn", "JHN.1.1", GetPassageOptions {})?
+        assert multiple.attribution.urls.len() == 4u64
+        assert multiple.attribution.urls[0u64] == "https://bible-api.com"
+        assert multiple.attribution.urls[1u64] == "https://github.com/seven1m/open-bibles#translation-details"
+        assert multiple.attribution.urls[2u64] == "https://example.test/a"
+        assert multiple.attribution.urls[3u64] == "https://example.test/b"
+        assert multiple.licenses[0u64].url == "https://example.test/a"
+        match ba_test_instruction(multiple.instructions, "bible-api-license") {
+            .Some(item) => {
+                assert item.urls.len() == 3u64
+                assert item.urls[0u64] == "https://github.com/seven1m/open-bibles#translation-details"
+                assert item.urls[1u64] == "https://example.test/a"
+                assert item.urls[2u64] == "https://example.test/b"
+            }
+            .None => assert false,
+        }
+        assert http.ClientStubCtrl.request_count() == 4u64
+    }
+}
+
+test "bible-api Hebrew passages keep RTL, warning, and license metadata" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let hebrew = ba_test_hebrew_translation()
+        http.ClientStubCtrl.on_get(
+            "/data/leningrad/GEN/1",
+            200,
+            ba_test_chapter_response(
+                hebrew,
+                [ba_test_verse_json(
+                    "GEN",
+                    "Synthetic Hebrew Book",
+                    1,
+                    1,
+                    "סִינְתֵטִי/סִימָן",
+                )],
+            ),
+        )
+        let data = BibleSource.get_passage("leningrad", "GEN.1.1", GetPassageOptions {})?
+        assert data.text == "סִינְתֵטִי/סִימָן"
+        assert ba_test_some_str(data.version.language, "he")
+        assert ba_test_some_str(data.version.source_language, "heb")
+        assert ba_test_some_str(data.display.language, "he")
+        match data.display.direction {
+            .Some(direction) => assert direction == .Rtl,
+            .None => assert false,
+        }
+        assert data.attribution.text == "Hebrew Leningrad Codex. See https://github.com/seven1m/open-bibles#hebrew-leningrad-codex · Source: Bible API · Source text warning: the Leningrad source contains joined words and slash markers. Text is returned unchanged; it is not a verified reader-quality Hebrew edition."
+        assert data.attribution.urls.len() == 3u64
+        assert data.attribution.urls[2u64] == "https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"
+        assert data.licenses[0u64].url == "https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"
+        assert data.instructions.len() == 8u64
+        assert data.instructions[7u64].code == "bible-api-hebrew-source"
+        match ba_test_instruction(data.instructions, "bible-api-hebrew-source") {
+            .Some(item) => {
+                assert item.level == .Notice
+                assert item.applies_to == .All
+                assert item.text == "Source text warning: the Leningrad source contains joined words and slash markers. Text is returned unchanged; it is not a verified reader-quality Hebrew edition."
+                assert item.urls.len() == 1u64
+                assert item.urls[0u64] == "https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"
+            }
+            .None => assert false,
+        }
+    }
+}
+
+test "bible-api hosted usage policy and shared catalog cache" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let catalog = ba_test_catalog_response([
+            ba_test_web_translation(),
+            ba_test_spanish_translation(),
+            ba_test_hebrew_translation(),
+        ])
+        http.ClientStubCtrl.on_get("/data", 200, catalog)
+
+        let web_usage = BibleSource.get_usage("web")?
+        assert web_usage.provider == "bible-api"
+        assert web_usage.version.id == "web"
+        assert web_usage.version.abbreviation == "web"
+        assert web_usage.version.title == "World English Bible"
+        assert ba_test_some_str(web_usage.version.language, "en")
+        assert ba_test_some_str(web_usage.version.language_name, "English")
+        assert web_usage.commercial.status == .Conditional
+        assert web_usage.commercial.reason == "WEB is public domain. Use its name only for faithful copies and respect hosted limits."
+        assert web_usage.offline.status == .Conditional
+        assert web_usage.offline.reason == "Never download a whole Bible from this API. Get licensed source files from open-bibles instead."
+        assert web_usage.redistribution is .None
+        assert web_usage.cache.status == .Unknown
+        assert web_usage.cache.reason == "No published retention limit. The SDK’s 24-hour refresh is technical only."
+        assert web_usage.cache.refresh_within_days is .None
+        assert web_usage.cache.follow_response_headers is .None
+        assert web_usage.ai.prompt.status == .Unknown
+        assert web_usage.ai.prompt.reason == "The service gives no AI guidance. Review the original edition and intended use."
+        assert web_usage.ai.training.status == .Unknown
+        assert web_usage.ai.training.reason == "The service gives no AI guidance. Review the original edition and intended use."
+        assert web_usage.attribution == "Preserve the edition notice and source links: Public Domain"
+        assert web_usage.reporting.kind == ReportingKind.None
+        assert web_usage.reporting.text == "No view reports required."
+        assert web_usage.privacy == "bible-api.com logs IP, requested URL (including chapter), time, client, referrer, status and errors for 30 days."
+        assert web_usage.reviewed_at == "2026-12-21"
+        assert web_usage.sources.len() == 3u64
+        assert web_usage.sources[0u64].label == "Terms and privacy"
+        assert web_usage.sources[0u64].url == "https://bible-api.com/"
+        assert web_usage.sources[1u64].label == "Edition notices"
+        assert web_usage.sources[1u64].url == "https://github.com/seven1m/open-bibles#translation-details"
+        assert web_usage.sources[2u64].label == "WEB publisher"
+        assert web_usage.sources[2u64].url == "https://worldenglish.bible/"
+
+        let spanish_usage = BibleSource.get_usage("pddpt")?
+        let spanish_license = "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); © 2026 Synthetic Publisher"
+        assert spanish_usage.commercial.status == .Unknown
+        assert spanish_usage.commercial.reason == "Verify the original license. The catalog may omit conditions."
+        assert spanish_usage.attribution == "Preserve the edition notice and source links: ${spanish_license}"
+        assert spanish_usage.reporting.kind == ReportingKind.Unknown
+        assert spanish_usage.reporting.text == "Check the edition’s reporting requirements with the publisher."
+        assert spanish_usage.sources.len() == 3u64
+        assert spanish_usage.sources[2u64].label == "Edition license"
+        assert spanish_usage.sources[2u64].url == "https://creativecommons.org/licenses/by-sa/4.0/"
+
+        let hebrew_usage = BibleSource.get_usage("leningrad")?
+        assert hebrew_usage.attribution == "Preserve the edition notice and source links: See https://github.com/seven1m/open-bibles#hebrew-leningrad-codex Source text warning: the Leningrad source contains joined words and slash markers. Text is returned unchanged; it is not a verified reader-quality Hebrew edition."
+        assert ba_test_some_str(hebrew_usage.version.language, "he")
+        assert hebrew_usage.sources.len() == 3u64
+        assert hebrew_usage.sources[2u64].url == "https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"
+
+        let versions = BibleSource.list_versions()?
+        assert versions.len() == 3u64
+        ba_test_usage_error("unknown", .Unavailable)
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "bible-api rejects ambiguous editions and withholds WEB guidance on a language mismatch" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let restricted = ba_test_translation_json(
+            "web",
+            "World English Bible",
+            "English",
+            "eng",
+            "Restricted",
+        )
+        http.ClientStubCtrl.on_get(
+            "/data",
+            200,
+            ba_test_catalog_response([web, restricted]),
+        )
+        ba_test_usage_error("web", .InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        http.ClientStubCtrl.clear_routes()
+        BibleSource.clear_cache()
+        let mismatched = ba_test_translation_json(
+            "web",
+            "World English Bible",
+            "Spanish",
+            "spa",
+            "Public Domain",
+        )
+        http.ClientStubCtrl.on_get("/data", 200, ba_test_catalog_response([mismatched]))
+        let usage = BibleSource.get_usage("web")?
+        assert usage.commercial.status == .Unknown
+        assert usage.reporting.kind == ReportingKind.Unknown
+        assert ba_test_some_str(usage.version.language, "es")
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "bible-api self-hosted usage uses local policy and license links only" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.Some("https://mirror.example/mount/")),
+    } {
+        let catalog = ba_test_catalog_response([
+            ba_test_web_translation(),
+            ba_test_hebrew_translation(),
+        ])
+        http.ClientStubCtrl.on_get("/mount/data", 200, catalog)
+
+        let hebrew_usage = BibleSource.get_usage("leningrad")?
+        assert hebrew_usage.provider == "bible-api"
+        assert hebrew_usage.version.id == "leningrad"
+        assert hebrew_usage.commercial.status == .Unknown
+        assert hebrew_usage.commercial.reason == "Check the configured host and original edition license."
+        assert hebrew_usage.offline.status == .Unknown
+        assert hebrew_usage.offline.reason == "Check the configured host and original edition license."
+        assert hebrew_usage.cache.status == .Unknown
+        assert hebrew_usage.cache.reason == "Check the configured host and original edition license."
+        assert hebrew_usage.ai.prompt.status == .Unknown
+        assert hebrew_usage.ai.training.status == .Unknown
+        assert hebrew_usage.attribution == "Preserve the edition notice and source links: See https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"
+        assert hebrew_usage.reporting.kind == ReportingKind.Unknown
+        assert hebrew_usage.reporting.text == "Review the host and publisher’s reporting policies."
+        assert hebrew_usage.privacy == "The configured host receives the requester’s IP and requested path. Check its logs and retention."
+        assert hebrew_usage.reviewed_at == "2026-12-21"
+        assert hebrew_usage.sources.len() == 1u64
+        assert hebrew_usage.sources[0u64].label == "Edition license"
+        assert hebrew_usage.sources[0u64].url == "https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"
+
+        let web_usage = BibleSource.get_usage("web")?
+        assert web_usage.commercial.status == .Unknown
+        assert web_usage.attribution == "Preserve the edition notice and source links: Public Domain"
+        assert web_usage.reporting.kind == ReportingKind.Unknown
+        assert web_usage.sources.len() == 0u64
+
+        let requests: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert requests.len() == 1u64
+        assert requests[0u64].url == "https://mirror.example/mount/data"
+    }
+}
+
+test "bible-api rejects malformed and conflicting discovery data without caching failures" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let spanish = ba_test_spanish_translation()
+        let invalid_locale = ba_test_translation_json(
+            "web",
+            "World English Bible",
+            "English",
+            "en_US",
+            "Public Domain",
+        )
+        http.ClientStubCtrl.on_get(
+            "/data",
+            200,
+            ba_test_catalog_response([invalid_locale]),
+        )
+        ba_test_versions_error(.InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/data", 200, ba_test_catalog_response([web.clone()]))
+        let versions = BibleSource.list_versions()?
+        assert versions.len() == 1u64
+        assert http.ClientStubCtrl.request_count() == 2u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web",
+            200,
+            ba_test_books_response(spanish, [ba_test_book_json("JHN", "Synthetic Gospel")]),
+        )
+        ba_test_books_error("web", .InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 3u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web",
+            200,
+            ba_test_books_response(web, [ba_test_book_json("JHN", "Synthetic Gospel")]),
+        )
+        let books = BibleSource.list_books("web")?
+        assert books.len() == 1u64
+        assert http.ClientStubCtrl.request_count() == 4u64
+
+        BibleSource.clear_cache()
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web",
+            200,
+            ba_test_books_response(web, [r#"{"name":"Synthetic missing id"}"#]),
+        )
+        ba_test_books_error("web", .InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 5u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN",
+            200,
+            ba_test_chapters_response(
+                web,
+                [
+                    ba_test_chapter_entry_json("JHN", 3),
+                    ba_test_chapter_entry_json("JHN", 1),
+                ],
+            ),
+        )
+        ba_test_chapters_error("web", "JHN", .InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 6u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN",
+            200,
+            ba_test_chapters_response(
+                web,
+                [
+                    ba_test_chapter_entry_json("JHN", 1),
+                    ba_test_chapter_entry_json("JHN", 3),
+                ],
+            ),
+        )
+        let chapters = BibleSource.list_chapters("web", "JHN")?
+        assert chapters.len() == 2u64
+        assert http.ClientStubCtrl.request_count() == 7u64
+
+        BibleSource.clear_cache()
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN",
+            200,
+            ba_test_chapters_response(
+                web,
+                [
+                    ba_test_chapter_entry_json("JHN", 1),
+                    ba_test_chapter_entry_json("ROM", 2),
+                ],
+            ),
+        )
+        ba_test_chapters_error("web", "JHN", .InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 8u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN",
+            200,
+            ba_test_chapters_response(
+                web,
+                [
+                    ba_test_chapter_entry_json("JHN", 1),
+                    ba_test_chapter_entry_json("JHN", 1),
+                ],
+            ),
+        )
+        ba_test_chapters_error("web", "JHN", .InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 9u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN",
+            200,
+            ba_test_chapters_response(
+                web,
+                [ba_test_chapter_entry_json("JHN", 0)],
+            ),
+        )
+        ba_test_chapters_error("web", "JHN", .InvalidResponse)
+        assert http.ClientStubCtrl.request_count() == 10u64
+    }
+}
+
+test "bible-api rejects malformed and conflicting chapter data without caching failures" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let spanish = ba_test_spanish_translation()
+        let valid_verse = ba_test_verse_json("JHN", "Synthetic Gospel", 3, 1, "Synthetic first.")
+        let empty_verses: Vec<str> = Vec.new<str>()
+        let duplicate = ba_test_chapter_response(
+            web,
+            [valid_verse.clone(), valid_verse.clone()],
+        )
+        let descending = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("JHN", "Synthetic Gospel", 3, 4, "Synthetic four."),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 3, 1, "Synthetic one."),
+            ],
+        )
+        let zero_verse = ba_test_chapter_response(
+            web,
+            [ba_test_verse_json_with_end(
+                "JHN",
+                "Synthetic Gospel",
+                3,
+                0u64,
+                .None,
+                "Synthetic zero.",
+            )],
+        )
+        let empty_book = ba_test_chapter_response(
+            web,
+            [ba_test_verse_json("JHN", "", 3, 1, "Synthetic verse.")],
+        )
+        let reversed_end = ba_test_chapter_response(
+            web,
+            [ba_test_verse_json_with_end(
+                "JHN",
+                "Synthetic Gospel",
+                3,
+                5,
+                .Some(4u64),
+                "Synthetic reversed.",
+            )],
+        )
+        let invalid_locale_translation = ba_test_translation_json(
+            "web",
+            "World English Bible",
+            "English",
+            "en_US",
+            "Public Domain",
+        )
+        let missing_text: str = r#"{"book_id":"JHN","book":"Synthetic Gospel","chapter":3,"verse":1}"#
+        let bodies: Vec<str> = [
+            ba_test_chapter_response(spanish, [valid_verse.clone()]),
+            ba_test_chapter_response(web, empty_verses),
+            ba_test_chapter_response(
+                web,
+                [ba_test_verse_json("ROM", "Synthetic Gospel", 3, 1, "Synthetic verse.")],
+            ),
+            ba_test_chapter_response(
+                web,
+                [ba_test_verse_json("JHN", "Synthetic Gospel", 2, 1, "Synthetic verse.")],
+            ),
+            duplicate,
+            descending,
+            zero_verse,
+            empty_book,
+            reversed_end,
+            "not json",
+            "",
+            ba_test_chapter_response(invalid_locale_translation, [valid_verse.clone()]),
+            ba_test_chapter_response(web, [missing_text]),
+        ]
+
+        for i in 0..bodies.len() {
+            http.ClientStubCtrl.clear_routes()
+            http.ClientStubCtrl.on_get("/data/web/JHN/3", 200, bodies[i].clone())
+            ba_test_passage_error("web", "JHN.3.1", .InvalidResponse)
+            assert http.ClientStubCtrl.request_count() == i + 1u64
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get(
+            "/data/web/JHN/3",
+            200,
+            ba_test_chapter_response(web, [valid_verse]),
+        )
+        let data = BibleSource.get_passage("web", "JHN.3.1", GetPassageOptions {})?
+        assert data.text == "Synthetic first."
+        assert http.ClientStubCtrl.request_count() == bodies.len() + 1u64
+    }
+}
+
+test "bible-api fails the whole passage on a missing or conflicting chapter" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let chapter2 = ba_test_chapter_response(
+            web,
+            [ba_test_verse_json("JHN", "Synthetic Gospel", 2, 2, "Synthetic two.")],
+        )
+        let chapter4 = ba_test_chapter_response(
+            web,
+            [ba_test_verse_json("JHN", "Synthetic Gospel", 4, 1, "Synthetic four.")],
+        )
+        http.ClientStubCtrl.on_get("/data/web/JHN/2", 200, chapter2.clone())
+        http.ClientStubCtrl.on_get("/data/web/JHN/3", 404, "<h1>synthetic missing</h1>")
+        http.ClientStubCtrl.on_get("/data/web/JHN/4", 200, chapter4.clone())
+        ba_test_passage_error("web", "JHN.2.2-4.1", .Unavailable)
+        assert http.ClientStubCtrl.request_count() == 2u64
+
+        let changed = ba_test_translation_json(
+            "web",
+            "World English Bible",
+            "English",
+            "eng",
+            "Different rights",
+        )
+        let conflicting = ba_test_chapter_response(
+            changed,
+            [ba_test_verse_json("JHN", "Synthetic Gospel", 3, 1, "Synthetic three.")],
+        )
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/data/web/JHN/2", 200, chapter2)
+        http.ClientStubCtrl.on_get("/data/web/JHN/3", 200, conflicting)
+        http.ClientStubCtrl.on_get("/data/web/JHN/4", 200, chapter4)
+        ba_test_passage_error_contains(
+            "web",
+            "JHN.2.2-4.1",
+            .InvalidResponse,
+            "Chapter edition or attribution changed within the passage.",
+        )
+        assert http.ClientStubCtrl.request_count() == 3u64
+    }
+}
+
+test "bible-api maps HTTP statuses and transport failures without authentication or retries" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let cases: Vec<(u16, ErrorCode, str)> = [
+            (401u16, .Unavailable, "Bible API denied this request."),
+            (403u16, .Unavailable, "Bible API denied this request."),
+            (404u16, .Unavailable, "Bible provider request failed (unavailable)."),
+            (429u16, .RateLimit, "Bible provider request failed (rate_limit)."),
+            (500u16, .Network, "Bible provider request failed (network)."),
+            (400u16, .Unavailable, "Bible provider request failed (unavailable)."),
+        ]
+        for i in 0..cases.len() {
+            http.ClientStubCtrl.clear_routes()
+            http.ClientStubCtrl.on_get("/data/web/JHN/3", cases[i].0, "<h1>Synthetic failure</h1>")
+            ba_test_passage_error_contains("web", "JHN.3.1", cases[i].1, cases[i].2)
+            assert http.ClientStubCtrl.request_count() == i + 1u64
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(
+            http.Method.Get,
+            http.StubMatch.Exact { path: "/data/web/JHN/3" },
+            http.RequestError.Transport { detail: "synthetic" },
+        )
+        ba_test_passage_error_contains(
+            "web",
+            "JHN.3.1",
+            .Network,
+            "Bible provider request failed (network).",
+        )
+        assert http.ClientStubCtrl.request_count() == 7u64
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(
+            http.Method.Get,
+            http.StubMatch.Exact { path: "/data/web/JHN/3" },
+            http.RequestError.Timeout { phase: http.TimeoutPhase.Connect },
+        )
+        ba_test_passage_error_contains("web", "JHN.3.1", .Timeout, "Bible provider request timed out.")
+        assert http.ClientStubCtrl.request_count() == 8u64
+    }
+}
+
+test "bible-api validates identifiers and reports no daily calendar before transport" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        ba_test_books_error("..", .Unavailable)
+        ba_test_books_error("", .Unavailable)
+        ba_test_books_error("bad.id", .Unavailable)
+        ba_test_books_error(" padded", .Unavailable)
+        ba_test_chapters_error("bad.id", "JHN", .Unavailable)
+        ba_test_chapters_error("web", "bad", .InvalidReference)
+        ba_test_passage_error("web", "JHN.3.0", .InvalidReference)
+        ba_test_passage_error("web", "jhn.3.1", .InvalidReference)
+        ba_test_passage_error("bad.id", "JHN.3.1", .Unavailable)
+        ba_test_passage_error("web", "PSA.1.1-151.1", .Unsupported)
+        ba_test_passage_error("web", "PSA.1.1-9007199254740991.1", .Unsupported)
+        assert http.ClientStubCtrl.request_count() == 0u64
+
+        let outcome: Result<VerseOfTheDay, Error> = try get_verse_of_the_day("2026-11-14", .Some("web"))
+        match outcome {
+            .Err(err) => {
+                assert err.code == .Unsupported
+                assert err.message.contains("daily verse calendar")
+            }
+            .Ok(_) => assert false,
+        }
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "bible-api rejects invalid base URLs when used" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.Some("https://user:password@example.test/")),
+    } {
+        ba_test_versions_error(.Unsupported)
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.Some("https://example.test/mount/?q=1")),
+    } {
+        ba_test_versions_error(.Unsupported)
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "bible-api shares the hosted rolling quota across discovery and chapter loads" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        http.ClientStubCtrl.on_get("/data", 200, ba_test_catalog_response([web.clone()]))
+        for chapter in 1..=14u64 {
+            let body = ba_test_chapter_response(
+                web,
+                [ba_test_verse_json(
+                    "JHN",
+                    "Synthetic Gospel",
+                    chapter,
+                    1,
+                    "Synthetic chapter ${chapter}.",
+                )],
+            )
+            http.ClientStubCtrl.on_get("/data/web/JHN/${chapter}", 200, body)
+        }
+        let versions = BibleSource.list_versions()?
+        assert versions.len() == 1u64
+        assert http.ClientStubCtrl.request_count() == 1u64
+        for chapter in 1..=14u64 {
+            let data = BibleSource.get_passage("web", "JHN.${chapter}", GetPassageOptions {})?
+            assert data.text == "Synthetic chapter ${chapter}."
+        }
+        assert http.ClientStubCtrl.request_count() == 15u64
+        ba_test_passage_error("web", "JHN.15", .RateLimit)
+        assert http.ClientStubCtrl.request_count() == 15u64
+        let cached = BibleSource.get_passage("web", "JHN.14.1", GetPassageOptions {})?
+        assert cached.text == "Synthetic chapter 14."
+        let cached_versions = BibleSource.list_versions()?
+        assert cached_versions.len() == 1u64
+        assert http.ClientStubCtrl.request_count() == 15u64
+    }
+}
+
+test "bible-api enforces a rolling 30-second hosted window and keeps original cache deadlines" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Test,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        for chapter in 2..=17u64 {
+            let verse_number: u64 = if chapter == 2u64 { 4u64 } else { 1u64 }
+            let verse_text: str = if chapter == 2u64 {
+                "Synthetic chapter two four."
+            } else {
+                "Synthetic chapter ${chapter} one."
+            }
+            let body = ba_test_chapter_response(
+                web,
+                [ba_test_verse_json(
+                    "JHN",
+                    "Synthetic Gospel",
+                    chapter,
+                    verse_number,
+                    verse_text,
+                )],
+            )
+            http.ClientStubCtrl.on_get("/data/web/JHN/${chapter}", 200, body)
+        }
+
+        let first = BibleSource.get_passage("web", "JHN.2.4", GetPassageOptions {})?
+        assert first.text == "Synthetic chapter two four."
+        assert ba_test_expires(first) == 86_400_000u64
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        std.sys.Clock.Test.advance(std.time.seconds(1))
+        let shorter = BibleSource.get_passage("web", "JHN.2.4-16.1", GetPassageOptions {})?
+        assert ba_test_expires(shorter) == 86_400_000u64
+        assert shorter.text.contains("Synthetic chapter two four.")
+        assert shorter.text.contains("Synthetic chapter 3 one.")
+        assert shorter.text.contains("Synthetic chapter 16 one.")
+        match shorter.source.urls {
+            .Some(urls) => {
+                assert urls.len() == 15u64
+                assert urls[14u64] == "https://bible-api.com/data/web/JHN/16"
+            }
+            .None => assert false,
+        }
+        assert http.ClientStubCtrl.request_count() == 15u64
+
+        std.sys.Clock.Test.advance(std.time.millis(28_999))
+        ba_test_passage_error("web", "JHN.2.4-17.1", .RateLimit)
+        assert http.ClientStubCtrl.request_count() == 15u64
+
+        std.sys.Clock.Test.advance(std.time.millis(1))
+        let full = BibleSource.get_passage("web", "JHN.2.4-17.1", GetPassageOptions {})?
+        assert ba_test_expires(full) == 86_400_000u64
+        assert full.text.contains("Synthetic chapter two four.")
+        assert full.text.contains("Synthetic chapter 17 one.")
+        match full.source.urls {
+            .Some(urls) => {
+                assert urls.len() == 16u64
+                assert urls[15u64] == "https://bible-api.com/data/web/JHN/17"
+            }
+            .None => assert false,
+        }
+        assert http.ClientStubCtrl.request_count() == 16u64
+
+        let cached_again = BibleSource.get_passage("web", "JHN.2.4", GetPassageOptions {})?
+        assert cached_again.text == "Synthetic chapter two four."
+        assert http.ClientStubCtrl.request_count() == 16u64
+
+        BibleSource.clear_cache()
+        ba_test_passage_error("web", "JHN.2.4-17.1", .RateLimit)
+        assert http.ClientStubCtrl.request_count() == 16u64
+    }
+}
+
+test "bible-api refreshes a cached chapter after 24 hours and preserves expiry through clear" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Test,
+        BibleSource.BibleApi(.None),
+    } {
+        let web = ba_test_web_translation()
+        let chapter = ba_test_chapter_response(
+            web,
+            [
+                ba_test_verse_json("JHN", "Synthetic Gospel", 3, 1, "Synthetic first."),
+                ba_test_verse_json("JHN", "Synthetic Gospel", 3, 2, "Synthetic second."),
+            ],
+        )
+        http.ClientStubCtrl.on_get("/data/web/JHN/3", 200, chapter)
+
+        let first = BibleSource.get_passage("web", "JHN.3.1", GetPassageOptions {})?
+        assert first.text == "Synthetic first."
+        assert ba_test_expires(first) == 86_400_000u64
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        std.sys.Clock.Test.advance(std.time.seconds(82_800))
+        let cached = BibleSource.get_passage("web", "JHN.3.2", GetPassageOptions {})?
+        assert cached.text == "Synthetic second."
+        assert ba_test_expires(cached) == 86_400_000u64
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        std.sys.Clock.Test.advance(std.time.seconds(7_200))
+        let refreshed = BibleSource.get_passage("web", "JHN.3.1", GetPassageOptions {})?
+        assert refreshed.text == "Synthetic first."
+        assert ba_test_expires(refreshed) == 176_400_000u64
+        assert http.ClientStubCtrl.request_count() == 2u64
+
+        BibleSource.clear_cache()
+        let purged = BibleSource.get_passage("web", "JHN.3.1", GetPassageOptions {})?
+        assert purged.text == "Synthetic first."
+        assert ba_test_expires(purged) == 176_400_000u64
+        assert http.ClientStubCtrl.request_count() == 3u64
+    }
+}
+
+test "bible-api treats a hosted hostname with a base path as self-hosted" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        std.sys.Clock.Fixed,
+        BibleSource.BibleApi(.Some("https://bible-api.com/mount/")),
+    } {
+        let web = ba_test_web_translation()
+        for chapter in 1..=16u64 {
+            let body = ba_test_chapter_response(
+                web,
+                [ba_test_verse_json(
+                    "JHN",
+                    "Synthetic Gospel",
+                    chapter,
+                    1,
+                    "Synthetic chapter ${chapter}.",
+                )],
+            )
+            http.ClientStubCtrl.on_get("/mount/data/web/JHN/${chapter}", 200, body)
+        }
+        for chapter in 1..=16u64 {
+            let data = BibleSource.get_passage("web", "JHN.${chapter}", GetPassageOptions {})?
+            assert data.source.url == "https://bible-api.com/mount/data/web/JHN/${chapter}"
+        }
+        assert http.ClientStubCtrl.request_count() == 16u64
+    }
+}

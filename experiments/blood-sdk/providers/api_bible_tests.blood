@@ -1,0 +1,1239 @@
+namespace bible_sdk
+
+// Synthetic API.Bible fixtures copied in shape from src/providers/api-bible.test.ts.
+// No live network, credentials, real ESV text, or live response bodies are used.
+
+priv fn apib_test_q(value: str) -> str {
+    let wrapped: std.json.Value = std.json.Value.Str { value: value.clone() }
+    wrapped.encode()
+}
+
+priv fn apib_test_attrs(
+    style: Option<str>,
+    verse_id: Option<str>,
+    sid: Option<str>,
+    number: Option<str>,
+) -> str {
+    let parts: Vec<str> = Vec.new<str>()
+    match style {
+        .Some(value) => parts.push("\"style\":${apib_test_q(value)}"),
+        .None => (),
+    }
+    match verse_id {
+        .Some(value) => parts.push("\"verseId\":${apib_test_q(value)}"),
+        .None => (),
+    }
+    match sid {
+        .Some(value) => parts.push("\"sid\":${apib_test_q(value)}"),
+        .None => (),
+    }
+    match number {
+        .Some(value) => parts.push("\"number\":${apib_test_q(value)}"),
+        .None => (),
+    }
+    let joined: str = std.text.join(parts, ",")
+    "{${joined}}"
+}
+
+priv fn apib_test_text(value: str, verse_id: Option<str>) -> str {
+    let attrs: str = apib_test_attrs(.None, verse_id, .None, .None)
+    "{\"type\":\"text\",\"text\":${apib_test_q(value)},\"attrs\":${attrs}}"
+}
+
+priv fn apib_test_tag(name: str, attrs: str, items: Vec<str>) -> str {
+    let joined: str = std.text.join(items, ",")
+    "{\"type\":\"tag\",\"name\":${apib_test_q(name)},\"attrs\":${attrs},\"items\":[${joined}]}"
+}
+
+priv fn apib_test_para(style: str, items: Vec<str>) -> str {
+    apib_test_tag("para", apib_test_attrs(.Some(style.clone()), .None, .None, .None), items)
+}
+
+priv fn apib_test_note(style: Option<str>, verse_id: Option<str>, items: Vec<str>) -> str {
+    apib_test_tag("note", apib_test_attrs(style, verse_id, .None, .None), items)
+}
+
+priv fn apib_test_char(style: str, value: str, verse_id: Option<str>) -> str {
+    let items: Vec<str> = [apib_test_text(value, verse_id)]
+    apib_test_tag("char", apib_test_attrs(.Some(style.clone()), .None, .None, .None), items)
+}
+
+priv fn apib_test_bible_json(
+    id: str,
+    name: str,
+    abbreviation: str,
+    language_id: str,
+    language_name: str,
+    direction: Option<str>,
+    copyright: Option<str>,
+    info: Option<str>,
+) -> str {
+    let direction_json: str = match direction { .Some(value) => apib_test_q(value), .None => "null" }
+    let copyright_json: str = match copyright { .Some(value) => apib_test_q(value), .None => "null" }
+    let info_json: str = match info { .Some(value) => apib_test_q(value), .None => "null" }
+    "{\"id\":${apib_test_q(id)},\"name\":${apib_test_q(name)},\"abbreviation\":${apib_test_q(abbreviation)},\"language\":{\"id\":${apib_test_q(language_id)},\"name\":${apib_test_q(language_name)},\"scriptDirection\":${direction_json}},\"copyright\":${copyright_json},\"info\":${info_json}}"
+}
+
+priv fn apib_test_bible_body(copyright: str, info: str) -> str {
+    let bible: str = apib_test_bible_json(
+        "edition", "Test Bible", "TB", "heb", "Hebrew", .Some("rtl"), .Some(copyright.clone()), .Some(info.clone()),
+    )
+    "{\"data\":${bible}}"
+}
+
+priv fn apib_test_bible_body_named(name: str, copyright: str, info: str) -> str {
+    let bible: str = apib_test_bible_json(
+        "edition", name, "TB", "heb", "Hebrew", .Some("rtl"), .Some(copyright.clone()), .Some(info.clone()),
+    )
+    "{\"data\":${bible}}"
+}
+
+priv fn apib_test_content_body(
+    id: str,
+    reference: str,
+    copyright: str,
+    nodes: Vec<str>,
+    verse_count: Option<i64>,
+) -> str {
+    let joined: str = std.text.join(nodes, ",")
+    let count_part: str = match verse_count {
+        .Some(value) => ",\"verseCount\":${value}",
+        .None => "",
+    }
+    "{\"data\":{\"id\":${apib_test_q(id)},\"bibleId\":\"edition\",\"reference\":${apib_test_q(reference)},\"copyright\":${apib_test_q(copyright)},\"content\":[${joined}]${count_part}},\"meta\":{\"fumsToken\":\"invented-reporting-token\"}}"
+}
+
+priv fn apib_test_ok(target: str, body: str) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.on(
+        http.Method.Get,
+        http.StubMatch.Target { target: target.clone() },
+        200u16,
+        body,
+    )
+}
+
+priv fn apib_test_reply(
+    target: str,
+    status: u16,
+    header_entries: Vec<(str, str)>,
+    body: str,
+) needs { http.ClientStubCtrl } {
+    let headers: http.ClientHeaders = http.ClientHeaders.new()
+    for i in 0..header_entries.len() {
+        headers.set(header_entries[i].0, header_entries[i].1) ?? ()
+    }
+    let route: http.StubRoute = http.StubRoute.ok(
+        http.Method.Get,
+        http.StubMatch.Target { target: target.clone() },
+        status,
+        headers,
+        std.bytes.of_str(body),
+    )
+    http.ClientStubCtrl.add_route(route)
+}
+
+priv fn apib_test_error(target: str, kind: http.RequestError) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.on_error(
+        http.Method.Get,
+        http.StubMatch.Target { target: target.clone() },
+        kind.clone(),
+    )
+}
+
+priv fn apib_test_expect_error_single<T>(
+    outcome: Result<T, Error>,
+    expected_code: ErrorCode,
+    expected_message: str,
+) {
+    match outcome {
+        .Err(err) => {
+            assert err.code == expected_code
+            assert err.message == expected_message
+            assert !err.message.contains("secret-diagnostic")
+        }
+        .Ok(_) => assert false,
+    }
+}
+
+priv fn apib_test_expect_uses(source: UsageSource, expected: Vec<str>) {
+    match source.uses {
+        .Some(uses) => {
+            assert uses.len() == expected.len()
+            for i in 0..expected.len() {
+                assert uses[i] == expected[i]
+            }
+        }
+        .None => assert false,
+    }
+}
+
+priv const apib_test_14_days_ms: u64 = 1_209_600_000u64
+priv const apib_test_13_days_ns: u64 = 1_123_200_000_000_000u64
+priv const apib_test_1_day_ns: u64 = 86_400_000_000_000u64
+
+test "APIBible exposes identity, capabilities, and configured default version" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        assert BibleSource.id() == "api-bible"
+        assert BibleSource.default_version_id() == "edition"
+        assert BibleSource.cross_chapter()
+        assert BibleSource.notes()
+    }
+}
+
+test "APIBible rejects empty keys with authentication before any request" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("", "edition") } {
+        let outcome: Result<Vec<BibleVersion>, Error> = try BibleSource.list_versions()
+        apib_test_expect_error_single(outcome, .Authentication, "Pass your application's private API.Bible key as api_key.")
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("   ", "edition") } {
+        let outcome: Result<Vec<BibleBook>, Error> = try BibleSource.list_books("edition")
+        apib_test_expect_error_single(outcome, .Authentication, "Pass your application's private API.Bible key as api_key.")
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "APIBible discovers versions, books, and numbered chapters while skipping intros" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        let bible: str = apib_test_bible_json(
+            "edition", "Test Bible", "TB", "heb", "Hebrew", .Some("rtl"),
+            .Some("Test copyright"), .Some("<p>Publisher <a href='https://example.com'>information</a></p>"),
+        )
+        apib_test_ok("/v1/bibles?include-full-details=true", "{\"data\":[${bible}]}")
+        apib_test_ok("/v1/bibles/edition/books", r#"{"data":[{"id":"PSA","name":"Psalms"}]}"#)
+        apib_test_ok("/v1/bibles/edition/books/PSA/chapters", r#"{"data":[{"id":"PSA.intro","number":"intro"},{"id":"PSA.3","number":"3"}]}"#)
+
+        let versions: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions.len() == 1u64
+        assert versions[0].id == "edition"
+        assert versions[0].abbreviation == "TB"
+        assert versions[0].title == "Test Bible"
+        assert versions[0].language is .Some("he")
+        assert versions[0].language_name is .Some("Hebrew")
+        assert versions[0].catalog_books is .None
+
+        let books: Vec<BibleBook> = BibleSource.list_books("edition")?
+        assert books.len() == 1u64
+        assert books[0].id == "PSA"
+        assert books[0].title == "Psalms"
+
+        let chapters: Vec<BibleChapter> = BibleSource.list_chapters("edition", "PSA")?
+        assert chapters.len() == 1u64
+        assert chapters[0].passage_id == "PSA.3"
+        assert chapters[0].number == 3u64
+
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 3u64
+        assert sent[0].url == "https://rest.api.bible/v1/bibles?include-full-details=true"
+        assert sent[0].headers.get("api-key") == .Some("invented-private-key")
+        assert sent[0].headers.get("accept") == .Some("application/json")
+        assert sent[1].url == "https://rest.api.bible/v1/bibles/edition/books"
+        assert sent[2].url == "https://rest.api.bible/v1/bibles/edition/books/PSA/chapters"
+    }
+}
+
+test "APIBible maps JSON node trees to normalized plain text and publisher fields" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        let info: str = "<p>Publisher <a href='https://example.com'>information</a></p>"
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", info))
+        let nodes: Vec<str> = [
+            apib_test_para("s1", [apib_test_text("Editorial", .None)]),
+            apib_test_para("r", [apib_test_text("Cross reference", .None)]),
+            apib_test_para("sp", [apib_test_text("Speaker label", .None)]),
+            apib_test_para("qa", [apib_test_text("Acrostic label", .Some("PSA.3.1"))]),
+            apib_test_para("d", [apib_test_text("Scriptural superscription.", .None)]),
+            apib_test_para("q1", [
+                apib_test_text("First ", .Some("PSA.3.1")),
+                apib_test_char("it", "line.", .Some("PSA.3.1")),
+            ]),
+            apib_test_para("q2", [apib_test_text("Second line.", .Some("PSA.3.2"))]),
+            apib_test_para("p", [
+                apib_test_text("Cl", .Some("PSA.3.3")),
+                apib_test_note(.None, .None, [apib_test_text("Footnote", .None)]),
+                apib_test_text("osed.", .Some("PSA.3.3")),
+            ]),
+        ]
+        let body: str = apib_test_content_body(
+            "PSA.3", "Test reference", "Passage copyright", nodes, .None,
+        )
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3?content-type=json&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true",
+            body,
+        )
+
+        let passage: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        assert passage.provider == "api-bible"
+        assert passage.source.url == "https://api.bible/"
+        assert passage.source.version_id == "edition"
+        assert passage.source.urls is .None
+        assert passage.requested_passage_id == "PSA.3"
+        assert passage.passage_id == "PSA.3"
+        assert passage.reference == "Test reference"
+        assert passage.text == "Scriptural superscription.\n\nFirst line.\nSecond line.\nClosed."
+        assert passage.notes is .None
+        assert passage.version.id == "edition"
+        assert passage.version.abbreviation == "TB"
+        assert passage.version.title == "Test Bible"
+        assert passage.version.language is .Some("he")
+        assert passage.version.language_name is .Some("Hebrew")
+        assert passage.version.source_language is .Some("heb")
+        assert passage.attribution.text == "Passage copyright · TB · Source: API.Bible"
+        assert passage.attribution.urls.len() == 2u64
+        assert passage.attribution.urls[0] == "https://api.bible/"
+        assert passage.attribution.urls[1] == "https://api.bible/terms-and-conditions"
+        match passage.publisher {
+            .Some(publisher) => {
+                assert publisher.copyright_html == "Test copyright"
+                assert publisher.info_html == info
+            }
+            .None => assert false,
+        }
+        match passage.reporting {
+            .Some(reporting) => {
+                assert reporting.kind == .ApiBibleFums
+                assert reporting.token == "invented-reporting-token"
+            }
+            .None => assert false,
+        }
+        match passage.cache {
+            .Some(cache) => assert cache.expires_at == 1_209_600_000u64,
+            .None => assert false,
+        }
+        assert passage.licenses.len() == 1u64
+        assert passage.licenses[0].url == "https://api.bible/terms-and-conditions"
+        assert passage.licenses[0].name is .None
+        assert passage.licenses[0].restrictions is .None
+        assert passage.numbering == .Unknown
+        assert passage.display.format == "text"
+        assert passage.display.whitespace == "pre-wrap"
+        assert passage.display.attribution_placement == "after-passage"
+        assert passage.display.language is .Some("he")
+        match passage.display.direction {
+            .Some(direction) => assert direction == .Rtl,
+            .None => assert false,
+        }
+        assert passage.instructions.len() == 10u64
+        assert passage.instructions[0u64].code == "display-attribution"
+        assert passage.instructions[0u64].level == .Required
+        assert passage.instructions[4u64].code == "api-bible-html"
+        assert passage.instructions[4u64].level == .Notice
+        assert passage.instructions[4u64].applies_to == .All
+        assert passage.instructions[4u64].urls.len() == 1u64
+        assert passage.instructions[4u64].urls[0] == "https://docs.api.bible/resources/scripture-styling/"
+        assert passage.instructions[5u64].code == "api-bible-fums"
+        assert passage.instructions[5u64].level == .Required
+        assert passage.instructions[5u64].text.contains("Your app must report every actual web or embedded web view to FUMS")
+        assert passage.instructions[5u64].text.contains("Send reporting.token with anonymous device and session identifiers.")
+        assert passage.instructions[6u64].code == "api-bible-publisher"
+        assert passage.instructions[6u64].text.contains("publisher.copyrightHtml and infoHtml are untrusted HTML")
+        assert passage.instructions[7u64].code == "api-bible-cache"
+        assert passage.instructions[7u64].text.contains("API.Bible recommends 14 days or less")
+        assert passage.instructions[8u64].code == "api-bible-usage"
+        assert passage.instructions[8u64].text.contains("Pro Commercial")
+        assert passage.instructions[8u64].text.contains("Each application needs its own private server key.")
+        assert passage.instructions[9u64].code == "api-bible-ai"
+        assert passage.instructions[9u64].level == .Required
+        assert passage.instructions[9u64].text.contains("Section 9.2 permits public-domain")
+        assert passage.instructions[9u64].text.contains("Confirm audio and export permissions separately.")
+
+        let daily: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2026-12-25")
+        match daily {
+            .Err(err) => {
+                assert err.code == .Unsupported
+                assert err.message.contains("no native daily verse calendar")
+            }
+            .Ok(_) => assert false,
+        }
+
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 2u64
+        assert sent[0].url == "https://rest.api.bible/v1/bibles/edition"
+        assert sent[1].url == "https://rest.api.bible/v1/bibles/edition/chapters/PSA.3?content-type=json&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true"
+    }
+}
+
+test "APIBible anchors publisher footnotes and keeps note-only verse markers" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+        let note_items: Vec<str> = [
+            apib_test_char("fr", "3:2 ", .None),
+            apib_test_char("xt", "See Psalm 91", .None),
+        ]
+        let plain_nodes: Vec<str> = [
+            apib_test_para("s1", [apib_test_text("Editorial", .None)]),
+            apib_test_para("q1", [apib_test_text("  First.  ", .Some("PSA.3.1"))]),
+            apib_test_para("q2", [
+                apib_test_text("שלום🌍", .Some("PSA.3.2")),
+                apib_test_text("!", .Some("PSA.3.2")),
+            ]),
+        ]
+        let noted_nodes: Vec<str> = [
+            apib_test_para("s1", [apib_test_text("Editorial", .None)]),
+            apib_test_para("q1", [
+                apib_test_text("  First.  ", .Some("PSA.3.1")),
+                apib_test_note(.Some("f"), .Some("PSA.3.1"), note_items),
+            ]),
+            apib_test_para("q2", [
+                apib_test_text("שלום🌍", .Some("PSA.3.2")),
+                apib_test_note(.Some("f"), .Some("PSA.3.2"), note_items),
+                apib_test_note(.Some("x"), .Some("PSA.3.2"), note_items),
+                apib_test_note(.Some("f"), .None, note_items),
+                apib_test_note(.Some("f"), .Some("PSA.3.1"), note_items),
+                apib_test_text("!", .Some("PSA.3.2")),
+            ]),
+        ]
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3?content-type=json&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true",
+            apib_test_content_body("PSA.3", "Test reference", "Passage copyright", plain_nodes, .None),
+        )
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3?content-type=json&include-notes=true&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true",
+            apib_test_content_body("PSA.3", "Test reference", "Passage copyright", noted_nodes, .None),
+        )
+
+        let plain: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        assert plain.text == "First.\nשלום🌍!"
+        assert plain.notes is .None
+        let noted: ScripturePassage = BibleSource.get_passage(
+            "edition", "PSA.3", GetPassageOptions { include_notes: true },
+        )?
+        assert noted.text == plain.text
+        let expected_second_offset: u64 = "First.\nשלום🌍".len()
+        assert expected_second_offset == 19u64
+        match noted.notes {
+            .Some(notes) => {
+                assert notes.len() == 2u64
+                assert notes[0u64].passage_id == "PSA.3.1"
+                assert notes[0u64].offset == "First.".len()
+                assert notes[0u64].text == "See Psalm 91"
+                assert notes[1u64].passage_id == "PSA.3.2"
+                assert notes[1u64].offset == expected_second_offset
+                assert notes[1u64].text == "See Psalm 91"
+            }
+            .None => assert false,
+        }
+        match noted.reporting {
+            .Some(reporting) => assert reporting.token == "invented-reporting-token",
+            .None => assert false,
+        }
+        match noted.cache {
+            .Some(cache) => assert cache.expires_at == 1_209_600_000u64,
+            .None => assert false,
+        }
+
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 3u64
+        assert sent[1].url.contains("include-notes=false")
+        assert sent[2].url.contains("include-notes=true")
+    }
+}
+
+priv const apib_test_query: str = "?content-type=json&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true"
+priv const apib_test_query_notes: str = "?content-type=json&include-notes=true&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true"
+priv const apib_test_coverage_message: str = "API.Bible did not return the requested coverage; passages may be limited to 200 verses."
+priv const apib_test_invalid_message: str = "API.Bible returned incomplete or inconsistent passage data."
+
+priv fn apib_test_single_para(nodes: Vec<str>) -> Vec<str> {
+    let wrapped: Vec<str> = [apib_test_para("p", nodes)]
+    wrapped
+}
+
+test "APIBible validates cross-chapter coverage, grouped verses, counts, and the 200-verse cap" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/JHN.3.16-JHN.3.18${apib_test_query}",
+            apib_test_content_body(
+                "JHN.3.16-JHN.3.18", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("Truncated.", .Some("JHN.3.16"))]), .None,
+            ),
+        )
+        let truncated: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "JHN.3.16-18", GetPassageOptions {})
+        apib_test_expect_error_single(truncated, .Unavailable, apib_test_coverage_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/JHN.3.17-JHN.3.18${apib_test_query}",
+            apib_test_content_body(
+                "JHN.3.17", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("Start.", .Some("JHN.3.17"))]), .None,
+            ),
+        )
+        let wrong_id: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "JHN.3.17-18", GetPassageOptions {})
+        apib_test_expect_error_single(wrong_id, .InvalidResponse, apib_test_invalid_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/JHN.4.7${apib_test_query}",
+            apib_test_content_body(
+                "JHN.4.6-JHN.4.8", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("Combined", .Some("JHN.4.6-JHN.4.8"))]), .Some(1),
+            ),
+        )
+        let grouped: ScripturePassage = BibleSource.get_passage("edition", "JHN.4.7", GetPassageOptions {})?
+        assert grouped.requested_passage_id == "JHN.4.7"
+        assert grouped.passage_id == "JHN.4.6-8"
+        assert grouped.text == "Combined"
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/JHN.5.7${apib_test_query}",
+            apib_test_content_body(
+                "JHN.5.6-JHN.5.8", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("Extra", .Some("JHN.5.6")),
+                    apib_test_text("Requested", .Some("JHN.5.7")),
+                    apib_test_text("Extra", .Some("JHN.5.8")),
+                ]),
+                .Some(3),
+            ),
+        )
+        let expanded_with_extra: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "JHN.5.7", GetPassageOptions {})
+        apib_test_expect_error_single(expanded_with_extra, .InvalidResponse, apib_test_invalid_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/JHN.6.9${apib_test_query}",
+            apib_test_content_body(
+                "JHN.6.6-JHN.6.8", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("Combined", .Some("JHN.6.6-JHN.6.8"))]), .Some(1),
+            ),
+        )
+        let outside: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "JHN.6.9", GetPassageOptions {})
+        apib_test_expect_error_single(outside, .InvalidResponse, apib_test_invalid_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/JHN.7.1-JHN.7.2${apib_test_query}",
+            apib_test_content_body(
+                "JHN.7.1-JHN.7.2", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("A", .Some("JHN.7.1")),
+                    apib_test_text("B", .Some("JHN.7.1")),
+                    apib_test_text("C", .Some("JHN.7.2")),
+                ]),
+                .Some(2),
+            ),
+        )
+        let adjacent: ScripturePassage = BibleSource.get_passage("edition", "JHN.7.1-2", GetPassageOptions {})?
+        assert adjacent.text == "ABC"
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/ISA.52.15-ISA.53.1${apib_test_query}",
+            apib_test_content_body(
+                "ISA.52.15-ISA.53.1", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("A", .Some("ISA.52.15")),
+                    apib_test_text("B", .Some("ISA.53.1")),
+                    apib_test_text("C", .Some("ISA.52.15")),
+                ]),
+                .Some(2),
+            ),
+        )
+        let returned: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "ISA.52.15-53.1", GetPassageOptions {})
+        apib_test_expect_error_single(returned, .InvalidResponse, apib_test_invalid_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/ISA.52.16-ISA.53.1${apib_test_query}",
+            apib_test_content_body(
+                "ISA.52.16-ISA.53.1", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("A", .Some("ISA.52.16")),
+                    apib_test_text("A", .Some("ISA.52.16")),
+                    apib_test_text("B", .Some("ISA.53.1")),
+                ]),
+                .Some(2),
+            ),
+        )
+        let cross_adjacent: ScripturePassage = BibleSource.get_passage("edition", "ISA.52.16-53.1", GetPassageOptions {})?
+        assert cross_adjacent.text == "AAB"
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/PSA.3.1-PSA.3.5${apib_test_query}",
+            apib_test_content_body(
+                "PSA.3.1-PSA.3.5", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("Part", .Some("PSA.3.1-3")),
+                    apib_test_text("Part", .Some("PSA.3.1-3")),
+                    apib_test_text("Part", .Some("PSA.3.5")),
+                ]),
+                .Some(2),
+            ),
+        )
+        let records_count: ScripturePassage = BibleSource.get_passage("edition", "PSA.3.1-5", GetPassageOptions {})?
+        assert records_count.text == "PartPartPart"
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/PSA.4.1-PSA.4.5${apib_test_query}",
+            apib_test_content_body(
+                "PSA.4.1-PSA.4.5", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("Part", .Some("PSA.4.1-3")),
+                    apib_test_text("Part", .Some("PSA.4.1-3")),
+                    apib_test_text("Part", .Some("PSA.4.5")),
+                ]),
+                .Some(4),
+            ),
+        )
+        let covered_count: ScripturePassage = BibleSource.get_passage("edition", "PSA.4.1-5", GetPassageOptions {})?
+        assert covered_count.text == "PartPartPart"
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/PSA.5.1-PSA.5.5${apib_test_query}",
+            apib_test_content_body(
+                "PSA.5.1-PSA.5.5", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("Part", .Some("PSA.5.1-3")),
+                    apib_test_text("Part", .Some("PSA.5.1-3")),
+                    apib_test_text("Part", .Some("PSA.5.5")),
+                ]),
+                .Some(3),
+            ),
+        )
+        let bad_count: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.5.1-5", GetPassageOptions {})
+        apib_test_expect_error_single(bad_count, .Unavailable, apib_test_coverage_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/PSA.6.1-PSA.6.5${apib_test_query}",
+            apib_test_content_body(
+                "PSA.6.1-PSA.6.5", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("Part", .Some("PSA.6.1-3")),
+                    apib_test_text("Part", .Some("PSA.6.1-3")),
+                    apib_test_text("Part", .Some("PSA.6.5")),
+                ]),
+                .Some(5),
+            ),
+        )
+        let bad_count_high: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.6.1-5", GetPassageOptions {})
+        apib_test_expect_error_single(bad_count_high, .Unavailable, apib_test_coverage_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/JHN.3.36-JHN.4.3${apib_test_query}",
+            apib_test_content_body(
+                "JHN.3.36-JHN.4.3", "Test reference", "Passage copyright",
+                [
+                    apib_test_para("p", [apib_test_text("A", .Some("JHN.3.36"))]),
+                    apib_test_para("p", [
+                        apib_test_text("B", .Some("JHN.4.1-JHN.4.2")),
+                        apib_test_text("C", .Some("JHN.4.1-JHN.4.2")),
+                        apib_test_text("D", .Some("JHN.4.3")),
+                    ]),
+                ],
+                .Some(3),
+            ),
+        )
+        let combined_counts: ScripturePassage = BibleSource.get_passage("edition", "JHN.3.36-4.3", GetPassageOptions {})?
+        assert combined_counts.text == "A\n\nBCD"
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/MRK.3.36-MRK.4.3${apib_test_query}",
+            apib_test_content_body(
+                "MRK.3.36-MRK.4.3", "Test reference", "Passage copyright",
+                [
+                    apib_test_para("p", [apib_test_text("A", .Some("MRK.3.36"))]),
+                    apib_test_para("p", [
+                        apib_test_text("B", .Some("MRK.4.1-MRK.4.2")),
+                        apib_test_text("C", .Some("MRK.4.1-MRK.4.2")),
+                        apib_test_text("D", .Some("MRK.4.3")),
+                    ]),
+                ],
+                .Some(2),
+            ),
+        )
+        let combined_bad: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "MRK.3.36-4.3", GetPassageOptions {})
+        apib_test_expect_error_single(combined_bad, .Unavailable, apib_test_coverage_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/TST.1.1-TST.1.201${apib_test_query}",
+            apib_test_content_body(
+                "TST.1.1-TST.1.201", "Test reference", "Passage copyright",
+                apib_test_single_para([
+                    apib_test_text("Too many", .Some("TST.1.1-TST.1.150")),
+                    apib_test_text("More", .Some("TST.1.151-TST.1.201")),
+                ]),
+                .None,
+            ),
+        )
+        let over_cap: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "TST.1.1-201", GetPassageOptions {})
+        apib_test_expect_error_single(over_cap, .Unavailable, apib_test_coverage_message)
+
+        apib_test_ok(
+            "/v1/bibles/edition/passages/TST.2.1-TST.2.200${apib_test_query}",
+            apib_test_content_body(
+                "TST.2.1-TST.2.200", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("Grouped verses.", .Some("TST.2.1-TST.2.200"))]),
+                .Some(200),
+            ),
+        )
+        let at_cap: ScripturePassage = BibleSource.get_passage("edition", "TST.2.1-200", GetPassageOptions {})?
+        assert at_cap.text == "Grouped verses."
+        assert at_cap.passage_id == "TST.2.1-200"
+    }
+}
+
+test "APIBible validates chapter counts, note-only markers, books, and malformed references" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        let legacy_range: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "JHN.3.18-16", GetPassageOptions {})
+        apib_test_expect_error_single(
+            legacy_range, .InvalidReference,
+            "Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.",
+        )
+        let wide: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.1.1-151.1", GetPassageOptions {})
+        apib_test_expect_error_single(wide, .Unsupported, "Request at most 150 chapters per passage.")
+        let bad_book: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("edition", "psa")
+        apib_test_expect_error_single(
+            bad_book, .InvalidReference,
+            "Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.",
+        )
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+        let chapter_3_nodes: Vec<str> = apib_test_single_para([
+            apib_test_text("Part", .Some("PSA.3.1-3")),
+            apib_test_text("Part", .Some("PSA.3.1-3")),
+            apib_test_text("Part", .Some("PSA.3.5")),
+        ])
+        let chapter_4_nodes: Vec<str> = apib_test_single_para([
+            apib_test_text("Part", .Some("PSA.4.1-3")),
+            apib_test_text("Part", .Some("PSA.4.1-3")),
+            apib_test_text("Part", .Some("PSA.4.5")),
+        ])
+        let chapter_5_nodes: Vec<str> = apib_test_single_para([
+            apib_test_text("Part", .Some("PSA.5.1-3")),
+            apib_test_text("Part", .Some("PSA.5.1-3")),
+            apib_test_text("Part", .Some("PSA.5.5")),
+        ])
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            apib_test_content_body("PSA.3", "Test reference", "Passage copyright", chapter_3_nodes, .Some(2)),
+        )
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.4${apib_test_query}",
+            apib_test_content_body("PSA.4", "Test reference", "Passage copyright", chapter_4_nodes, .Some(4)),
+        )
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.5${apib_test_query}",
+            apib_test_content_body("PSA.5", "Test reference", "Passage copyright", chapter_5_nodes, .Some(3)),
+        )
+        let records_ok: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        assert records_ok.text == "PartPartPart"
+        let covered_ok: ScripturePassage = BibleSource.get_passage("edition", "PSA.4", GetPassageOptions {})?
+        assert covered_ok.text == "PartPartPart"
+        let bad_chapter_count: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.5", GetPassageOptions {})
+        apib_test_expect_error_single(bad_chapter_count, .Unavailable, apib_test_coverage_message)
+
+        let marker: str = apib_test_tag(
+            "verse",
+            apib_test_attrs(.Some("v"), .None, .Some("MAT 17:21"), .Some("21")),
+            [apib_test_text("21", .None)],
+        )
+        let marker_note: str = apib_test_note(.Some("f"), .Some("MAT.17.21"), [apib_test_text("Publisher note", .None)])
+        apib_test_ok(
+            "/v1/bibles/edition/passages/MAT.17.21${apib_test_query}",
+            apib_test_content_body(
+                "MAT.17.21", "Test reference", "Passage copyright",
+                apib_test_single_para([marker.clone()]), .Some(1),
+            ),
+        )
+        apib_test_ok(
+            "/v1/bibles/edition/passages/MAT.17.21${apib_test_query_notes}",
+            apib_test_content_body(
+                "MAT.17.21", "Test reference", "Passage copyright",
+                apib_test_single_para([marker.clone(), marker_note.clone()]), .Some(1),
+            ),
+        )
+        let note_only_plain: ScripturePassage = BibleSource.get_passage("edition", "MAT.17.21", GetPassageOptions {})?
+        assert note_only_plain.text == ""
+        assert note_only_plain.notes is .None
+        let note_only: ScripturePassage = BibleSource.get_passage(
+            "edition", "MAT.17.21", GetPassageOptions { include_notes: true },
+        )?
+        assert note_only.text == ""
+        match note_only.notes {
+            .Some(notes) => {
+                assert notes.len() == 1u64
+                assert notes[0u64].passage_id == "MAT.17.21"
+                assert notes[0u64].offset == 0u64
+                assert notes[0u64].text == "Publisher note"
+            }
+            .None => assert false,
+        }
+        apib_test_ok(
+            "/v1/bibles/edition/passages/MAT.17.22${apib_test_query_notes}",
+            apib_test_content_body(
+                "MAT.17.22", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_note(.Some("f"), .Some("MAT.17.22"), [apib_test_text("Publisher note", .None)])]),
+                .Some(1),
+            ),
+        )
+        let note_only_missing_marker: Result<ScripturePassage, Error> = try BibleSource.get_passage(
+            "edition", "MAT.17.22", GetPassageOptions { include_notes: true },
+        )
+        apib_test_expect_error_single(note_only_missing_marker, .Unavailable, apib_test_coverage_message)
+    }
+
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition/books/JHN/chapters", r#"{"data":[{"id":"JHN.3","number":"4"}]}"#)
+        let wrong_number: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("edition", "JHN")
+        apib_test_expect_error_single(wrong_number, .InvalidResponse, apib_test_invalid_message)
+
+        apib_test_ok("/v1/bibles/edition/books/MAT/chapters", r#"{"data":[{"id":"MAT.3.1","number":"3"}]}"#)
+        let verse_chapter: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("edition", "MAT")
+        apib_test_expect_error_single(verse_chapter, .InvalidResponse, apib_test_invalid_message)
+
+        apib_test_ok("/v1/bibles/edition/books/ACT/chapters", r#"{"data":[{"id":"ACT.3-4","number":"3"}]}"#)
+        let range_chapter: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("edition", "ACT")
+        apib_test_expect_error_single(range_chapter, .InvalidResponse, apib_test_invalid_message)
+    }
+}
+
+test "APIBible rejects missing metadata, reporting, copyright, and wrong bible IDs" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("", "<p>information</p>"))
+        let missing_copyright: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})
+        apib_test_expect_error_single(missing_copyright, .InvalidResponse, apib_test_invalid_message)
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_json("other", "Test Bible", "TB", "heb", "Hebrew", .Some("rtl"), .Some("Test copyright"), .Some("<p>information</p>")))
+        let wrong_details: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})
+        apib_test_expect_error_single(wrong_details, .InvalidResponse, apib_test_invalid_message)
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            "{\"data\":{\"id\":\"PSA.3\",\"bibleId\":\"edition\",\"reference\":\"Test reference\",\"copyright\":\"Passage copyright\",\"content\":\"Unexpected HTML\"},\"meta\":{\"fumsToken\":\"invented-reporting-token\"}}",
+        )
+        let string_content: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})
+        apib_test_expect_error_single(string_content, .InvalidResponse, apib_test_invalid_message)
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            "{\"data\":{\"id\":\"PSA.3\",\"bibleId\":\"edition\",\"reference\":\"Test reference\",\"copyright\":\"Passage copyright\",\"content\":[{\"type\":\"text\",\"text\":\"First\",\"attrs\":{\"verseId\":\"PSA.3.1\"}}]},\"meta\":{}}",
+        )
+        let missing_fums: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})
+        apib_test_expect_error_single(missing_fums, .InvalidResponse, apib_test_invalid_message)
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("Test copyright", "<p>information</p>"))
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            apib_test_content_body(
+                "PSA.3", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("First", .Some("PSA.3.1"))]), .None,
+            ).replace("\"bibleId\":\"edition\"", "\"bibleId\":\"other\""),
+        )
+        let wrong_bible: Result<ScripturePassage, Error> = try BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})
+        apib_test_expect_error_single(wrong_bible, .InvalidResponse, apib_test_invalid_message)
+    }
+}
+
+test "APIBible getUsage preserves publisher notices, usable links, and policy text" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        let copyright: str = r#"<a href="https://example.org/license">Publisher</a>"#
+        let info: str = r#"No commercial use. <a href="https://example.org/info">Details</a><script>bad()</script><a href="https://owner@other.example">test</a>"#
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body(copyright, info))
+        let usage: VersionUsage = BibleSource.get_usage("edition")?
+        assert usage.provider == "api-bible"
+        assert usage.version.id == "edition"
+        assert usage.version.title == "Test Bible"
+        assert usage.version.abbreviation == "TB"
+        assert usage.version.language is .Some("he")
+        assert usage.version.language_name is .Some("Hebrew")
+        assert usage.commercial.status == .Unknown
+        assert usage.commercial.reason.contains("Review the publisher’s terms before commercial use.")
+        assert usage.commercial.reason.contains("Starter is noncommercial")
+        assert usage.commercial.reason.contains("Pro Commercial")
+        assert usage.commercial.reason.contains("Edition notice: Publisher No commercial use. Details")
+        assert !usage.commercial.reason.contains("bad()")
+        assert !usage.commercial.reason.contains("<a")
+        assert !usage.commercial.reason.contains("other.example")
+        assert usage.offline.status == .Conditional
+        assert usage.offline.reason.contains("immediately")
+        assert usage.offline.reason.contains("permanently delete")
+        assert usage.offline.reason.contains("§§11 and 13")
+        match usage.redistribution {
+            .Some(decision) => {
+                assert decision.status == .Conditional
+                assert decision.reason.contains("written approval")
+            }
+            .None => assert false,
+        }
+        assert usage.cache.status == .Conditional
+        match usage.cache.refresh_within_days {
+            .Some(days) => assert days == 30u64,
+            .None => assert false,
+        }
+        assert usage.cache.reason.contains("within 30 days")
+        assert usage.cache.reason.contains("recommends 14 days or less")
+        assert usage.cache.reason.contains("fewer than 500 consecutive verses per translation")
+        assert usage.cache.reason.contains("passage response is capped at 200 verses")
+        assert usage.ai.prompt.status == .Conditional
+        assert usage.ai.prompt.reason.contains("public-domain prompts")
+        assert usage.ai.training.status == .Conflicting
+        assert usage.ai.training.reason.contains("Section 9.2")
+        assert usage.ai.training.reason.contains("FAQ bans copyrighted training")
+        assert usage.attribution.contains("Publisher No commercial use. Details")
+        assert usage.attribution.contains("Identify the edition and link its full copyright")
+        assert usage.attribution.contains("Check your plan’s branding rules.")
+        assert !usage.attribution.contains("bad()")
+        assert !usage.attribution.contains("<a")
+        assert usage.reporting.kind == .ApiBibleFums
+        assert usage.reporting.text.contains("FUMS")
+        assert usage.privacy.contains("Your server receives reader requests")
+        assert usage.reviewed_at == "2026-12-28"
+        assert usage.sources.len() == 8u64
+        assert usage.sources[0u64].label == "Terms"
+        assert usage.sources[0u64].url == "https://api.bible/terms-and-conditions"
+        assert usage.sources[0u64].uses is .None
+        assert usage.sources[1u64].label == "AI FAQ"
+        assert usage.sources[1u64].url == "https://care.api.bible/article/405-express-licensing-faqs"
+        let ai_uses: Vec<str> = ["ai.prompt", "ai.training"]
+        apib_test_expect_uses(usage.sources[1u64], ai_uses)
+        assert usage.sources[2u64].label == "Commercial licensing"
+        assert usage.sources[2u64].url == "https://care.api.bible/article/384-understanding-commercial-use"
+        let commercial_uses: Vec<str> = ["commercial"]
+        apib_test_expect_uses(usage.sources[2u64], commercial_uses)
+        assert usage.sources[3u64].label == "Caching"
+        assert usage.sources[3u64].url == "https://care.api.bible/article/401-caching-content"
+        let cache_uses: Vec<str> = ["cache"]
+        apib_test_expect_uses(usage.sources[3u64], cache_uses)
+        assert usage.sources[4u64].label == "SDK cache guidance"
+        assert usage.sources[4u64].url == "https://github.com/americanbible/api-bible-sdks/blob/ts-v2.0.2/skills/api-bible/references/errors-and-quotas.md#caching"
+        let cache_uses_2: Vec<str> = ["cache"]
+        apib_test_expect_uses(usage.sources[4u64], cache_uses_2)
+        assert usage.sources[5u64].label == "FUMS"
+        assert usage.sources[5u64].url == "https://care.api.bible/article/417-understanding-fums"
+        let no_uses: Vec<str> = []
+        apib_test_expect_uses(usage.sources[5u64], no_uses)
+        assert usage.sources[6u64].label == "Publisher"
+        assert usage.sources[6u64].url == "https://example.org/license"
+        assert usage.sources[6u64].uses is .None
+        assert usage.sources[7u64].label == "Publisher"
+        assert usage.sources[7u64].url == "https://example.org/info"
+        assert usage.sources[7u64].uses is .None
+        for i in 0..usage.sources.len() {
+            assert !usage.sources[i].url.contains("owner@other.example")
+        }
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        let facade_usage: VersionUsage = get_usage()?
+        assert facade_usage.commercial.reason == usage.commercial.reason
+        assert facade_usage.attribution == usage.attribution
+        assert facade_usage.sources.len() == usage.sources.len()
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "APIBible reads API.Bible script directions case-insensitively and normalizes language codes" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        let bible: str = apib_test_bible_json(
+            "edition", "Test Bible", "TB", "eng", "English", .Some("RTL"),
+            .Some("Test copyright"), .Some("<p>information</p>"),
+        )
+        apib_test_ok("/v1/bibles/edition", "{\"data\":${bible}}")
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            apib_test_content_body(
+                "PSA.3", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("First", .Some("PSA.3.1"))]), .None,
+            ),
+        )
+        let passage: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        assert passage.version.language is .Some("en")
+        assert passage.version.language_name is .Some("English")
+        assert passage.version.source_language is .Some("eng")
+        assert passage.display.language is .Some("en")
+        match passage.display.direction {
+            .Some(direction) => assert direction == .Rtl,
+            .None => assert false,
+        }
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        let bible: str = apib_test_bible_json(
+            "edition", "Test Bible", "TB", "hbo", "Biblical Hebrew", .None,
+            .Some("Test copyright"), .Some("<p>information</p>"),
+        )
+        apib_test_ok("/v1/bibles/edition", "{\"data\":${bible}}")
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            apib_test_content_body(
+                "PSA.3", "Test reference", "Passage copyright",
+                apib_test_single_para([apib_test_text("First", .Some("PSA.3.1"))]), .None,
+            ),
+        )
+        let passage: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        assert passage.version.language is .Some("hbo")
+        assert passage.display.direction is .None
+    }
+}
+
+test "APIBible getUsage falls back when publisher metadata has no readable notice" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body("<script>bad()</script>", ""))
+        let usage: VersionUsage = get_usage(.Some("edition"))?
+        assert usage.commercial.status == .Unknown
+        assert usage.commercial.reason.contains("Edition notice: No readable notice available.")
+        assert !usage.commercial.reason.contains("bad()")
+        assert usage.attribution == "Identify the edition and link its full copyright on every quotation page. Keep the publisher notice. Bible SDK includes an API.Bible link. Check your plan’s branding rules."
+        assert usage.sources.len() == 6u64
+        assert usage.reporting.kind == .ApiBibleFums
+    }
+}
+
+test "APIBible caches discovery and publisher metadata for 14 days and clears on request" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Test, BibleSource.APIBible("invented-private-key", "edition") } {
+        let initial_info: str = "<p>information</p>"
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body_named("Test Bible", "Test copyright", initial_info))
+        let initial_bible: str = apib_test_bible_json(
+            "edition", "Test Bible", "TB", "heb", "Hebrew", .Some("rtl"),
+            .Some("Test copyright"), .Some(initial_info.clone()),
+        )
+        apib_test_ok("/v1/bibles?include-full-details=true", "{\"data\":[${initial_bible}]}")
+        apib_test_ok("/v1/bibles/edition/books", r#"{"data":[{"id":"PSA","name":"Psalms"}]}"#)
+        apib_test_ok("/v1/bibles/edition/books/PSA/chapters", r#"{"data":[{"id":"PSA.3","number":"3"}]}"#)
+        let chapter_nodes: Vec<str> = apib_test_single_para([apib_test_text("First", .Some("PSA.3.1"))])
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            apib_test_content_body("PSA.3", "Test reference", "Passage copyright", chapter_nodes, .None),
+        )
+
+        let initial: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        match initial.cache {
+            .Some(cache) => assert cache.expires_at == apib_test_14_days_ms,
+            .None => assert false,
+        }
+        match initial.publisher {
+            .Some(publisher) => assert publisher.copyright_html == "Test copyright",
+            .None => assert false,
+        }
+        let versions_initial: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions_initial[0u64].title == "Test Bible"
+        let books_initial: Vec<BibleBook> = BibleSource.list_books("edition")?
+        assert books_initial[0u64].id == "PSA"
+        let chapters_initial: Vec<BibleChapter> = BibleSource.list_chapters("edition", "PSA")?
+        assert chapters_initial[0u64].passage_id == "PSA.3"
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.clear_requests()
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body_named("Updated edition", "Updated copyright", initial_info))
+        let updated_bible: str = apib_test_bible_json(
+            "edition", "Updated edition", "TB", "heb", "Hebrew", .Some("rtl"),
+            .Some("Updated copyright"), .Some(initial_info.clone()),
+        )
+        apib_test_ok("/v1/bibles?include-full-details=true", "{\"data\":[${updated_bible}]}")
+        apib_test_ok("/v1/bibles/edition/books", r#"{"data":[{"id":"JHN","name":"John"}]}"#)
+        apib_test_ok("/v1/bibles/edition/books/PSA/chapters", r#"{"data":[{"id":"PSA.4","number":"4"}]}"#)
+        apib_test_ok(
+            "/v1/bibles/edition/chapters/PSA.3${apib_test_query}",
+            apib_test_content_body("PSA.3", "Test reference", "Passage copyright", chapter_nodes, .None),
+        )
+
+        std.sys.Clock.Test.advance(std.time.nanos(apib_test_13_days_ns))
+        let versions_day13: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions_day13[0u64].title == "Test Bible"
+        let passage_day13: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        match passage_day13.cache {
+            .Some(cache) => assert cache.expires_at == apib_test_14_days_ms,
+            .None => assert false,
+        }
+        match passage_day13.publisher {
+            .Some(publisher) => assert publisher.copyright_html == "Test copyright",
+            .None => assert false,
+        }
+        let sent_day13: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent_day13.len() == 1u64
+        assert sent_day13[0u64].url == "https://rest.api.bible/v1/bibles/edition/chapters/PSA.3${apib_test_query}"
+
+        std.sys.Clock.Test.advance(std.time.nanos(apib_test_1_day_ns))
+        let versions_day14: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions_day14[0u64].title == "Updated edition"
+        let books_day14: Vec<BibleBook> = BibleSource.list_books("edition")?
+        assert books_day14[0u64].id == "JHN"
+        assert books_day14[0u64].title == "John"
+        let chapters_day14: Vec<BibleChapter> = BibleSource.list_chapters("edition", "PSA")?
+        assert chapters_day14[0u64].passage_id == "PSA.4"
+        assert chapters_day14[0u64].number == 4u64
+        let passage_day14: ScripturePassage = BibleSource.get_passage("edition", "PSA.3", GetPassageOptions {})?
+        match passage_day14.cache {
+            .Some(cache) => {
+                assert cache.expires_at == apib_test_14_days_ms * 2u64
+                assert cache.expires_at - apib_test_14_days_ms == apib_test_14_days_ms
+            }
+            .None => assert false,
+        }
+        match passage_day14.publisher {
+            .Some(publisher) => assert publisher.copyright_html == "Updated copyright",
+            .None => assert false,
+        }
+        let usage_day14: VersionUsage = BibleSource.get_usage("edition")?
+        assert usage_day14.version.title == "Updated edition"
+        assert usage_day14.attribution.contains("Updated copyright")
+
+        http.ClientStubCtrl.clear_routes()
+        apib_test_ok("/v1/bibles/edition", apib_test_bible_body_named("After clear", "After clear copyright", initial_info))
+        let after_clear_bible: str = apib_test_bible_json(
+            "edition", "After clear", "TB", "heb", "Hebrew", .Some("rtl"),
+            .Some("After clear copyright"), .Some(initial_info.clone()),
+        )
+        apib_test_ok("/v1/bibles?include-full-details=true", "{\"data\":[${after_clear_bible}]}")
+        BibleSource.clear_cache()
+        let versions_after: Vec<BibleVersion> = BibleSource.list_versions()?
+        assert versions_after[0u64].title == "After clear"
+        let usage_after: VersionUsage = BibleSource.get_usage("edition")?
+        assert usage_after.version.title == "After clear"
+        assert usage_after.attribution.contains("After clear copyright")
+    }
+}
+
+priv fn apib_test_books_error_case(
+    status: u16,
+    header_entries: Vec<(str, str)>,
+    body: str,
+    expected_code: ErrorCode,
+    expected_message: str,
+) needs { BibleSource, http.ClientStubCtrl } {
+    http.ClientStubCtrl.clear_routes()
+    http.ClientStubCtrl.clear_requests()
+    apib_test_reply("/v1/bibles/edition/books", status, header_entries, body)
+    let outcome: Result<Vec<BibleBook>, Error> = try BibleSource.list_books("edition")
+    apib_test_expect_error_single(outcome, expected_code, expected_message)
+    assert http.ClientStubCtrl.request_count() == 1u64
+}
+
+test "APIBible maps HTTP statuses, documented 403 messages, transport, and malformed bodies" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.sys.Clock.Fixed, BibleSource.APIBible("invented-private-key", "edition") } {
+        let auth_fallback: str = "API.Bible request failed (authentication)."
+        let unavailable_fallback: str = "API.Bible request failed (unavailable)."
+        let rate_fallback: str = "API.Bible request failed (rate_limit)."
+        let network_fallback: str = "API.Bible request failed (network)."
+        let invalid_fallback: str = "API.Bible request failed (invalid_response)."
+        let quota: str = "API.Bible quota exceeded. Requests fail until the quota resets or the plan changes."
+        let json_headers: Vec<(str, str)> = [("Content-Type", "application/json")]
+
+        apib_test_books_error_case(
+            401u16, json_headers,
+            r#"{"statusCode":401,"error":"Unauthorized","message":"secret-diagnostic"}"#,
+            .Authentication, auth_fallback,
+        )
+        apib_test_books_error_case(
+            403u16, [],
+            r#"{"statusCode":403,"error":"Forbidden","message":"You are not authorized to access that bible"}"#,
+            .Unavailable, "API.Bible refused this Bible: the ID is unknown or not licensed for this key.",
+        )
+        apib_test_books_error_case(
+            403u16, [],
+            r#"{"message":"You are not authorized to access that bible (secret-diagnostic)"}"#,
+            .Unavailable, "API.Bible refused this Bible: the ID is unknown or not licensed for this key.",
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"message":"Daily limit exceeded"}"#, .RateLimit, quota,
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"message":"Monthly limit exceeded. secret-diagnostic"}"#, .RateLimit, quota,
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"message":"Monthly overage limit exceeded for secret-diagnostic"}"#, .RateLimit, quota,
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"message":"Invalid API key: secret-diagnostic"}"#,
+            .Authentication, "API.Bible rejected the API key.",
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"message":"Application is suspended. secret-diagnostic"}"#,
+            .Authentication, "API.Bible application is not active.",
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"message":"Application is cancelled"}"#,
+            .Authentication, "API.Bible application is not active.",
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"message":"Forbidden: secret-diagnostic"}"#, .Authentication, auth_fallback,
+        )
+        apib_test_books_error_case(
+            403u16, [], r#"{"error":{"message":"Daily limit exceeded"}}"#, .RateLimit, quota,
+        )
+        apib_test_books_error_case(
+            404u16, json_headers, r#"{"message":"secret-diagnostic"}"#, .Unavailable, unavailable_fallback,
+        )
+        apib_test_books_error_case(400u16, json_headers, "{}", .Unavailable, unavailable_fallback)
+        apib_test_books_error_case(405u16, json_headers, "{}", .Unavailable, unavailable_fallback)
+        apib_test_books_error_case(
+            429u16, json_headers, r#"{"message":"secret-diagnostic"}"#, .RateLimit, rate_fallback,
+        )
+        apib_test_books_error_case(
+            500u16, json_headers, r#"{"message":"secret-diagnostic"}"#, .Network, network_fallback,
+        )
+        apib_test_books_error_case(
+            503u16, [("Content-Type", "text/html")], "<html></html>", .Network, network_fallback,
+        )
+        apib_test_books_error_case(
+            302u16, [("Location", "https://elsewhere.example/")], "", .InvalidResponse, invalid_fallback,
+        )
+        apib_test_books_error_case(
+            200u16, [("Content-Type", "text/html")], "<html></html>", .InvalidResponse, invalid_fallback,
+        )
+        apib_test_books_error_case(200u16, [], "", .InvalidResponse, invalid_fallback)
+        apib_test_books_error_case(
+            200u16, json_headers, "{", .InvalidResponse, invalid_fallback,
+        )
+        apib_test_books_error_case(
+            200u16, json_headers, "{}", .InvalidResponse, apib_test_invalid_message,
+        )
+        apib_test_books_error_case(204u16, [], "", .InvalidResponse, invalid_fallback)
+        apib_test_books_error_case(401u16, [], "", .Authentication, auth_fallback)
+        apib_test_books_error_case(404u16, [], "", .Unavailable, unavailable_fallback)
+
+        let oversize_headers: Vec<(str, str)> = [
+            ("Content-Type", "application/json"),
+            ("Content-Length", "11534336"),
+        ]
+        apib_test_books_error_case(200u16, oversize_headers, "{}", .InvalidResponse, invalid_fallback)
+        apib_test_books_error_case(404u16, oversize_headers, "{}", .Unavailable, unavailable_fallback)
+        apib_test_books_error_case(401u16, oversize_headers, "{}", .Authentication, auth_fallback)
+        apib_test_books_error_case(429u16, oversize_headers, "{}", .InvalidResponse, invalid_fallback)
+        apib_test_books_error_case(500u16, oversize_headers, "{}", .InvalidResponse, invalid_fallback)
+
+        http.ClientStubCtrl.clear_routes()
+        apib_test_reply(
+            "/v1/bibles/edition/books", 200u16,
+            [("Content-Type", "application/json; charset=utf-8")],
+            r#"{"data":[{"id":"PSA","name":"Psalms"}]}"#,
+        )
+        let ok_charset: Vec<BibleBook> = BibleSource.list_books("edition")?
+        assert ok_charset.len() == 1u64
+        assert ok_charset[0u64].id == "PSA"
+
+        BibleSource.clear_cache()
+        http.ClientStubCtrl.clear_routes()
+        apib_test_reply(
+            "/v1/bibles/edition/books", 200u16,
+            [("Content-Type", "application/vnd.api+json")],
+            r#"{"data":[]}"#,
+        )
+        let ok_vendor: Vec<BibleBook> = BibleSource.list_books("edition")?
+        assert ok_vendor.len() == 0u64
+
+        BibleSource.clear_cache()
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.clear_requests()
+        apib_test_error(
+            "/v1/bibles/edition/books",
+            http.RequestError.Connect { detail: "refused secret-diagnostic" },
+        )
+        let transport: Result<Vec<BibleBook>, Error> = try BibleSource.list_books("edition")
+        apib_test_expect_error_single(transport, .Network, network_fallback)
+        assert http.ClientStubCtrl.request_count() == 1u64
+
+        http.ClientStubCtrl.clear_routes()
+        apib_test_error(
+            "/v1/bibles/edition/books",
+            http.RequestError.Timeout { phase: http.TimeoutPhase.Connect },
+        )
+        let timed: Result<Vec<BibleBook>, Error> = try BibleSource.list_books("edition")
+        apib_test_expect_error_single(timed, .Timeout, "API.Bible request failed (timeout).")
+    }
+}

@@ -1,0 +1,351 @@
+namespace bible_sdk
+
+@derive(std.Json)
+priv struct FixtureRoute {
+    @std.Json(omit_empty)
+    pub path: Option<str> = .None,
+    @std.Json(omit_empty)
+    pub target: Option<str> = .None,
+    @std.Json(omit_empty)
+    pub status: Option<u16> = .None,
+    pub body: str,
+}
+
+@derive(std.Json)
+priv struct FixtureFile {
+    pub routes: Vec<FixtureRoute>,
+}
+
+@derive(std.Json)
+priv struct RequestHeader {
+    pub name: str,
+    pub value: str,
+}
+
+@derive(std.Json)
+priv struct RequestRecord {
+    pub method: str,
+    pub url: str,
+    pub headers: Vec<RequestHeader>,
+}
+
+priv struct Cli {
+    pub fixture: Option<str>,
+    pub provider: str,
+    pub operation: str,
+    pub args: Vec<str>,
+    pub notes: bool,
+    pub noncommercial: bool,
+    pub verify: bool,
+    pub commercial: bool,
+}
+
+priv fn usage() -> str {
+    "Usage: blood-sdk [--fixture FILE] <ao-lab|youversion|api-bible|fetch-bible|bible-api> <operation> [args...]\n\nOperations:\n  versions\n  books [version-id]\n  chapters <book-id> [version-id]\n  passage <passage-id> [version-id] [--notes] [--noncommercial]\n  usage [version-id]\n  verse-of-day <YYYY-MM-DD> [version-id]\n\nFlags: --verify (AO Lab strict checks), --commercial (fetch.bible usage declaration).\nLive keys: BIBLE_SDK_YVP_PUBLIC_APP_KEY, BIBLE_SDK_API_BIBLE_KEY, optional BIBLE_SDK_API_BIBLE_VERSION."
+}
+
+priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
+    let i: u64 = 0u64
+    let fixture: Option<str> = .None
+    let first = std.sys.Env.arg(0)
+    if first is .Some(value) && value == "--fixture" {
+        match std.sys.Env.arg(1) {
+            .Some(path) => {
+                fixture = .Some(path.clone())
+                i = 2u64
+            }
+            .None => return .None,
+        }
+    }
+    let provider = std.sys.Env.arg(i) ?? return .None
+    let operation = std.sys.Env.arg(i + 1u64) ?? return .None
+    if !(provider == "ao-lab" || provider == "youversion" || provider == "api-bible"
+        || provider == "fetch-bible" || provider == "bible-api") {
+        return .None
+    }
+    let args: Vec<str> = Vec.new<str>()
+    let notes: bool = false
+    let noncommercial: bool = false
+    let verify: bool = false
+    let commercial: bool = false
+    let at: u64 = i + 2u64
+    while std.sys.Env.arg(at) is .Some(raw) {
+        if raw == "--notes" {
+            notes = true
+        } else if raw == "--noncommercial" {
+            noncommercial = true
+        } else if raw == "--verify" {
+            verify = true
+        } else if raw == "--commercial" {
+            commercial = true
+        } else if raw.starts_with("--") {
+            return .None
+        } else {
+            args.push(raw.clone())
+        }
+        at += 1u64
+    }
+    .Some(Cli {
+        fixture,
+        provider: provider.clone(),
+        operation: operation.clone(),
+        args,
+        notes,
+        noncommercial,
+        verify,
+        commercial,
+    })
+}
+
+priv fn valid_arity(cli: Cli) -> bool {
+    match cli.operation {
+        "versions" => cli.args.len() == 0u64,
+        "books" | "usage" => cli.args.len() <= 1u64,
+        "chapters" | "passage" | "verse-of-day" => cli.args.len() >= 1u64 && cli.args.len() <= 2u64,
+        _ => false,
+    }
+}
+
+priv fn requested_version(cli: Cli) -> Option<str> {
+    match cli.operation {
+        "books" | "usage" => if cli.args.len() == 1u64 { .Some(cli.args[0].clone()) } else { .None },
+        "chapters" | "passage" | "verse-of-day" => if cli.args.len() == 2u64 { .Some(cli.args[1].clone()) } else { .None },
+        _ => .None,
+    }
+}
+
+priv fn to_json_value<T: std.Json>(value: T) -> std.json.Value fails { Error } {
+    parse_json(std.json.encode<T>(value))?
+}
+
+priv fn run_operation(cli: Cli) -> std.json.Value needs { BibleSource } fails { Error } {
+    if !valid_arity(cli) {
+        fail invalid_reference("Use a valid operation and arguments. Run blood-sdk without arguments for usage.")
+    }
+    let version = requested_version(cli)
+    match cli.operation {
+        "versions" => to_json_value(list_versions()?)?,
+        "books" => to_json_value(list_books(version)?)?,
+        "chapters" => to_json_value(list_chapters(cli.args[0], version)?)?,
+        "passage" => to_json_value(get_passage(
+            cli.args[0],
+            version,
+            GetPassageOptions { include_notes: cli.notes, noncommercial: cli.noncommercial },
+        )?)?,
+        "usage" => to_json_value(get_usage(version)?)?,
+        "verse-of-day" => to_json_value(get_verse_of_the_day(cli.args[0], version)?)?,
+        _ => fail invalid_reference("Unknown operation."),
+    }
+}
+
+priv fn env_text(name: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(name) ?? ""
+}
+
+priv fn api_bible_default(cli: Cli, fixture: bool) -> str needs { std.sys.Env } {
+    match requested_version(cli) {
+        .Some(value) => value,
+        .None => {
+            let configured = env_text("BIBLE_SDK_API_BIBLE_VERSION")
+            if configured.len() != 0u64 {
+                configured
+            } else if fixture {
+                "synapi".clone()
+            } else {
+                "".clone()
+            }
+        },
+    }
+}
+
+priv fn dispatch_provider(cli: Cli, fixture: bool) -> std.json.Value needs { BibleSource } fails { Error } {
+    let _ = fixture
+    run_operation(cli)?
+}
+
+priv fn dispatch_live(cli: Cli) -> std.json.Value needs { http.Client, std.sys.Clock, std.sys.Env } fails { Error } {
+    match cli.provider {
+        "ao-lab" => provide { BibleSource.AOLab(cli.verify, .None) } {
+            dispatch_provider(cli, false)?
+        },
+        "youversion" => provide { BibleSource.YouVersion(env_text("BIBLE_SDK_YVP_PUBLIC_APP_KEY"), .None) } {
+            dispatch_provider(cli, false)?
+        },
+        "api-bible" => {
+            let default_version = api_bible_default(cli, false)
+            if default_version.len() == 0u64 {
+                fail authentication("Set an API.Bible version ID as the trailing argument or BIBLE_SDK_API_BIBLE_VERSION.")
+            }
+            provide { BibleSource.APIBible(env_text("BIBLE_SDK_API_BIBLE_KEY"), default_version) } {
+                dispatch_provider(cli, false)?
+            }
+        },
+        "fetch-bible" => provide { BibleSource.FetchBible(FetchUsage { commercial: cli.commercial }, .None) } {
+            dispatch_provider(cli, false)?
+        },
+        "bible-api" => provide { BibleSource.BibleApi(.None) } {
+            dispatch_provider(cli, false)?
+        },
+        _ => fail unsupported("Unknown provider."),
+    }
+}
+
+priv fn dispatch_fixture(cli: Cli) -> std.json.Value needs { http.Client, std.sys.Clock, std.sys.Env } fails { Error } {
+    match cli.provider {
+        "ao-lab" => provide { BibleSource.AOLab(cli.verify, .None) } {
+            dispatch_provider(cli, true)?
+        },
+        "youversion" => provide { BibleSource.YouVersion("synthetic-public-key", .None) } {
+            dispatch_provider(cli, true)?
+        },
+        "api-bible" => {
+            let default_version = api_bible_default(cli, true)
+            provide { BibleSource.APIBible("synthetic-private-key", default_version) } {
+                dispatch_provider(cli, true)?
+            }
+        },
+        "fetch-bible" => provide { BibleSource.FetchBible(FetchUsage { commercial: cli.commercial }, .None) } {
+            dispatch_provider(cli, true)?
+        },
+        "bible-api" => provide { BibleSource.BibleApi(.None) } {
+            dispatch_provider(cli, true)?
+        },
+        _ => fail unsupported("Unknown provider."),
+    }
+}
+
+priv fn install_routes(file: FixtureFile) needs { http.ClientStubCtrl } fails { Error } {
+    for i in 0..file.routes.len() {
+        let route: FixtureRoute = file.routes[i].clone()
+        let status: u16 = route.status ?? 200u16
+        if route.target is .Some(target) {
+            http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Target { target }, status, route.body)
+        } else if route.path is .Some(path) {
+            http.ClientStubCtrl.on(http.Method.Get, http.StubMatch.Exact { path }, status, route.body)
+        } else {
+            fail invalid_response("Fixture route needs path or target.")
+        }
+    }
+}
+
+priv fn is_secret_header(name: str) -> bool {
+    std.text.eq_ignore_ascii_case(name, "api-key")
+        || std.text.eq_ignore_ascii_case(name, "authorization")
+        || std.text.eq_ignore_ascii_case(name, "x-yvp-app-key")
+}
+
+priv fn recorded_requests() -> Vec<RequestRecord> needs { http.ClientStubCtrl } {
+    let raw: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+    let records: Vec<RequestRecord> = Vec.with_capacity<RequestRecord>(raw.len())
+    for i in 0..raw.len() {
+        let headers: Vec<RequestHeader> = Vec.with_capacity<RequestHeader>(raw[i].headers.len())
+        let entries: [http.ClientHeader] = raw[i].headers.entries()
+        for j in 0..entries.len() {
+            let entry: http.ClientHeader = entries[j]
+            let name: str = entry.name.clone()
+            let decoded: str = std.text.from_utf8_slice(entry.value.view_of()) ?? ""
+            let value: str = if is_secret_header(name) { "[redacted]".clone() } else { decoded }
+            headers.push(RequestHeader { name, value })
+        }
+        records.push(RequestRecord {
+            method: http.method_name(raw[i].method).clone(),
+            url: raw[i].url.clone(),
+            headers,
+        })
+    }
+    records
+}
+
+priv fn fixture_envelope(
+    cli: Cli,
+    outcome: Result<std.json.Value, Error>,
+    requests: Vec<RequestRecord>,
+) -> std.json.Value {
+    let builder: std.json.ObjectBuilder = std.json.object()
+    match outcome {
+        .Ok(value) => {
+            builder.push("ok", json_bool(true))
+            builder.push("provider", json_string(cli.provider))
+            builder.push("operation", json_string(cli.operation))
+            builder.push("value", value)
+        }
+        .Err(error) => {
+            builder.push("ok", json_bool(false))
+            builder.push("provider", json_string(cli.provider))
+            builder.push("operation", json_string(cli.operation))
+            let error_json: std.json.Value = parse_json(std.json.encode<Error>(error)) ?? std.json.Value.Null
+            builder.push("error", error_json)
+        }
+    }
+    let requests_json: std.json.Value = parse_json(std.json.encode<Vec<RequestRecord>>(requests)) ?? std.json.Value.Null
+    builder.push("requests", requests_json)
+    builder.finish()
+}
+
+priv fn run_fixture(cli: Cli, path: str) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let text: str = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("Cannot read fixture file: $path")
+            return 2
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("Fixture file is not valid UTF-8.")
+            return 2
+        }
+    }
+    let file: FixtureFile = std.json.decode<FixtureFile>(text) catch {
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("Fixture file is not valid JSON.")
+            return 2
+        }
+    }
+    provide { http.Client.Stub(.empty()) } {
+        install_routes(file) catch {
+            Error { .. } => {
+                std.sys.Stdio.eprintln("Fixture routes are invalid.")
+                return 2
+            }
+        }
+        let outcome: Result<std.json.Value, Error> = try dispatch_fixture(cli)
+        let requests: Vec<RequestRecord> = recorded_requests()
+        let envelope: std.json.Value = fixture_envelope(cli, outcome, requests)
+        std.sys.Stdio.write_out("${std.json.encode<std.json.Value>(envelope)}\n") ?? ()
+        if outcome.is_ok() { 0u8 } else { 1u8 }
+    }
+}
+
+priv fn run_live(cli: Cli) -> u8 needs { http.Client, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    let outcome: Result<std.json.Value, Error> = try dispatch_live(cli)
+    match outcome {
+        .Ok(value) => {
+            let compact: str = std.json.encode<std.json.Value>(value)
+            let pretty: str = try {
+                std.json.format_pretty(compact)?
+            } catch {
+                std.json.Bad { .. } => compact.clone(),
+            }
+            std.sys.Stdio.write_out("${pretty}\n") ?? ()
+            0u8
+        }
+        .Err(error) => {
+            std.sys.Stdio.eprintln("${std.json.encode<Error>(error)}")
+            1u8
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { tls.Unaudited, http.Client.Host } {
+        let cli = match parse_cli() {
+            .Some(value) => value,
+            .None => {
+                std.sys.Stdio.eprintln(usage())
+                return 2u8
+            }
+        }
+        match cli.fixture {
+            .Some(path) => run_fixture(cli, path),
+            .None => run_live(cli),
+        }
+    }
+}

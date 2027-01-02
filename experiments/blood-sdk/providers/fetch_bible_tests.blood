@@ -1,0 +1,941 @@
+namespace bible_sdk
+
+priv fn fb_test_bool(value: bool) -> str {
+    if value { "true" } else { "false" }
+}
+
+priv fn fb_test_restrictions(
+    forbid_limitless: bool,
+    forbid_commercial: bool,
+    forbid_derivatives: str,
+    forbid_attributionless: bool,
+    forbid_other: bool,
+) -> str {
+    "{\"forbid_limitless\":${fb_test_bool(forbid_limitless)},\"forbid_commercial\":${fb_test_bool(forbid_commercial)},\"forbid_derivatives\":${forbid_derivatives},\"forbid_attributionless\":${fb_test_bool(forbid_attributionless)},\"forbid_other\":${fb_test_bool(forbid_other)}}"
+}
+
+priv fn fb_test_standard_licenses() -> str {
+    "\"public\":{\"name\":\"Public domain\",\"restrictions\":${fb_test_restrictions(false, false, "false", false, false)}},\"nc\":{\"name\":\"Noncommercial\",\"restrictions\":${fb_test_restrictions(false, true, "false", false, false)}}"
+}
+
+priv fn fb_test_bible(
+    name: str,
+    licenses: str,
+    books_ot: str,
+    books_nt: str,
+    direction: str,
+    attribution: str,
+    attribution_url: str,
+    partial: str = "[]",
+) -> str {
+    "{\"name\":{\"local\":\"${name}\",\"local_abbrev\":\"TB\",\"english\":\"${name}\",\"english_abbrev\":\"TB\"},\"year\":2020,\"books_ot\":${books_ot},\"books_nt\":${books_nt},\"partial\":${partial},\"direction\":\"${direction}\",\"tags\":[],\"copyright\":{\"attribution\":\"${attribution}\",\"attribution_url\":\"${attribution_url}\",\"licenses\":${licenses}}}"
+}
+
+priv fn fb_test_manifest(bibles: str, languages: str, book_names: str, licenses: str) -> str {
+    "{\"bibles\":{${bibles}},\"languages\":{${languages}},\"book_names_english\":{${book_names}},\"licenses\":{${licenses}}}"
+}
+
+priv fn fb_test_default_license_refs() -> str {
+    "[{\"license\":\"nc\",\"url\":\"https://example.com/nc\"},{\"license\":\"public\",\"url\":\"https://example.com/public\"}]"
+}
+
+priv fn fb_test_default_bibles() -> str {
+    let bsb: str = fb_test_bible(
+        "Test Bible",
+        fb_test_default_license_refs(),
+        "[\"psa\"]",
+        "[\"3jn\"]",
+        "rtl",
+        "Required owner credit",
+        "https://example.com/owner",
+    )
+    let nc: str = fb_test_bible(
+        "Test Bible",
+        "[{\"license\":\"nc\",\"url\":\"https://example.com/nc\"}]",
+        "[\"psa\"]",
+        "[\"3jn\"]",
+        "rtl",
+        "Required owner credit",
+        "https://example.com/owner",
+    )
+    "\"eng_bsb\":${bsb},\"eng_nc\":${nc}"
+}
+
+priv fn fb_test_eng_language() -> str {
+    "\"eng\":{\"local\":\"English\",\"english\":\"English\",\"pop\":1,\"direction\":\"ltr\"}"
+}
+
+priv fn fb_test_book_names() -> str {
+    "\"psa\":\"Psalms\",\"3jn\":\"3 John\",\"jhn\":\"John\",\"jer\":\"Jeremiah\",\"exo\":\"Exodus\""
+}
+
+priv fn fb_test_default_manifest() -> str {
+    fb_test_manifest(fb_test_default_bibles(), fb_test_eng_language(), fb_test_book_names(), fb_test_standard_licenses())
+}
+
+priv fn fb_test_extra() -> str {
+    r#"{"book_names":{"3jn":{"normal":"Third John","long":"Third John","abbrev":"3Jn"},"psa":{"normal":"Psalms","long":"Psalms","abbrev":"Ps"},"jhn":{"normal":"John","long":"John","abbrev":"Jn"},"jer":{"normal":"Jeremiah","long":"Jeremiah","abbrev":"Jer"},"exo":{"normal":"Exodus","long":"Exodus","abbrev":"Ex"}},"chapter_headings":{},"sections":{},"wj_markup":false}"#
+}
+
+priv fn fb_test_txt_3jn() -> str {
+    r#"{"book":"3jn","name":{"normal":"Third John","long":"Third John","abbrev":"3Jn"},"contents":[[],[[],["Before. "],[{"type":"heading","level":1,"contents":"Editorial title"},"Selected ",{"type":"note","contents":"Footnote"},"words.\n\n"],[],["After."]]]}"#
+}
+
+priv fn fb_test_html_3jn() -> str {
+    r#"{"book":"3jn","name":{"normal":"Third John","long":"Third John","abbrev":"3Jn"},"contents":[[],[[ "", "", ""],["","<p>Before.</p>",""],["","<h4 class=\"fb-s1\">Editorial title</h4><p onclick=\"bad()\"><sup data-v=\"1:2\">2</sup><a href=\"javascript:bad()\">Selected</a> <span class=\"fb-note\"><span>Footnote</span></span>words.<script>bad()</script></p>",""],["","",""],["","<p>After.</p>",""]]]}"#
+}
+
+priv fn fb_test_txt_psa() -> str {
+    r#"{"book":"psa","name":{"normal":"Psalms","long":"Psalms","abbrev":"Ps"},"contents":[[],[[],[{"type":"heading","level":1,"contents":"Editorial"},{"type":"heading","level":3,"contents":"A Psalm of David & Asaph."},"First verse. "],["Second verse."]]]}"#
+}
+
+priv fn fb_test_html_psa() -> str {
+    r#"{"book":"psa","name":{"normal":"Psalms","long":"Psalms","abbrev":"Ps"},"contents":[[],[[ "", "", ""],["","<h3 class=\"fb-s1\">Editorial</h3><p class=\"fb-d\">A Psalm of <em>David &amp; Asaph</em>.<span class=\"fb-note\">Note</span></p><p><sup>1</sup>First verse.</p>",""],["","<p>Second verse.</p>",""]]]}"#
+}
+
+priv fn fb_test_on_html(path: str, status: u16, body: str) needs { http.ClientStubCtrl } {
+    let headers: http.ClientHeaders = http.ClientHeaders.new()
+    headers.set("Content-Type", "Text/HTML; charset=utf-8") ?? ()
+    let bytes: Vec<u8> = std.bytes.of_str(body)
+    http.ClientStubCtrl.add_route(http.StubRoute.ok(
+        http.Method.Get,
+        http.StubMatch.Exact { path: path.clone() },
+        status,
+        move headers,
+        move bytes,
+    ))
+}
+
+priv fn fb_test_jhn_manifest() -> str {
+    let public_ref: str = "[{\"license\":\"public\",\"url\":\"https://example.com/public\"}]"
+    let bsb: str = fb_test_bible(
+        "Test Bible",
+        fb_test_default_license_refs(),
+        "[\"psa\"]",
+        "[\"jhn\"]",
+        "rtl",
+        "Required owner credit",
+        "https://example.com/owner",
+    )
+    let por: str = fb_test_bible(
+        "Portuguese Test",
+        public_ref,
+        "[]",
+        "[\"jhn\"]",
+        "ltr",
+        "Portuguese owner credit",
+        "https://example.com/por",
+    )
+    let languages: str = "${fb_test_eng_language()},\"por\":{\"local\":\"Português\",\"english\":\"Portuguese\",\"pop\":1,\"direction\":\"ltr\"}"
+    let book_names: str = "\"jhn\":\"John\",\"psa\":\"Psalms\""
+    fb_test_manifest("\"eng_bsb\":${bsb},\"por_tft\":${por}", languages, book_names, fb_test_standard_licenses())
+}
+
+priv fn fb_test_txt_jhn_cross() -> str {
+    r#"{"book":"jhn","name":{"normal":"John","long":"John","abbrev":"Jn"},"contents":[[],[[],["Before. "],[{"type":"heading","level":1,"contents":"Editorial title"},"Selected ",{"type":"note","contents":"Footnote"},"words.\n\n"],[],["After."]],[[],["Last",{"type":"note","contents":"2:1 Detail"}],["Outside"]]]}"#
+}
+
+priv fn fb_test_html_jhn_cross() -> str {
+    r#"{"book":"jhn","name":{"normal":"John","long":"John","abbrev":"Jn"},"contents":[[],[[ "<p>", "", ""],["","<p>Before.</p>",""],["","<h4 class=\"fb-s1\">Editorial title</h4><p onclick=\"bad()\"><sup data-v=\"1:2\">2</sup><a href=\"javascript:bad()\">Selected</a> <span class=\"fb-note\"><span>Footnote</span></span>words.<script>bad()</script></p>",""],["","",""],["","<p>After.</p>",""]],[["","",""],["<p>","<sup data-v=\"2:1\">1</sup>Last<span class=\"fb-note\">Detail</span>","</p>"],["","Outside",""]]]}"#
+}
+
+priv fn fb_test_txt_jhn_tftp() -> str {
+    r#"{"book":"jhn","name":{"normal":"John","long":"John","abbrev":"Jn"},"contents":[[],[],[],[],[[],[],[],[],[],[],["Together"],[],[]]]}"#
+}
+
+priv fn fb_test_html_jhn_tftp() -> str {
+    r#"{"book":"jhn","name":{"normal":"John","long":"John","abbrev":"Jn"},"contents":[[],[],[],[],[[ "", "", ""],["","",""],["","",""],["","",""],["","",""],["","",""],["","<sup data-v=\"4:6\">6</sup>Together",""],["","",""],["","",""]]]}"#
+}
+
+priv fn fb_test_jer_txt() -> str {
+    let contents: str = "["
+    for chapter in 0..53u64 {
+        if chapter != 0u64 {
+            contents.push(",")
+        }
+        if chapter >= 24u64 {
+            contents.push("[[],")
+            for verse in 0..34u64 {
+                if verse != 0u64 {
+                    contents.push(",")
+                }
+                contents.push("[\"Verse.\"]")
+            }
+            contents.push("]")
+        } else {
+            contents.push("[]")
+        }
+    }
+    contents.push("]")
+    "{\"book\":\"jer\",\"name\":{\"normal\":\"Jeremiah\",\"long\":\"Jeremiah\",\"abbrev\":\"Jer\"},\"contents\":${contents}}"
+}
+
+test "fetch.bible extracts cross-chapter passages and notes with verification" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_jhn_manifest())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/jhn.json", 200u16, fb_test_txt_jhn_cross())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/html/jhn.json", 200u16, fb_test_html_jhn_cross())
+        let passage: ScripturePassage = get_passage("JHN.1.2-2.1", Option.None, GetPassageOptions { include_notes: true })?
+        assert passage.requested_passage_id == "JHN.1.2-2.1"
+        assert passage.passage_id == "JHN.1.2-2.1"
+        assert passage.reference == "John 1:2-2:1"
+        assert passage.text == "Selected words.\n\nAfter.\n\nLast"
+        let notes = passage.notes ?? []
+        assert notes.len() == 2u64
+        assert notes[0u64].passage_id == "JHN.1.2"
+        assert notes[0u64].offset == 9u64
+        assert notes[0u64].text == "Footnote"
+        assert notes[1u64].passage_id == "JHN.2.1"
+        assert notes[1u64].offset == passage.text.len()
+        assert notes[1u64].text == "Detail"
+        assert http.ClientStubCtrl.request_count() == 4u64
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        let bad_html: str = fb_test_html_jhn_cross().replace("Last", "Mist")
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_jhn_manifest())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/jhn.json", 200u16, fb_test_txt_jhn_cross())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/html/jhn.json", 200u16, bad_html)
+        let outcome: Result<ScripturePassage, Error> = try get_passage("JHN.1.2-2.1")
+        let err = outcome.err() ?? Error { code: .Unavailable, message: "" }
+        assert err.code is .InvalidResponse
+        assert err.message == "fetch.bible HTML does not match the text chapter slots."
+    }
+}
+
+test "fetch.bible labels verified TfTP slots only on the hosted endpoint" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_jhn_manifest())
+        http.ClientStubCtrl.on_get("/bibles/por_tft/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/por_tft/txt/jhn.json", 200u16, fb_test_txt_jhn_tftp())
+        http.ClientStubCtrl.on_get("/bibles/por_tft/html/jhn.json", 200u16, fb_test_html_jhn_tftp())
+        let passage: ScripturePassage = get_passage("JHN.4.7", .Some("por_tft"))?
+        assert passage.requested_passage_id == "JHN.4.7"
+        assert passage.passage_id == "JHN.4.6-8"
+        assert passage.reference == "John 4:6-8"
+        assert passage.text == "Together"
+        assert passage.source.url == "https://v1.fetch.bible/bibles/por_tft/txt/jhn.json"
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.Some("https://mirror.example")),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_jhn_manifest())
+        http.ClientStubCtrl.on_get("/bibles/por_tft/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/por_tft/txt/jhn.json", 200u16, fb_test_txt_jhn_tftp())
+        let passage: ScripturePassage = get_passage("JHN.4.7", .Some("por_tft"))?
+        assert passage.requested_passage_id == "JHN.4.7"
+        assert passage.passage_id == "JHN.4.7"
+        assert passage.text == ""
+        assert passage.source.url == "https://mirror.example/bibles/por_tft/txt/jhn.json"
+    }
+}
+
+test "fetch.bible identifies documented source trimming only for the selected edition" {
+    let public_ref: str = "[{\"license\":\"public\",\"url\":\"https://example.com/public\"}]"
+    let edition: str = fb_test_bible(
+        "Test Bible",
+        public_ref,
+        "[\"jer\"]",
+        "[]",
+        "ltr",
+        "Required owner credit",
+        "https://example.com/owner",
+    )
+    let bibles: str = "\"eng_bsb\":${edition},\"eng_bst\":${edition},\"eng_bstj\":${edition}"
+    let manifest: str = fb_test_manifest(bibles, fb_test_eng_language(), fb_test_book_names(), fb_test_standard_licenses())
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        http.ClientStubCtrl.on_get("/bibles/eng_bst/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bstj/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bst/txt/jer.json", 200u16, fb_test_jer_txt())
+        http.ClientStubCtrl.on_get("/bibles/eng_bstj/txt/jer.json", 200u16, fb_test_jer_txt())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/jer.json", 200u16, fb_test_jer_txt())
+        let baseline: ScripturePassage = get_passage("JER.25.14", .Some("eng_bsb"))?
+        let baseline_limits = baseline.source_limitations ?? []
+        assert baseline_limits.len() == 0u64
+        let false_case: ScripturePassage = get_passage("JER.25.13", .Some("eng_bst"))?
+        let false_limits = false_case.source_limitations ?? []
+        assert false_limits.len() == 1u64
+        assert false_limits[0u64].kind is .SourceTrimming
+        assert false_limits[0u64].start_passage_id == "JER.25.14"
+        assert false_limits[0u64].end_passage_id == "JER.52.34"
+        assert !false_limits[0u64].applies_to_request
+        let true_case: ScripturePassage = get_passage("JER.25.14", .Some("eng_bst"))?
+        let true_limits = true_case.source_limitations ?? []
+        assert true_limits.len() == 1u64
+        assert true_limits[0u64].applies_to_request
+        let whole_chapter: ScripturePassage = get_passage("JER.25", .Some("eng_bst"))?
+        let chapter_limits = whole_chapter.source_limitations ?? []
+        assert chapter_limits[0u64].applies_to_request
+        let end_verse: ScripturePassage = get_passage("JER.52.34", .Some("eng_bst"))?
+        let end_limits = end_verse.source_limitations ?? []
+        assert end_limits[0u64].applies_to_request
+        let after_match: ScripturePassage = get_passage("JER.26.1", .Some("eng_bst"))?
+        let after_limits = after_match.source_limitations ?? []
+        assert after_limits[0u64].applies_to_request
+        let both: ScripturePassage = get_passage("JER.25.14", .Some("eng_bstj"))?
+        let both_limits = both.source_limitations ?? []
+        assert both_limits.len() == 2u64
+        assert both_limits[0u64].start_passage_id == "EXO.35.1"
+        assert !both_limits[0u64].applies_to_request
+        assert both_limits[1u64].start_passage_id == "JER.25.14"
+        assert both_limits[1u64].applies_to_request
+    }
+}
+
+test "fetch.bible rejects HTML with a mismatched verse marker" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        let bad_marker: str = fb_test_html_jhn_cross().replace("data-v=\\\"1:2\\\"", "data-v=\\\"1:3\\\"")
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_jhn_manifest())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/jhn.json", 200u16, fb_test_txt_jhn_cross())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/html/jhn.json", 200u16, bad_marker)
+        let outcome: Result<ScripturePassage, Error> = try get_passage("JHN.1.2-2.1")
+        let err = outcome.err() ?? Error { code: .Unavailable, message: "" }
+        assert err.code is .InvalidResponse
+        assert err.message == "fetch.bible HTML does not match the text chapter slots."
+    }
+}
+
+test "fetch.bible falls back from malformed extra book names" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        http.ClientStubCtrl.on_get(
+            "/bibles/eng_bsb/extra.json",
+            200u16,
+            r#"{"book_names":{"3jn":{"normal":null},"psa":"bad"}}"#,
+        )
+        let books: Vec<BibleBook> = list_books()?
+        assert books == [
+            BibleBook { id: "PSA", title: "Psalms" },
+            BibleBook { id: "3JN", title: "3 John" },
+        ]
+    }
+    let public_ref: str = "[{\"license\":\"public\",\"url\":\"https://example.com/public\"}]"
+    let bible: str = fb_test_bible(
+        "Test Bible",
+        public_ref,
+        "[\"psa\"]",
+        "[\"3jn\"]",
+        "ltr",
+        "Required owner credit",
+        "https://example.com/owner",
+    )
+    let manifest: str = fb_test_manifest(
+        "\"eng_bsb\":${bible}",
+        fb_test_eng_language(),
+        "",
+        fb_test_standard_licenses(),
+    )
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, r#"{"book_names":{}}"#)
+        let books: Vec<BibleBook> = list_books()?
+        assert books == [
+            BibleBook { id: "PSA", title: "PSA" },
+            BibleBook { id: "3JN", title: "3JN" },
+        ]
+    }
+}
+
+test "fetch.bible drops manifest entries whose ID contains a replacement character" {
+    let raw_text: str = r#"{"bibles":{"eng_\ud800":{"name":{"local":"Test","english":"Test"},"year":2020,"books_ot":["psa"],"books_nt":[],"copyright":{"attribution":"Credit","attribution_url":"","licenses":[{"license":{"forbid_limitless":false,"forbid_commercial":false,"forbid_derivatives":false,"forbid_attributionless":false,"forbid_other":false},"url":"https://example.com/license"}]}}},"languages":{"eng":{"local":"English","english":"English"}},"licenses":{}}"#
+    let raw: std.json.Value = parse_json(raw_text)?
+    match fb_read_manifest(raw, FetchUsage {}) {
+        .Some(catalog) => assert catalog.bibles.len() == 0u64,
+        .None => assert false,
+    }
+}
+
+test "fetch.bible exposes identity, versions, books, and chapters" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/3jn.json", 200u16, fb_test_txt_3jn())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/psa.json", 200u16, fb_test_txt_psa())
+        assert provider_id() == "fetch-bible"
+        assert default_version_id() == "eng_bsb"
+        assert supports_cross_chapter()
+        assert supports_notes()
+        let versions: Vec<BibleVersion> = list_versions()?
+        assert versions.len() == 2u64
+        assert versions[0u64].id == "eng_bsb"
+        assert versions[0u64].title == "Test Bible"
+        assert versions[0u64].abbreviation == "TB"
+        assert versions[0u64].language is .Some("en")
+        assert versions[0u64].language_name is .Some("English")
+        let catalog = versions[0u64].catalog_books ?? CatalogBooks { listed: [], partial: [] }
+        assert catalog.listed == ["PSA", "3JN"]
+        assert catalog.partial.len() == 0u64
+        let books: Vec<BibleBook> = list_books()?
+        assert books.len() == 2u64
+        assert books[0u64] == BibleBook { id: "PSA", title: "Psalms" }
+        assert books[1u64] == BibleBook { id: "3JN", title: "Third John" }
+        let chapters_3jn: Vec<BibleChapter> = list_chapters("3JN")?
+        assert chapters_3jn.len() == 1u64
+        assert chapters_3jn[0u64].number == 1u64
+        assert chapters_3jn[0u64].passage_id == "3JN.1"
+        let chapters_psa: Vec<BibleChapter> = list_chapters("PSA")?
+        assert chapters_psa.len() == 1u64
+        assert chapters_psa[0u64].passage_id == "PSA.1"
+    }
+}
+
+test "fetch.bible extracts passages, empty slots, notes, and display metadata" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/3jn.json", 200u16, fb_test_txt_3jn())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/html/3jn.json", 200u16, fb_test_html_3jn())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/psa.json", 200u16, fb_test_txt_psa())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/html/psa.json", 200u16, fb_test_html_psa())
+        let passage: ScripturePassage = get_passage("3JN.1.2-3")?
+        assert passage.provider == "fetch-bible"
+        assert passage.requested_passage_id == "3JN.1.2-3"
+        assert passage.passage_id == "3JN.1.2-3"
+        assert passage.reference == "Third John 1:2-3"
+        assert passage.text == "Selected words."
+        assert passage.notes is .None
+        assert passage.numbering is .Kjv
+        assert passage.source.url == "https://v1.fetch.bible/bibles/eng_bsb/txt/3jn.json"
+        assert passage.source.version_id == "eng_bsb"
+        assert passage.version.id == "eng_bsb"
+        assert passage.version.title == "Test Bible"
+        assert passage.version.abbreviation == "TB"
+        assert passage.version.language is .Some("en")
+        assert passage.version.source_language is .Some("eng")
+        assert passage.attribution.text == "[Public domain - Required owner credit] · Source: fetch.bible"
+        assert passage.attribution.urls == [
+            "https://example.com/owner",
+            "https://example.com/public",
+            "https://fetch.bible/",
+        ]
+        assert passage.licenses.len() == 1u64
+        assert passage.licenses[0u64].name is .Some("Public domain")
+        assert passage.licenses[0u64].url == "https://example.com/public"
+        let restrictions = passage.licenses[0u64].restrictions ?? std.json.Value.Null
+        let encoded_restrictions: str = std.json.encode(restrictions)
+        assert encoded_restrictions == "{\"forbid_limitless\":false,\"forbid_commercial\":false,\"forbid_derivatives\":false,\"forbid_attributionless\":false,\"forbid_other\":false}"
+        let display = passage.display
+        assert display.format == "text"
+        assert display.whitespace == "pre-wrap"
+        assert display.attribution_placement == "after-passage"
+        assert display.direction is .Some(.Rtl)
+        assert display.language is .Some("en")
+        let native = display.native_html ?? NativeHtml { container_attributes: std.json.Value.Null, stylesheets: [] }
+        assert native.container_attributes.encode() == "{\"class\":\"fetch-bible fb-plain scripture-bible no-notes no-chapters\"}"
+        assert native.stylesheets.len() == 1u64
+        assert native.stylesheets[0u64].kind is .Bible
+        assert native.stylesheets[0u64].href == "https://cdn.jsdelivr.net/npm/@gracious.tech/fetch-client@2.6.0/dist/client.css"
+        assert passage.instructions.len() == 7u64
+        assert passage.instructions[0u64].code == "display-attribution"
+        assert passage.instructions[4u64].code == "fetch-bible-normalization"
+        assert passage.instructions[4u64].level is .Notice
+        assert passage.instructions[5u64].code == "fetch-bible-license"
+        assert passage.instructions[5u64].level is .Required
+        assert passage.instructions[6u64].code == "fetch-bible-native-html"
+        assert passage.instructions[6u64].applies_to is .Html
+        assert passage.instructions[4u64].text == "The official collection uses KJV-normalized numbering, retains empty verse slots, and contains only the Protestant 66-book canon. sourceLimitations identifies documented trimmed ranges for this edition and whether the request overlaps them, not why an individual verse is empty. This is not an exhaustive lossless-source guarantee."
+        assert passage.instructions[4u64].urls == ["https://fetch.bible/content/", "https://fetch.bible/access/"]
+        assert passage.instructions[5u64].text == "Usage filtering does not verify legal permission. Check the returned licenses and restrictions for the selected translation, including commercial, derivative, attribution, and share-alike conditions."
+        assert passage.instructions[5u64].urls == ["https://fetch.bible/legal/terms/"]
+        assert passage.instructions[6u64].text == "If you request native HTML through the display provider, apply its returned .fetch-bible container class and client stylesheet. The stylesheet separates notes from Scripture. Do not append inline attribution when displaying the separate attribution field."
+        assert passage.instructions[6u64].urls == ["https://fetch.bible/access/client/"]
+        let limits = passage.source_limitations ?? []
+        assert limits.len() == 0u64
+        let whole_3jn: ScripturePassage = get_passage("3JN.1")?
+        assert whole_3jn.text == "Before. Selected words.\n\nAfter."
+        let empty_slot: ScripturePassage = get_passage("3JN.1.3")?
+        assert empty_slot.text == ""
+        let verse_four: ScripturePassage = get_passage("3JN.1.4")?
+        assert verse_four.text == "After."
+        let noted: ScripturePassage = get_passage("3JN.1.2-3", Option.None, GetPassageOptions { include_notes: true })?
+        let note_list = noted.notes ?? []
+        assert note_list.len() == 1u64
+        assert note_list[0u64].passage_id == "3JN.1.2"
+        assert note_list[0u64].offset == 9u64
+        assert note_list[0u64].text == "Footnote"
+        let psa_all: ScripturePassage = get_passage("PSA.1")?
+        assert psa_all.text == "A Psalm of David & Asaph.\n\nFirst verse. Second verse."
+        let psa_one: ScripturePassage = get_passage("PSA.1.1")?
+        assert psa_one.text == "A Psalm of David & Asaph.\n\nFirst verse."
+        let psa_two: ScripturePassage = get_passage("PSA.1.2")?
+        assert psa_two.text == "Second verse."
+        let missing_verse: Result<ScripturePassage, Error> = try get_passage("3JN.1.5")
+        assert missing_verse.is_err()
+        let missing_chapter: Result<ScripturePassage, Error> = try get_passage("3JN.2")
+        assert missing_chapter.is_err()
+        let missing_book: Result<ScripturePassage, Error> = try get_passage("JHN.1.1")
+        assert missing_book.is_err()
+    }
+}
+
+test "fetch.bible filters translations by usage and repairs invalid manifest entries" {
+    let custom_restrictions: str = fb_test_restrictions(false, true, "\"same-license\"", false, true)
+    let custom_license: str = "[{\"license\":${custom_restrictions},\"url\":\"https://example.com/custom\"}]"
+    let public_ref: str = "[{\"license\":\"public\",\"url\":\"https://example.com/public\"}]"
+    let limit_restrictions: str = fb_test_restrictions(true, false, "false", false, false)
+    let limit_license: str = "[{\"license\":${limit_restrictions},\"url\":\"https://example.com/limit\"}]"
+    let attrless_restrictions: str = fb_test_restrictions(false, false, "false", true, false)
+    let attrless_license: str = "[{\"license\":${attrless_restrictions},\"url\":\"https://example.com/attrless\"}]"
+    let bibles: str = "\"eng_bsb\":${fb_test_bible("Test Bible", fb_test_default_license_refs(), "[\"psa\"]", "[\"3jn\"]", "rtl", "Required owner credit", "https://example.com/owner")},\"eng_nc\":${fb_test_bible("Test Bible", "[{\"license\":\"nc\",\"url\":\"https://example.com/nc\"}]", "[\"psa\"]", "[\"3jn\"]", "rtl", "Required owner credit", "https://example.com/owner")},\"eng_custom\":${fb_test_bible("Test Bible", custom_license, "[\"psa\"]", "true", "rtl", "A&B", "https://example.com/custom-owner")},\"eng_partial\":${fb_test_bible("Test Bible", public_ref, "[\"psa\",\"zzz\"]", "[]", "rtl", "Required owner credit", "https://example.com/owner", "[\"psa\"]")},\"eng_nobooks\":${fb_test_bible("Test Bible", public_ref, "[\"zzz\"]", "[]", "rtl", "Required owner credit", "https://example.com/owner")},\"eng_broken\":{\"name\":5},\"eng_unknown\":${fb_test_bible("Test Bible", "[{\"license\":\"missing\",\"url\":\"https://example.com/missing\"}]", "[\"psa\"]", "[]", "ltr", "Required owner credit", "https://example.com/owner")},\"1xx_bad\":${fb_test_bible("Test Bible", public_ref, "[\"psa\"]", "[]", "ltr", "Required owner credit", "https://example.com/owner")},\"zzz_unknown\":${fb_test_bible("Test Bible", public_ref, "[\"psa\"]", "[]", "ltr", "Required owner credit", "https://example.com/owner")},\"..\":${fb_test_bible("Test Bible", public_ref, "[\"psa\"]", "[]", "ltr", "Required owner credit", "https://example.com/owner")},\"eng_limit\":${fb_test_bible("Test Bible", limit_license, "[\"psa\"]", "[]", "ltr", "Required owner credit", "https://example.com/owner")},\"eng_attrless\":${fb_test_bible("Test Bible", attrless_license, "[\"psa\"]", "[]", "ltr", "Required owner credit", "https://example.com/owner")}"
+    let languages: str = "${fb_test_eng_language()},\"1xx\":{\"local\":\"Bad\",\"english\":\"Bad\"}"
+    let book_names: str = "\"psa\":\"Psalms\",\"3jn\":\"3 John\""
+    let license_defs: str = "${fb_test_standard_licenses()},\"same\":{\"name\":\"Share alike\",\"restrictions\":${fb_test_restrictions(false, false, "\"same-license\"", false, true)}}"
+    let manifest: str = fb_test_manifest(bibles, languages, book_names, license_defs)
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        http.ClientStubCtrl.on_get("/bibles/eng_partial/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_custom/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        let versions: Vec<BibleVersion> = list_versions()?
+        let ids: Vec<str> = Vec.new<str>()
+        for i in 0..versions.len() {
+            ids.push(versions[i].id.clone())
+        }
+        ids.sort()
+        assert ids == ["eng_attrless", "eng_bsb", "eng_custom", "eng_nc", "eng_partial"]
+        for i in 0..versions.len() {
+            if versions[i].id == "eng_partial" {
+                let catalog = versions[i].catalog_books ?? CatalogBooks { listed: [], partial: [] }
+                assert catalog.listed == ["PSA"]
+                assert catalog.partial == ["PSA"]
+            }
+        }
+        let partial_books: Vec<BibleBook> = list_books(.Some("eng_partial"))?
+        assert partial_books.len() == 1u64
+        assert partial_books[0u64] == BibleBook { id: "PSA", title: "Psalms" }
+        let custom_books: Vec<BibleBook> = list_books(.Some("eng_custom"))?
+        assert custom_books.len() == 28u64
+        assert custom_books[0u64] == BibleBook { id: "PSA", title: "Psalms" }
+        assert custom_books[1u64] == BibleBook { id: "MAT", title: "MAT" }
+        assert custom_books[25u64] == BibleBook { id: "3JN", title: "Third John" }
+        assert custom_books[26u64] == BibleBook { id: "JUD", title: "JUD" }
+        assert custom_books[27u64] == BibleBook { id: "REV", title: "REV" }
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        let versions: Vec<BibleVersion> = list_versions()?
+        let ids: Vec<str> = Vec.new<str>()
+        for i in 0..versions.len() {
+            ids.push(versions[i].id.clone())
+        }
+        ids.sort()
+        assert ids == ["eng_attrless", "eng_bsb", "eng_partial"]
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { derivatives: FetchDerivatives.SameLicense }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        let versions: Vec<BibleVersion> = list_versions()?
+        let ids: Vec<str> = Vec.new<str>()
+        for i in 0..versions.len() {
+            ids.push(versions[i].id.clone())
+        }
+        ids.sort()
+        assert ids == ["eng_attrless", "eng_bsb", "eng_custom", "eng_nc", "eng_partial"]
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { derivatives: FetchDerivatives.Any }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        let versions: Vec<BibleVersion> = list_versions()?
+        let ids: Vec<str> = Vec.new<str>()
+        for i in 0..versions.len() {
+            ids.push(versions[i].id.clone())
+        }
+        ids.sort()
+        assert ids == ["eng_attrless", "eng_bsb", "eng_nc", "eng_partial"]
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { limitless: false }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        let versions: Vec<BibleVersion> = list_versions()?
+        let ids: Vec<str> = Vec.new<str>()
+        for i in 0..versions.len() {
+            ids.push(versions[i].id.clone())
+        }
+        ids.sort()
+        assert ids == ["eng_attrless", "eng_bsb", "eng_custom", "eng_limit", "eng_nc", "eng_partial"]
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { attributionless: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        let versions: Vec<BibleVersion> = list_versions()?
+        let ids: Vec<str> = Vec.new<str>()
+        for i in 0..versions.len() {
+            ids.push(versions[i].id.clone())
+        }
+        ids.sort()
+        assert ids == ["eng_bsb", "eng_custom", "eng_nc", "eng_partial"]
+    }
+}
+
+test "fetch.bible maps HTTP and payload failures without retrying" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, "{")
+        let malformed: Result<Vec<BibleVersion>, Error> = try list_versions()
+        let malformed_err = malformed.err() ?? Error { code: .InvalidResponse, message: "" }
+        assert malformed_err.code is .InvalidResponse
+        assert malformed_err.message == "Bible provider returned invalid data."
+        assert http.ClientStubCtrl.request_count() == 1u64
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, "[]")
+        let bad_manifest: Result<Vec<BibleVersion>, Error> = try list_versions()
+        let bad_manifest_err = bad_manifest.err() ?? Error { code: .InvalidResponse, message: "" }
+        assert bad_manifest_err.code is .InvalidResponse
+        assert bad_manifest_err.message == "fetch.bible returned an invalid manifest."
+        let cases: [(u16, ErrorCode); 5] = [
+            (401u16, .Authentication),
+            (403u16, .Authentication),
+            (429u16, .RateLimit),
+            (404u16, .Unavailable),
+            (503u16, .Network),
+        ]
+        for i in 0..cases.len() {
+            http.ClientStubCtrl.clear_routes()
+            let (status, expected) = cases[i]
+            http.ClientStubCtrl.on_get("/manifest.json", status, "{}")
+            let before: u64 = http.ClientStubCtrl.request_count()
+            let outcome: Result<Vec<BibleVersion>, Error> = try list_versions()
+            let err = outcome.err() ?? Error { code: .InvalidResponse, message: "" }
+            assert err.code == expected
+            assert http.ClientStubCtrl.request_count() == before + 1u64
+        }
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(
+            http.Method.Get,
+            http.StubMatch.Exact { path: "/manifest.json" },
+            http.RequestError.Connect { detail: "refused" },
+        )
+        let before_net: u64 = http.ClientStubCtrl.request_count()
+        let network: Result<Vec<BibleVersion>, Error> = try list_versions()
+        let network_err = network.err() ?? Error { code: .InvalidResponse, message: "" }
+        assert network_err.code is .Network
+        assert network_err.message == "Bible provider request failed (network)."
+        assert http.ClientStubCtrl.request_count() == before_net + 1u64
+    }
+}
+
+test "fetch.bible treats a 200 text/html browser page as a missing file" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        fb_test_on_html("/bibles/eng_bsb/txt/3jn.json", 200u16, "<!DOCTYPE html><title>fetch.bible</title>")
+        let outcome: Result<ScripturePassage, Error> = try get_passage("3JN.1.2")
+        let err = outcome.err() ?? Error { code: .InvalidResponse, message: "" }
+        assert err.code is .Unavailable
+        assert err.message == "fetch.bible does not have this file."
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "fetch.bible rejects malformed or misrouted book payloads without caching them" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        http.ClientStubCtrl.on_get(
+            "/bibles/eng_bsb/txt/3jn.json",
+            200u16,
+            r#"{"book":"3jn","name":{"normal":"Third John","long":"Third John","abbrev":"3Jn"},"contents":null}"#,
+        )
+        let malformed: Result<ScripturePassage, Error> = try get_passage("3JN.1.2")
+        let malformed_err = malformed.err() ?? Error { code: .InvalidResponse, message: "" }
+        assert malformed_err.code is .InvalidResponse
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        http.ClientStubCtrl.on_get(
+            "/bibles/eng_bsb/txt/3jn.json",
+            200u16,
+            r#"{"book":"jhn","name":{"normal":"Third John","long":"Third John","abbrev":"3Jn"},"contents":[[],[[],["Wrong."]]]}"#,
+        )
+        let misrouted: Result<ScripturePassage, Error> = try get_passage("3JN.1.2")
+        let misrouted_err = misrouted.err() ?? Error { code: .InvalidResponse, message: "" }
+        assert misrouted_err.code is .InvalidResponse
+        let before_fix: u64 = http.ClientStubCtrl.request_count()
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/3jn.json", 200u16, fb_test_txt_3jn())
+        let corrected: ScripturePassage = get_passage("3JN.1.2")?
+        assert corrected.text == "Selected words."
+        assert http.ClientStubCtrl.request_count() == before_fix + 2u64
+    }
+}
+
+test "fetch.bible snapshots usage configuration and filters direct version requests" {
+    let usage: FetchUsage = FetchUsage { commercial: true }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(usage, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        usage.commercial = false
+        let versions: Vec<BibleVersion> = list_versions()?
+        assert versions.len() == 1u64
+        assert versions[0u64].id == "eng_bsb"
+        let filtered: Result<ScripturePassage, Error> = try get_passage("3JN.1.2", .Some("eng_nc"))
+        let err = filtered.err() ?? Error { code: .InvalidResponse, message: "" }
+        assert err.code is .Unavailable
+        assert err.message == "Version is unavailable for this usage configuration."
+    }
+}
+
+test "fetch.bible cache keeps 256 entries and evicts the least recently used" {
+    let cache: fb_cache = fb_cache_new()
+    for i in 0..260u64 {
+        let key: str = "v${i}"
+        cache.book_lists.insert(key.clone(), Vec.new<fb_book>())
+        fb_cache_touch(mut cache, fb_cache_slot.Books { version: key })
+    }
+    assert cache.order.len() == 256u64
+    assert cache.book_lists.len() == 256u64
+    assert !cache.book_lists.contains("v3")
+    assert cache.book_lists.contains("v4")
+    assert cache.book_lists.contains("v259")
+    fb_cache_touch(mut cache, fb_cache_slot.Books { version: "v10" })
+    cache.book_lists.insert("v260", Vec.new<fb_book>())
+    fb_cache_touch(mut cache, fb_cache_slot.Books { version: "v260" })
+    assert cache.order.len() == 256u64
+    assert !cache.book_lists.contains("v4")
+    assert cache.book_lists.contains("v10")
+    assert cache.book_lists.contains("v260")
+}
+
+test "fetch.bible caches requests until clear_cache is called" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_bsb/txt/3jn.json", 200u16, fb_test_txt_3jn())
+        let first: ScripturePassage = get_passage("3JN.1.2")?
+        assert first.text == "Selected words."
+        assert http.ClientStubCtrl.request_count() == 3u64
+        let second: ScripturePassage = get_passage("3JN.1.4")?
+        assert second.text == "After."
+        assert http.ClientStubCtrl.request_count() == 3u64
+        clear_cache()
+        let third: ScripturePassage = get_passage("3JN.1.2")?
+        assert third.text == "Selected words."
+        assert http.ClientStubCtrl.request_count() == 6u64
+    }
+}
+
+test "fetch.bible credits fallback names and custom licenses" {
+    let public_ref: str = "[{\"license\":\"public\",\"url\":\"https://example.com/public\"}]"
+    let custom_restrictions: str = fb_test_restrictions(false, false, "\"same-license\"", false, true)
+    let custom_ref: str = "[{\"license\":${custom_restrictions},\"url\":\"https://example.com/custom\"}]"
+    let blank: str = fb_test_bible("Blank Bible", public_ref, "[\"psa\"]", "[\"3jn\"]", "ltr", "  ", "")
+    let custom: str = fb_test_bible("Custom Bible", custom_ref, "[\"psa\"]", "[\"3jn\"]", "ltr", "A&B", "https://example.com/owner")
+    let manifest: str = fb_test_manifest(
+        "\"eng_blank\":${blank},\"eng_custom\":${custom}",
+        fb_test_eng_language(),
+        fb_test_book_names(),
+        fb_test_standard_licenses(),
+    )
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        http.ClientStubCtrl.on_get("/bibles/eng_blank/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_blank/txt/3jn.json", 200u16, fb_test_txt_3jn())
+        http.ClientStubCtrl.on_get("/bibles/eng_custom/extra.json", 200u16, fb_test_extra())
+        http.ClientStubCtrl.on_get("/bibles/eng_custom/txt/3jn.json", 200u16, fb_test_txt_3jn())
+        let blank_passage: ScripturePassage = get_passage("3JN.1.2", .Some("eng_blank"))?
+        assert blank_passage.attribution.text == "[Public domain - Blank Bible] · Source: fetch.bible"
+        assert blank_passage.attribution.urls == ["https://example.com/public", "https://fetch.bible/"]
+        let custom_passage: ScripturePassage = get_passage("3JN.1.2", .Some("eng_custom"))?
+        assert custom_passage.attribution.text == "[Custom license - A&B] · Source: fetch.bible"
+        assert custom_passage.attribution.urls == [
+            "https://example.com/owner",
+            "https://example.com/custom",
+            "https://fetch.bible/",
+        ]
+        assert custom_passage.licenses.len() == 1u64
+        assert custom_passage.licenses[0u64].name is .Some("Custom license")
+        let restrictions = custom_passage.licenses[0u64].restrictions ?? std.json.Value.Null
+        assert restrictions.encode() == "{\"forbid_limitless\":false,\"forbid_commercial\":false,\"forbid_derivatives\":\"same-license\",\"forbid_attributionless\":false,\"forbid_other\":true}"
+    }
+}
+
+test "fetch.bible normalizes base URLs and rejects invalid ones" {
+    assert fb_endpoint(Option.None)? == "https://v1.fetch.bible/"
+    assert fb_endpoint(Option.Some("https://fixture.example/root/"))? == "https://fixture.example/root/"
+    let invalid: [str; 6] = [
+        "",
+        "/relative",
+        "file:///data",
+        "https://user@example.org",
+        "https://example.org/?token=x",
+        "https://example.org/#part",
+    ]
+    for i in 0..invalid.len() {
+        let outcome: Result<str, Error> = try fb_endpoint(Option.Some(invalid[i].clone()))
+        let err = outcome.err() ?? Error { code: .Unavailable, message: "" }
+        assert err.code is .Unsupported
+        assert err.message == "baseUrl must be an HTTP(S) URL without credentials, query, or fragment."
+    }
+    assert fb_stylesheet_href()? == "https://cdn.jsdelivr.net/npm/@gracious.tech/fetch-client@2.6.0/dist/client.css"
+    assert is_http_url(fb_stylesheet_href()?)
+    assert fb_stylesheet_host() == "cdn.jsdelivr.net"
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.Some("https://fixture.example/root/")),
+    } {
+        http.ClientStubCtrl.on_get("/root/manifest.json", 200u16, fb_test_default_manifest())
+        let versions: Vec<BibleVersion> = list_versions()?
+        assert versions.len() == 2u64
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.Some("/relative")),
+    } {
+        let outcome: Result<Vec<BibleVersion>, Error> = try list_versions()
+        let err = outcome.err() ?? Error { code: .Unavailable, message: "" }
+        assert err.code is .Unsupported
+    }
+}
+
+test "fetch.bible does not infer permission from incomplete licenses and has no calendar" {
+    let restrictive_restrictions: str = fb_test_restrictions(false, false, "false", false, true)
+    let restrictive_ref: str = "[{\"license\":${restrictive_restrictions},\"url\":\"https://example.com/restricted\"}]"
+    let bible: str = fb_test_bible(
+        "Test Bible",
+        restrictive_ref,
+        "[\"psa\"]",
+        "[\"3jn\"]",
+        "ltr",
+        "Required owner credit",
+        "https://example.com/owner",
+    )
+    let manifest: str = fb_test_manifest(
+        "\"eng_bsb\":${bible}",
+        fb_test_eng_language(),
+        fb_test_book_names(),
+        fb_test_standard_licenses(),
+    )
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage { commercial: true }, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, manifest)
+        let hosted: VersionUsage = get_usage()?
+        assert hosted.commercial.status is .Unknown
+        assert hosted.commercial.reason == "Check the full license and any additional restrictions."
+        assert hosted.reporting.kind is .Unknown
+        let calendar: Result<VerseOfTheDay, Error> = try get_verse_of_the_day("2026-01-01")
+        let calendar_err = calendar.err() ?? Error { code: .Unavailable, message: "" }
+        assert calendar_err.code is .Unsupported
+    }
+}
+
+test "fetch.bible usage distinguishes hosted and local endpoints" {
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.None),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        let hosted: VersionUsage = get_usage()?
+        assert hosted.provider == "fetch-bible"
+        assert hosted.reviewed_at == "2026-12-22"
+        assert hosted.version.id == "eng_bsb"
+        assert hosted.commercial.status is .Conditional
+        assert hosted.offline.status is .Conditional
+        assert hosted.cache.status is .Unknown
+        assert hosted.cache.reason.contains("Catalog and license data can persist until eviction.")
+        assert hosted.ai.prompt.status is .Unknown
+        assert hosted.reporting.kind is .Unknown
+        assert hosted.privacy.contains("Gracious Tech may log IP, browser version and time.")
+        assert hosted.privacy.contains("cdn.jsdelivr.net")
+        assert hosted.attribution == "Keep credit and license links. Check change notices and share-alike conditions. Required owner credit"
+        assert hosted.sources.len() == 5u64
+        assert hosted.sources[0u64].url == "https://fetch.bible/legal/terms/"
+        assert hosted.sources[1u64].url == "https://fetch.bible/legal/privacy/"
+        let privacy_uses = hosted.sources[1u64].uses ?? []
+        assert privacy_uses.len() == 0u64
+        assert hosted.sources[1u64].uses.is_some()
+        assert hosted.sources[2u64].label == "Publisher"
+        assert hosted.sources[2u64].url == "https://example.com/owner"
+        assert hosted.sources[3u64].label == "Noncommercial"
+        assert hosted.sources[3u64].url == "https://example.com/nc"
+        assert hosted.sources[4u64].label == "Public domain"
+        assert hosted.sources[4u64].url == "https://example.com/public"
+        assert http.ClientStubCtrl.request_count() == 1u64
+        let prohibited: VersionUsage = get_usage(.Some("eng_nc"))?
+        assert prohibited.commercial.status is .Prohibited
+        assert prohibited.commercial.reason == "All matching licenses exclude commercial use."
+    }
+    provide {
+        http.Client.Stub(http.ClientStubConfig.empty()),
+        BibleSource.FetchBible(FetchUsage {}, Option.Some("https://mirror.example")),
+    } {
+        http.ClientStubCtrl.on_get("/manifest.json", 200u16, fb_test_default_manifest())
+        let local: VersionUsage = get_usage(.Some("eng_nc"))?
+        assert local.provider == "fetch-bible"
+        assert local.reviewed_at == "2026-12-22"
+        assert local.commercial.status is .Prohibited
+        assert local.attribution == "Required owner credit"
+        assert local.offline.status is .Unknown
+        assert local.offline.reason == "Check the configured host and original edition license."
+        assert local.cache.reason.contains("Check the configured host and original edition license.")
+        assert local.ai.prompt.status is .Unknown
+        assert local.privacy.contains("The configured host receives the requester’s IP and requested path.")
+        assert local.privacy.contains("cdn.jsdelivr.net")
+        assert local.sources.len() == 2u64
+        assert local.sources[0u64].label == "Publisher"
+        assert local.sources[1u64].label == "Noncommercial"
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}

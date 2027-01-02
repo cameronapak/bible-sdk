@@ -3,23 +3,34 @@ namespace bible_sdk
 /// Escapes text for HTML text and quoted attribute contexts.
 pub fn escape_html(source: str) -> str {
     let out: str = ""
-    for i in 0..source.len() {
+    let start: u64 = 0u64
+    let i: u64 = 0u64
+    while i < source.len() {
         let byte: u8 = source.byte(i)
-        if byte == '&' {
-            out.push("&amp;")
+        let replacement: Option<str> = if byte == '&' {
+            .Some("&amp;")
         } else if byte == '<' {
-            out.push("&lt;")
+            .Some("&lt;")
         } else if byte == '>' {
-            out.push("&gt;")
+            .Some("&gt;")
         } else if byte == '"' {
-            out.push("&quot;")
+            .Some("&quot;")
         } else if byte == '\'' {
-            out.push("&#39;")
+            .Some("&#39;")
         } else {
-            let single: [u8] = [byte]
-            let text: str = std.text.from_utf8_slice(single) ?? ""
-            out.push(text)
+            .None
         }
+        if replacement is .Some(text) {
+            if i > start {
+                out.push(source[start..i].clone())
+            }
+            out.push(text)
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    if start < source.len() {
+        out.push(source[start..source.len()].clone())
     }
     out
 }

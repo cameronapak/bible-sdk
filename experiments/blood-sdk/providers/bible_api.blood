@@ -1,0 +1,1156 @@
+namespace bible_sdk
+
+priv const ba_DEFAULT_BASE_URL: str = "https://bible-api.com/"
+priv const ba_HOSTED_ENDPOINT: str = "https://bible-api.com"
+priv const ba_TERMS_URL: str = "https://bible-api.com/"
+priv const ba_RIGHTS_URL: str = "https://github.com/seven1m/open-bibles#translation-details"
+priv const ba_HEBREW_URL: str = "https://github.com/seven1m/open-bibles#hebrew-leningrad-codex"
+priv const ba_WEB_PUBLISHER_URL: str = "https://worldenglish.bible/"
+priv const ba_REVIEWED_AT: str = "2026-12-21"
+priv const ba_TTL_MS: u64 = 86_400_000u64
+priv const ba_WINDOW_MS: u64 = 30_000u64
+priv const ba_REQUEST_LIMIT: u64 = 15u64
+priv const ba_CACHE_CAPACITY: u64 = 256u64
+priv const ba_MAX_SAFE: u64 = 9_007_199_254_740_991u64
+
+priv const ba_FORMAT_NOTICE: str = "Plain-text extract: Psalm superscriptions, headings, notes, translator emphasis and poetry structure may be missing. Verse-per-line layout is SDK formatting, not publisher layout."
+priv const ba_HEBREW_WARNING: str = "Source text warning: the Leningrad source contains joined words and slash markers. Text is returned unchanged; it is not a verified reader-quality Hebrew edition."
+priv const ba_HOSTED_LIMITS_TEXT: str = "The public bible-api.com service allows 15 requests per 30 seconds per IP, prohibits whole-Bible downloads, and guarantees neither availability nor correctness. This adapter does not retry automatically. Independent clients can share an IP quota; self-hosted deployments have their own policies."
+priv const ba_SOURCE_TEXT_TAIL: str = "Received verse strings, including Unicode, punctuation and internal line breaks, are preserved; the SDK adds a line break between verses that have text. Missing content and red-letter markers cannot be reconstructed from this JSON. Source numbering is not mapped to another edition. This is SDK guidance, not an edition attribution notice."
+priv const ba_WEB_LICENSE_TEXT: str = "World English Bible is public domain. Use its name only for faithful copies of the translation."
+priv const ba_AI_REASON: str = "The service gives no AI guidance. Review the original edition and intended use."
+priv const ba_OFFLINE_REASON: str = "Never download a whole Bible from this API. Get licensed source files from open-bibles instead."
+priv const ba_CACHE_REASON: str = "No published retention limit. The SDK’s 24-hour refresh is technical only."
+
+@derive(std.Eq, std.Show)
+priv struct BaLocale {
+    tag: str,
+    language: str,
+}
+
+@derive(std.Eq, std.Show)
+priv struct BaTranslation {
+    identifier: str,
+    name: str,
+    language: str,
+    language_code: str,
+    license: str,
+    locale_tag: str,
+    language_subtag: str,
+}
+
+@derive(std.Eq, std.Show)
+priv struct BaVerse {
+    verse: u64,
+    verse_end: Option<u64>,
+    text: str,
+}
+
+priv enum BaPayload {
+    Catalog { translations: Vec<BaTranslation> },
+    Books { books: Vec<BibleBook> },
+    Chapters { chapters: Vec<BibleChapter> },
+    Chapter { translation: BaTranslation, name: str, verses: Vec<BaVerse> },
+}
+
+priv struct BaCacheEntry {
+    expires_at: u64,
+    payload: BaPayload,
+}
+
+priv struct BaState {
+    entries: std.Map<str, BaCacheEntry>,
+    request_starts: Vec<u64>,
+}
+
+priv struct BaLoaded {
+    payload: BaPayload,
+    expires_at: u64,
+}
+
+priv struct BaChapterResult {
+    translation: BaTranslation,
+    name: str,
+    verses: Vec<BaVerse>,
+    expires_at: u64,
+    url: str,
+}
+
+priv fn ba_ascii_alpha(byte: u8) -> bool {
+    (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')
+}
+
+priv fn ba_ascii_digit(byte: u8) -> bool {
+    byte >= '0' && byte <= '9'
+}
+
+priv fn ba_ascii_alnum(byte: u8) -> bool {
+    ba_ascii_alpha(byte) || ba_ascii_digit(byte)
+}
+
+priv fn ba_all_alpha(value: str) -> bool {
+    if value.len() == 0u64 { return false }
+    for i in 0..value.len() {
+        if !ba_ascii_alpha(value.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn ba_all_digit(value: str) -> bool {
+    if value.len() == 0u64 { return false }
+    for i in 0..value.len() {
+        if !ba_ascii_digit(value.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn ba_all_alnum(value: str) -> bool {
+    if value.len() == 0u64 { return false }
+    for i in 0..value.len() {
+        if !ba_ascii_alnum(value.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn ba_titlecase_ascii(value: str) -> str {
+    let out: str = ""
+    for i in 0..value.len() {
+        let byte: u8 = value.byte(i)
+        let next: u8 = if i == 0u64 { std.text.ascii_upper(byte) } else { std.text.ascii_lower(byte) }
+        out.push(std.text.from_scalar(next.to_u32()))
+    }
+    out
+}
+
+priv fn ba_lookup_language_alias(code: str) -> Option<str> {
+    let pairs: Vec<str> = ba_LANGUAGE_ALIASES.split(",")
+    for i in 0..pairs.len() {
+        let pair: Vec<str> = pairs[i].split("=")
+        if pair.len() == 2u64 && pair[0] == code {
+            return .Some(pair[1].clone())
+        }
+    }
+    .None
+}
+
+priv fn ba_canonical_language(lower: str) -> (str, Option<str>) {
+    if lower == "bh" { return ("bho", .None) }
+    if lower == "in" { return ("id", .None) }
+    if lower == "iw" { return ("he", .None) }
+    if lower == "ji" { return ("yi", .None) }
+    if lower == "jw" { return ("jv", .None) }
+    if lower == "mo" { return ("ro", .None) }
+    if lower == "sh" { return ("sr", .Some("Latn")) }
+    if lower == "tl" { return ("fil", .None) }
+    if lower == "tw" { return ("ak", .None) }
+    if lower.len() == 3u64 {
+        let mapped: Option<str> = ba_lookup_language_alias(lower)
+        if mapped is .Some(value) {
+            return (value.clone(), .None)
+        }
+    }
+    (lower.clone(), .None)
+}
+
+priv fn ba_parse_locale(value: str) -> Option<BaLocale> {
+    if value.len() == 0u64 { return .None }
+    let parts: Vec<str> = value.split("-")
+    if parts.len() == 0u64 { return .None }
+    for i in 0..parts.len() {
+        let part = parts[i]
+        if part.len() == 0u64 { return .None }
+        for j in 0..part.len() {
+            if !ba_ascii_alnum(part.byte(j)) { return .None }
+        }
+    }
+    let raw_language: str = parts[0].clone()
+    if !ba_all_alpha(raw_language) { return .None }
+    let raw_len: u64 = raw_language.len()
+    if !((raw_len >= 2u64 && raw_len <= 3u64) || (raw_len >= 5u64 && raw_len <= 8u64)) {
+        return .None
+    }
+    let lower_language: str = std.text.ascii_lower_str(raw_language)
+    let (language, default_script): (str, Option<str>) = ba_canonical_language(lower_language)
+    let script: Option<str> = default_script
+    let region_tag: Option<str> = .None
+    let i: u64 = 1u64
+    if i < parts.len() && parts[i].len() == 4u64 && ba_all_alpha(parts[i]) {
+        script = .Some(ba_titlecase_ascii(parts[i]))
+        i += 1u64
+    }
+    if i < parts.len()
+        && ((parts[i].len() == 2u64 && ba_all_alpha(parts[i]))
+            || (parts[i].len() == 3u64 && ba_all_digit(parts[i]))) {
+        region_tag = .Some(std.text.ascii_upper_str(parts[i]))
+        i += 1u64
+    }
+    let variants: Vec<str> = Vec.new<str>()
+    while i < parts.len() {
+        let part = parts[i]
+        if part.len() == 1u64 { break }
+        let len: u64 = part.len()
+        let is_variant: bool = (len >= 5u64 && len <= 8u64 && ba_all_alnum(part))
+            || (len == 4u64 && ba_ascii_digit(part.byte(0u64)) && ba_all_alnum(part))
+        if !is_variant { return .None }
+        variants.push(std.text.ascii_lower_str(part))
+        i += 1u64
+    }
+    variants.sort()
+    let extensions: Vec<str> = Vec.new<str>()
+    let seen: Vec<u8> = Vec.new<u8>()
+    while i < parts.len() {
+        let singleton_part = parts[i]
+        if singleton_part.len() != 1u64 { return .None }
+        let singleton: u8 = std.text.ascii_lower(singleton_part.byte(0u64))
+        if !ba_ascii_alnum(singleton) { return .None }
+        let singleton_str: str = std.text.ascii_lower_str(singleton_part)
+        let ext: str = "-${singleton_str}"
+        if singleton == 'x' {
+            i += 1u64
+            if i >= parts.len() { return .None }
+            while i < parts.len() {
+                let part = parts[i]
+                if part.len() == 0u64 || part.len() > 8u64 || !ba_all_alnum(part) { return .None }
+                let token: str = std.text.ascii_lower_str(part)
+                ext.push("-")
+                ext.push(token)
+                i += 1u64
+            }
+            extensions.push(ext)
+            break
+        }
+        if seen.contains(singleton) { return .None }
+        seen.push(singleton)
+        i += 1u64
+        let count: u64 = 0u64
+        while i < parts.len() && parts[i].len() > 1u64 {
+            let part = parts[i]
+            if part.len() < 2u64 || part.len() > 8u64 || !ba_all_alnum(part) { return .None }
+            let token: str = std.text.ascii_lower_str(part)
+            ext.push("-")
+            ext.push(token)
+            count += 1u64
+            i += 1u64
+        }
+        if count == 0u64 { return .None }
+        extensions.push(ext)
+    }
+    let tag: str = ""
+    tag.push(language)
+    if script is .Some(found) {
+        tag.push("-")
+        tag.push(found)
+    }
+    if region_tag is .Some(found) {
+        tag.push("-")
+        tag.push(found)
+    }
+    for k in 0..variants.len() {
+        tag.push("-")
+        tag.push(variants[k])
+    }
+    for k in 0..extensions.len() {
+        tag.push(extensions[k])
+    }
+    .Some(BaLocale { tag, language })
+}
+
+priv const ba_LANGUAGE_ALIASES: str = "aam=aas,aar=aa,abk=ab,adp=dz,afr=af,agp=apf,ais=ami,ajp=apc,ajt=aeb,aju=jrb,aka=ak,alb=sq,als=sq,amh=am,ara=ar,arb=ar,arg=an,arm=hy,asd=snz,asm=as,aue=ktz,ava=av,ave=ae,aym=ay,ayr=ay,ayx=nun,aze=az,azj=az,bak=ba,bam=bm,baq=eu,baz=nvo,bcc=bal,bcl=bik,bel=be,ben=bn,bgm=bcg,bhk=fbl,bic=bir,bih=bho,bis=bi,bjd=drl,bjq=bzc,bkb=ebk,blg=iba,bod=bo,bos=bs,bre=br,btb=beb,bul=bg,bur=my,bxk=luy,bxr=bua,cat=ca,ccq=rki,ces=cs,cha=ch,che=ce,chi=zh,chu=cu,chv=cv,cjr=mom,cka=cmr,cld=syr,cls=sa,cmk=xch,cmn=zh,cnr=sr,cor=kw,cos=co,coy=pij,cqu=quh,cre=cr,cwd=cr,cym=cy,cze=cs,daf=dnj,dan=da,dap=njz,dek=sqm,deu=de,dgo=doi,dhd=mwr,dik=din,diq=zza,dit=dif,div=dv,djl=dze,dkl=aqd,drh=mn,drr=kzk,drw=fa,dud=uth,duj=dwu,dut=nl,dwl=dbt,dzo=dz,ekk=et,ell=el,elp=amq,emk=man,eng=en,epo=eo,esk=ik,est=et,eus=eu,ewe=ee,fao=fo,fas=fa,fat=ak,fij=fj,fin=fi,fra=fr,fre=fr,fry=fy,fuc=ff,ful=ff,gav=dev,gaz=om,gbc=wny,gbo=grb,geo=ka,ger=de,gfx=vaj,ggn=gvr,ggo=esg,ggr=gtu,gio=aou,gla=gd,gle=ga,glg=gl,gli=kzk,glv=gv,gno=gon,gom=kok,gre=el,grn=gn,gti=nyc,gug=gn,guj=gu,guv=duz,gya=gba,hat=ht,hau=ha,hbs=sr,hdn=hai,hea=hmn,heb=he,her=hz,him=srx,hin=hi,hmo=ho,hrr=jal,hrv=hr,hun=hu,hye=hy,ibi=opa,ibo=ig,ice=is,ido=io,iii=ii,ike=iu,iku=iu,ile=ie,ill=ilm,ilw=gal,ina=ia,ind=id,ipk=ik,isl=is,ita=it,izi=eza,jar=jgk,jav=jv,jaw=jv,jeg=oyb,jpn=ja,kal=kl,kan=kn,kas=ks,kat=ka,kau=kr,kaz=kk,kdv=zkd,kgc=tdf,kgd=ncq,kgh=kml,kgm=plu,khk=mn,khm=km,kik=ki,kin=rw,kir=ky,kmr=ku,knc=kr,kng=kg,koj=kwv,kom=kv,kon=kg,kor=ko,kpp=jkm,kpv=kv,krm=bmf,ktr=dtp,kua=kj,kur=ku,kvs=gdj,kwq=yam,kxe=tvd,kxl=kru,kzh=dgl,kzj=dtp,kzt=dtp,lak=ksp,lao=lo,lat=la,lav=lv,lbk=bnc,leg=enl,lii=raq,lim=li,lin=ln,lit=lt,llo=ngt,lmm=rmx,ltz=lb,lub=lu,lug=lg,lvs=lv,mac=mk,mah=mh,mal=ml,mao=mi,mar=mr,may=ms,meg=cir,mgx=jbk,mhr=chm,mkd=mk,mlg=mg,mlt=mt,mnt=wnn,mof=xnt,mol=ro,mon=mn,mri=mi,msa=ms,mst=mry,mup=raj,mwd=dmw,mwj=vaj,mya=my,myd=aog,myt=mry,nad=xny,nau=na,nav=nv,nbf=nru,nbl=nr,nbx=gll,ncp=kdz,nde=nd,ndo=ng,nep=ne,nld=nl,nln=azd,nlr=nrk,nno=nn,nns=nbr,nnx=ngv,nob=nb,nom=cbr,noo=dtd,nor=no,npi=ne,nte=eko,nts=pij,nxu=bpp,nya=ny,oci=oc,ojg=oj,oji=oj,ori=or,orm=om,ory=or,oss=os,oun=vaj,pan=pa,pat=kxr,pbu=ps,pcr=adx,per=fa,pes=fa,pli=pi,plt=mg,pmc=huw,pmk=crr,pmu=phr,pnb=lah,pol=pl,por=pt,ppa=bfy,ppr=lcq,prp=gu,prs=fa,pry=prt,pus=ps,puz=pub,que=qu,quz=qu,rmr=emx,rmy=rom,roh=rm,ron=ro,rum=ro,run=rn,rus=ru,sag=sg,san=sa,sap=aqt,sca=hle,scc=sr,scr=hr,sgl=isk,sin=si,skk=oyb,slk=sk,slo=sk,slv=sl,smd=kmb,sme=se,smo=sm,sna=sn,snb=iba,snd=sd,som=so,sot=st,spa=es,spy=kln,sqi=sq,src=sc,srd=sc,srp=sr,ssw=ss,sul=sgd,sum=ulw,sun=su,swa=sw,swc=sw,swe=sv,swh=sw,szd=umi,tah=ty,tam=ta,tat=tt,tdu=dtp,tel=te,tgg=bjp,tgk=tg,tgl=fil,tha=th,thc=tpo,thw=ola,thx=oyb,tib=bo,tid=itd,tie=ras,tir=ti,tkk=twm,tlw=weo,tmk=tdg,tmp=tyj,tne=kak,tnf=fa,ton=to,tpw=tpn,tsf=taj,tsn=tn,tso=ts,ttq=tmh,tuk=tk,tur=tr,twi=ak,uig=ug,ukr=uk,umu=del,unp=wro,uok=ema,urd=ur,uzb=uz,uzn=uz,ven=ve,vie=vi,vol=vo,wel=cy,wgw=wgb,wit=nol,wiw=nwo,wln=wa,wol=wo,xba=cax,xho=xh,xia=acn,xkh=waw,xpe=kpe,xrq=dmw,xsj=suj,xsl=den,xss=zko,ybd=rki,ydd=yi,yen=ynq,yid=yi,yiy=yrm,yma=lrr,ymt=mtm,yor=yo,yos=zom,yuu=yug,zai=zap,zha=za,zho=zh,zir=scv,zkb=kjh,zsm=ms,zul=zu,zyb=za"
+
+priv fn ba_endpoint(base_url: Option<str>) -> str fails { Error } {
+    let raw: str = match base_url {
+        .None => ba_DEFAULT_BASE_URL.clone(),
+        .Some(value) => value.clone(),
+    }
+    normalize_base_url(raw)?
+}
+
+priv fn ba_is_hosted(endpoint: str) -> bool {
+    endpoint == ba_HOSTED_ENDPOINT
+}
+
+priv fn ba_validate_version_id(id: str) -> () fails { Error } {
+    if id.len() == 0u64 { fail unavailable("Use a Bible API translation identifier.") }
+    if !ba_ascii_alnum(id.byte(0u64)) { fail unavailable("Use a Bible API translation identifier.") }
+    for i in 1..id.len() {
+        let byte: u8 = id.byte(i)
+        if !(ba_ascii_alnum(byte) || byte == '-' || byte == '_') {
+            fail unavailable("Use a Bible API translation identifier.")
+        }
+    }
+}
+
+priv fn ba_catalog_url(endpoint: str) -> str {
+    "${endpoint}/data"
+}
+
+priv fn ba_books_url(endpoint: str, version_id: str) -> str {
+    "${endpoint}/data/${url_encode(version_id)}"
+}
+
+priv fn ba_chapters_url(endpoint: str, version_id: str, book_id: str) -> str {
+    "${endpoint}/data/${url_encode(version_id)}/${url_encode(book_id)}"
+}
+
+priv fn ba_chapter_url(endpoint: str, version_id: str, book_id: str, chapter: u64) -> str {
+    let out: str = "${endpoint}/data/${url_encode(version_id)}/${url_encode(book_id)}/"
+    std.text.push_u64(mut out, chapter)
+    out
+}
+
+priv fn ba_positive_value(value: std.json.Value) -> u64 fails { Error } {
+    let number: u64 = u64_value(value)?
+    if number == 0u64 || number > ba_MAX_SAFE { fail invalid_data() }
+    number
+}
+
+priv fn ba_positive_field(value: std.json.Value, key: str) -> u64 fails { Error } {
+    ba_positive_value(field(value, key)?)?
+}
+
+priv fn ba_optional_positive_field(value: std.json.Value, key: str) -> Option<u64> fails { Error } {
+    match optional_field(value, key) {
+        .Some(found) => {
+            if found.is_null() { .None } else { .Some(ba_positive_value(found)?) }
+        }
+        .None => .None,
+    }
+}
+
+priv fn ba_nonempty_field(value: std.json.Value, key: str) -> str fails { Error } {
+    let text: str = string_field(value, key)?
+    if text.len() == 0u64 { fail invalid_data() }
+    text
+}
+
+priv fn ba_inconsistent() -> Error {
+    invalid_response("Bible API returned inconsistent passage or discovery data.")
+}
+
+priv fn ba_parse_translation(value: std.json.Value) -> BaTranslation fails { Error } {
+    let identifier: str = ba_nonempty_field(value, "identifier")?
+    let name: str = ba_nonempty_field(value, "name")?
+    let language: str = string_field(value, "language")?
+    let language_code: str = string_field(value, "language_code")?
+    let license: str = ba_nonempty_field(value, "license")?
+    let parsed: Option<BaLocale> = ba_parse_locale(language_code)
+    match parsed {
+        .Some(found) => BaTranslation {
+            identifier,
+            name,
+            language,
+            language_code,
+            license,
+            locale_tag: found.tag.clone(),
+            language_subtag: found.language.clone(),
+        },
+        .None => fail invalid_data(),
+    }
+}
+
+priv fn ba_parse_catalog(value: std.json.Value) -> Vec<BaTranslation> fails { Error } {
+    let items: Vec<std.json.Value> = array_field(value, "translations")?
+    let out: Vec<BaTranslation> = Vec.with_capacity<BaTranslation>(items.len())
+    for i in 0..items.len() {
+        out.push(ba_parse_translation(items[i])?)
+    }
+    out
+}
+
+priv fn ba_parse_books(value: std.json.Value, expected_id: str) -> Vec<BibleBook> fails { Error } {
+    let translation: BaTranslation = ba_parse_translation(field(value, "translation")?)?
+    if translation.identifier != expected_id { fail ba_inconsistent() }
+    let items: Vec<std.json.Value> = array_field(value, "books")?
+    let out: Vec<BibleBook> = Vec.with_capacity<BibleBook>(items.len())
+    for i in 0..items.len() {
+        let id: str = ba_nonempty_field(items[i], "id")?
+        let name: str = string_field(items[i], "name")?
+        out.push(BibleBook { id, title: name })
+    }
+    out
+}
+
+priv fn ba_parse_chapters(
+    value: std.json.Value,
+    expected_id: str,
+    expected_book: str,
+) -> Vec<BibleChapter> fails { Error } {
+    let translation: BaTranslation = ba_parse_translation(field(value, "translation")?)?
+    if translation.identifier != expected_id { fail ba_inconsistent() }
+    let items: Vec<std.json.Value> = array_field(value, "chapters")?
+    let out: Vec<BibleChapter> = Vec.with_capacity<BibleChapter>(items.len())
+    let previous: u64 = 0u64
+    for i in 0..items.len() {
+        let book_id: str = string_field(items[i], "book_id")?
+        let number: u64 = ba_positive_field(items[i], "chapter")?
+        if book_id != expected_book || (i > 0u64 && number <= previous) {
+            fail ba_inconsistent()
+        }
+        previous = number
+        out.push(BibleChapter { passage_id: "${expected_book}.${number}", number })
+    }
+    out
+}
+
+priv fn ba_parse_chapter(
+    value: std.json.Value,
+    expected_id: str,
+    expected_book: str,
+    expected_chapter: u64,
+) -> BaPayload fails { Error } {
+    let translation: BaTranslation = ba_parse_translation(field(value, "translation")?)?
+    if translation.identifier != expected_id { fail ba_inconsistent() }
+    let items: Vec<std.json.Value> = array_field(value, "verses")?
+    if items.len() == 0u64 { fail ba_inconsistent() }
+    let verses: Vec<BaVerse> = Vec.with_capacity<BaVerse>(items.len())
+    let name: str = ""
+    let previous: u64 = 0u64
+    for i in 0..items.len() {
+        let book_id: str = string_field(items[i], "book_id")?
+        let book: str = ba_nonempty_field(items[i], "book")?
+        let chapter: u64 = ba_positive_field(items[i], "chapter")?
+        let verse: u64 = ba_positive_field(items[i], "verse")?
+        let text: str = string_field(items[i], "text")?
+        let verse_end: Option<u64> = ba_optional_positive_field(items[i], "verse_end")?
+        if book_id != expected_book || chapter != expected_chapter || (i > 0u64 && verse <= previous) {
+            fail ba_inconsistent()
+        }
+        if verse_end is .Some(end) && end < verse { fail ba_inconsistent() }
+        if i == 0u64 { name = book.clone() }
+        previous = verse
+        verses.push(BaVerse { verse, verse_end, text })
+    }
+    BaPayload.Chapter { translation, name, verses }
+}
+
+priv fn ba_bible_version(item: BaTranslation) -> BibleVersion {
+    BibleVersion {
+        id: item.identifier.clone(),
+        abbreviation: item.identifier.clone(),
+        title: item.name.clone(),
+        language: .Some(item.locale_tag.clone()),
+        language_name: .Some(item.language.clone()),
+    }
+}
+
+priv fn ba_passage_version(item: BaTranslation) -> PassageVersion {
+    PassageVersion {
+        id: item.identifier.clone(),
+        abbreviation: item.identifier.clone(),
+        title: item.name.clone(),
+        language: .Some(item.locale_tag.clone()),
+        language_name: .Some(item.language.clone()),
+        source_language: .Some(item.language_code.clone()),
+    }
+}
+
+priv fn ba_same_translation(a: BaTranslation, b: BaTranslation) -> bool {
+    a.identifier == b.identifier
+        && a.name == b.name
+        && a.language == b.language
+        && a.language_code == b.language_code
+        && a.license == b.license
+}
+
+priv fn ba_is_web(item: BaTranslation, hosted: bool) -> bool {
+    hosted
+        && item.identifier == "web"
+        && item.name == "World English Bible"
+        && item.language_subtag == "en"
+        && item.language == "English"
+        && item.license == "Public Domain"
+}
+
+priv fn ba_is_hebrew(item: BaTranslation) -> bool {
+    item.identifier == "leningrad"
+}
+
+priv fn ba_find_from_opt(value: str, needle: str, from: u64) -> Option<u64> {
+    let start: u64 = if from > value.len() { value.len() } else { from }
+    std.text.find_sub_in(value, start, value.len(), needle)
+}
+
+priv fn ba_is_license_space(byte: u8) -> bool {
+    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' || byte == '\x0b' || byte == '\x0c'
+}
+
+priv fn ba_license_links(license: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new<str>()
+    let cursor: u64 = 0u64
+    while cursor < license.len() {
+        let http_at: Option<u64> = ba_find_from_opt(license, "http://", cursor)
+        let https_at: Option<u64> = ba_find_from_opt(license, "https://", cursor)
+        let start: Option<u64> = match (http_at, https_at) {
+            (.Some(a), .Some(b)) => if a < b { .Some(a) } else { .Some(b) },
+            (.Some(a), .None) => .Some(a),
+            (.None, .Some(b)) => .Some(b),
+            (.None, .None) => .None,
+        }
+        let at: u64 = match start {
+            .Some(value) => value,
+            .None => break,
+        }
+        let scheme_len: u64 = if license[at..].starts_with("https://") { 8u64 } else { 7u64 }
+        let end: u64 = at + scheme_len
+        let stop: u64 = end
+        while stop < license.len()
+            && !ba_is_license_space(license.byte(stop))
+            && license.byte(stop) != ')' {
+            stop += 1u64
+        }
+        if stop > end {
+            out.push(license[at..stop].clone())
+        }
+        cursor = if stop > at { stop } else { at + 1u64 }
+    }
+    out
+}
+
+priv fn ba_push_unique(mut list: Vec<str>, value: str) {
+    for i in 0..list.len() {
+        if list[i] == value { return }
+    }
+    list.push(value.clone())
+}
+
+priv fn ba_license_usage_sources(license: str) -> Vec<UsageSource> {
+    let links: Vec<str> = ba_license_links(license)
+    let out: Vec<UsageSource> = Vec.with_capacity<UsageSource>(links.len())
+    for i in 0..links.len() {
+        out.push(usage_source("Edition license", links[i]))
+    }
+    out
+}
+
+priv fn ba_state_drop(move state: std.sync.Mutex<BaState>) {
+    let _ = std.sync.Mutex.into_inner<BaState>(move state)
+}
+
+priv fn ba_cache_get(
+    state: view std.sync.Mutex<BaState>,
+    url: str,
+    now: u64,
+) -> Option<BaLoaded> {
+    std.sync.Mutex.with<BaState, Option<BaLoaded>>(state, |mut st: BaState| -> Option<BaLoaded> {
+        match st.entries.get_cloned_str(url) {
+            .Some(entry) => {
+                let expires_at: u64 = entry.expires_at
+                if now < expires_at {
+                    .Some(BaLoaded { payload: entry.payload, expires_at })
+                } else {
+                    .None
+                }
+            }
+            .None => .None,
+        }
+    })
+}
+
+priv fn ba_cache_store(
+    state: view std.sync.Mutex<BaState>,
+    url: str,
+    expires_at: u64,
+    payload: BaPayload,
+) {
+    std.sync.Mutex.with<BaState, ()>(state, |mut st: BaState| {
+        if st.entries.len() >= ba_CACHE_CAPACITY && !st.entries.contains_str(url) {
+            let victim: str = ""
+            let keys: [str] = st.entries.keys_view()
+            if keys.len() > 0u64 {
+                victim = keys[0u64].clone()
+            }
+            if victim.len() > 0u64 {
+                let _ = st.entries.remove(victim)
+            }
+        }
+        st.entries.insert(url.clone(), BaCacheEntry { expires_at, payload: payload.clone() })
+    })
+}
+
+priv fn ba_guard_acquire(
+    state: view std.sync.Mutex<BaState>,
+    hosted: bool,
+    now: u64,
+) -> bool {
+    if !hosted { return true }
+    std.sync.Mutex.with<BaState, bool>(state, |mut st: BaState| -> bool {
+        let expired: u64 = 0u64
+        while expired < st.request_starts.len() {
+            let start: u64 = st.request_starts[expired]
+            if now >= ba_WINDOW_MS && start <= now - ba_WINDOW_MS {
+                expired += 1u64
+            } else {
+                break
+            }
+        }
+        if expired > 0u64 {
+            let total: u64 = st.request_starts.len()
+            let kept: Vec<u64> = st.request_starts.slice(expired, total)
+            st.request_starts = kept
+        }
+        if st.request_starts.len() >= ba_REQUEST_LIMIT {
+            false
+        } else {
+            st.request_starts.push(now)
+            true
+        }
+    })
+}
+
+priv fn ba_rate_limit_error() -> Error {
+    rate_limit("bible-api.com allows 15 requests per 30 seconds per IP. Try again later.")
+}
+
+priv fn ba_status_error(status: u16) -> Error {
+    if status == 401u16 || status == 403u16 {
+        unavailable("Bible API denied this request. Check access and hosted-service limits.")
+    } else if status == 429u16 {
+        rate_limit("Bible provider request failed (rate_limit).")
+    } else if status >= 400u16 && status < 500u16 {
+        unavailable("Bible provider request failed (unavailable).")
+    } else {
+        network("Bible provider request failed (network).")
+    }
+}
+
+priv fn ba_client_error(err: http.ClientError) -> Error {
+    match err {
+        http.ClientError.Request { kind, .. } => match kind {
+            http.RequestError.Timeout { .. } => timeout("Bible provider request timed out."),
+            _ => network("Bible provider request failed (network)."),
+        },
+        http.ClientError.Response { status, .. } => ba_status_error(status),
+    }
+}
+
+priv fn ba_fetch_json(url: str) -> std.json.Value needs { http.Client } fails { Error } {
+    let response: http.ClientResponse = try {
+        http.Client.get(url)?
+    } catch {
+        err => fail ba_client_error(err),
+    }
+    if response.status < 200u16 || response.status >= 300u16 {
+        fail ba_status_error(response.status)
+    }
+    let body: str = try {
+        std.text.from_utf8_slice(response.body.view_of())?
+    } catch {
+        std.Malformed { .. } => fail invalid_data(),
+    }
+    parse_json(body)?
+}
+
+priv fn ba_load_catalog(
+    state: view std.sync.Mutex<BaState>,
+    endpoint: str,
+    hosted: bool,
+) -> Vec<BaTranslation> needs { http.Client, std.sys.Clock } fails { Error } {
+    let url: str = ba_catalog_url(endpoint)
+    let now: u64 = now_ms()
+    let cached: Option<BaLoaded> = ba_cache_get(state, url, now)
+    match move cached {
+        .Some(loaded) => {
+            let BaLoaded { payload, expires_at: _ } = move loaded
+            match move payload {
+                BaPayload.Catalog { translations } => return translations,
+                _ => fail invalid_data(),
+            }
+        }
+        .None => (),
+    }
+    if !ba_guard_acquire(state, hosted, now) { fail ba_rate_limit_error() }
+    let value: std.json.Value = ba_fetch_json(url)?
+    let translations: Vec<BaTranslation> = ba_parse_catalog(value)?
+    let expires_at: u64 = now_ms() + ba_TTL_MS
+    ba_cache_store(state, url, expires_at, BaPayload.Catalog { translations: translations.clone() })
+    translations
+}
+
+priv fn ba_load_books(
+    state: view std.sync.Mutex<BaState>,
+    endpoint: str,
+    hosted: bool,
+    version_id: str,
+) -> Vec<BibleBook> needs { http.Client, std.sys.Clock } fails { Error } {
+    let url: str = ba_books_url(endpoint, version_id)
+    let now: u64 = now_ms()
+    let cached: Option<BaLoaded> = ba_cache_get(state, url, now)
+    match move cached {
+        .Some(loaded) => {
+            let BaLoaded { payload, expires_at: _ } = move loaded
+            match move payload {
+                BaPayload.Books { books } => return books,
+                _ => fail invalid_data(),
+            }
+        }
+        .None => (),
+    }
+    if !ba_guard_acquire(state, hosted, now) { fail ba_rate_limit_error() }
+    let value: std.json.Value = ba_fetch_json(url)?
+    let books: Vec<BibleBook> = ba_parse_books(value, version_id)?
+    let expires_at: u64 = now_ms() + ba_TTL_MS
+    ba_cache_store(state, url, expires_at, BaPayload.Books { books: books.clone() })
+    books
+}
+
+priv fn ba_load_chapters(
+    state: view std.sync.Mutex<BaState>,
+    endpoint: str,
+    hosted: bool,
+    version_id: str,
+    book_id: str,
+) -> Vec<BibleChapter> needs { http.Client, std.sys.Clock } fails { Error } {
+    let url: str = ba_chapters_url(endpoint, version_id, book_id)
+    let now: u64 = now_ms()
+    let cached: Option<BaLoaded> = ba_cache_get(state, url, now)
+    match move cached {
+        .Some(loaded) => {
+            let BaLoaded { payload, expires_at: _ } = move loaded
+            match move payload {
+                BaPayload.Chapters { chapters } => return chapters,
+                _ => fail invalid_data(),
+            }
+        }
+        .None => (),
+    }
+    if !ba_guard_acquire(state, hosted, now) { fail ba_rate_limit_error() }
+    let value: std.json.Value = ba_fetch_json(url)?
+    let chapters: Vec<BibleChapter> = ba_parse_chapters(value, version_id, book_id)?
+    let expires_at: u64 = now_ms() + ba_TTL_MS
+    ba_cache_store(state, url, expires_at, BaPayload.Chapters { chapters: chapters.clone() })
+    chapters
+}
+
+priv fn ba_load_chapter(
+    state: view std.sync.Mutex<BaState>,
+    endpoint: str,
+    hosted: bool,
+    version_id: str,
+    book_id: str,
+    chapter: u64,
+) -> BaChapterResult needs { http.Client, std.sys.Clock } fails { Error } {
+    let url: str = ba_chapter_url(endpoint, version_id, book_id, chapter)
+    let now: u64 = now_ms()
+    let cached: Option<BaLoaded> = ba_cache_get(state, url, now)
+    match move cached {
+        .Some(loaded) => {
+            let BaLoaded { payload, expires_at } = move loaded
+            match move payload {
+                BaPayload.Chapter { translation, name, verses } => return BaChapterResult {
+                    translation,
+                    name,
+                    verses,
+                    expires_at,
+                    url,
+                },
+                _ => fail invalid_data(),
+            }
+        }
+        .None => (),
+    }
+    if !ba_guard_acquire(state, hosted, now) { fail ba_rate_limit_error() }
+    let value: std.json.Value = ba_fetch_json(url)?
+    let parsed: BaPayload = ba_parse_chapter(value, version_id, book_id, chapter)?
+    let result: BaChapterResult = match move parsed {
+        BaPayload.Chapter { translation, name, verses } => BaChapterResult {
+            translation,
+            name,
+            verses,
+            expires_at: now_ms() + ba_TTL_MS,
+            url: url.clone(),
+        },
+        _ => fail invalid_data(),
+    }
+    let payload: BaPayload = BaPayload.Chapter {
+        translation: result.translation.clone(),
+        name: result.name.clone(),
+        verses: result.verses.clone(),
+    }
+    ba_cache_store(state, url, result.expires_at, payload)
+    result
+}
+
+priv fn ba_bible_api_usage(
+    version: BibleVersion,
+    web: bool,
+    attribution: str,
+    rights_url: str,
+) -> VersionUsage {
+    let commercial: UsageDecision = if web {
+        usage_decision(.Conditional, "WEB is public domain. Use its name only for faithful copies and respect hosted limits.")
+    } else {
+        unknown_decision("Verify the original license. The catalog may omit conditions.")
+    }
+    let sources: Vec<UsageSource> = Vec.new<UsageSource>()
+    sources.push(usage_source("Terms and privacy", ba_TERMS_URL))
+    sources.push(usage_source("Edition notices", rights_url))
+    if web {
+        sources.push(usage_source("WEB publisher", ba_WEB_PUBLISHER_URL))
+    }
+    VersionUsage {
+        provider: "bible-api",
+        version: version.clone(),
+        commercial,
+        offline: usage_decision(.Conditional, ba_OFFLINE_REASON),
+        redistribution: .None,
+        cache: CacheUsage {
+            status: .Unknown,
+            reason: ba_CACHE_REASON.clone(),
+            refresh_within_days: .None,
+            follow_response_headers: .None,
+        },
+        ai: AiUsage {
+            prompt: unknown_decision(ba_AI_REASON),
+            training: unknown_decision(ba_AI_REASON),
+        },
+        attribution: attribution.clone(),
+        reporting: if web { no_reports() } else { check_reporting() },
+        privacy: "bible-api.com logs IP, requested URL (including chapter), time, client, referrer, status and errors for 30 days.",
+        sources,
+        reviewed_at: ba_REVIEWED_AT.clone(),
+    }
+}
+
+priv fn ba_passage_instructions(
+    item: BaTranslation,
+    hosted: bool,
+    license_links: Vec<str>,
+    gaps: Vec<str>,
+) -> Vec<DisplayInstruction> {
+    let instructions: Vec<DisplayInstruction> = text_instructions()
+    let source_text: str = "${ba_FORMAT_NOTICE} ${ba_SOURCE_TEXT_TAIL}"
+    let source_urls: Vec<str> = [ba_TERMS_URL.clone(), ba_RIGHTS_URL.clone()]
+    instructions.push(instruction("bible-api-source", .Notice, .All, source_text, source_urls))
+    let hosted_urls: Vec<str> = [ba_TERMS_URL.clone()]
+    instructions.push(instruction("bible-api-hosted-limits", .Required, .All, ba_HOSTED_LIMITS_TEXT.clone(), hosted_urls))
+    let license_text: str = if ba_is_web(item, hosted) {
+        ba_WEB_LICENSE_TEXT.clone()
+    } else {
+        "Preserve this edition's notice: ${item.license}. Follow its source terms. Creative Commons editions require attribution and license links and may require change notices and share-alike licensing of adaptations. A Public Domain label is the provider's assertion, not a worldwide rights guarantee."
+    }
+    let license_urls: Vec<str> = Vec.with_capacity<str>(1u64 + license_links.len())
+    license_urls.push(ba_RIGHTS_URL.clone())
+    for i in 0..license_links.len() {
+        license_urls.push(license_links[i].clone())
+    }
+    instructions.push(instruction("bible-api-license", .Required, .All, license_text, license_urls))
+    if gaps.len() > 0u64 {
+        let gap_list: str = std.text.join(gaps, ", ")
+        let gap_text: str = "This source has no ${gap_list}. bible-api.com does not say whether the verse before each gap also contains the missing verses (a combined range stored under its first number) or the edition omits them. Labels and references follow the received numbers, and displays give those preceding verses no text target."
+        let gap_urls: Vec<str> = [ba_RIGHTS_URL.clone()]
+        instructions.push(instruction("bible-api-verse-gap", .Notice, .All, gap_text, gap_urls))
+    }
+    if ba_is_hebrew(item) {
+        let hebrew_urls: Vec<str> = [ba_HEBREW_URL.clone()]
+        instructions.push(instruction("bible-api-hebrew-source", .Notice, .All, ba_HEBREW_WARNING.clone(), hebrew_urls))
+    }
+    instructions
+}
+
+priv fn ba_chapter_bridges(
+    verses: Vec<BaVerse>,
+    hosted: bool,
+    version_id: str,
+    book_id: str,
+    chapter: u64,
+) -> Vec<VerseBridge> {
+    let fallback: Vec<VerseBridge> = Vec.new<VerseBridge>()
+    if hosted && version_id == "tftp" {
+        let numbers: Vec<u64> = Vec.with_capacity<u64>(verses.len())
+        for i in 0..verses.len() {
+            numbers.push(verses[i].verse)
+        }
+        fallback = tftp_bridges(book_id, chapter, numbers.view_of())
+    }
+    let bridges: Vec<VerseBridge> = Vec.new<VerseBridge>()
+    for i in 0..verses.len() {
+        let verse: u64 = verses[i].verse
+        if verses[i].verse_end is .Some(end) {
+            if end > verse {
+                bridges.push(VerseBridge { first: verse, last: end })
+            }
+        } else if hosted && version_id == "tftp" {
+            for j in 0..fallback.len() {
+                if fallback[j].first == verse {
+                    bridges.push(VerseBridge { first: fallback[j].first, last: fallback[j].last })
+                    break
+                }
+            }
+        }
+    }
+    bridges
+}
+
+priv fn ba_bridge_end(bridges: Vec<VerseBridge>, verse: u64) -> Option<u64> {
+    for i in 0..bridges.len() {
+        if bridges[i].first == verse {
+            return .Some(bridges[i].last)
+        }
+    }
+    .None
+}
+
+priv fn ba_includes_verse(verse: u64, first: Option<u64>, last: Option<u64>) -> bool {
+    let after: bool = match first {
+        .None => true,
+        .Some(value) => verse >= value,
+    }
+    let before: bool = match last {
+        .None => true,
+        .Some(value) => verse <= value,
+    }
+    after && before
+}
+
+pub layer BibleSource.BibleApi(base_url: Option<str>): BibleSource needs { http.Client, std.sys.Clock } {
+    let state: std.sync.Mutex<BaState> = std.sync.Mutex.new<BaState>(BaState {
+        entries: std.Map.new<str, BaCacheEntry>(),
+        request_starts: Vec.new<u64>(),
+    })
+    defer ba_state_drop(move state)
+
+    fn id() -> str { "bible-api" }
+    fn default_version_id() -> str { "web" }
+    fn cross_chapter() -> bool { true }
+    fn notes() -> bool { false }
+
+    fn list_versions() -> Vec<BibleVersion> fails { Error } {
+        let endpoint: str = ba_endpoint(base_url)?
+        let hosted: bool = ba_is_hosted(endpoint)
+        let translations: Vec<BaTranslation> = ba_load_catalog(state, endpoint, hosted)?
+        let versions: Vec<BibleVersion> = Vec.with_capacity<BibleVersion>(translations.len())
+        for i in 0..translations.len() {
+            versions.push(ba_bible_version(translations[i]))
+        }
+        versions
+    }
+
+    fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
+        let endpoint: str = ba_endpoint(base_url)?
+        ba_validate_version_id(version_id)?
+        let hosted: bool = ba_is_hosted(endpoint)
+        ba_load_books(state, endpoint, hosted, version_id)?
+    }
+
+    fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
+        let endpoint: str = ba_endpoint(base_url)?
+        ba_validate_version_id(version_id)?
+        validate_book_id(book_id)?
+        let hosted: bool = ba_is_hosted(endpoint)
+        ba_load_chapters(state, endpoint, hosted, version_id, book_id)?
+    }
+
+    fn get_passage(
+        version_id: str,
+        passage_id: str,
+        options: GetPassageOptions,
+    ) -> ScripturePassage fails { Error } {
+        let _ = options
+        let endpoint: str = ba_endpoint(base_url)?
+        let hosted: bool = ba_is_hosted(endpoint)
+        let range: PassageRange = parse_passage_id(passage_id, true)?
+        ba_validate_version_id(version_id)?
+        let slices: Vec<ChapterSlice> = chapter_slices(range)
+        let resolved_slices: Vec<ResolvedSlice> = Vec.with_capacity<ResolvedSlice>(slices.len())
+        let urls: Vec<str> = Vec.with_capacity<str>(slices.len())
+        let chapter_texts: Vec<str> = Vec.new<str>()
+        let gaps: Vec<str> = Vec.new<str>()
+        let previous_translation: Option<BaTranslation> = .None
+        let previous_name: str = ""
+        let first_translation: Option<BaTranslation> = .None
+        let first_name: str = ""
+        let min_expires: u64 = 0u64
+
+        for i in 0..slices.len() {
+            let requested: ChapterSlice = slices[i]
+            let chapter_data: BaChapterResult = ba_load_chapter(
+                state,
+                endpoint,
+                hosted,
+                version_id,
+                range.book,
+                requested.chapter,
+            )?
+            if previous_translation is .Some(prev) {
+                if chapter_data.name != previous_name
+                    || !ba_same_translation(chapter_data.translation, prev) {
+                    fail invalid_response("Chapter edition or attribution changed within the passage.")
+                }
+            }
+            let numbers: Vec<u64> = Vec.with_capacity<u64>(chapter_data.verses.len())
+            for j in 0..chapter_data.verses.len() {
+                numbers.push(chapter_data.verses[j].verse)
+            }
+            let bridges: Vec<VerseBridge> = ba_chapter_bridges(
+                chapter_data.verses,
+                hosted,
+                version_id,
+                range.book,
+                requested.chapter,
+            )
+            let resolved: ResolvedSlice = resolve_slice(requested, bridges)
+            validate_verses(numbers.view_of(), resolved.first, resolved.last_record)?
+            resolved_slices.push(resolved)
+            urls.push(chapter_data.url.clone())
+            if i == 0u64 {
+                first_translation = .Some(chapter_data.translation.clone())
+                first_name = chapter_data.name.clone()
+                min_expires = chapter_data.expires_at
+            } else if chapter_data.expires_at < min_expires {
+                min_expires = chapter_data.expires_at
+            }
+            let chapter_lines: Vec<str> = Vec.new<str>()
+            for j in 0..chapter_data.verses.len() {
+                let verse_number: u64 = chapter_data.verses[j].verse
+                if ba_includes_verse(verse_number, resolved.first, resolved.last) {
+                    let text: str = chapter_data.verses[j].text.clone()
+                    if text.trim().len() > 0u64 {
+                        chapter_lines.push(text)
+                    }
+                    let end: u64 = ba_bridge_end(bridges, verse_number) ?? verse_number
+                    if j + 1u64 < chapter_data.verses.len() {
+                        let next: u64 = chapter_data.verses[j + 1u64].verse
+                        if next > end + 1u64 {
+                            let skipped: str = if next > end + 2u64 {
+                                "${end + 1u64}-${next - 1u64}"
+                            } else {
+                                "${end + 1u64}"
+                            }
+                            gaps.push("${range.book}.${requested.chapter}.${skipped}")
+                        }
+                    }
+                }
+            }
+            let chapter_text: str = std.text.join(chapter_lines, "\n")
+            if chapter_text.len() > 0u64 {
+                chapter_texts.push(chapter_text)
+            }
+            previous_translation = .Some(chapter_data.translation.clone())
+            previous_name = chapter_data.name.clone()
+        }
+
+        let resolved: ResolvedPassage = resolved_passage(passage_id, range, resolved_slices)
+        let ResolvedPassage { id: resolved_id, range: resolved_range } = resolved
+        let item: BaTranslation = match move first_translation {
+            .Some(value) => value,
+            .None => fail invalid_data(),
+        }
+        let reference: str = passage_reference(first_name, resolved_range)
+        let text: str = std.text.join(chapter_texts, "\n\n")
+        let license_links: Vec<str> = ba_license_links(item.license)
+        let hebrew: bool = ba_is_hebrew(item)
+        let attribution_text: str = "${item.name}. ${item.license} · Source: Bible API"
+        if hebrew {
+            attribution_text.push(" · ")
+            attribution_text.push(ba_HEBREW_WARNING)
+        }
+        let attribution_urls: Vec<str> = Vec.new<str>()
+        ba_push_unique(mut attribution_urls, endpoint)
+        ba_push_unique(mut attribution_urls, ba_RIGHTS_URL)
+        for i in 0..license_links.len() {
+            ba_push_unique(mut attribution_urls, license_links[i])
+        }
+        let license_url: str = if license_links.len() > 0u64 {
+            license_links[0u64].clone()
+        } else {
+            ba_RIGHTS_URL.clone()
+        }
+        let licenses: Vec<License> = Vec.with_capacity<License>(1u64)
+        licenses.push(License { name: .Some(item.license.clone()), url: license_url })
+        let direction: Direction = if item.language_subtag == "he" { .Rtl } else { .Ltr }
+        let display: Display = Display {
+            format: "text",
+            whitespace: "pre-wrap",
+            attribution_placement: "after-passage",
+            direction: .Some(direction),
+            language: .Some(item.locale_tag.clone()),
+        }
+        let instructions: Vec<DisplayInstruction> = ba_passage_instructions(
+            item,
+            hosted,
+            license_links,
+            gaps,
+        )
+        let source_urls: Option<Vec<str>> = if resolved_range.end_chapter is .Some(_) {
+            .Some(urls.clone())
+        } else {
+            .None
+        }
+        ScripturePassage {
+            provider: "bible-api",
+            source: PassageSource {
+                url: urls[0u64].clone(),
+                version_id: item.identifier.clone(),
+                urls: source_urls,
+            },
+            requested_passage_id: passage_id.clone(),
+            passage_id: resolved_id,
+            reference,
+            text,
+            notes: .None,
+            version: ba_passage_version(item),
+            attribution: Attribution { text: attribution_text, urls: attribution_urls },
+            publisher: .None,
+            reporting: .None,
+            cache: .Some(CacheDeadline { expires_at: min_expires }),
+            licenses,
+            numbering: .Unknown,
+            source_limitations: .None,
+            display,
+            instructions,
+        }
+    }
+
+    fn get_usage(version_id: str) -> VersionUsage fails { Error } {
+        let endpoint: str = ba_endpoint(base_url)?
+        let hosted: bool = ba_is_hosted(endpoint)
+        let translations: Vec<BaTranslation> = ba_load_catalog(state, endpoint, hosted)?
+        let matches: Vec<BaTranslation> = Vec.new<BaTranslation>()
+        for i in 0..translations.len() {
+            if translations[i].identifier == version_id {
+                matches.push(translations[i].clone())
+            }
+        }
+        if matches.len() > 1u64 { fail ba_inconsistent() }
+        if matches.len() == 0u64 { fail unavailable("Unknown Bible API edition.") }
+        let item: BaTranslation = matches[0u64].clone()
+        let notice: str = "Preserve the edition notice and source links: ${item.license}"
+        if hosted && item.identifier == "leningrad" {
+            notice.push(" ")
+            notice.push(ba_HEBREW_WARNING)
+        }
+        let links: Vec<UsageSource> = ba_license_usage_sources(item.license)
+        if !hosted {
+            return local_usage(
+                "bible-api",
+                ba_REVIEWED_AT,
+                ba_bible_version(item),
+                notice,
+                links,
+                "",
+                .None,
+            )
+        }
+        let usage: VersionUsage = ba_bible_api_usage(
+            ba_bible_version(item),
+            ba_is_web(item, hosted),
+            notice,
+            ba_RIGHTS_URL,
+        )
+        for i in 0..links.len() {
+            usage.sources.push(links[i].clone())
+        }
+        usage
+    }
+
+    fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
+        let _ = date
+        fail unsupported("This provider has no native daily verse calendar.")
+    }
+
+    fn clear_cache() {
+        std.sync.Mutex.with<BaState, ()>(state, |mut st: BaState| {
+            st.entries.clear()
+        })
+    }
+}

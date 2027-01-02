@@ -1,0 +1,1546 @@
+namespace bible_sdk
+
+// Experimental API.Bible data-provider adapter. Mirrors the direct-transport data surface in
+// src/providers/api-bible.ts without display, audio, or search.
+
+priv const apib_origin: str = "https://rest.api.bible/v1"
+priv const apib_source_url: str = "https://api.bible/"
+priv const apib_terms_url: str = "https://api.bible/terms-and-conditions"
+priv const apib_cache_url: str = "https://care.api.bible/article/401-caching-content"
+priv const apib_fums_url: str = "https://care.api.bible/article/417-understanding-fums"
+priv const apib_faq_url: str = "https://care.api.bible/article/405-express-licensing-faqs"
+priv const apib_commercial_url: str = "https://care.api.bible/article/384-understanding-commercial-use"
+priv const apib_cache_guide_url: str = "https://github.com/americanbible/api-bible-sdks/blob/ts-v2.0.2/skills/api-bible/references/errors-and-quotas.md#caching"
+priv const apib_reviewed_at: str = "2026-12-28"
+priv const apib_metadata_days: u64 = 14u64
+priv const apib_metadata_ttl_ms: u64 = 1_209_600_000u64
+priv const apib_refresh_within_days: u64 = 30u64
+priv const apib_max_response_bytes: u64 = 10_485_760u64
+priv const apib_provider: str = "api-bible"
+
+priv struct apib_language {
+    id: str,
+    code: str,
+    name: str,
+    script_direction: Option<str>,
+}
+
+priv struct apib_bible {
+    id: str,
+    name: str,
+    name_local: Option<str>,
+    abbreviation: str,
+    abbreviation_local: Option<str>,
+    language: apib_language,
+    copyright: Option<str>,
+    info: Option<str>,
+}
+
+priv struct apib_bible_details {
+    bible: apib_bible,
+    expires_at: u64,
+}
+
+priv struct apib_versions_entry {
+    versions: Vec<BibleVersion>,
+    expires_at: u64,
+}
+
+priv struct apib_books_entry {
+    version_id: str,
+    books: Vec<BibleBook>,
+    expires_at: u64,
+}
+
+priv struct apib_chapters_entry {
+    version_id: str,
+    book_id: str,
+    chapters: Vec<BibleChapter>,
+    expires_at: u64,
+}
+
+priv struct apib_cache_state {
+    versions: Option<apib_versions_entry>,
+    books: Vec<apib_books_entry>,
+    chapters: Vec<apib_chapters_entry>,
+    details: Vec<apib_bible_details>,
+}
+
+priv struct apib_attrs {
+    style: Option<str> = .None,
+    verse_id: Option<str> = .None,
+    sid: Option<str> = .None,
+    number: Option<str> = .None,
+}
+
+priv enum apib_node_kind {
+    Text { text: str },
+    Tag { name: str, items: Vec<apib_node> },
+}
+
+priv struct apib_node {
+    attrs: apib_attrs,
+    kind: apib_node_kind,
+}
+
+priv struct apib_text_state {
+    verse_ids: Vec<str>,
+    notes: Vec<Note>,
+    verse: Option<str>,
+    raw: str,
+}
+
+priv struct apib_scripture_text {
+    text: str,
+    verse_ids: Vec<str>,
+    notes: Vec<Note>,
+}
+
+priv struct apib_usage_policy {
+    commercial: UsageDecision,
+    offline: UsageDecision,
+    redistribution: UsageDecision,
+    cache: CacheUsage,
+    ai: AiUsage,
+    attribution: str,
+    reporting: ReportingUsage,
+    privacy: str,
+    sources: Vec<UsageSource>,
+    reviewed_at: str,
+}
+
+priv fn apib_invalid() -> Error {
+    invalid_response("API.Bible returned incomplete or inconsistent passage data.")
+}
+
+priv fn apib_code_name(code: ErrorCode) -> str {
+    match code {
+        .InvalidReference => "invalid_reference",
+        .Unavailable => "unavailable",
+        .Unsupported => "unsupported",
+        .Authentication => "authentication",
+        .RateLimit => "rate_limit",
+        .Network => "network",
+        .Timeout => "timeout",
+        .InvalidResponse => "invalid_response",
+    }
+}
+
+priv fn apib_request_failed(code: ErrorCode) -> Error {
+    Error { code, message: "API.Bible request failed (${apib_code_name(code)})." }
+}
+
+/// Status classification for failures the SDK treats as its base ApiError: redirects,
+/// oversized bodies, non-JSON or empty 2xx bodies, and JSON syntax failures.
+priv fn apib_final_status(status: u16) -> Error {
+    if status == 429u16 || !(status >= 400u16 && status < 500u16) {
+        return apib_request_failed(.InvalidResponse)
+    }
+    if status == 401u16 || status == 403u16 {
+        return apib_request_failed(.Authentication)
+    }
+    apib_request_failed(.Unavailable)
+}
+
+/// Status classification for an ordinary non-2xx HTTP response with its named SDK error class.
+priv fn apib_status_error(status: u16, message: str) -> Error {
+    if status == 403u16 {
+        if apib_prefix_word_ci(message, "you are not authorized to access that bible") {
+            return unavailable("API.Bible refused this Bible: the ID is unknown or not licensed for this key.")
+        }
+        if apib_prefix_word_ci(message, "daily limit exceeded")
+            || apib_prefix_word_ci(message, "monthly limit exceeded")
+            || apib_prefix_word_ci(message, "daily overage limit exceeded")
+            || apib_prefix_word_ci(message, "monthly overage limit exceeded") {
+            return rate_limit("API.Bible quota exceeded. Requests fail until the quota resets or the plan changes.")
+        }
+        if apib_prefix_word_ci(message, "invalid api key") {
+            return authentication("API.Bible rejected the API key.")
+        }
+        if apib_prefix_word_ci(message, "application is canceled")
+            || apib_prefix_word_ci(message, "application is cancelled")
+            || apib_prefix_word_ci(message, "application is unpaid")
+            || apib_prefix_word_ci(message, "application is suspended")
+            || apib_prefix_word_ci(message, "application is deleted") {
+            return authentication("API.Bible application is not active.")
+        }
+    }
+    if status == 401u16 || status == 403u16 {
+        return apib_request_failed(.Authentication)
+    }
+    if status == 429u16 {
+        return apib_request_failed(.RateLimit)
+    }
+    if status >= 400u16 && status < 500u16 {
+        return apib_request_failed(.Unavailable)
+    }
+    if status >= 500u16 {
+        return apib_request_failed(.Network)
+    }
+    apib_request_failed(.InvalidResponse)
+}
+
+priv fn apib_is_word_byte(byte: u8) -> bool {
+    (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z')
+        || (byte >= '0' && byte <= '9') || byte == '_'
+}
+
+/// Case-insensitive prefix followed by a JavaScript `\b` word boundary.
+priv fn apib_prefix_word_ci(text: str, prefix: str) -> bool {
+    let n: u64 = prefix.len()
+    if text.len() < n { return false }
+    if !std.text.eq_ignore_ascii_case(text[0..n], prefix) { return false }
+    if text.len() == n { return true }
+    !apib_is_word_byte(text.byte(n))
+}
+
+priv fn apib_map_client_error(err: http.ClientError) -> Error {
+    match err {
+        http.ClientError.Request { kind, .. } => match kind {
+            http.RequestError.Timeout { .. } => apib_request_failed(.Timeout),
+            _ => apib_request_failed(.Network),
+        },
+        http.ClientError.Response { status, .. } => apib_final_status(status),
+    }
+}
+
+priv fn apib_require_key(api_key: str) -> () fails { Error } {
+    if api_key.trim().len() == 0u64 {
+        fail authentication("Pass your application's private API.Bible key as api_key.")
+    }
+}
+
+priv fn apib_require_version(version_id: str) -> () fails { Error } {
+    if version_id.len() == 0u64 || version_id.trim().len() != version_id.len() {
+        fail unavailable("Set a provider-specific version ID.")
+    }
+}
+
+priv fn apib_is_json_content_type(value: str) -> bool {
+    let prefix: str = "application/"
+    let start: u64 = prefix.len()
+    if value.len() < start + 4u64 { return false }
+    if !std.text.eq_ignore_ascii_case(value[0..start], prefix) { return false }
+    for p in start..=value.len() - 4u64 {
+        if !std.text.eq_ignore_ascii_case(value[p..p + 4u64], "json") { continue }
+        let before: str = value[start..p]
+        let before_ok: bool = before.len() == 0u64
+            || (before.len() >= 2u64 && before.ends_with("+") && !before.contains(";"))
+        if !before_ok { continue }
+        let after: u64 = p + 4u64
+        let i: u64 = after
+        while i < value.len() {
+            let b: u8 = value.byte(i)
+            if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\x0c' { i += 1u64 } else { break }
+        }
+        if i == value.len() { return true }
+        if value.byte(i) == ';' { return true }
+    }
+    false
+}
+
+priv fn apib_parse_u64_opt(value: str) -> Option<u64> {
+    let trimmed: str = value.trim()
+    if trimmed.len() == 0u64 { return .None }
+    let out: u64 = 0u64
+    for i in 0..trimmed.len() {
+        let b: u8 = trimmed.byte(i)
+        if b < '0' || b > '9' { return .None }
+        let digit: u64 = (b - '0').to_u64()
+        if out > (std.u64.MAX - digit) / 10u64 { return .None }
+        out = out * 10u64 + digit
+    }
+    .Some(out)
+}
+
+priv fn apib_error_message_from_body(body: str) -> str {
+    let root: std.json.Value = try {
+        std.json.Value.parse(body)?
+    } catch {
+        std.json.Bad { .. } => return "",
+    }
+    if !root.is_object() { return "" }
+    match root.get_view("message") {
+        .Some(value) => match value.as_str() {
+            .Some(text) => if text.len() > 0u64 { return text } else { () },
+            .None => (),
+        },
+        .None => (),
+    }
+    match root.get_view("error") {
+        .Some(error_value) => if error_value.is_object() {
+            match error_value.get_view("message") {
+                .Some(value) => match value.as_str() {
+                    .Some(text) => if text.len() > 0u64 { return text } else { () },
+                    .None => (),
+                },
+                .None => (),
+            }
+        } else {
+            ()
+        },
+        .None => (),
+    }
+    ""
+}
+
+/// One API.Bible GET with the fixed origin, credential header, JSON accept, and a 10 MiB cap.
+priv fn apib_get_json(api_key: str, path_query: str) -> std.json.Value needs { http.Client } fails { Error } {
+    let url: str = "${apib_origin}${path_query}"
+    let options: http.RequestOptions = http.RequestOptions {
+        headers: [("accept", "application/json"), ("api-key", api_key.clone())],
+        max_response_bytes: .Some(apib_max_response_bytes),
+    }
+    let response: http.ClientResponse = http.Client.get(url, options) catch {
+        err => fail apib_map_client_error(err),
+    }
+    let status: u16 = response.status
+    if status == 0u16 || (status >= 300u16 && status < 400u16) {
+        fail apib_final_status(status)
+    }
+    match response.headers.get("content-length") {
+        .Some(raw) => match apib_parse_u64_opt(raw) {
+            .Some(length) => if length > apib_max_response_bytes {
+                fail apib_final_status(status)
+            },
+            .None => (),
+        },
+        .None => (),
+    }
+    let body_text: str = std.text.from_utf8_lossy(response.body.view_of())
+    if status < 200u16 || status >= 300u16 {
+        let message: str = apib_error_message_from_body(body_text)
+        fail apib_status_error(status, message)
+    }
+    let content_type: str = response.headers.get("content-type") ?? ""
+    if (content_type.len() > 0u64 && !apib_is_json_content_type(content_type))
+        || response.body.len() == 0u64 {
+        fail apib_final_status(status)
+    }
+    try {
+        std.json.Value.parse(body_text)?
+    } catch {
+        std.json.Bad { .. } => fail apib_request_failed(.InvalidResponse),
+    }
+}
+
+priv fn apib_require_object(value: std.json.Value) -> () fails { Error } {
+    if !value.is_object() { fail apib_invalid() }
+}
+
+priv fn apib_field(value: std.json.Value, key: str) -> std.json.Value fails { Error } {
+    match value.get_view(key) {
+        .Some(found) => found.to_owned(),
+        .None => fail apib_invalid(),
+    }
+}
+
+priv fn apib_opt_field(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    match value.get_view(key) {
+        .Some(found) => .Some(found.to_owned()),
+        .None => .None,
+    }
+}
+
+priv fn apib_array_values(value: std.json.Value) -> Vec<std.json.Value> fails { Error } {
+    match value {
+        .List { items } => {
+            let slice: [std.json.Value] = std.buf.view_of(items)
+            let values: Vec<std.json.Value> = Vec.with_capacity<std.json.Value>(slice.len())
+            for i in 0..slice.len() {
+                values.push(slice[i].clone())
+            }
+            values
+        }
+        _ => fail apib_invalid(),
+    }
+}
+
+priv fn apib_json_string(value: std.json.Value) -> str fails { Error } {
+    match value.as_str() {
+        .Some(text) => text,
+        .None => fail apib_invalid(),
+    }
+}
+
+priv fn apib_json_nonempty_string(value: std.json.Value) -> str fails { Error } {
+    let text: str = apib_json_string(value)?
+    if text.len() == 0u64 { fail apib_invalid() }
+    text
+}
+
+priv fn apib_json_i64(value: std.json.Value) -> i64 fails { Error } {
+    match value.as_i64() {
+        .Some(number) => number,
+        .None => fail apib_invalid(),
+    }
+}
+
+priv fn apib_string_field(value: std.json.Value, key: str) -> str fails { Error } {
+    apib_json_string(apib_field(value, key)?)?
+}
+
+priv fn apib_nonempty_string_field(value: std.json.Value, key: str) -> str fails { Error } {
+    apib_json_nonempty_string(apib_field(value, key)?)?
+}
+
+priv fn apib_nullable_string_field(value: std.json.Value, key: str) -> Option<str> fails { Error } {
+    match apib_opt_field(value, key) {
+        .Some(found) => if found.is_null() { .None } else { .Some(apib_json_string(found)?) },
+        .None => .None,
+    }
+}
+
+priv fn apib_attr_string_field(value: std.json.Value, key: str) -> Option<str> fails { Error } {
+    match apib_opt_field(value, key) {
+        .Some(found) => .Some(apib_json_string(found)?),
+        .None => .None,
+    }
+}
+
+priv fn apib_optional_i64_field(value: std.json.Value, key: str) -> Option<i64> fails { Error } {
+    match apib_opt_field(value, key) {
+        .Some(found) => .Some(apib_json_i64(found)?),
+        .None => .None,
+    }
+}
+
+priv fn apib_valid_language_tag(tag: str) -> bool {
+    if tag.len() == 0u64 { return false }
+    let segments: Vec<str> = tag.split("-")
+    if segments.len() == 0u64 { return false }
+    let primary: str = segments[0]
+    if primary.len() < 2u64 || primary.len() > 8u64 { return false }
+    for i in 0..primary.len() {
+        let b: u8 = primary.byte(i)
+        if !((b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')) { return false }
+    }
+    for s in 1..segments.len() {
+        let segment: str = segments[s]
+        if segment.len() == 0u64 || segment.len() > 8u64 { return false }
+        for j in 0..segment.len() {
+            let b: u8 = segment.byte(j)
+            if !((b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
+                || (b >= '0' && b <= '9')) { return false }
+        }
+    }
+    true
+}
+
+priv fn apib_language_alias(primary: str) -> str {
+    match primary {
+        "aar" => "aa", "abk" => "ab", "afr" => "af", "aka" => "ak", "alb" => "sq",
+        "amh" => "am", "ara" => "ar", "arb" => "ar", "arm" => "hy", "asm" => "as",
+        "aze" => "az", "baq" => "eu", "bel" => "be", "ben" => "bn", "bod" => "bo",
+        "bos" => "bs", "bre" => "br", "bul" => "bg", "bur" => "my", "cat" => "ca",
+        "ces" => "cs", "chi" => "zh", "cmn" => "zh", "cym" => "cy", "cze" => "cs",
+        "dan" => "da", "deu" => "de", "dut" => "nl", "ell" => "el", "eng" => "en",
+        "epo" => "eo", "est" => "et", "eus" => "eu", "ewe" => "ee", "fas" => "fa",
+        "fij" => "fj", "fin" => "fi", "fra" => "fr", "fre" => "fr", "fry" => "fy",
+        "geo" => "ka", "ger" => "de", "gla" => "gd", "gle" => "ga", "glg" => "gl",
+        "gre" => "el", "guj" => "gu", "hau" => "ha", "haw" => "haw", "heb" => "he",
+        "hin" => "hi", "hrv" => "hr", "hun" => "hu", "hye" => "hy", "ibo" => "ig",
+        "ice" => "is", "ind" => "id", "isl" => "is", "ita" => "it", "jav" => "jv",
+        "jpn" => "ja", "kan" => "kn", "kat" => "ka", "kaz" => "kk", "khm" => "km",
+        "kin" => "rw", "kir" => "ky", "kom" => "kv", "kor" => "ko", "kur" => "ku",
+        "lao" => "lo", "lat" => "la", "lav" => "lv", "lin" => "ln", "lit" => "lt",
+        "ltz" => "lb", "lug" => "lg", "mac" => "mk", "mai" => "mai", "mal" => "ml",
+        "mao" => "mi", "mar" => "mr", "mkd" => "mk", "mlg" => "mg", "mlt" => "mt",
+        "mon" => "mn", "mri" => "mi", "msa" => "ms", "mya" => "my", "nep" => "ne",
+        "nld" => "nl", "nno" => "nn", "nob" => "nb", "nor" => "no", "nya" => "ny",
+        "ori" => "or", "orm" => "om", "pan" => "pa", "per" => "fa", "pol" => "pl",
+        "por" => "pt", "pus" => "ps", "que" => "qu", "roh" => "rm", "ron" => "ro",
+        "rum" => "ro", "run" => "rn", "rus" => "ru", "san" => "sa", "sin" => "si",
+        "slk" => "sk", "slo" => "sk", "slv" => "sl", "smo" => "sm", "sna" => "sn",
+        "snd" => "sd", "som" => "so", "sot" => "st", "spa" => "es", "sqi" => "sq",
+        "srp" => "sr", "ssw" => "ss", "sun" => "su", "swa" => "sw", "swe" => "sv",
+        "tam" => "ta", "tat" => "tt", "tel" => "te", "tgk" => "tg", "tgl" => "tl",
+        "tha" => "th", "tib" => "bo", "tir" => "ti", "ton" => "to", "tsn" => "tn",
+        "tso" => "ts", "tuk" => "tk", "tur" => "tr", "twi" => "ak", "uig" => "ug",
+        "ukr" => "uk", "urd" => "ur", "uzb" => "uz", "ven" => "ve", "vie" => "vi",
+        "wel" => "cy", "wol" => "wo", "xho" => "xh", "yid" => "yi", "yor" => "yo",
+        "zho" => "zh", "zul" => "zu", _ => primary.clone(),
+    }
+}
+
+priv fn apib_normalize_language(tag: str) -> str fails { Error } {
+    if !apib_valid_language_tag(tag) { fail apib_invalid() }
+    let segments: Vec<str> = tag.split("-")
+    let primary: str = segments[0]
+    let lowered: str = std.text.ascii_lower_str(primary)
+    apib_language_alias(lowered)
+}
+
+priv fn apib_localized(local: Option<str>, fallback: str) -> str {
+    if local is .Some(value) {
+        if value.len() > 0u64 { return value.clone() }
+    }
+    fallback.clone()
+}
+
+priv fn apib_parse_bible(value: std.json.Value) -> apib_bible fails { Error } {
+    apib_require_object(value)?
+    let id: str = apib_nonempty_string_field(value, "id")?
+    let name: str = apib_string_field(value, "name")?
+    let name_local: Option<str> = apib_nullable_string_field(value, "nameLocal")?
+    let abbreviation: str = apib_string_field(value, "abbreviation")?
+    let abbreviation_local: Option<str> = apib_nullable_string_field(value, "abbreviationLocal")?
+    let language_value: std.json.Value = apib_field(value, "language")?
+    apib_require_object(language_value)?
+    let language_id: str = apib_string_field(language_value, "id")?
+    let language_code: str = apib_normalize_language(language_id)?
+    let language_name: str = apib_string_field(language_value, "name")?
+    let script_direction: Option<str> = apib_nullable_string_field(language_value, "scriptDirection")?
+    let copyright: Option<str> = apib_nullable_string_field(value, "copyright")?
+    let info: Option<str> = apib_nullable_string_field(value, "info")?
+    apib_bible {
+        id,
+        name,
+        name_local,
+        abbreviation,
+        abbreviation_local,
+        language: apib_language { id: language_id, code: language_code, name: language_name, script_direction },
+        copyright,
+        info,
+    }
+}
+
+priv fn apib_version_of(bible: apib_bible) -> BibleVersion {
+    BibleVersion {
+        id: bible.id.clone(),
+        abbreviation: apib_localized(bible.abbreviation_local, bible.abbreviation),
+        title: apib_localized(bible.name_local, bible.name),
+        language: .Some(bible.language.code.clone()),
+        language_name: .Some(bible.language.name.clone()),
+    }
+}
+
+priv fn apib_direction(bible: apib_bible) -> Option<Direction> {
+    match bible.language.script_direction {
+        .Some(value) => {
+            if std.text.eq_ignore_ascii_case(value, "rtl") {
+                .Some(.Rtl)
+            } else if std.text.eq_ignore_ascii_case(value, "ltr") {
+                .Some(.Ltr)
+            } else {
+                .None
+            }
+        }
+        .None => .None,
+    }
+}
+
+priv fn apib_parse_attrs(value: std.json.Value) -> apib_attrs fails { Error } {
+    match apib_opt_field(value, "attrs") {
+        .None => apib_attrs {},
+        .Some(attrs) => {
+            apib_require_object(attrs)?
+            apib_attrs {
+                style: apib_attr_string_field(attrs, "style")?,
+                verse_id: apib_attr_string_field(attrs, "verseId")?,
+                sid: apib_attr_string_field(attrs, "sid")?,
+                number: apib_attr_string_field(attrs, "number")?,
+            }
+        }
+    }
+}
+
+priv fn apib_parse_node(value: std.json.Value) -> apib_node fails { Error } {
+    apib_require_object(value)?
+    let kind_name: str = apib_string_field(value, "type")?
+    let attrs: apib_attrs = apib_parse_attrs(value)?
+    if kind_name == "text" {
+        let text: str = apib_string_field(value, "text")?
+        apib_node { attrs, kind: .Text { text } }
+    } else if kind_name == "tag" {
+        let name: str = apib_string_field(value, "name")?
+        let raw_items: Vec<std.json.Value> = apib_array_values(apib_field(value, "items")?)?
+        let items: Vec<apib_node> = Vec.with_capacity<apib_node>(raw_items.len())
+        for i in 0..raw_items.len() {
+            items.push(apib_parse_node(raw_items[i])?)
+        }
+        apib_node { attrs, kind: .Tag { name, items } }
+    } else {
+        fail apib_invalid()
+    }
+}
+
+priv fn apib_note_text(node: apib_node) -> str {
+    match node.kind {
+        .Text { text } => text.clone(),
+        .Tag { name, items } => {
+            let skip_style: bool = match node.attrs.style {
+                .Some(style) => style == "fr",
+                .None => false,
+            }
+            if skip_style || name == "note" { return "" }
+            let out: str = ""
+            for child in items {
+                out.push(apib_note_text(child))
+            }
+            out
+        }
+    }
+}
+
+priv fn apib_rest_digits(value: str, start: u64) -> bool {
+    for i in start..value.len() {
+        let b: u8 = value.byte(i)
+        if b < '0' || b > '9' { return false }
+    }
+    true
+}
+
+priv fn apib_rest_word(value: str, start: u64) -> bool {
+    for i in start..value.len() {
+        let b: u8 = value.byte(i)
+        if !apib_is_word_byte(b) { return false }
+    }
+    true
+}
+
+priv fn apib_skip_style(style: str) -> bool {
+    if style.len() == 0u64 { return false }
+    if style == "sp" || style == "qa" || style == "mr" || style == "r" || style == "sr"
+        || style == "cl" || style == "cp" || style == "cd" || style == "v" || style == "c" {
+        return true
+    }
+    let first: u8 = style.byte(0u64)
+    if first == 's' { return apib_rest_digits(style, 1u64) }
+    if first == 'm' {
+        if style.starts_with("ms") { return apib_rest_digits(style, 2u64) }
+        if style.starts_with("mt") {
+            if style.starts_with("mte") { return apib_rest_digits(style, 3u64) }
+            return apib_rest_digits(style, 2u64)
+        }
+        return false
+    }
+    if first == 'f' || first == 'x' { return apib_rest_word(style, 1u64) }
+    false
+}
+
+priv fn apib_poetry_style(style: str) -> bool {
+    if style.len() == 0u64 || style.byte(0u64) != 'q' { return false }
+    let i: u64 = 1u64
+    if i < style.len() {
+        let b: u8 = style.byte(i)
+        if b == 'r' || b == 'm' || b == 'c' { i += 1u64 }
+    }
+    apib_rest_digits(style, i)
+}
+
+priv fn apib_parse_verse_id(sid: str, number: str) -> Option<str> {
+    if sid.len() < 7u64 { return .None }
+    for i in 0..3u64 {
+        let b: u8 = sid.byte(i)
+        if !((b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')) { return .None }
+    }
+    if sid.byte(3u64) != ' ' { return .None }
+    let i: u64 = 4u64
+    let chapter_start: u64 = i
+    while i < sid.len() {
+        let b: u8 = sid.byte(i)
+        if b < '0' || b > '9' { break }
+        i += 1u64
+    }
+    if i == chapter_start || i >= sid.len() || sid.byte(i) != ':' { return .None }
+    let chapter: str = sid[chapter_start..i]
+    i += 1u64
+    let verse_start: u64 = i
+    while i < sid.len() {
+        let b: u8 = sid.byte(i)
+        if b < '0' || b > '9' { break }
+        i += 1u64
+    }
+    if i == verse_start { return .None }
+    if i < sid.len() && sid.byte(i) == '-' {
+        i += 1u64
+        let range_start: u64 = i
+        while i < sid.len() {
+            let b: u8 = sid.byte(i)
+            if b < '0' || b > '9' { break }
+            i += 1u64
+        }
+        if i == range_start { return .None }
+    }
+    if i != sid.len() { return .None }
+    let verse: str = sid[verse_start..i]
+    if verse != number { return .None }
+    let book: str = sid[0..3u64]
+    .Some("${book}.${chapter}.${verse}")
+}
+
+priv fn apib_verse_marker(attrs: apib_attrs) -> Option<str> {
+    match attrs.sid {
+        .Some(sid) => match attrs.number {
+            .Some(number) => apib_parse_verse_id(sid, number),
+            .None => .None,
+        },
+        .None => .None,
+    }
+}
+
+priv fn apib_visit_node(node: apib_node, include_notes: bool, mut state: apib_text_state) {
+    match node.kind {
+        .Text { text } => {
+            let verse: Option<str> = match node.attrs.verse_id {
+                .Some(value) => if value.len() > 0u64 { .Some(value.clone()) } else { .None },
+                .None => .None,
+            }
+            state.verse = verse
+            if state.verse is .Some(current) {
+                state.verse_ids.push(current.clone())
+            }
+            state.raw.push(text)
+        }
+        .Tag { name, items } => {
+            let style: str = match node.attrs.style {
+                .Some(value) => value.clone(),
+                .None => "",
+            }
+            if name == "note" {
+                let active: bool = include_notes && style == "f"
+                let matches_verse: bool = match state.verse {
+                    .Some(current) => match node.attrs.verse_id {
+                        .Some(attr) => current == attr,
+                        .None => false,
+                    },
+                    .None => false,
+                }
+                if active && matches_verse {
+                    let body: str = ""
+                    for child in items {
+                        body.push(apib_note_text(child))
+                    }
+                    let trimmed: str = body.trim()
+                    if trimmed.len() > 0u64 {
+                        let note_verse: str = match state.verse {
+                            .Some(current) => current.clone(),
+                            .None => "",
+                        }
+                        let passage_id: str = compact_id(note_verse)
+                        state.notes.push(Note {
+                            passage_id,
+                            offset: state.raw.len(),
+                            text: trimmed,
+                        })
+                    }
+                }
+            } else if name == "verse" {
+                let verse: Option<str> = apib_verse_marker(node.attrs)
+                state.verse = verse
+                if state.verse is .Some(current) {
+                    state.verse_ids.push(current.clone())
+                }
+            } else if name == "chapter" || apib_skip_style(style) {
+                ()
+            } else {
+                for child in items {
+                    apib_visit_node(child, include_notes, mut state)
+                }
+                if name == "para" {
+                    if apib_poetry_style(style) {
+                        state.raw.push("\n")
+                    } else {
+                        state.raw.push("\n\n")
+                    }
+                    state.verse = .None
+                }
+            }
+        }
+    }
+}
+
+priv fn apib_is_trim_space(byte: u8) -> bool {
+    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r'
+        || byte == '\x0b' || byte == '\x0c'
+}
+
+priv fn apib_trim_start(value: str) -> str {
+    let i: u64 = 0u64
+    while i < value.len() && apib_is_trim_space(value.byte(i)) { i += 1u64 }
+    if i >= value.len() { return "" }
+    value[i..value.len()].clone()
+}
+
+priv fn apib_trim_end(value: str) -> str {
+    let end: u64 = value.len()
+    while end > 0u64 && apib_is_trim_space(value.byte(end - 1u64)) { end -= 1u64 }
+    if end == 0u64 { return "" }
+    value[0..end].clone()
+}
+
+priv fn apib_trim_spaces_tabs_end(value: str) -> str {
+    let end: u64 = value.len()
+    while end > 0u64 {
+        let b: u8 = value.byte(end - 1u64)
+        if b == ' ' || b == '\t' { end -= 1u64 } else { break }
+    }
+    if end == value.len() { return value.clone() }
+    if end == 0u64 { return "" }
+    value[0..end].clone()
+}
+
+priv fn apib_starts_ws_newline(value: str) -> bool {
+    let i: u64 = 0u64
+    while i < value.len() {
+        let b: u8 = value.byte(i)
+        if b == ' ' || b == '\t' { i += 1u64 } else { break }
+    }
+    i < value.len() && value.byte(i) == '\n'
+}
+
+priv fn apib_normalize(value: str) -> str {
+    let middle: str = ""
+    let i: u64 = 0u64
+    while i < value.len() {
+        let b: u8 = value.byte(i)
+        if b == ' ' || b == '\t' {
+            let j: u64 = i
+            while j < value.len() {
+                let c: u8 = value.byte(j)
+                if c == ' ' || c == '\t' { j += 1u64 } else { break }
+            }
+            if j < value.len() && value.byte(j) == '\n' {
+                i = j
+            } else {
+                middle.push(value[i..j])
+                i = j
+            }
+        } else if b == '\n' {
+            middle.push("\n")
+            i += 1u64
+        } else {
+            let j: u64 = i
+            while j < value.len() {
+                let c: u8 = value.byte(j)
+                if c == ' ' || c == '\t' || c == '\n' { break }
+                j += 1u64
+            }
+            middle.push(value[i..j])
+            i = j
+        }
+    }
+    let collapsed: str = ""
+    let k: u64 = 0u64
+    while k < middle.len() {
+        if middle.byte(k) == '\n' {
+            let j: u64 = k
+            while j < middle.len() && middle.byte(j) == '\n' { j += 1u64 }
+            let count: u64 = j - k
+            if count >= 3u64 {
+                collapsed.push("\n\n")
+            } else {
+                let n: u64 = 0u64
+                while n < count {
+                    collapsed.push("\n")
+                    n += 1u64
+                }
+            }
+            k = j
+        } else {
+            let j: u64 = k
+            while j < middle.len() && middle.byte(j) != '\n' { j += 1u64 }
+            collapsed.push(middle[k..j])
+            k = j
+        }
+    }
+    apib_trim_start(collapsed)
+}
+
+priv fn apib_scripture_text_run(
+    nodes: Vec<apib_node>,
+    include_notes: bool,
+) -> apib_scripture_text {
+    let state: apib_text_state = apib_text_state {
+        verse_ids: Vec.new<str>(),
+        notes: Vec.new<Note>(),
+        verse: .None,
+        raw: "",
+    }
+    for i in 0..nodes.len() {
+        apib_visit_node(nodes[i], include_notes, mut state)
+    }
+    let normalized: str = apib_normalize(state.raw)
+    let text: str = apib_trim_end(normalized)
+    let adjusted: Vec<Note> = Vec.with_capacity<Note>(state.notes.len())
+    for i in 0..state.notes.len() {
+        let note: Note = state.notes[i].clone()
+        let prefix: str = state.raw[0..note.offset].clone()
+        let tail: str = state.raw[note.offset..].clone()
+        let before: str = if apib_starts_ws_newline(tail) {
+            apib_trim_spaces_tabs_end(prefix)
+        } else {
+            prefix
+        }
+        let normalized_before: str = apib_normalize(before)
+        let offset: u64 = std.num.min<u64>(normalized_before.len(), text.len())
+        adjusted.push(Note {
+            passage_id: note.passage_id.clone(),
+            offset,
+            text: note.text.clone(),
+        })
+    }
+    apib_scripture_text { text, verse_ids: state.verse_ids, notes: adjusted }
+}
+
+priv fn apib_parse_invalid(id: str, cross_chapter: bool) -> PassageRange fails { Error } {
+    try {
+        parse_passage_id(id, cross_chapter)?
+    } catch {
+        Error { .. } => fail apib_invalid(),
+    }
+}
+
+priv fn apib_validate_coverage(
+    verse_ids: Vec<str>,
+    native_id: str,
+    resolved_id: str,
+    verse_count: Option<i64>,
+) -> () fails { Error } {
+    let requested: PassageRange = parse_passage_id(compact_id(native_id), true)?
+    let resolved: PassageRange = apib_parse_invalid(compact_id(resolved_id), true)?
+    if resolved.book != requested.book
+        || resolved.chapter != requested.chapter
+        || resolved.end_chapter != requested.end_chapter
+        || (resolved.first is .None) != (requested.first is .None) {
+        fail apib_invalid()
+    }
+    let end_chapter: u64 = resolved.end_chapter ?? resolved.chapter
+    let first: Option<u64> = resolved.first
+    let last: Option<u64> = resolved.last
+    let requested_first: Option<u64> = requested.first
+    let requested_last: Option<u64> = requested.last
+    if first is .Some(start) {
+        let resolved_last: u64 = match last { .Some(value) => value, .None => fail apib_invalid() }
+        let req_first: u64 = match requested_first { .Some(value) => value, .None => fail apib_invalid() }
+        let req_last: u64 = match requested_last { .Some(value) => value, .None => fail apib_invalid() }
+        if start > req_first || resolved_last < req_last { fail apib_invalid() }
+    }
+    let starts: bool = first is .None
+    let ends: bool = last is .None
+    let previous_chapter: u64 = resolved.chapter
+    let previous_verse: u64 = 0u64
+    let covered: u64 = 0u64
+    let records: u64 = 0u64
+    let chapters: Vec<u64> = Vec.new<u64>()
+    for i in 0..verse_ids.len() {
+        if i > 0u64 && compact_id(verse_ids[i]) == compact_id(verse_ids[i - 1u64]) {
+            continue
+        }
+        let marker: PassageRange = apib_parse_invalid(compact_id(verse_ids[i]), false)?
+        if marker.book != resolved.book || marker.chapter < resolved.chapter
+            || marker.chapter > end_chapter || marker.first is .None {
+            fail apib_invalid()
+        }
+        let mfirst: u64 = match marker.first { .Some(value) => value, .None => fail apib_invalid() }
+        let mlast: u64 = match marker.last { .Some(value) => value, .None => fail apib_invalid() }
+        if marker.chapter == resolved.chapter {
+            if first is .Some(start) {
+                if mfirst < start { fail apib_invalid() }
+            }
+        }
+        if marker.chapter == end_chapter {
+            if last is .Some(end) {
+                if mlast > end { fail apib_invalid() }
+            }
+        }
+        if marker.chapter < previous_chapter
+            || (marker.chapter == previous_chapter && mfirst <= previous_verse) {
+            fail apib_invalid()
+        }
+        previous_chapter = marker.chapter
+        previous_verse = mlast
+        records += 1u64
+        covered += mlast - mfirst + 1u64
+        if !chapters.contains(marker.chapter) {
+            chapters.push(marker.chapter)
+        }
+        if marker.chapter == resolved.chapter {
+            if first is .Some(start) {
+                if mfirst == start {
+                    let req_first: u64 = match requested_first { .Some(value) => value, .None => fail apib_invalid() }
+                    if mlast < req_first { fail apib_invalid() }
+                    starts = true
+                }
+            }
+        }
+        if marker.chapter == end_chapter {
+            if last is .Some(end) {
+                if mlast == end {
+                    let req_last: u64 = match requested_last { .Some(value) => value, .None => fail apib_invalid() }
+                    if mfirst > req_last { fail apib_invalid() }
+                    ends = true
+                }
+            }
+        }
+    }
+    let count_matches: bool = match verse_count {
+        .None => end_chapter == resolved.chapter,
+        .Some(value) => if value < 0i64 {
+            false
+        } else {
+            let count: u64 = value.to_u64()
+            count == records || count == covered
+        },
+    }
+    let chapter_count: u64 = end_chapter - resolved.chapter + 1u64
+    if chapters.len() != chapter_count || !starts || !ends || covered > 200u64 || !count_matches {
+        fail unavailable("API.Bible did not return the requested coverage; passages may be limited to 200 verses.")
+    }
+}
+
+priv const apib_plan_text: str = "Starter is noncommercial even for public-domain editions. The exception for small, unobtrusive donation links can be withdrawn and does not cover in-app purchases or for-profit companies. With Pro Commercial, select and license eligible translations for commercial use. Noncommercial licenses don’t transfer automatically. Verify your app’s plan, territory and translation license."
+priv const apib_offline_reason: str = "Confirm storage rights, DRM, territory and device limits. Refresh within 30 days. On termination stop use immediately and permanently delete all copies (§18.8). §§11 and 13 can require removal within 24 hours. The 72-hour provision in §10 never extends permission."
+priv const apib_redistribution_reason: str = "A temporary cache isn’t a distributable copy. Get API.Bible’s written approval under §4.2 and check the edition license."
+priv const apib_cache_reason: str = "The Terms require refreshing metadata and content within 30 days. API.Bible recommends 14 days or less. Bible SDK uses 14 days for metadata. Refresh downstream copies by the original cache.expiresAt and honor earlier removal or revocation deadlines. API.Bible’s official SDK advises hosts to cache fewer than 500 consecutive verses per translation across responses. Each passage response is capped at 200 verses."
+priv const apib_ai_prompt_reason: str = "The FAQ permits public-domain prompts and excludes copyrighted text, including Creative Commons. Verify the edition first."
+priv const apib_ai_training_reason: str = "Section 9.2 permits public-domain, qualifying Creative Commons or expressly authorized training. The FAQ bans copyrighted training, including Creative Commons. Resolve with API.Bible first."
+priv const apib_attribution_base: str = "Identify the edition and link its full copyright on every quotation page. Keep the publisher notice. Bible SDK includes an API.Bible link. Check your plan’s branding rules."
+priv const apib_reporting_text: str = "Your app must report every actual web or embedded web view to FUMS, including cache hits. Fetching is not a view. Fully native mobile apps without web views are exempt."
+priv const apib_privacy_text: str = "Your server receives reader requests and sends edition, passage or query to API.Bible. FUMS receives a view token, anonymous device and session IDs, and optionally an anonymized user ID. Never send personal details. HTML may load CSS from jsDelivr."
+
+priv fn apib_usage_for(notice: Option<str>) -> apib_usage_policy {
+    let commercial: UsageDecision = match notice {
+        .None => usage_decision(.Conditional, apib_plan_text),
+        .Some(value) => {
+            let evidence: str = if value.len() > 0u64 {
+                value.clone()
+            } else {
+                "No readable notice available."
+            }
+            usage_decision(
+                .Unknown,
+                "Review the publisher’s terms before commercial use. ${apib_plan_text} Edition notice: ${evidence}",
+            )
+        }
+    }
+    let attribution: str = match notice {
+        .Some(value) => if value.len() > 0u64 {
+            "${apib_attribution_base} ${value}"
+        } else {
+            apib_attribution_base.clone()
+        },
+        .None => apib_attribution_base.clone(),
+    }
+    let ai_uses: Vec<str> = ["ai.prompt", "ai.training"]
+    let commercial_uses: Vec<str> = ["commercial"]
+    let cache_uses: Vec<str> = ["cache"]
+    let no_uses: Vec<str> = []
+    let sources: Vec<UsageSource> = Vec.with_capacity<UsageSource>(6u64)
+    sources.push(usage_source("Terms", apib_terms_url))
+    sources.push(usage_source_for("AI FAQ", apib_faq_url, ai_uses))
+    sources.push(usage_source_for("Commercial licensing", apib_commercial_url, commercial_uses))
+    sources.push(usage_source_for("Caching", apib_cache_url, cache_uses))
+    sources.push(usage_source_for("SDK cache guidance", apib_cache_guide_url, cache_uses))
+    sources.push(usage_source_for("FUMS", apib_fums_url, no_uses))
+    apib_usage_policy {
+        commercial,
+        offline: usage_decision(.Conditional, apib_offline_reason),
+        redistribution: usage_decision(.Conditional, apib_redistribution_reason),
+        cache: CacheUsage {
+            status: .Conditional,
+            reason: apib_cache_reason.clone(),
+            refresh_within_days: .Some(apib_refresh_within_days),
+            follow_response_headers: .None,
+        },
+        ai: AiUsage {
+            prompt: usage_decision(.Conditional, apib_ai_prompt_reason),
+            training: usage_decision(.Conflicting, apib_ai_training_reason),
+        },
+        attribution,
+        reporting: ReportingUsage {
+            kind: .ApiBibleFums,
+            text: apib_reporting_text.clone(),
+        },
+        privacy: apib_privacy_text.clone(),
+        sources,
+        reviewed_at: apib_reviewed_at.clone(),
+    }
+}
+
+priv fn apib_instructions() -> Vec<DisplayInstruction> {
+    let policy: apib_usage_policy = apib_usage_for(.None)
+    let out: Vec<DisplayInstruction> = Vec.with_capacity<DisplayInstruction>(10u64)
+    let shared: Vec<DisplayInstruction> = text_instructions()
+    for item in move shared {
+        out.push(item)
+    }
+    let html_urls: Vec<str> = ["https://docs.api.bible/resources/scripture-styling/"]
+    out.push(instruction(
+        "api-bible-html",
+        .Notice,
+        .All,
+        "For rich web display, use this provider's server-side getPassageDisplay and send its safe display to the passage component through your own endpoint. It preserves native USX HTML and loads the optional official Scripture Styles stylesheet. Plain text cannot reproduce that formatting. Publisher-specific formatting and citation agreements take precedence.",
+        html_urls,
+    ))
+    let fums_urls: Vec<str> = [apib_fums_url]
+    out.push(instruction(
+        "api-bible-fums",
+        .Required,
+        .All,
+        "${policy.reporting.text} Send reporting.token with anonymous device and session identifiers.",
+        fums_urls,
+    ))
+    let publisher_urls: Vec<str> = [apib_terms_url]
+    out.push(instruction(
+        "api-bible-publisher",
+        .Required,
+        .All,
+        "Every quotation page must identify the translation and link to its full copyright information. Preserve the exact current publisher notice, full translation name/abbreviation, additional information, and a clickable rights-holder link there; check the applicable dashboard/Appendix A citation. publisher.copyrightHtml and infoHtml are untrusted HTML: sanitize before rendering, never insert directly. Applicable direct publisher formatting/citation agreements take precedence; resolve conflicts with API.Bible's remaining minimum requirements before use. Keep the visible API.Bible source link.",
+        publisher_urls,
+    ))
+    let cache_urls: Vec<str> = [apib_cache_url, apib_terms_url, apib_cache_guide_url]
+    out.push(instruction(
+        "api-bible-cache",
+        .Required,
+        .All,
+        "cache.expiresAt is an epoch-millisecond refresh deadline, not permission for offline storage. ${policy.cache.reason}",
+        cache_urls,
+    ))
+    let usage_urls: Vec<str> = [apib_terms_url, apib_commercial_url]
+    out.push(instruction(
+        "api-bible-usage",
+        .Required,
+        .All,
+        "Each application needs its own private server key. ${policy.commercial.reason} The host must satisfy DRM, print/device/territory limits, content integrity, account agreements, and removal duties. A working key or this adapter does not establish compliance.",
+        usage_urls,
+    ))
+    let ai_urls: Vec<str> = [apib_faq_url, apib_terms_url]
+    out.push(instruction(
+        "api-bible-ai",
+        .Required,
+        .All,
+        "${policy.ai.prompt.reason} ${policy.ai.training.reason} Confirm audio and export permissions separately.",
+        ai_urls,
+    ))
+    out
+}
+
+priv fn apib_cache_state_new() -> apib_cache_state {
+    apib_cache_state {
+        versions: .None,
+        books: Vec.new<apib_books_entry>(),
+        chapters: Vec.new<apib_chapters_entry>(),
+        details: Vec.new<apib_bible_details>(),
+    }
+}
+
+priv fn apib_clear_cache(cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>>) {
+    let _ = std.sync.Shared.with_mutex<apib_cache_state, ()>(cache, |mut state: apib_cache_state| {
+        state.versions = .None
+        state.books.clear()
+        state.chapters.clear()
+        state.details.clear()
+    })
+}
+
+priv fn apib_list_versions(
+    api_key: str,
+    cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>>,
+) -> Vec<BibleVersion> needs { http.Client, std.sys.Clock } fails { Error } {
+    apib_require_key(api_key)?
+    let now: u64 = now_ms()
+    let cached: Option<Vec<BibleVersion>> = std.sync.Shared.with_mutex<apib_cache_state, Option<Vec<BibleVersion>>>(
+        cache,
+        |mut state: apib_cache_state| -> Option<Vec<BibleVersion>> {
+            let hit: Option<Vec<BibleVersion>> = .None
+            match state.versions.clone() {
+                .Some(entry) => if now < entry.expires_at { hit = .Some(entry.versions) },
+                .None => (),
+            }
+            hit
+        },
+    )
+    if cached is .Some(versions) { return versions }
+    let root: std.json.Value = apib_get_json(api_key, "/bibles?include-full-details=true")?
+    apib_require_object(root)?
+    let data: Vec<std.json.Value> = apib_array_values(apib_field(root, "data")?)?
+    let versions: Vec<BibleVersion> = Vec.with_capacity<BibleVersion>(data.len())
+    for i in 0..data.len() {
+        let bible: apib_bible = apib_parse_bible(data[i])?
+        versions.push(apib_version_of(bible))
+    }
+    let expires_at: u64 = now + apib_metadata_ttl_ms
+    let _ = std.sync.Shared.with_mutex<apib_cache_state, ()>(cache, |mut state: apib_cache_state| {
+        state.versions = .Some(apib_versions_entry { versions: versions.clone(), expires_at })
+    })
+    versions
+}
+
+priv fn apib_list_books(
+    api_key: str,
+    version_id: str,
+    cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>>,
+) -> Vec<BibleBook> needs { http.Client, std.sys.Clock } fails { Error } {
+    apib_require_key(api_key)?
+    apib_require_version(version_id)?
+    let now: u64 = now_ms()
+    let cached: Option<Vec<BibleBook>> = std.sync.Shared.with_mutex<apib_cache_state, Option<Vec<BibleBook>>>(
+        cache,
+        |mut state: apib_cache_state| -> Option<Vec<BibleBook>> {
+            let hit: Option<Vec<BibleBook>> = .None
+            for i in 0..state.books.len() {
+                if state.books[i].version_id == version_id && now < state.books[i].expires_at {
+                    hit = .Some(state.books[i].books.clone())
+                }
+            }
+            hit
+        },
+    )
+    if cached is .Some(books) { return books }
+    let path: str = "/bibles/${url_encode(version_id)}/books"
+    let root: std.json.Value = apib_get_json(api_key, path)?
+    apib_require_object(root)?
+    let data: Vec<std.json.Value> = apib_array_values(apib_field(root, "data")?)?
+    let books: Vec<BibleBook> = Vec.with_capacity<BibleBook>(data.len())
+    for i in 0..data.len() {
+        apib_require_object(data[i])?
+        let id: str = apib_nonempty_string_field(data[i], "id")?
+        let title: str = apib_string_field(data[i], "name")?
+        books.push(BibleBook { id, title })
+    }
+    let expires_at: u64 = now + apib_metadata_ttl_ms
+    let _ = std.sync.Shared.with_mutex<apib_cache_state, ()>(cache, |mut state: apib_cache_state| {
+        let kept: Vec<apib_books_entry> = Vec.with_capacity<apib_books_entry>(state.books.len() + 1u64)
+        for i in 0..state.books.len() {
+            if state.books[i].version_id != version_id {
+                kept.push(state.books[i].clone())
+            }
+        }
+        kept.push(apib_books_entry {
+            version_id: version_id.clone(),
+            books: books.clone(),
+            expires_at,
+        })
+        state.books = kept
+    })
+    books
+}
+
+priv fn apib_list_chapters(
+    api_key: str,
+    version_id: str,
+    book_id: str,
+    cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>>,
+) -> Vec<BibleChapter> needs { http.Client, std.sys.Clock } fails { Error } {
+    apib_require_key(api_key)?
+    apib_require_version(version_id)?
+    validate_book_id(book_id)?
+    let now: u64 = now_ms()
+    let cached: Option<Vec<BibleChapter>> = std.sync.Shared.with_mutex<apib_cache_state, Option<Vec<BibleChapter>>>(
+        cache,
+        |mut state: apib_cache_state| -> Option<Vec<BibleChapter>> {
+            let hit: Option<Vec<BibleChapter>> = .None
+            for i in 0..state.chapters.len() {
+                if state.chapters[i].version_id == version_id
+                    && state.chapters[i].book_id == book_id
+                    && now < state.chapters[i].expires_at {
+                    hit = .Some(state.chapters[i].chapters.clone())
+                }
+            }
+            hit
+        },
+    )
+    if cached is .Some(chapters) { return chapters }
+    let path: str = "/bibles/${url_encode(version_id)}/books/${url_encode(book_id)}/chapters"
+    let root: std.json.Value = apib_get_json(api_key, path)?
+    apib_require_object(root)?
+    let data: Vec<std.json.Value> = apib_array_values(apib_field(root, "data")?)?
+    let chapters: Vec<BibleChapter> = Vec.with_capacity<BibleChapter>(data.len())
+    for i in 0..data.len() {
+        apib_require_object(data[i])?
+        let chapter_id: str = apib_string_field(data[i], "id")?
+        let number: str = apib_string_field(data[i], "number")?
+        if number == "intro" { continue }
+        let range: PassageRange = apib_parse_invalid(chapter_id, false)?
+        if range.book != book_id || range.first is .Some(_) || "${range.chapter}" != number {
+            fail apib_invalid()
+        }
+        chapters.push(BibleChapter { passage_id: chapter_id, number: range.chapter })
+    }
+    let expires_at: u64 = now + apib_metadata_ttl_ms
+    let _ = std.sync.Shared.with_mutex<apib_cache_state, ()>(cache, |mut state: apib_cache_state| {
+        let kept: Vec<apib_chapters_entry> = Vec.with_capacity<apib_chapters_entry>(state.chapters.len() + 1u64)
+        for i in 0..state.chapters.len() {
+            if !(state.chapters[i].version_id == version_id && state.chapters[i].book_id == book_id) {
+                kept.push(state.chapters[i].clone())
+            }
+        }
+        kept.push(apib_chapters_entry {
+            version_id: version_id.clone(),
+            book_id: book_id.clone(),
+            chapters: chapters.clone(),
+            expires_at,
+        })
+        state.chapters = kept
+    })
+    chapters
+}
+
+priv fn apib_details(
+    api_key: str,
+    version_id: str,
+    cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>>,
+) -> apib_bible_details needs { http.Client, std.sys.Clock } fails { Error } {
+    apib_require_key(api_key)?
+    apib_require_version(version_id)?
+    let now: u64 = now_ms()
+    let cached: Option<apib_bible_details> = std.sync.Shared.with_mutex<apib_cache_state, Option<apib_bible_details>>(
+        cache,
+        |mut state: apib_cache_state| -> Option<apib_bible_details> {
+            let hit: Option<apib_bible_details> = .None
+            for i in 0..state.details.len() {
+                if state.details[i].bible.id == version_id && now < state.details[i].expires_at {
+                    hit = .Some(state.details[i].clone())
+                }
+            }
+            hit
+        },
+    )
+    if cached is .Some(details) { return details }
+    let path: str = "/bibles/${url_encode(version_id)}"
+    let root: std.json.Value = apib_get_json(api_key, path)?
+    apib_require_object(root)?
+    let data: std.json.Value = apib_field(root, "data")?
+    let bible: apib_bible = apib_parse_bible(data)?
+    if bible.id != version_id { fail apib_invalid() }
+    let copyright_ok: bool = match bible.copyright.clone() {
+        .Some(value) => value.trim().len() > 0u64,
+        .None => false,
+    }
+    if !copyright_ok { fail apib_invalid() }
+    let expires_at: u64 = now + apib_metadata_ttl_ms
+    let _ = std.sync.Shared.with_mutex<apib_cache_state, ()>(cache, |mut state: apib_cache_state| {
+        let kept: Vec<apib_bible_details> = Vec.with_capacity<apib_bible_details>(state.details.len() + 1u64)
+        for i in 0..state.details.len() {
+            if state.details[i].bible.id != version_id {
+                kept.push(state.details[i].clone())
+            }
+        }
+        kept.push(apib_bible_details { bible: bible.clone(), expires_at })
+        state.details = kept
+    })
+    apib_bible_details { bible, expires_at }
+}
+
+priv fn apib_get_passage(
+    api_key: str,
+    version_id: str,
+    passage_id: str,
+    options: GetPassageOptions,
+    cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>>,
+) -> ScripturePassage needs { http.Client, std.sys.Clock } fails { Error } {
+    apib_require_key(api_key)?
+    apib_require_version(version_id)?
+    let range: PassageRange = parse_passage_id(passage_id, true)?
+    let start: str = "${range.book}.${range.chapter}"
+    if range.first is .Some(first) {
+        start.push(".${first}")
+    }
+    let is_range: bool = match range.end_chapter {
+        .Some(_) => true,
+        .None => match (range.first, range.last) {
+            (.Some(a), .Some(b)) => a != b,
+            _ => false,
+        },
+    }
+    let native_id: str = start.clone()
+    if is_range {
+        let last_num: u64 = range.last ?? 0u64
+        let end_chapter: u64 = range.end_chapter ?? range.chapter
+        native_id.push("-${range.book}.${end_chapter}.${last_num}")
+    }
+    let details: apib_bible_details = apib_details(api_key, version_id, cache)?
+    let include_notes: bool = options.include_notes
+    let notes_param: str = if include_notes { "true" } else { "false" }
+    let query: str = "?content-type=json&include-notes=${notes_param}&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true"
+    let encoded_id: str = url_encode(version_id)
+    let encoded_native: str = url_encode(native_id)
+    let path: str = if range.first is .None {
+        "/bibles/${encoded_id}/chapters/${encoded_native}${query}"
+    } else {
+        "/bibles/${encoded_id}/passages/${encoded_native}${query}"
+    }
+    let root: std.json.Value = apib_get_json(api_key, path)?
+    apib_require_object(root)?
+    let data: std.json.Value = apib_field(root, "data")?
+    apib_require_object(data)?
+    let meta: std.json.Value = apib_field(root, "meta")?
+    apib_require_object(meta)?
+    let data_id: str = apib_nonempty_string_field(data, "id")?
+    let bible_id: str = apib_nonempty_string_field(data, "bibleId")?
+    let reference: str = apib_nonempty_string_field(data, "reference")?
+    let copyright: str = apib_nonempty_string_field(data, "copyright")?
+    let raw_nodes: Vec<std.json.Value> = apib_array_values(apib_field(data, "content")?)?
+    let nodes: Vec<apib_node> = Vec.with_capacity<apib_node>(raw_nodes.len())
+    for i in 0..raw_nodes.len() {
+        nodes.push(apib_parse_node(raw_nodes[i])?)
+    }
+    let verse_count: Option<i64> = apib_optional_i64_field(data, "verseCount")?
+    let fums_token: str = apib_nonempty_string_field(meta, "fumsToken")?
+    if bible_id != version_id { fail apib_invalid() }
+    let parsed: apib_scripture_text = apib_scripture_text_run(nodes, include_notes)
+    apib_validate_coverage(parsed.verse_ids, native_id, data_id, verse_count)?
+    let bible: apib_bible = details.bible
+    let edition: BibleVersion = apib_version_of(bible)
+    let language: Option<str> = edition.language.clone()
+    let language_name: Option<str> = edition.language_name.clone()
+    let passage_version: PassageVersion = PassageVersion {
+        id: bible.id.clone(),
+        abbreviation: edition.abbreviation.clone(),
+        title: edition.title.clone(),
+        language: language.clone(),
+        language_name,
+        source_language: .Some(bible.language.id.clone()),
+    }
+    let notice: str = plain_text_from_html(copyright.clone())
+    let attribution_text: str = "${notice} · ${edition.abbreviation} · Source: API.Bible"
+    let publisher_copyright: str = match bible.copyright.clone() {
+        .Some(value) => value,
+        .None => "",
+    }
+    let publisher_info: str = match bible.info.clone() {
+        .Some(value) => value,
+        .None => "",
+    }
+    let passage_text: str = parsed.text
+    let notes: Option<Vec<Note>> = if include_notes { .Some(parsed.notes) } else { .None }
+    let attribution_urls: Vec<str> = [apib_source_url.clone(), apib_terms_url.clone()]
+    let licenses: Vec<License> = [License { url: apib_terms_url.clone() }]
+    let instructions: Vec<DisplayInstruction> = apib_instructions()
+    let direction: Option<Direction> = apib_direction(bible)
+    ScripturePassage {
+        provider: apib_provider.clone(),
+        source: PassageSource {
+            url: apib_source_url.clone(),
+            version_id: version_id.clone(),
+            urls: .None,
+        },
+        requested_passage_id: passage_id.clone(),
+        passage_id: compact_id(data_id),
+        reference,
+        text: passage_text,
+        notes,
+        version: passage_version,
+        attribution: Attribution { text: attribution_text, urls: attribution_urls },
+        publisher: .Some(Publisher {
+            copyright_html: publisher_copyright,
+            info_html: publisher_info,
+        }),
+        reporting: .Some(Reporting { kind: .ApiBibleFums, token: fums_token }),
+        cache: .Some(CacheDeadline { expires_at: details.expires_at }),
+        licenses,
+        numbering: .Unknown,
+        display: Display {
+            direction,
+            language,
+        },
+        instructions,
+    }
+}
+
+priv fn apib_collect_links(html: str, mut links: Vec<str>) {
+    let hrefs: Vec<str> = html_hrefs(html)
+    for i in 0..hrefs.len() {
+        let duplicate: bool = false
+        for j in 0..links.len() {
+            if links[j] == hrefs[i] {
+                duplicate = true
+            }
+        }
+        if !duplicate {
+            links.push(hrefs[i].clone())
+        }
+    }
+}
+
+priv fn apib_get_usage(
+    api_key: str,
+    version_id: str,
+    cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>>,
+) -> VersionUsage needs { http.Client, std.sys.Clock } fails { Error } {
+    apib_require_key(api_key)?
+    apib_require_version(version_id)?
+    let details: apib_bible_details = apib_details(api_key, version_id, cache)?
+    let bible: apib_bible = details.bible
+    let copyright_html: str = match bible.copyright.clone() {
+        .Some(value) => value,
+        .None => "",
+    }
+    let info_html: str = match bible.info.clone() {
+        .Some(value) => value,
+        .None => "",
+    }
+    let links: Vec<str> = Vec.new<str>()
+    let parts: Vec<str> = Vec.new<str>()
+    let copyright_plain: str = plain_text_from_html(copyright_html).trim()
+    if copyright_plain.len() > 0u64 {
+        parts.push(copyright_plain)
+    }
+    apib_collect_links(copyright_html, mut links)
+    let info_plain: str = plain_text_from_html(info_html).trim()
+    if info_plain.len() > 0u64 {
+        parts.push(info_plain)
+    }
+    apib_collect_links(info_html, mut links)
+    let notice: str = std.text.join(parts, " ")
+    let policy: apib_usage_policy = apib_usage_for(.Some(notice))
+    let sources: Vec<UsageSource> = policy.sources
+    for i in 0..links.len() {
+        if is_http_url(links[i]) {
+            sources.push(UsageSource {
+                label: "Publisher",
+                url: links[i].clone(),
+                uses: .None,
+            })
+        }
+    }
+    VersionUsage {
+        provider: apib_provider.clone(),
+        version: apib_version_of(bible),
+        commercial: policy.commercial,
+        offline: policy.offline,
+        redistribution: .Some(policy.redistribution),
+        cache: policy.cache,
+        ai: policy.ai,
+        attribution: policy.attribution,
+        reporting: policy.reporting,
+        privacy: policy.privacy,
+        sources,
+        reviewed_at: policy.reviewed_at,
+    }
+}
+
+pub layer BibleSource.APIBible(api_key: str, default_version_id: str): BibleSource needs { http.Client, std.sys.Clock } {
+    let cache: std.sync.Shared<std.sync.Mutex<apib_cache_state>> =
+        std.sync.Shared.new_mutex<apib_cache_state>(apib_cache_state_new())
+
+    fn id() -> str { apib_provider.clone() }
+    fn default_version_id() -> str { default_version_id.clone() }
+    fn cross_chapter() -> bool { true }
+    fn notes() -> bool { true }
+    fn list_versions() -> Vec<BibleVersion> fails { Error } {
+        apib_list_versions(api_key, cache)?
+    }
+    fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
+        apib_list_books(api_key, version_id, cache)?
+    }
+    fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
+        apib_list_chapters(api_key, version_id, book_id, cache)?
+    }
+    fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        apib_get_passage(api_key, version_id, passage_id, options, cache)?
+    }
+    fn get_usage(version_id: str) -> VersionUsage fails { Error } {
+        apib_get_usage(api_key, version_id, cache)?
+    }
+    fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
+        let _ = date
+        apib_require_key(api_key)?
+        fail unsupported("This provider has no native daily verse calendar. Set calendarSource: 'ao-lab' to opt into the Free Use Bible API's reference calendar.")
+    }
+    fn clear_cache() {
+        apib_clear_cache(cache)
+    }
+}

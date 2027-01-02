@@ -96,7 +96,7 @@ test "HTML helpers preserve text and link values for notices" {
     assert hrefs.len() == 2u64
     assert hrefs[0] == "https://example.org/a?x=1&y=2"
     assert hrefs[1] == "/rel"
-    assert escape_html("<a \"x\"> & 'y'") == "&lt;a &quot;x&quot;&gt; &amp; &#39;y&#39;"
+    assert escape_html("<a \"x\"> & 'y' — é") == "&lt;a &quot;x&quot;&gt; &amp; &#39;y&#39; — é"
     assert url_encode("a b/c?d") == "a%20b%2Fc%3Fd"
     assert normalize_base_url("https://example.org/mount/")? == "https://example.org/mount"
     assert !is_http_url("https://user:pass@example.org/")
@@ -134,7 +134,7 @@ priv fn sample_passage() -> ScripturePassage {
     }
 }
 
-pub layer BibleSource.Test: BibleSource {
+pub layer BibleSource.CoreTest: BibleSource {
     fn id() -> str { "test" }
     fn default_version_id() -> str { "test" }
     fn cross_chapter() -> bool { true }
@@ -173,7 +173,7 @@ pub layer BibleSource.Test: BibleSource {
 }
 
 test "provider facade defaults versions, validates IDs, and controls notes" {
-    provide { BibleSource.Test } {
+    provide { BibleSource.CoreTest } {
         assert default_version_id() == "test"
         assert list_books()?[0u64].id == "JHN"
         let without = get_passage("JHN.3.16")?
