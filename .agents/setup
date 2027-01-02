@@ -24,12 +24,12 @@ if [[ $(dpkg-query -W -f='${Status}\n' "${packages[@]}" 2>/dev/null | grep -cx '
   time sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 fi
 
-version=0.0.19
+version=0.0.30
 step "Blood $version"
 arch=$(uname -m)
 case "$arch" in
-  x86_64) sha=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8 ;;
-  aarch64) arch=arm64; sha=248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90 ;;
+  x86_64) sha=634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab ;;
+  aarch64) arch=arm64; sha=db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387 ;;
   *) echo "Unsupported Blood architecture: $arch" >&2; exit 1 ;;
 esac
 prefix="/opt/blood-$version"

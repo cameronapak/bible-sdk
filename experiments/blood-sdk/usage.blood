@@ -1,0 +1,76 @@
+namespace bible_sdk
+
+pub const REFRESH_CATALOG: str = "Catalog and license data can persist until eviction. Run client.clearCache() before rechecking usage and on catalog or license changes. Schedule routine refreshes on servers or between reading sessions in browsers. Clearing removes passages sharing that provider, not those owned by a separate script. Confirm access before showing text again."
+
+pub const USAGE_KEYS: [str; 6] = [
+    "commercial",
+    "offline",
+    "cache",
+    "ai.prompt",
+    "ai.training",
+    "redistribution",
+]
+
+pub fn usage_decision(status: UsageStatus, reason: str) -> UsageDecision {
+    UsageDecision { status, reason: reason.clone() }
+}
+
+pub fn unknown_decision(reason: str) -> UsageDecision {
+    UsageDecision { status: .Unknown, reason: reason.clone() }
+}
+
+pub fn usage_source(label: str, url: str) -> UsageSource {
+    UsageSource { label: label.clone(), url: url.clone(), uses: .None }
+}
+
+pub fn usage_source_for(label: str, url: str, uses: Vec<str>) -> UsageSource {
+    UsageSource { label: label.clone(), url: url.clone(), uses: .Some(uses.clone()) }
+}
+
+pub fn no_reports() -> ReportingUsage {
+    ReportingUsage { kind: .None, text: "No view reports required." }
+}
+
+pub fn check_reporting() -> ReportingUsage {
+    ReportingUsage { kind: .Unknown, text: "Check the edition’s reporting requirements with the publisher." }
+}
+
+/// Mirror of TypeScript `localUsage` for self-hosted endpoints and hosts whose policy isn't the
+/// public service's. A configured host never inherits the public host's permissions.
+pub fn local_usage(
+    provider: str,
+    reviewed_at: str,
+    version: BibleVersion,
+    attribution: str,
+    sources: Vec<UsageSource>,
+    assets: str,
+    restriction: Option<UsageDecision>,
+) -> VersionUsage {
+    let review_reason = "Check the configured host and original edition license."
+    let commercial = match restriction {
+        .Some(decision) => decision.clone(),
+        .None => usage_decision(.Unknown, review_reason),
+    }
+    let cache_reason = if provider == "helloao" || provider == "fetch-bible" {
+        "${review_reason} ${REFRESH_CATALOG}"
+    } else {
+        review_reason.clone()
+    }
+    let privacy = "The configured host receives the requester’s IP and requested path. Check its logs and retention.${assets}"
+    VersionUsage {
+        provider: provider.clone(),
+        version: version.clone(),
+        commercial,
+        offline: usage_decision(.Unknown, review_reason),
+        cache: CacheUsage { status: .Unknown, reason: cache_reason, refresh_within_days: .None, follow_response_headers: .None },
+        ai: AiUsage {
+            prompt: usage_decision(.Unknown, review_reason),
+            training: usage_decision(.Unknown, review_reason),
+        },
+        attribution: attribution.clone(),
+        reporting: ReportingUsage { kind: .Unknown, text: "Review the host and publisher’s reporting policies." },
+        privacy,
+        sources: sources.clone(),
+        reviewed_at: reviewed_at.clone(),
+    }
+}

@@ -1,0 +1,332 @@
+namespace bible_sdk
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct CatalogBooks {
+    pub listed: Vec<str>,
+    pub partial: Vec<str>,
+}
+
+/// A translation listing. `language` is the normalized language code when the provider
+/// supplies one; source-language details belong on a passage's version.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct BibleVersion {
+    pub id: str,
+    pub abbreviation: str,
+    pub title: str,
+    @std.Json(omit_empty)
+    pub language: Option<str> = .None,
+    @std.Json(omit_empty)
+    pub language_name: Option<str> = .None,
+    @std.Json(omit_empty)
+    pub catalog_books: Option<CatalogBooks> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct PassageVersion {
+    pub id: str,
+    pub abbreviation: str,
+    pub title: str,
+    @std.Json(omit_empty)
+    pub language: Option<str> = .None,
+    @std.Json(omit_empty)
+    pub language_name: Option<str> = .None,
+    @std.Json(omit_empty)
+    pub source_language: Option<str> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct BibleBook {
+    pub id: str,
+    pub title: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct BibleChapter {
+    pub passage_id: str,
+    pub number: u64,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum InstructionLevel {
+    Required,
+    Recommended,
+    Notice,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum InstructionScope {
+    All,
+    Text,
+    Html,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct DisplayInstruction {
+    pub code: str,
+    pub level: InstructionLevel,
+    pub applies_to: InstructionScope,
+    pub text: str,
+    @std.Json(omit_empty)
+    pub urls: Vec<str> = [],
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct PassageSource {
+    pub url: str,
+    pub version_id: str,
+    @std.Json(omit_empty)
+    pub urls: Option<Vec<str>> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct Attribution {
+    pub text: str,
+    pub urls: Vec<str> = [],
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct Note {
+    pub passage_id: str,
+    pub offset: u64,
+    pub text: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct Publisher {
+    pub copyright_html: str,
+    pub info_html: str,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum ReportingKind {
+    @std.Json(rename: "none")
+    None,
+    @std.Json(rename: "youversion")
+    YouVersion,
+    @std.Json(rename: "api-bible-fums")
+    ApiBibleFums,
+    @std.Json(rename: "unknown")
+    Unknown,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct Reporting {
+    pub kind: ReportingKind,
+    pub token: str,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct CacheDeadline {
+    pub expires_at: u64,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct License {
+    @std.Json(omit_empty)
+    pub name: Option<str> = .None,
+    pub url: str,
+    @std.Json(omit_empty)
+    pub restrictions: Option<std.json.Value> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum Numbering {
+    Kjv,
+    Unknown,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum SourceLimitationKind {
+    @std.Json(rename: "source-trimming")
+    SourceTrimming,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct SourceLimitation {
+    pub kind: SourceLimitationKind,
+    pub start_passage_id: str,
+    pub end_passage_id: str,
+    pub applies_to_request: bool,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum Direction {
+    Ltr,
+    Rtl,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum StylesheetKind {
+    Bible,
+    Font,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct Stylesheet {
+    pub kind: StylesheetKind,
+    pub href: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct NativeHtml {
+    /// Attribute name/value pairs serialized as a JSON object.
+    pub container_attributes: std.json.Value,
+    pub stylesheets: Vec<Stylesheet> = [],
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct Display {
+    pub format: str = "text",
+    pub whitespace: str = "pre-wrap",
+    pub attribution_placement: str = "after-passage",
+    @std.Json(omit_empty)
+    pub direction: Option<Direction> = .None,
+    @std.Json(omit_empty)
+    pub language: Option<str> = .None,
+    @std.Json(omit_empty)
+    pub native_html: Option<NativeHtml> = .None,
+}
+
+/// The data-only passage contract. Rich HTML display, audio, search, and web components
+/// remain in the TypeScript package and are outside this experiment.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct ScripturePassage {
+    pub provider: str,
+    pub source: PassageSource,
+    pub requested_passage_id: str,
+    pub passage_id: str,
+    pub reference: str,
+    pub text: str,
+    @std.Json(omit_empty)
+    pub notes: Option<Vec<Note>> = .None,
+    pub version: PassageVersion,
+    pub attribution: Attribution,
+    @std.Json(omit_empty)
+    pub publisher: Option<Publisher> = .None,
+    @std.Json(omit_empty)
+    pub reporting: Option<Reporting> = .None,
+    @std.Json(omit_empty)
+    pub cache: Option<CacheDeadline> = .None,
+    pub licenses: Vec<License> = [],
+    pub numbering: Numbering = .Unknown,
+    @std.Json(omit_empty)
+    pub source_limitations: Option<Vec<SourceLimitation>> = .None,
+    pub display: Display = Display {},
+    pub instructions: Vec<DisplayInstruction> = [],
+}
+
+@derive(Copy)
+pub struct GetPassageOptions {
+    pub include_notes: bool = false,
+    /// Declare a noncommercial purpose for this verified AO Lab reading only.
+    pub noncommercial: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct DailyVerseReference {
+    pub passage_id: str,
+    pub source_url: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct CalendarSource {
+    pub provider: str,
+    pub source_url: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct VerseOfTheDay {
+    pub date: str,
+    pub calendar_source: CalendarSource,
+    pub passage: ScripturePassage,
+}
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum UsageStatus {
+    Allowed,
+    Conditional,
+    Prohibited,
+    Unknown,
+    Conflicting,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct UsageDecision {
+    pub status: UsageStatus,
+    pub reason: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct CacheUsage {
+    pub status: UsageStatus,
+    pub reason: str,
+    @std.Json(omit_empty)
+    pub refresh_within_days: Option<u64> = .None,
+    @std.Json(omit_empty)
+    pub follow_response_headers: Option<bool> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct AiUsage {
+    pub prompt: UsageDecision,
+    pub training: UsageDecision,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct ReportingUsage {
+    pub kind: ReportingKind,
+    pub text: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct UsageSource {
+    pub label: str,
+    pub url: str,
+    /// Omitted for general evidence; Some([]) marks context that no usage row cites.
+    @std.Json(omit_empty)
+    pub uses: Option<Vec<str>> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(rename_all: "camelCase")
+pub struct VersionUsage {
+    pub provider: str,
+    pub version: BibleVersion,
+    pub commercial: UsageDecision,
+    pub offline: UsageDecision,
+    @std.Json(omit_empty)
+    pub redistribution: Option<UsageDecision> = .None,
+    pub cache: CacheUsage,
+    pub ai: AiUsage,
+    pub attribution: str,
+    pub reporting: ReportingUsage,
+    pub privacy: str,
+    pub sources: Vec<UsageSource>,
+    pub reviewed_at: str,
+}

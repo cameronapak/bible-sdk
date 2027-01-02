@@ -1,0 +1,205 @@
+namespace bible_sdk
+
+/// Escapes text for HTML text and quoted attribute contexts.
+pub fn escape_html(source: str) -> str {
+    let out: str = ""
+    for i in 0..source.len() {
+        let byte: u8 = source.byte(i)
+        if byte == '&' {
+            out.push("&amp;")
+        } else if byte == '<' {
+            out.push("&lt;")
+        } else if byte == '>' {
+            out.push("&gt;")
+        } else if byte == '"' {
+            out.push("&quot;")
+        } else if byte == '\'' {
+            out.push("&#39;")
+        } else {
+            let single: [u8] = [byte]
+            let text: str = std.text.from_utf8_slice(single) ?? ""
+            out.push(text)
+        }
+    }
+    out
+}
+
+pub fn url_encode(value: str) -> str {
+    let out: str = ""
+    std.url.encode_component(mut out, value)
+    out
+}
+
+/// Validates an HTTP(S) base URL without credentials, query, or fragment and removes trailing
+/// slashes, matching the TypeScript adapters' base-url boundary.
+pub fn normalize_base_url(value: str) -> str fails { Error } {
+    if value.contains("?") || value.contains("#") {
+        fail unsupported("baseUrl must be an HTTP(S) URL without credentials, query, or fragment.")
+    }
+    let parsed: std.url.Url = std.url.parse(value) catch {
+        std.Malformed { .. } => fail unsupported("baseUrl must be an HTTP(S) URL without credentials, query, or fragment."),
+    }
+    let href: str = parsed.href()
+    if !(href.starts_with("http://") || href.starts_with("https://"))
+        || parsed.username().len() != 0 || parsed.password().len() != 0 {
+        fail unsupported("baseUrl must be an HTTP(S) URL without credentials, query, or fragment.")
+    }
+    let end: u64 = href.len()
+    while end > 0u64 && href.byte(end - 1u64) == '/' { end -= 1u64 }
+    href[0..end].clone()
+}
+
+/// Checks YYYY-MM-DD as a real Gregorian date.
+pub fn validate_calendar_date(date: str) -> std.time.Date fails { Error } {
+    try {
+        std.time.parse_date(date)?
+    } catch {
+        std.Malformed { .. } => fail invalid_reference("Use a valid YYYY-MM-DD calendar date."),
+    }
+}
+
+pub fn now_ms() -> u64 needs { std.sys.Clock } {
+    let ns: i64 = std.time.wall_ns()
+    if ns <= 0i64 { 0u64 } else { ns.to_u64() / 1_000_000u64 }
+}
+
+priv fn is_html_space(byte: u8) -> bool {
+    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' || byte == '\x0c'
+}
+
+priv fn find_byte(value: str, from: u64, needle: u8) -> Option<u64> {
+    if from >= value.len() { return .None }
+    for i in from..value.len() {
+        if value.byte(i) == needle { return .Some(i) }
+    }
+    .None
+}
+
+priv fn find_tag_end(value: str, from: u64) -> u64 {
+    find_byte(value, from, '>') ?? value.len()
+}
+
+priv fn find_ascii_ci(value: str, needle: str, from: u64) -> Option<u64> {
+    let length: u64 = needle.len()
+    if length == 0 { return .Some(from) }
+    if from + length > value.len() { return .None }
+    let limit: u64 = value.len() - length
+    for i in from..=limit {
+        if std.text.eq_ignore_ascii_case(value[i..i + length], needle) { return .Some(i) }
+    }
+    .None
+}
+
+/// Extracts readable text from untrusted HTML, dropping script/style bodies and tags and
+/// decoding WHATWG character references. This is for notices and metadata, not Scripture HTML.
+pub fn plain_text_from_html(source: str) -> str {
+    let out: str = ""
+    let i: u64 = 0u64
+    let skip: u8 = 0u8 // 0 = text, 1 = script, 2 = style
+    while i < source.len() {
+        let byte: u8 = source.byte(i)
+        if byte == '<' {
+            if i + 4u64 <= source.len() && std.text.eq_ignore_ascii_case(source[i..i + 4u64], "<!--") {
+                let end: u64 = find_ascii_ci(source, "-->", i + 4u64) ?? source.len()
+                i = if end + 3u64 <= source.len() { end + 3u64 } else { source.len() }
+                continue
+            }
+            let close = find_tag_end(source, i + 1u64)
+            let tag: str = source[i + 1u64..close]
+            let trimmed: str = tag.trim()
+            let closing: bool = trimmed.starts_with("/")
+            let name_source: str = if closing { trimmed[1u64..].clone() } else { trimmed.clone() }
+            let name_start: u64 = 0u64
+            while name_start < name_source.len() && is_html_space(name_source.byte(name_start)) {
+                name_start += 1u64
+            }
+            let name_end: u64 = name_start
+            while name_end < name_source.len()
+                && !is_html_space(name_source.byte(name_end))
+                && name_source.byte(name_end) != '/' {
+                name_end += 1u64
+            }
+            let name: str = name_source[name_start..name_end]
+            if std.text.eq_ignore_ascii_case(name, "script") {
+                if closing { skip = 0u8 } else { skip = 1u8 }
+            } else if std.text.eq_ignore_ascii_case(name, "style") {
+                if closing { skip = 0u8 } else { skip = 2u8 }
+            }
+            i = if close < source.len() { close + 1u64 } else { source.len() }
+        } else {
+            let next: u64 = find_byte(source, i, '<') ?? source.len()
+            if skip == 0u8 {
+                let text: str = source[i..next].clone()
+                if text.len() != 0 {
+                    let decoded: str = html.decode_entities(text)
+                    out.push(decoded)
+                }
+            }
+            i = next
+        }
+    }
+    out
+}
+
+/// Extracts href attribute values from HTML, keeping decoding and URL filtering to the caller.
+pub fn html_hrefs(source: str) -> Vec<str> {
+    let links: Vec<str> = Vec.new<str>()
+    let i: u64 = 0u64
+    while i < source.len() {
+        let found: u64 = find_ascii_ci(source, "<a", i) ?? break
+        let after_a: u64 = found + 2u64
+        if after_a >= source.len() || (!is_html_space(source.byte(after_a)) && source.byte(after_a) != '>') {
+            i = after_a
+            continue
+        }
+        let close: u64 = find_tag_end(source, after_a)
+        let tag: str = source[after_a..close].clone()
+        let lower: str = std.text.ascii_lower_str(tag)
+        let rel = try {
+            lower.find("href")?
+        } catch {
+            std.NotFound { .. } => {
+                i = if close < source.len() { close + 1u64 } else { source.len() }
+                continue
+            },
+        }
+        let at: u64 = rel + 4u64
+        while at < tag.len() && is_html_space(tag.byte(at)) { at += 1u64 }
+        if at >= tag.len() || tag.byte(at) != '=' {
+            i = if close < source.len() { close + 1u64 } else { source.len() }
+            continue
+        }
+        at += 1u64
+        while at < tag.len() && is_html_space(tag.byte(at)) { at += 1u64 }
+        if at >= tag.len() {
+            i = if close < source.len() { close + 1u64 } else { source.len() }
+            continue
+        }
+        let quote: u8 = tag.byte(at)
+        let (value_start, value_end): (u64, u64) = if quote == '"' || quote == '\'' {
+            let start: u64 = at + 1u64
+            let end = find_byte(tag, start, quote)
+            (start, end ?? tag.len())
+        } else {
+            let end = at
+            while end < tag.len() && !is_html_space(tag.byte(end)) && tag.byte(end) != '>' { end += 1u64 }
+            (at, end)
+        }
+        if value_end > value_start {
+            let raw: str = tag[value_start..value_end].clone()
+            links.push(html.decode_entities(raw))
+        }
+        i = if close < source.len() { close + 1u64 } else { source.len() }
+    }
+    links
+}
+
+pub fn is_http_url(value: str) -> bool {
+    let lower: str = std.text.ascii_lower_str(value)
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) { return false }
+    // Reject embedded credentials and parse failures.
+    let parsed: std.url.Url = std.url.parse(value) catch {
+        std.Malformed { .. } => return false,
+    }
+    parsed.username().len() == 0 && parsed.password().len() == 0
+}

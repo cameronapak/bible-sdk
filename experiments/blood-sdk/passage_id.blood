@@ -1,0 +1,380 @@
+namespace bible_sdk
+
+priv const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991u64
+priv const MAX_PASSAGE_CHAPTERS: u64 = 150u64
+
+@derive(std.Eq, std.Show)
+pub struct PassageRange {
+    pub book: str,
+    pub chapter: u64,
+    pub first: Option<u64>,
+    pub end_chapter: Option<u64>,
+    pub last: Option<u64>,
+}
+
+@derive(std.Eq, std.Show, Copy)
+pub struct ChapterSlice {
+    pub chapter: u64,
+    pub first: Option<u64>,
+    pub last: Option<u64>,
+}
+
+@derive(std.Eq, std.Show, Copy)
+pub struct VerseBridge {
+    pub first: u64,
+    pub last: u64,
+}
+
+@derive(std.Eq, std.Show, Copy)
+pub struct ResolvedSlice {
+    pub chapter: u64,
+    pub first: Option<u64>,
+    pub last: Option<u64>,
+    pub last_record: Option<u64>,
+}
+
+@derive(std.Eq, std.Show)
+pub struct ResolvedPassage {
+    pub id: str,
+    pub range: PassageRange,
+}
+
+priv fn ascii_digit(byte: u8) -> bool {
+    byte >= '0' && byte <= '9'
+}
+
+/// A USFM book ID: three uppercase ASCII letters/digits, not starting with a digit 0 or 5-9.
+pub fn is_book_id(book: str) -> bool {
+    if book.len() != 3 { return false }
+    let first: u8 = book.byte(0)
+    if !((first >= '1' && first <= '4') || (first >= 'A' && first <= 'Z')) { return false }
+    for i in 1..3 {
+        let byte: u8 = book.byte(i)
+        if !((byte >= 'A' && byte <= 'Z') || ascii_digit(byte)) { return false }
+    }
+    true
+}
+
+/// Checks the structural book-ID contract before an adapter expands a request.
+pub fn validate_book_id(book: str) -> () fails { Error } {
+    if !is_book_id(book) {
+        fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+    }
+}
+
+priv fn parse_positive(value: str) -> u64 fails { Error } {
+    if value.len() == 0 { fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.") }
+    if value.byte(0) == '0' { fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.") }
+    let parsed: u64 = 0
+    for i in 0..value.len() {
+        let byte: u8 = value.byte(i)
+        if !ascii_digit(byte) {
+            fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+        }
+        let digit: u64 = (byte - '0').to_u64()
+        if parsed > (MAX_SAFE_INTEGER - digit) / 10u64 {
+            fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+        }
+        parsed = parsed * 10u64 + digit
+    }
+    if parsed > MAX_SAFE_INTEGER {
+        fail invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+    }
+    parsed
+}
+
+/// Parses a USFM passage ID. Cross-chapter ranges are rejected unless `cross_chapter` is true;
+/// the same 150-chapter bound as the TypeScript SDK prevents unbounded expansion.
+priv fn invalid_passage_id() -> Error {
+    invalid_reference("Use an uppercase USFM verse, ascending range, or chapter with positive safe integers.")
+}
+
+pub fn parse_passage_id(id: str, cross_chapter: bool) -> PassageRange fails { Error } {
+    let hyphenated: Vec<str> = id.split("-")
+    if hyphenated.len() == 0 || hyphenated.len() > 2 { fail invalid_passage_id() }
+    let start: str = hyphenated[0]
+    let parts: Vec<str> = start.split(".")
+    if parts.len() != 2 && parts.len() != 3 { fail invalid_passage_id() }
+    let book: str = parts[0]
+    if !is_book_id(book) { fail invalid_passage_id() }
+    let chapter: u64 = parse_positive(parts[1])?
+    if parts.len() == 2 {
+        if hyphenated.len() != 1 { fail invalid_passage_id() }
+        return PassageRange {
+            book: book.clone(),
+            chapter,
+            first: .None,
+            end_chapter: .None,
+            last: .None,
+        }
+    }
+    let first: u64 = parse_positive(parts[2])?
+    if hyphenated.len() == 1 {
+        return PassageRange {
+            book: book.clone(),
+            chapter,
+            first: .Some(first),
+            end_chapter: .None,
+            last: .Some(first),
+        }
+    }
+    let endpoint: str = hyphenated[1]
+    let end_parts: Vec<str> = endpoint.split(".")
+    let (end_chapter, last): (Option<u64>, u64) = if end_parts.len() == 1 {
+        let parsed_last: u64 = parse_positive(end_parts[0])?
+        if parsed_last < first { fail invalid_passage_id() }
+        (.None, parsed_last)
+    } else if end_parts.len() == 2 {
+        let parsed_chapter: u64 = parse_positive(end_parts[0])?
+        let parsed_last: u64 = parse_positive(end_parts[1])?
+        if parsed_chapter <= chapter { fail invalid_passage_id() }
+        (.Some(parsed_chapter), parsed_last)
+    } else {
+        fail invalid_passage_id()
+    }
+    if end_chapter is .Some(parsed_chapter) {
+        if !cross_chapter {
+            fail unsupported("This operation does not support cross-chapter passages.")
+        }
+        if parsed_chapter - chapter >= MAX_PASSAGE_CHAPTERS {
+            fail unsupported("Request at most 150 chapters per passage.")
+        }
+    }
+    PassageRange {
+        book: book.clone(),
+        chapter,
+        first: .Some(first),
+        end_chapter,
+        last: .Some(last),
+    }
+}
+
+pub fn chapter_slices(range: PassageRange) -> Vec<ChapterSlice> {
+    let end_chapter: u64 = range.end_chapter ?? range.chapter
+    let count: u64 = end_chapter - range.chapter + 1u64
+    let slices: Vec<ChapterSlice> = Vec.with_capacity<ChapterSlice>(count)
+    for i in 0..count {
+        let chapter: u64 = range.chapter + i
+        slices.push(ChapterSlice {
+            chapter,
+            first: if i == 0u64 { range.first } else { .None },
+            last: if chapter == end_chapter { range.last } else { .None },
+        })
+    }
+    slices
+}
+
+pub fn passage_reference(name: str, range: PassageRange) -> str {
+    let result: str = "${name} ${range.chapter}"
+    if range.first is .Some(first) {
+        result.push(":${first}")
+    }
+    if range.end_chapter is .Some(end_chapter) {
+        result.push("-${end_chapter}:${range.last ?? 0u64}")
+    } else if range.first is .Some(first) && range.last is .Some(last) && last != first {
+        result.push("-${last}")
+    }
+    result
+}
+
+/// Removes repeated book and chapter prefixes in API.Bible's native passage IDs.
+pub fn compact_id(id: str) -> str {
+    let dash: Option<u64> = first_dash(id, 0u64)
+    let dash_at = dash ?? return id.clone()
+    if first_dash(id, dash_at + 1u64) is .Some(_) { return id.clone() }
+    let left: str = id[0..dash_at]
+    let right: str = id[dash_at + 1u64..]
+    let first_dot: Option<u64> = first_byte(left, '.')
+    let first_dot_at = first_dot ?? return id.clone()
+    let second_dot: Option<u64> = first_byte(left[first_dot_at + 1u64..], '.')
+    if second_dot is .Some(relative) {
+        let prefix_len = first_dot_at + 1u64 + relative + 1u64
+        if right.starts_with(left[0..prefix_len]) {
+            return "${left}-${right[prefix_len..]}"
+        }
+    }
+    let book_prefix_len = first_dot_at + 1u64
+    if right.starts_with(left[0..book_prefix_len]) {
+        return "${left}-${right[book_prefix_len..]}"
+    }
+    id.clone()
+}
+
+priv fn first_dash(value: str, from: u64) -> Option<u64> {
+    if from >= value.len() { return .None }
+    for i in from..value.len() {
+        if value.byte(i) == '-' { return .Some(i) }
+    }
+    .None
+}
+
+priv fn first_byte(value: str, needle: u8) -> Option<u64> {
+    for i in 0..value.len() {
+        if value.byte(i) == needle { return .Some(i) }
+    }
+    .None
+}
+
+pub fn contains_number(values: [u64], needle: u64) -> bool {
+    for i in 0..values.len() {
+        if values[i] == needle { return true }
+    }
+    false
+}
+
+pub fn validate_verses(numbers: [u64], first: Option<u64>, last: Option<u64>) -> () fails { Error } {
+    if numbers.len() == 0 {
+        fail unavailable("Passage is not available in this version.")
+    }
+    if first is .Some(value) && !contains_number(numbers, value) {
+        fail unavailable("Passage is not available in this version.")
+    }
+    if last is .Some(value) && !contains_number(numbers, value) {
+        fail unavailable("Passage is not available in this version.")
+    }
+}
+
+pub fn matches_verse_order(markers: [u64], expected: [u64]) -> bool {
+    let unique: Vec<u64> = Vec.with_capacity<u64>(markers.len())
+    for i in 0..markers.len() {
+        if i == 0u64 || markers[i] != markers[i - 1u64] {
+            unique.push(markers[i])
+        }
+    }
+    if unique.len() != expected.len() { return false }
+    for i in 0..expected.len() {
+        if unique[i] != expected[i] { return false }
+    }
+    true
+}
+
+priv fn find_containing(bridges: [VerseBridge], verse: u64) -> Option<VerseBridge> {
+    for i in 0..bridges.len() {
+        let bridge: VerseBridge = bridges[i]
+        if bridge.first <= verse && verse <= bridge.last { return .Some(bridge) }
+    }
+    .None
+}
+
+pub fn resolve_slice(slice: ChapterSlice, bridges: [VerseBridge]) -> ResolvedSlice {
+    let resolved_first: Option<u64> = if slice.first is .Some(verse) {
+        if find_containing(bridges, verse) is .Some(bridge) { .Some(bridge.first) } else { .Some(verse) }
+    } else { .None }
+    let resolved_last: Option<u64> = if slice.last is .Some(verse) {
+        if find_containing(bridges, verse) is .Some(bridge) { .Some(bridge.last) } else { .Some(verse) }
+    } else { .None }
+    let last_record: Option<u64> = if slice.last is .Some(verse) {
+        if find_containing(bridges, verse) is .Some(bridge) { .Some(bridge.first) } else { .Some(verse) }
+    } else { .None }
+    ResolvedSlice { chapter: slice.chapter, first: resolved_first, last: resolved_last, last_record }
+}
+
+pub fn resolved_passage(requested: str, range: PassageRange, slices: [ResolvedSlice]) -> ResolvedPassage {
+    let first: Option<u64> = slices[0].first
+    let last: Option<u64> = slices[slices.len() - 1u64].last
+    let resolved_range = PassageRange {
+        book: range.book.clone(),
+        chapter: range.chapter,
+        first,
+        end_chapter: range.end_chapter,
+        last,
+    }
+    if first == range.first && last == range.last {
+        return ResolvedPassage { id: requested.clone(), range: resolved_range }
+    }
+    let start: str = if first is .Some(value) { "${value}" } else { "" }
+    let end: str = if range.end_chapter is .Some(end_chapter) {
+        "-${end_chapter}.${last ?? 0u64}"
+    } else if last is .Some(value) {
+        "-${value}"
+    } else {
+        ""
+    }
+    ResolvedPassage {
+        id: "${range.book}.${range.chapter}.${start}${end}",
+        range: resolved_range,
+    }
+}
+
+@derive(std.Eq, std.Show)
+priv struct TftpRange {
+    book: str,
+    chapter: u64,
+    first: u64,
+    last: u64,
+}
+
+// TfTP combined verses in open-bibles 3c3298f. Never infer a bridge from a gap alone.
+priv const TFTP_RANGES: [TftpRange; 52] = [
+    TftpRange { book: "MAT", chapter: 7, first: 13, last: 14 },
+    TftpRange { book: "MAT", chapter: 9, first: 20, last: 21 },
+    TftpRange { book: "MAT", chapter: 10, first: 9, last: 10 },
+    TftpRange { book: "MAT", chapter: 10, first: 11, last: 12 },
+    TftpRange { book: "MAT", chapter: 11, first: 29, last: 30 },
+    TftpRange { book: "MAT", chapter: 13, first: 20, last: 21 },
+    TftpRange { book: "MAT", chapter: 14, first: 3, last: 4 },
+    TftpRange { book: "MAT", chapter: 15, first: 37, last: 38 },
+    TftpRange { book: "MAT", chapter: 23, first: 13, last: 14 },
+    TftpRange { book: "MAT", chapter: 24, first: 37, last: 39 },
+    TftpRange { book: "MRK", chapter: 1, first: 1, last: 2 },
+    TftpRange { book: "MRK", chapter: 2, first: 1, last: 2 },
+    TftpRange { book: "MRK", chapter: 15, first: 42, last: 43 },
+    TftpRange { book: "LUK", chapter: 1, first: 1, last: 2 },
+    TftpRange { book: "LUK", chapter: 1, first: 54, last: 55 },
+    TftpRange { book: "LUK", chapter: 2, first: 6, last: 7 },
+    TftpRange { book: "LUK", chapter: 2, first: 22, last: 23 },
+    TftpRange { book: "LUK", chapter: 2, first: 29, last: 32 },
+    TftpRange { book: "LUK", chapter: 5, first: 8, last: 9 },
+    TftpRange { book: "LUK", chapter: 8, first: 28, last: 29 },
+    TftpRange { book: "LUK", chapter: 17, first: 35, last: 36 },
+    TftpRange { book: "LUK", chapter: 21, first: 3, last: 4 },
+    TftpRange { book: "JHN", chapter: 4, first: 1, last: 2 },
+    TftpRange { book: "JHN", chapter: 4, first: 6, last: 8 },
+    TftpRange { book: "JHN", chapter: 4, first: 43, last: 44 },
+    TftpRange { book: "JHN", chapter: 5, first: 3, last: 4 },
+    TftpRange { book: "JHN", chapter: 11, first: 56, last: 57 },
+    TftpRange { book: "ACT", chapter: 1, first: 24, last: 25 },
+    TftpRange { book: "ACT", chapter: 4, first: 21, last: 22 },
+    TftpRange { book: "ACT", chapter: 7, first: 49, last: 50 },
+    TftpRange { book: "ACT", chapter: 8, first: 1, last: 2 },
+    TftpRange { book: "ACT", chapter: 8, first: 36, last: 37 },
+    TftpRange { book: "ACT", chapter: 13, first: 38, last: 39 },
+    TftpRange { book: "ACT", chapter: 15, first: 33, last: 34 },
+    TftpRange { book: "ACT", chapter: 21, first: 27, last: 29 },
+    TftpRange { book: "ACT", chapter: 28, first: 28, last: 29 },
+    TftpRange { book: "ROM", chapter: 9, first: 11, last: 12 },
+    TftpRange { book: "ROM", chapter: 16, first: 23, last: 24 },
+    TftpRange { book: "1CO", chapter: 11, first: 11, last: 12 },
+    TftpRange { book: "2CO", chapter: 1, first: 15, last: 16 },
+    TftpRange { book: "2CO", chapter: 12, first: 3, last: 4 },
+    TftpRange { book: "EPH", chapter: 5, first: 22, last: 23 },
+    TftpRange { book: "EPH", chapter: 5, first: 29, last: 30 },
+    TftpRange { book: "PHP", chapter: 1, first: 15, last: 16 },
+    TftpRange { book: "PHP", chapter: 2, first: 29, last: 30 },
+    TftpRange { book: "TIT", chapter: 3, first: 4, last: 5 },
+    TftpRange { book: "HEB", chapter: 3, first: 3, last: 4 },
+    TftpRange { book: "1JN", chapter: 2, first: 12, last: 13 },
+    TftpRange { book: "REV", chapter: 4, first: 7, last: 8 },
+    TftpRange { book: "REV", chapter: 4, first: 9, last: 10 },
+    TftpRange { book: "REV", chapter: 16, first: 15, last: 16 },
+    TftpRange { book: "REV", chapter: 18, first: 12, last: 13 },
+]
+
+pub fn tftp_bridges(book: str, chapter: u64, present: [u64]) -> Vec<VerseBridge> {
+    let bridges: Vec<VerseBridge> = Vec.new<VerseBridge>()
+    for i in 0..TFTP_RANGES.len {
+        let candidate: TftpRange = TFTP_RANGES[i].clone()
+        if candidate.book == book && candidate.chapter == chapter
+            && contains_number(present, candidate.first) {
+            let has_between = false
+            for j in 0..present.len() {
+                let verse: u64 = present[j]
+                if verse > candidate.first && verse <= candidate.last { has_between = true }
+            }
+            if !has_between {
+                bridges.push(VerseBridge { first: candidate.first, last: candidate.last })
+            }
+        }
+    }
+    bridges
+}

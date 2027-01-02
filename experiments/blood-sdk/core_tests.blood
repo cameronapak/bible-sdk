@@ -1,0 +1,206 @@
+namespace bible_sdk
+
+priv fn expect_parse_error(id: str, cross_chapter: bool, expected: ErrorCode) {
+    let outcome: Result<PassageRange, Error> = try parse_passage_id(id, cross_chapter)
+    let error: Option<Error> = outcome.err()
+    if error is .Some(err) {
+        assert err.code == expected
+    } else {
+        assert false
+    }
+}
+
+test "passage IDs accept chapters, verses, and bounded same-book ranges" {
+    let chapter = parse_passage_id("JHN.3", false)?
+    assert chapter.book == "JHN"
+    assert chapter.chapter == 3u64
+    assert chapter.first is .None
+    assert chapter.last is .None
+    let verse = parse_passage_id("JHN.3.16", false)?
+    assert verse.first is .Some(16u64)
+    assert verse.last is .Some(16u64)
+    let range = parse_passage_id("JHN.3.16-18", false)?
+    assert range.first is .Some(16u64)
+    assert range.last is .Some(18u64)
+    let cross = parse_passage_id("ISA.52.13-53.12", true)?
+    assert cross.end_chapter is .Some(53u64)
+    assert cross.last is .Some(12u64)
+    assert passage_reference("Synthetic", cross) == "Synthetic 52:13-53:12"
+}
+
+test "passage IDs reject malformed, descending, unsafe, and over-wide ranges" {
+    expect_parse_error("jhn.3.16", false, .InvalidReference)
+    expect_parse_error("JHN.3.0", false, .InvalidReference)
+    expect_parse_error("JHN.3.16-15", false, .InvalidReference)
+    expect_parse_error("JHN.3.16-3.15", false, .InvalidReference)
+    expect_parse_error("PSA.1.9007199254740992", false, .InvalidReference)
+    expect_parse_error("ISA.52.13-53.12", false, .Unsupported)
+    expect_parse_error("PSA.1.1-151.1", true, .Unsupported)
+    let widest = parse_passage_id("PSA.1.1-150.1", true)?
+    assert chapter_slices(widest).len() == 150u64
+    assert chapter_slices(widest)[149u64].chapter == 150u64
+}
+
+test "native passage IDs compact repeated book and chapter prefixes" {
+    assert compact_id("ISA.52.13-ISA.53.12") == "ISA.52.13-53.12"
+    assert compact_id("JHN.3.16-JHN.3.18") == "JHN.3.16-18"
+    assert compact_id("JHN.3.16") == "JHN.3.16"
+    assert compact_id("JHN.3.16-JHN.4.2") == "JHN.3.16-4.2"
+    assert compact_id("JHN.3.16-17") == "JHN.3.16-17"
+}
+
+test "TfTP bridge table resolves only pinned unbridged ranges" {
+    let bridges = tftp_bridges("JHN", 4u64, [5u64, 6u64, 9u64, 10u64])
+    assert bridges.len() == 1u64
+    assert bridges[0] == VerseBridge { first: 6u64, last: 8u64 }
+    assert tftp_bridges("JHN", 4u64, [6u64, 7u64, 8u64]).len() == 0u64
+    assert tftp_bridges("JHN", 4u64, [5u64, 7u64, 9u64]).len() == 0u64
+    let slice = ChapterSlice { chapter: 4u64, first: .Some(7u64), last: .Some(7u64) }
+    let resolved = resolve_slice(slice, bridges)
+    assert resolved.first is .Some(6u64)
+    assert resolved.last is .Some(8u64)
+    assert resolved.last_record is .Some(6u64)
+    let range = parse_passage_id("JHN.4.7", true)?
+    let resolved_id = resolved_passage("JHN.4.7", range, [resolved])
+    assert resolved_id.id == "JHN.4.6-8"
+    assert passage_reference("Synthetic", resolved_id.range) == "Synthetic 4:6-8"
+    assert matches_verse_order([1u64, 1u64, 2u64], [1u64, 2u64])
+    assert !matches_verse_order([2u64, 1u64], [1u64, 2u64])
+}
+
+test "verse validation rejects missing endpoint records" {
+    validate_verses([1u64, 2u64], .Some(1u64), .Some(2u64))?
+    let outcome: Result<(), Error> = try validate_verses([1u64, 2u64], .Some(2u64), .Some(3u64))
+    let error: Option<Error> = outcome.err()
+    assert error is .Some(Error { code: .Unavailable, .. })
+}
+
+test "JSON helpers keep response handling strict but tolerant of null options" {
+    let value = parse_json(r#"{"title":"Synthetic","count":2,"nullable":null,"items":[{"id":"A"}],"flag":true}"#)?
+    assert string_field(value, "title")? == "Synthetic"
+    assert u64_field(value, "count")? == 2u64
+    assert bool_field(value, "flag")?
+    assert optional_string_field(value, "nullable")? is .None
+    assert optional_string_field(value, "missing")? is .None
+    let items = array_field(value, "items")?
+    assert items.len() == 1u64
+    assert string_field(items[0], "id")? == "A"
+    let bad: Result<std.json.Value, Error> = try parse_json("{")
+    assert bad.is_err()
+}
+
+test "HTML helpers preserve text and link values for notices" {
+    let html = r#"<p>First &amp; <a href="https://example.org/license">second</a>.</p><script>bad()</script>"#
+    assert plain_text_from_html(html) == "First & second."
+    let hrefs = html_hrefs(r#"<a class="x" href="https://example.org/a?x=1&amp;y=2">A</a><a href='/rel'>B</a>"#)
+    assert hrefs.len() == 2u64
+    assert hrefs[0] == "https://example.org/a?x=1&y=2"
+    assert hrefs[1] == "/rel"
+    assert escape_html("<a \"x\"> & 'y'") == "&lt;a &quot;x&quot;&gt; &amp; &#39;y&#39;"
+    assert url_encode("a b/c?d") == "a%20b%2Fc%3Fd"
+    assert normalize_base_url("https://example.org/mount/")? == "https://example.org/mount"
+    assert !is_http_url("https://user:pass@example.org/")
+}
+
+test "calendar dates reject impossible days" {
+    assert validate_calendar_date("2024-02-29")?.day == 29u8
+    let outcome: Result<std.time.Date, Error> = try validate_calendar_date("2026-02-29")
+    assert outcome.is_err()
+}
+
+test "shared text instructions carry the plain-text stewardship contract" {
+    let instructions = text_instructions()
+    assert instructions.len() == 4u64
+    assert instructions[0].code == "display-attribution"
+    assert instructions[0].level == .Required
+    assert instructions[2].code == "verify-license"
+}
+
+priv fn sample_passage() -> ScripturePassage {
+    ScripturePassage {
+        provider: "test",
+        source: PassageSource { url: "https://example.test/JHN/3", version_id: "test" },
+        requested_passage_id: "JHN.3.16",
+        passage_id: "JHN.3.16",
+        reference: "Synthetic 3:16",
+        text: "Synthetic wording.",
+        notes: .Some([Note { passage_id: "JHN.3.16", offset: 8u64, text: "Synthetic note." }]),
+        version: PassageVersion { id: "test", abbreviation: "TST", title: "Synthetic" },
+        attribution: Attribution { text: "Synthetic edition.", urls: ["https://example.test/license"] },
+        licenses: [],
+        numbering: .Unknown,
+        display: Display {},
+        instructions: text_instructions(),
+    }
+}
+
+pub layer BibleSource.Test: BibleSource {
+    fn id() -> str { "test" }
+    fn default_version_id() -> str { "test" }
+    fn cross_chapter() -> bool { true }
+    fn notes() -> bool { true }
+    fn list_versions() -> Vec<BibleVersion> fails { Error } {
+        [BibleVersion { id: "test", abbreviation: "TST", title: "Synthetic" }]
+    }
+    fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
+        if version_id != "test" { fail unavailable("Unknown version.") }
+        [BibleBook { id: "JHN", title: "Synthetic Gospel" }]
+    }
+    fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
+        let _ = version_id
+        let _ = book_id
+        [BibleChapter { passage_id: "JHN.3", number: 3u64 }]
+    }
+    fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
+        let _ = version_id
+        let _ = options
+        if passage_id == "JHN.3.17" {
+            let passage = sample_passage()
+            passage.notes = .None
+            return passage
+        }
+        sample_passage()
+    }
+    fn get_usage(version_id: str) -> VersionUsage fails { Error } {
+        let _ = version_id
+        fail unsupported("Not used in this test.")
+    }
+    fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
+        let _ = date
+        fail unsupported("Not used in this test.")
+    }
+    fn clear_cache() {}
+}
+
+test "provider facade defaults versions, validates IDs, and controls notes" {
+    provide { BibleSource.Test } {
+        assert default_version_id() == "test"
+        assert list_books()?[0u64].id == "JHN"
+        let without = get_passage("JHN.3.16")?
+        assert without.notes is .None
+        let with = get_passage("JHN.3.16", .None, GetPassageOptions { include_notes: true })?
+        assert with.notes is .Some(_)
+        let empty_notes = get_passage("JHN.3.17", .None, GetPassageOptions { include_notes: true })?
+        if empty_notes.notes is .Some(list) {
+            assert list.len() == 0u64
+        } else {
+            assert false
+        }
+        let bad: Result<ScripturePassage, Error> = try get_passage("lower.1")
+        assert bad.is_err()
+        let empty: Result<Vec<BibleBook>, Error> = try list_books(.Some(" "))
+        assert empty.is_err()
+    }
+}
+
+test "ScripturePassage JSON omits unset optional fields and keeps typed names" {
+    let encoded = std.json.encode(sample_passage())
+    assert encoded.contains("\"provider\":\"test\"")
+    assert encoded.contains("\"requestedPassageId\"")
+    assert encoded.contains("\"attributionPlacement\":\"after-passage\"")
+    assert encoded.contains("\"notes\":[")
+    let bare = sample_passage()
+    bare.notes = .None
+    let encoded_bare = std.json.encode(bare)
+    assert !encoded_bare.contains("\"notes\"")
+}

@@ -1,0 +1,41 @@
+namespace bible_sdk
+
+/// The shared plain-text display instructions every TypeScript provider includes.
+pub fn text_instructions() -> Vec<DisplayInstruction> {
+    [
+        DisplayInstruction {
+            code: "display-attribution",
+            level: .Required,
+            applies_to: .All,
+            text: "Display attribution.text after the passage, separately from Scripture. Preserve its wording and supplied source and license links.",
+        },
+        DisplayInstruction {
+            code: "preserve-scripture",
+            level: .Required,
+            applies_to: .Text,
+            text: "Render text as text, not HTML. Preserve wording, punctuation, meaningful line and paragraph breaks, and display.direction when supplied. Do not add notes or headings to the Scripture text.",
+        },
+        DisplayInstruction {
+            code: "verify-license",
+            level: .Required,
+            applies_to: .All,
+            text: "Review the selected edition's license and provider terms before retrieving text for your intended use, including runtime AI prompts, training, commercial use, redistribution, modifications, and storage. Returned instructions preserve obligations; they do not authorize text already sent to a model, logs, or storage. Missing metadata is not permission.",
+        },
+        DisplayInstruction {
+            code: "plain-text-limits",
+            level: .Notice,
+            applies_to: .Text,
+            text: "Plain text omits verse numbers, editorial headings, notes, and rich formatting. It is not a lossless representation of the source edition.",
+        },
+    ]
+}
+
+pub fn instruction(
+    code: str,
+    level: InstructionLevel,
+    applies_to: InstructionScope,
+    text: str,
+    urls: Vec<str>,
+) -> DisplayInstruction {
+    DisplayInstruction { code: code.clone(), level, applies_to, text: text.clone(), urls: urls.clone() }
+}
