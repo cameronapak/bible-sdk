@@ -355,6 +355,17 @@ test "AO Lab classifies HTTP, transport and body failures" {
             assert err.code == .Network
         }
         http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(
+            http.Method.Get,
+            http.StubMatch.Exact { path: "/api/BSB/books.json" },
+            http.RequestError.Timeout { phase: .Total },
+        )
+        let timeout_outcome: Result<Vec<BibleBook>, Error> = try list_books()
+        if timeout_outcome is .Err(err) {
+            assert err.code == .Timeout
+            assert err.message == "Bible provider request timed out."
+        }
+        http.ClientStubCtrl.clear_routes()
         http.ClientStubCtrl.on_get("/api/BSB/books.json", 200, "{")
         let invalid_body: Result<Vec<BibleBook>, Error> = try list_books()
         if invalid_body is .Err(err) {
@@ -730,7 +741,7 @@ test "AO Lab renders plain text, headings, poetry, notes and display metadata" {
             assert notes[0].offset == 4u64
             assert notes[0].text == "First note"
             assert notes[1].passage_id == "JHN.3.3"
-            assert notes[1].offset == expected_text.len() - 1u64
+            assert notes[1].offset == 86u64 // UTF-16 units before the final period
             assert notes[1].text == "Second note"
         }
 

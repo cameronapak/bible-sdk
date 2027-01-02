@@ -277,47 +277,11 @@ priv fn fb_language_code(id: str) -> Option<str> {
     .Some(id[0..3].clone())
 }
 
-priv fn fb_language_alias(primary: str) -> str {
-    match primary {
-        "aar" => "aa", "abk" => "ab", "afr" => "af", "aka" => "ak", "alb" => "sq",
-        "amh" => "am", "ara" => "ar", "arb" => "ar", "arm" => "hy", "asm" => "as",
-        "aze" => "az", "baq" => "eu", "bel" => "be", "ben" => "bn", "bod" => "bo",
-        "bos" => "bs", "bre" => "br", "bul" => "bg", "bur" => "my", "cat" => "ca",
-        "ces" => "cs", "chi" => "zh", "cmn" => "zh", "cym" => "cy", "cze" => "cs",
-        "dan" => "da", "deu" => "de", "dut" => "nl", "ell" => "el", "eng" => "en",
-        "epo" => "eo", "est" => "et", "eus" => "eu", "ewe" => "ee", "fas" => "fa",
-        "fij" => "fj", "fin" => "fi", "fra" => "fr", "fre" => "fr", "fry" => "fy",
-        "geo" => "ka", "ger" => "de", "gla" => "gd", "gle" => "ga", "glg" => "gl",
-        "gre" => "el", "guj" => "gu", "hau" => "ha", "haw" => "haw", "heb" => "he",
-        "hin" => "hi", "hrv" => "hr", "hun" => "hu", "hye" => "hy", "ibo" => "ig",
-        "ice" => "is", "ind" => "id", "isl" => "is", "ita" => "it", "jav" => "jv",
-        "jpn" => "ja", "kan" => "kn", "kat" => "ka", "kaz" => "kk", "khm" => "km",
-        "kin" => "rw", "kir" => "ky", "kom" => "kv", "kor" => "ko", "kur" => "ku",
-        "lao" => "lo", "lat" => "la", "lav" => "lv", "lin" => "ln", "lit" => "lt",
-        "ltz" => "lb", "lug" => "lg", "mac" => "mk", "mal" => "ml", "mao" => "mi",
-        "mar" => "mr", "mkd" => "mk", "mlg" => "mg", "mlt" => "mt", "mon" => "mn",
-        "mri" => "mi", "msa" => "ms", "mya" => "my", "nep" => "ne", "nld" => "nl",
-        "nno" => "nn", "nob" => "nb", "nor" => "no", "nya" => "ny", "ori" => "or",
-        "orm" => "om", "pan" => "pa", "per" => "fa", "pol" => "pl", "por" => "pt",
-        "pus" => "ps", "que" => "qu", "roh" => "rm", "ron" => "ro", "rum" => "ro",
-        "run" => "rn", "rus" => "ru", "san" => "sa", "sin" => "si", "slk" => "sk",
-        "slo" => "sk", "slv" => "sl", "smo" => "sm", "sna" => "sn", "snd" => "sd",
-        "som" => "so", "sot" => "st", "spa" => "es", "sqi" => "sq", "srp" => "sr",
-        "ssw" => "ss", "sun" => "su", "swa" => "sw", "swe" => "sv", "tam" => "ta",
-        "tat" => "tt", "tel" => "te", "tgk" => "tg", "tgl" => "tl", "tha" => "th",
-        "tib" => "bo", "tir" => "ti", "ton" => "to", "tsn" => "tn", "tso" => "ts",
-        "tuk" => "tk", "tur" => "tr", "twi" => "ak", "uig" => "ug", "ukr" => "uk",
-        "urd" => "ur", "uzb" => "uz", "ven" => "ve", "vie" => "vi", "wel" => "cy",
-        "wol" => "wo", "xho" => "xh", "yid" => "yi", "yor" => "yo", "zho" => "zh",
-        "zul" => "zu", _ => primary.clone(),
-    }
-}
-
 priv fn fb_normalized_language(code: str) -> str {
     let lowered: str = std.text.ascii_lower_str(code)
     let parts: Vec<str> = lowered.split("-")
     let primary: str = if parts.len() > 0u64 { parts[0].clone() } else { lowered.clone() }
-    fb_language_alias(primary)
+    canonical_language(primary).0
 }
 
 priv fn fb_valid_language_tag(code: str) -> bool {
@@ -1787,6 +1751,10 @@ priv fn fb_passage_data(
             notes[n].offset = combined.len() + clamped
         }
         combined.push(trimmed)
+    }
+    for ni in 0..notes.len() {
+        let byte_offset: u64 = notes[ni].offset
+        notes[ni].offset = utf16_offset(combined, byte_offset)
     }
     let book_list: Vec<fb_book> = fb_book_list(store, endpoint, catalog, version_id)?
     let book_title: str = fb_upper_book_title(book_list, native_book)

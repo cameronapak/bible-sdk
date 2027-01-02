@@ -1,89 +1,61 @@
 # Experimental Bible SDK in Blood
 
-This is a **DOM-free, data-only Bible SDK experiment in [Blood](https://github.com/anomalyco/blood) 0.0.30**. It is not published to npm, not part of the TypeScript package, and not production-ready. Blood is pre-alpha, and the TLS layer used for live CLI calls is explicitly unaudited.
+Build the source here to try the five Bible data providers **offline**. The local `bible_sdk` executable runs synthetic responses through the actual Blood provider layers. It never opens a live connection or reads API keys. We distribute neither a binary nor a package. This experiment does not change `@faith-tools/bible-sdk`.
 
-The package ports the shared data-provider contract and the five providers on `main`: AO Lab's Free Use Bible API (provider ID `helloao`, default `BSB`), YouVersion (default `3034`), API.Bible (server-only key, caller-supplied default version), fetch.bible (default `eng_bsb`), and bible-api.com (default `web`). ESV is not included because its TypeScript provider was still in open PR #90 at the base revision.
+## Run a credited example
 
-## What is in scope
-
-`BibleSource` in [provider.blood](provider.blood) exposes:
-
-- `list_versions`, `list_books`, and `list_chapters`, including book introductions as `{ passageId: "BOOK.INTRO", kind: "intro" }`
-- `get_passage` with the shared `ScripturePassage` shape: source, reference, plain text, publisher notes and offsets when requested, version, attribution and links, publisher notices, reporting token, cache deadline, licenses, numbering, source limitations, display metadata, and instructions
-- book introductions (`BOOK.INTRO`) on YouVersion and API.Bible, including publisher notes where those providers supply them; AO Lab, fetch.bible, and bible-api.com reject introductions without making a request
-- `supports_introductions` alongside the existing provider capability helpers
-- `get_usage` with per-edition permission/caching/AI/offline/redistribution decisions, limits, notices, privacy, sources, and `reviewedAt`
-- the native daily-verse reference for AO Lab and YouVersion, assembled into `VerseOfTheDay` by the shared helper
-- `clear_cache`
-
-Core modules own the shared contracts and helpers: [error.blood](error.blood), [types.blood](types.blood), [passage_id.blood](passage_id.blood), [json.blood](json.blood), [text.blood](text.blood), [usage.blood](usage.blood), and [instructions.blood](instructions.blood).
-
-## What is deliberately out of scope
-
-The TypeScript package's browser web components, DOM/HTML passage-display surface, audio, search, and UI-state integrations are not ported. This package is the Effect-like `BibleSource` service and its provider layers only. It also does not reproduce browser-only behavior such as YouVersion's localStorage installation ID; the live CLI sends `X-YVP-Sdk: BibleSDK=0.1.0` and no installation ID.
-
-## Responsible Scripture use
-
-The port keeps the TypeScript SDK's stewardship behavior:
-
-- Every passage carries provider/edition credit, supplied links, and the shared display instructions. Provider-specific restrictions and notices are preserved verbatim.
-- `get_usage` reports permission evidence instead of inferring permission from an accessible URL or API key. Missing metadata remains unknown.
-- AO Lab's verified reading path fails with `requiredDeclaration: "noncommercial"` when the edition prohibits commercial use and the caller has not declared noncommercial use. `verify_passage` enables the strict catalog/identity/rights checks.
-- API.Bible requires a private key and a caller-supplied default version; it returns `publisher.copyrightHtml`/`infoHtml` raw for host-side sanitization and a FUMS token for reporting. Blood does not send reports.
-- bible-api.com preserves the returned license string, links the open-bibles source, keeps the Leningrad source warning, and consumes `verse_end` when present with the pinned TfTP table as fallback.
-- YouVersion's Blood note path handles `.yv-n.fe` endnotes as well as `.yv-n.f` footnotes, including book introductions.
-- API.Bible book introductions retain publisher copyright/info HTML, FUMS reporting, attribution, and intro-scoped notes.
-- No real ESV text, real ESV API response, credential, snapshot, or log is used in this experiment or its tests.
-
-## Try it
-
-From this directory:
+Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and a compatible Clang (the [orb setup](../../.agents/setup) uses Clang 19). From the repository root:
 
 ```sh
-blood check
-blood lint
-blood test --release
+cd experiments/blood-sdk
+blood pkg fetch
 blood build --release
 ./bible_sdk ao-lab capabilities
-./bible_sdk ao-lab passage JHN.3.16
-./bible_sdk ao-lab chapters JHN
-./bible_sdk ao-lab usage
-./bible_sdk bible-api passage JHN.3.16 web
-./bible_sdk fetch-bible passage JHN.3.16 eng_bsb
+./bible_sdk --fixture example.json ao-lab usage syn --use offline
+./bible_sdk --fixture example.json ao-lab passage JHN.3.16 syn --verify --require offline
 ```
 
-API keys stay in environment variables, never arguments:
+The last command checks the synthetic edition’s offline grant and verifies its identity and rights against the catalog. It returns `Synthetic example.` with credit for Synthetic Bible, its license link and the Free Use Bible API source. The `requests` array records simulated HTTP calls. Remove the catalog grant and the command stops before requesting the chapter. [compare.mjs](compare.mjs) tests both outcomes.
 
-```sh
-BIBLE_SDK_YVP_PUBLIC_APP_KEY=… ./bible_sdk youversion chapters JHN 3034
-BIBLE_SDK_YVP_PUBLIC_APP_KEY=… ./bible_sdk youversion passage JHN.INTRO 3034 --notes
-BIBLE_SDK_API_BIBLE_KEY=… ./bible_sdk api-bible passage PSA.INTRO <bible-id>
-```
+`--help` lists operations and flags. Only `capabilities` works without a fixture. Use `--notes` for publisher notes. `usage --use` exits 3 unless the selected use is allowed. `--require` checks every comma-separated use before a passage or daily read. A rejected operation exits 1. Missing fixtures and command parsing errors exit 2. Use only synthetic routes like [example.json](example.json), never real keys or captured responses.
 
-`./bible_sdk --help` prints all operations (`capabilities`, `versions`, `books`, `chapters`, `passage`, `usage`, `verse-of-day`) and flags (`--notes`, `--noncommercial`, `--verify`, `--commercial`). `capabilities` reports the selected provider ID, default version ID, and notes/cross-chapter/introduction support. The CLI uses Blood's unaudited TLS layer for live HTTPS requests. Do not use it in production.
+## Use the library inside this package
 
-The `--fixture FILE` mode replaces HTTP with Blood's `http.Client.Stub` from JSON routes and prints a JSON envelope containing the result, error, and recorded requests. The comparison harness uses it; it never makes a network request.
-
-Use the library by providing one provider layer inside a Blood function:
+Blood functions declare `needs { BibleSource }`. The caller supplies a provider layer and its dependencies. To try discovery, save this as `example_tests.blood` here and run `blood test --release`:
 
 ```blood
-provide { http.Client.Stub(.empty()), BibleSource.BibleApi(.None) } {
-    let passage = get_passage("JHN.3.16")?
-    // inspiration/rendering is the caller's responsibility
+namespace bible_sdk
+
+test "discover a synthetic edition" {
+    provide { http.Client.Stub(.empty()), std.sys.Clock.Fixed, BibleSource.BibleApi(.None) } {
+        http.ClientStubCtrl.on_get("/data", 200, r#"{"translations":[{"identifier":"syn","name":"Synthetic Bible","language":"English","language_code":"eng","license":"Synthetic terms"}]}"#)
+        let versions = list_versions()?
+        assert versions.len() == 1u64
+        assert versions[0].id == "syn"
+    }
 }
 ```
 
-A real HTTP root provides `tls.Unaudited, http.Client.Host` as the CLI does. Provider layers take explicit configuration; Blood layers do not accept default parameter values:
+[BibleSource](provider.blood) provides version, book and chapter discovery, `get_usage`, `get_passage`, provider calendars and cache clearing. Use provider-specific version IDs. [Passages](types.blood) include text, credit, links, instructions and applicable notices, limits and reporting data. Note offsets count UTF-16 units, like JavaScript, not Blood byte positions.
 
-- `BibleSource.AOLab(verify_passage: bool, base_url: Option<str>)`
-- `BibleSource.YouVersion(api_key: str, api_host: Option<str>)`
-- `BibleSource.APIBible(api_key: str, default_version_id: str)`
-- `BibleSource.FetchBible(usage: FetchUsage, base_url: Option<str>)`
-- `BibleSource.BibleApi(base_url: Option<str>)`
+| Provider and contract | Layer | Specific behavior |
+| --- | --- | --- |
+| [AO Lab](../../openapi/ao-lab/) | `BibleSource.AOLab(true, .None)` | `helloao`, default `BSB`. Verify catalog and chapter evidence. Declare noncommercial use only when true. Supports daily readings. |
+| [YouVersion](../../openapi/youversion/) | `BibleSource.YouVersion(public_app_key, .None)` | Default `3034`. Supports `BOOK.INTRO`, footnotes, endnotes and current-year daily readings. Returned stylesheet URLs may contain the public app key. |
+| [API.Bible](../../openapi/api-bible/) | `BibleSource.APIBible(api_key, default_version_id)` | Server only. Supports `BOOK.INTRO`. The host must sanitize publisher HTML and handle required FUMS reporting. |
+| [fetch.bible](../../openapi/fetch-bible/) | `BibleSource.FetchBible(usage, .None)` | Default `eng_bsb`. Set `FetchUsage` to describe the actual use. Honor edition restrictions. |
+| [bible-api.com](../../openapi/bible-api/) | `BibleSource.BibleApi(.None)` | Default `web`. Plain text only. Preserves `verse_end` ranges and the Leningrad source warning. |
 
-## Validation
+## What the app must do
 
-- `blood check`, `blood lint`, and `blood test --release` pass across the core and all five provider modules (121 tests). Lint exits cleanly; only advisory-level suggestions remain.
-- Each provider has synthetic-fixture tests mirroring the TypeScript adapter's important paths and matching `openapi/` routes, including introduction listing, reading, notes, canonical IDs, and unsupported-provider rejection.
-- After `pnpm build` and `blood build --release`, `node experiments/blood-sdk/compare.mjs` runs the built TypeScript adapters and the Blood provider layers against the same synthetic fixtures, compares normalized data/usage output and requests, and verifies request paths stay within `openapi/`. It never calls a live provider. `--ts-only` checks the TypeScript side of the fixtures.
-- The comparison covers the shared data contract (discovery, passages, notes, usage, daily verse where the provider has one, and YouVersion/API.Bible book introductions with notes) against the current `main` contract. HTML display, audio, search, components, and browser storage behavior are outside this comparison.
+Discovery, a successful request and a copyright notice do not grant permission. The library’s `get_passage` does not know your purpose. Call `get_usage` first and check the exact edition, use, sources and conditions. Stop if the evidence is missing or contradictory. Ask the provider or publisher named in the sources to resolve uncertainty. Missing optional credit alone does not revoke a grant. [Report guidance errors](https://github.com/cameronapak/bible-sdk/issues/new) without including keys or restricted content.
+
+Keep wording, formatting, notes, attribution and links together. Honor reporting, expiry and earlier revocation, including copies outside the SDK. Clear the provider cache before rechecking changed rights. See [Scripture stewardship](../../docs/decisions/0006-scripture-stewardship.md). Never include real ESV text, responses, credentials, snapshots or logs in AI workflows.
+
+## Verify the experiment
+
+From this directory, run `blood check --frozen`, `blood lint --dead`, `blood test --release` and `blood build --release`. From the repository root, run `pnpm build` then `node experiments/blood-sdk/compare.mjs`. `--ts-only` exercises just the TypeScript fixtures.
+
+The comparison checks normalized responses and requests against the TypeScript adapters and checks paths against OpenAPI. It normalizes expiry times, credential values, SDK version and request ordering. It does not establish full schema or live-service parity.
+
+**Before production:** Blood is pre-alpha. A live host needs a reviewed TLS backend, credential handling, real provider verification, reporting and expiry enforcement. Retry, redirect and concurrent-request behavior differ from TypeScript, and language names cover only a subset of locales. This is a data experiment. It omits browser storage and installation IDs, HTML rendering, web components, audio, search and sharing. ESV is outside this revision’s five-provider baseline.

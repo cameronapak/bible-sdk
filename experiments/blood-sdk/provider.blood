@@ -69,11 +69,7 @@ pub fn list_chapters(
     BibleSource.list_chapters(id, book_id)?
 }
 
-pub fn get_passage(
-    passage_id: str,
-    version_id: Option<str> = .None,
-    options: GetPassageOptions = GetPassageOptions {},
-) -> ScripturePassage needs { BibleSource } fails { Error } {
+pub fn validate_passage_request(passage_id: str) needs { BibleSource } fails { Error } {
     if intro_book(passage_id) is .Some(_) {
         if !BibleSource.introductions() {
             fail unsupported_introduction()
@@ -81,6 +77,14 @@ pub fn get_passage(
     } else {
         let _range = parse_passage_id(passage_id, BibleSource.cross_chapter())?
     }
+}
+
+pub fn get_passage(
+    passage_id: str,
+    version_id: Option<str> = .None,
+    options: GetPassageOptions = GetPassageOptions {},
+) -> ScripturePassage needs { BibleSource } fails { Error } {
+    validate_passage_request(passage_id)?
     let id: str = resolve_version(version_id)?
     let passage: ScripturePassage = BibleSource.get_passage(id, passage_id, options)?
     if options.include_notes {
@@ -115,7 +119,7 @@ pub fn get_verse_of_the_day(
     let _calendar_date = validate_calendar_date(date)?
     let id: str = resolve_version(version_id)?
     let selected: DailyVerseReference = BibleSource.get_verse_of_the_day(date)?
-    let range: PassageRange = parse_passage_id(selected.passage_id, false)?
+    let range: PassageRange = parse_passage_id(selected.passage_id, false) ?? fail invalid_data()
     if range.first is .None {
         fail invalid_response("The daily verse calendar must select a verse or same-chapter range.")
     }
@@ -130,5 +134,3 @@ pub fn get_verse_of_the_day(
         passage,
     }
 }
-
-

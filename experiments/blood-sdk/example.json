@@ -1,0 +1,12 @@
+{
+  "routes": [
+    {
+      "path": "/api/available_translations.json",
+      "body": "{\"translations\":[{\"id\":\"syn\",\"name\":\"Synthetic Bible\",\"language\":\"eng\",\"licenseUrl\":\"https://example.test/license\",\"license\":{\"publicDomain\":true,\"commercialUse\":\"allowed\",\"attribution\":\"not-required\",\"derivatives\":\"allowed\",\"copyleft\":false}}]}"
+    },
+    {
+      "path": "/api/syn/JHN/3.json",
+      "body": "{\"translation\":{\"id\":\"syn\",\"name\":\"Synthetic Bible\",\"language\":\"eng\",\"textDirection\":\"ltr\",\"licenseUrl\":\"https://example.test/license\",\"license\":{\"publicDomain\":true,\"commercialUse\":\"allowed\",\"attribution\":\"not-required\",\"derivatives\":\"allowed\",\"copyleft\":false}},\"book\":{\"id\":\"JHN\",\"name\":\"Synthetic John\",\"translationId\":\"syn\"},\"thisChapterReference\":{\"translationId\":\"syn\",\"book\":\"JHN\",\"chapter\":3},\"chapter\":{\"number\":3,\"content\":[{\"type\":\"verse\",\"number\":16,\"content\":[\"Synthetic example.\"]}],\"footnotes\":[]},\"numberOfVerses\":1}"
+    }
+  ]
+}

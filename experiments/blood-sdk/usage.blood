@@ -11,6 +11,33 @@ pub const USAGE_KEYS: [str; 6] = [
     "redistribution",
 ]
 
+pub fn is_usage_key(key: str) -> bool {
+    for i in 0..USAGE_KEYS.len {
+        if USAGE_KEYS[i] == key {
+            return true
+        }
+    }
+    false
+}
+
+pub fn usage_for_key(usage: VersionUsage, key: str) -> Option<UsageDecision> {
+    match key {
+        "commercial" => .Some(usage.commercial.clone()),
+        "offline" => .Some(usage.offline.clone()),
+        "cache" => .Some(UsageDecision {
+            status: usage.cache.status,
+            reason: usage.cache.reason.clone(),
+        }),
+        "ai.prompt" => .Some(usage.ai.prompt.clone()),
+        "ai.training" => .Some(usage.ai.training.clone()),
+        "redistribution" => .Some(match usage.redistribution.clone() {
+            .Some(decision) => decision,
+            .None => unknown_decision("Sharing unchanged text has not been confirmed."),
+        }),
+        _ => .None,
+    }
+}
+
 pub fn usage_decision(status: UsageStatus, reason: str) -> UsageDecision {
     UsageDecision { status, reason: reason.clone() }
 }

@@ -498,8 +498,7 @@ test "APIBible anchors publisher footnotes and keeps note-only verse markers" {
             "edition", "PSA.3", GetPassageOptions { include_notes: true },
         )?
         assert noted.text == plain.text
-        let expected_second_offset: u64 = "First.\nשלום🌍".len()
-        assert expected_second_offset == 19u64
+        let expected_second_offset: u64 = 13u64
         match noted.notes {
             .Some(notes) => {
                 assert notes.len() == 2u64

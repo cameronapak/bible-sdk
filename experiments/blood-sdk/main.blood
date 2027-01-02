@@ -34,6 +34,8 @@ priv struct Cli {
     pub provider: str,
     pub operation: str,
     pub args: Vec<str>,
+    pub require_values: Vec<str>,
+    pub use_key: Option<str>,
     pub notes: bool,
     pub noncommercial: bool,
     pub verify: bool,
@@ -41,7 +43,7 @@ priv struct Cli {
 }
 
 priv fn usage() -> str {
-    "Usage: blood-sdk [--fixture FILE] <ao-lab|youversion|api-bible|fetch-bible|bible-api> <operation> [args...]\n\nOperations:\n  capabilities\n  versions\n  books [version-id]\n  chapters <book-id> [version-id]\n  passage <passage-id> [version-id] [--notes] [--noncommercial]\n  usage [version-id]\n  verse-of-day <YYYY-MM-DD> [version-id]\n\nFlags: --verify (AO Lab strict checks), --commercial (fetch.bible usage declaration).\nLive keys: BIBLE_SDK_YVP_PUBLIC_APP_KEY, BIBLE_SDK_API_BIBLE_KEY, optional BIBLE_SDK_API_BIBLE_VERSION."
+    "Experimental offline runner. Supply --fixture FILE before the provider except for capabilities.\nUsage: bible_sdk [--fixture FILE] <ao-lab|youversion|api-bible|fetch-bible|bible-api> <operation> [args...]\n\nOperations:\n  capabilities\n  versions\n  books [version-id]\n  chapters <book-id> [version-id]\n  passage <passage-id> [version-id] [--notes] [--noncommercial] [--require USE,...]\n  usage [version-id] [--use USE]\n  verse-of-day <YYYY-MM-DD> [version-id] [--require USE,...]\n\nFlags:\n  --verify            AO Lab strict catalog, identity, and rights checks.\n  --commercial        fetch.bible usage declaration.\n  --require USE,...   Block unless every requested use is allowed.\n  --use USE           Print the decision and exit 3 unless allowed.\n\nUse keys: commercial, offline, cache, ai.prompt, ai.training, redistribution."
 }
 
 priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
@@ -64,6 +66,8 @@ priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
         return .None
     }
     let args: Vec<str> = Vec.new<str>()
+    let require_values: Vec<str> = Vec.new<str>()
+    let use_key: Option<str> = .None
     let notes: bool = false
     let noncommercial: bool = false
     let verify: bool = false
@@ -78,6 +82,28 @@ priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
             verify = true
         } else if raw == "--commercial" {
             commercial = true
+        } else if raw == "--require" {
+            match std.sys.Env.arg(at + 1u64) {
+                .Some(value) => {
+                    require_values.push(value.clone())
+                    at += 1u64
+                },
+                .None => return .None,
+            }
+        } else if raw.starts_with("--require=") {
+            let prefix: str = "--require="
+            require_values.push(raw[prefix.len()..].clone())
+        } else if raw == "--use" {
+            match std.sys.Env.arg(at + 1u64) {
+                .Some(value) => {
+                    use_key = .Some(value.clone())
+                    at += 1u64
+                },
+                .None => return .None,
+            }
+        } else if raw.starts_with("--use=") {
+            let prefix: str = "--use="
+            use_key = .Some(raw[prefix.len()..].clone())
         } else if raw.starts_with("--") {
             return .None
         } else {
@@ -90,6 +116,8 @@ priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
         provider: provider.clone(),
         operation: operation.clone(),
         args,
+        require_values,
+        use_key,
         notes,
         noncommercial,
         verify,
@@ -98,6 +126,14 @@ priv fn parse_cli() -> Option<Cli> needs { std.sys.Env } {
 }
 
 priv fn valid_arity(cli: Cli) -> bool {
+    if cli.use_key is .Some(key) && (cli.operation != "usage" || !is_usage_key(key)) {
+        return false
+    }
+    if cli.require_values.len() != 0u64
+        && cli.operation != "passage"
+        && cli.operation != "verse-of-day" {
+        return false
+    }
     match cli.operation {
         "capabilities" | "versions" => cli.args.len() == 0u64,
         "books" | "usage" => cli.args.len() <= 1u64,
@@ -118,9 +154,87 @@ priv fn to_json_value<T: std.Json>(value: T) -> std.json.Value fails { Error } {
     parse_json(std.json.encode<T>(value))?
 }
 
+priv fn usage_status_name(status: UsageStatus) -> str {
+    match status {
+        .Allowed => "allowed",
+        .Conditional => "conditional",
+        .Prohibited => "prohibited",
+        .Unknown => "unknown",
+        .Conflicting => "conflicting",
+    }
+}
+
+priv fn required_uses(values: Vec<str>) -> Vec<str> fails { Error } {
+    let keys: Vec<str> = Vec.new<str>()
+    for i in 0..values.len() {
+        let chunks: Vec<str> = values[i].split(",")
+        for j in 0..chunks.len() {
+            let key: str = chunks[j].trim()
+            if !is_usage_key(key) {
+                fail invalid_reference("Use --require with comma-separated values from: commercial, offline, cache, ai.prompt, ai.training, redistribution.")
+            }
+            if !keys.contains(key) {
+                keys.push(key.clone())
+            }
+        }
+    }
+    keys
+}
+
+priv fn usage_for_required(usage: VersionUsage, key: str) -> UsageDecision fails { Error } {
+    match usage_for_key(usage, key) {
+        .Some(decision) => decision,
+        .None => fail invalid_reference("Unknown use key: ${key}"),
+    }
+}
+
+priv fn check_passage_usage(version: Option<str>, required: Vec<str>) -> () needs { BibleSource } fails { Error } {
+    let usage: VersionUsage = get_usage(version)?
+    for i in 0..required.len() {
+        let key: str = required[i].clone()
+        let decision: UsageDecision = usage_for_required(usage, key)?
+        if decision.status != .Allowed {
+            fail unsupported("Passage blocked by usage guidance for ${key}: ${usage_status_name(decision.status)}. ${decision.reason} Review it with the usage operation before requesting Scripture.")
+        }
+    }
+    if usage.ai.prompt.status == .Prohibited || usage.ai.prompt.status == .Conflicting {
+        fail unsupported("This command cannot keep the text out of AI systems. Check the edition’s AI terms.")
+    }
+}
+
+priv fn usage_result(usage: VersionUsage, key: str) -> std.json.Value fails { Error } {
+    let decision: UsageDecision = usage_for_required(usage, key)?
+    json_object([
+        ("provider", json_string(usage.provider)),
+        ("edition", json_string(usage.version.id)),
+        ("use", json_string(key)),
+        ("status", to_json_value(decision.status)?),
+        ("reason", json_string(decision.reason)),
+        ("sources", to_json_value(usage.sources)?),
+        ("cache", to_json_value(usage.cache)?),
+        ("attribution", json_string(usage.attribution)),
+        ("reporting", to_json_value(usage.reporting)?),
+        ("privacy", json_string(usage.privacy)),
+        ("reviewedAt", json_string(usage.reviewed_at)),
+    ])
+}
+
+priv fn usage_exit_code(cli: Cli, value: std.json.Value) -> u8 {
+    if cli.operation != "usage" || cli.use_key is .None {
+        return 0u8
+    }
+    match value.get_view("status") {
+        .Some(status) => match status.as_str() {
+            .Some(text) => if text == "allowed" { 0u8 } else { 3u8 },
+            .None => 0u8,
+        },
+        .None => 0u8,
+    }
+}
+
 priv fn run_operation(cli: Cli) -> std.json.Value needs { BibleSource } fails { Error } {
     if !valid_arity(cli) {
-        fail invalid_reference("Use a valid operation and arguments. Run blood-sdk without arguments for usage.")
+        fail invalid_reference("Use a valid operation and arguments. Run bible_sdk --help for usage.")
     }
     let version = requested_version(cli)
     match cli.operation {
@@ -134,88 +248,52 @@ priv fn run_operation(cli: Cli) -> std.json.Value needs { BibleSource } fails { 
         "versions" => to_json_value(list_versions()?)?,
         "books" => to_json_value(list_books(version)?)?,
         "chapters" => to_json_value(list_chapters(cli.args[0], version)?)?,
-        "passage" => to_json_value(get_passage(
-            cli.args[0],
-            version,
-            GetPassageOptions { include_notes: cli.notes, noncommercial: cli.noncommercial },
-        )?)?,
-        "usage" => to_json_value(get_usage(version)?)?,
-        "verse-of-day" => to_json_value(get_verse_of_the_day(cli.args[0], version)?)?,
+        "passage" => {
+            validate_passage_request(cli.args[0])?
+            let required: Vec<str> = required_uses(cli.require_values)?
+            check_passage_usage(version, required)?
+            to_json_value(get_passage(
+                cli.args[0],
+                version,
+                GetPassageOptions { include_notes: cli.notes, noncommercial: cli.noncommercial },
+            )?)?
+        },
+        "usage" => {
+            let usage: VersionUsage = get_usage(version)?
+            match cli.use_key.clone() {
+                .Some(key) => usage_result(usage, key)?,
+                .None => to_json_value(usage)?,
+            }
+        },
+        "verse-of-day" => {
+            let _date = validate_calendar_date(cli.args[0])?
+            let required: Vec<str> = required_uses(cli.require_values)?
+            check_passage_usage(version, required)?
+            to_json_value(get_verse_of_the_day(cli.args[0], version)?)?
+        },
         _ => fail invalid_reference("Unknown operation."),
     }
 }
 
-priv fn env_text(name: str) -> str needs { std.sys.Env } {
-    std.sys.Env.var(name) ?? ""
-}
-
-priv fn api_bible_default(cli: Cli, fixture: bool) -> str needs { std.sys.Env } {
-    match requested_version(cli) {
-        .Some(value) => value,
-        .None => {
-            let configured = env_text("BIBLE_SDK_API_BIBLE_VERSION")
-            if configured.len() != 0u64 {
-                configured
-            } else if fixture {
-                "synapi"
-            } else {
-                ""
-            }
-        },
-    }
-}
-
-priv fn dispatch_provider(cli: Cli, fixture: bool) -> std.json.Value needs { BibleSource } fails { Error } {
-    let _ = fixture
-    run_operation(cli)?
-}
-
-priv fn dispatch_live(cli: Cli) -> std.json.Value needs { http.Client, std.sys.Clock, std.sys.Env } fails { Error } {
+priv fn dispatch_fixture(cli: Cli) -> std.json.Value needs { http.Client, std.sys.Clock } fails { Error } {
     match cli.provider {
         "ao-lab" => provide { BibleSource.AOLab(cli.verify, .None) } {
-            dispatch_provider(cli, false)?
-        },
-        "youversion" => provide { BibleSource.YouVersion(env_text("BIBLE_SDK_YVP_PUBLIC_APP_KEY"), .None) } {
-            dispatch_provider(cli, false)?
-        },
-        "api-bible" => {
-            let default_version = api_bible_default(cli, false)
-            if default_version.len() == 0u64 {
-                fail authentication("Set an API.Bible version ID as the trailing argument or BIBLE_SDK_API_BIBLE_VERSION.")
-            }
-            provide { BibleSource.APIBible(env_text("BIBLE_SDK_API_BIBLE_KEY"), default_version) } {
-                dispatch_provider(cli, false)?
-            }
-        },
-        "fetch-bible" => provide { BibleSource.FetchBible(FetchUsage { commercial: cli.commercial }, .None) } {
-            dispatch_provider(cli, false)?
-        },
-        "bible-api" => provide { BibleSource.BibleApi(.None) } {
-            dispatch_provider(cli, false)?
-        },
-        _ => fail unsupported("Unknown provider."),
-    }
-}
-
-priv fn dispatch_fixture(cli: Cli) -> std.json.Value needs { http.Client, std.sys.Clock, std.sys.Env } fails { Error } {
-    match cli.provider {
-        "ao-lab" => provide { BibleSource.AOLab(cli.verify, .None) } {
-            dispatch_provider(cli, true)?
+            run_operation(cli)?
         },
         "youversion" => provide { BibleSource.YouVersion("synthetic-public-key", .None) } {
-            dispatch_provider(cli, true)?
+            run_operation(cli)?
         },
         "api-bible" => {
-            let default_version = api_bible_default(cli, true)
+            let default_version = requested_version(cli) ?? "synapi"
             provide { BibleSource.APIBible("synthetic-private-key", default_version) } {
-                dispatch_provider(cli, true)?
+                run_operation(cli)?
             }
         },
         "fetch-bible" => provide { BibleSource.FetchBible(FetchUsage { commercial: cli.commercial }, .None) } {
-            dispatch_provider(cli, true)?
+            run_operation(cli)?
         },
         "bible-api" => provide { BibleSource.BibleApi(.None) } {
-            dispatch_provider(cli, true)?
+            run_operation(cli)?
         },
         _ => fail unsupported("Unknown provider."),
     }
@@ -263,6 +341,13 @@ priv fn recorded_requests() -> Vec<RequestRecord> needs { http.ClientStubCtrl } 
     records
 }
 
+priv fn operation_exit_code(cli: Cli, outcome: Result<std.json.Value, Error>) -> u8 {
+    match outcome {
+        .Ok(value) => usage_exit_code(cli, value),
+        .Err(_) => 1u8,
+    }
+}
+
 priv fn fixture_envelope(
     cli: Cli,
     outcome: Result<std.json.Value, Error>,
@@ -289,7 +374,7 @@ priv fn fixture_envelope(
     builder.finish()
 }
 
-priv fn run_fixture(cli: Cli, path: str) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+priv fn run_fixture(cli: Cli, path: str) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
     let text: str = std.sys.Fs.read_text(path) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("Cannot read fixture file: $path")
@@ -316,43 +401,29 @@ priv fn run_fixture(cli: Cli, path: str) -> u8 needs { std.sys.Clock, std.sys.Fs
         let outcome: Result<std.json.Value, Error> = try dispatch_fixture(cli)
         let requests: Vec<RequestRecord> = recorded_requests()
         let envelope: std.json.Value = fixture_envelope(cli, outcome, requests)
+        let exit_code: u8 = operation_exit_code(cli, outcome)
         std.sys.Stdio.write_out("${std.json.encode<std.json.Value>(envelope)}\n") ?? ()
-        if outcome.is_ok() { 0u8 } else { 1u8 }
+        exit_code
     }
 }
 
-priv fn run_live(cli: Cli) -> u8 needs { http.Client, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
-    let outcome: Result<std.json.Value, Error> = try dispatch_live(cli)
-    match outcome {
-        .Ok(value) => {
-            let compact: str = std.json.encode<std.json.Value>(value)
-            let pretty: str = try {
-                std.json.format_pretty(compact)?
-            } catch {
-                std.json.Bad { .. } => compact.clone(),
-            }
-            std.sys.Stdio.write_out("${pretty}\n") ?? ()
-            0u8
-        }
-        .Err(error) => {
-            std.sys.Stdio.eprintln("${std.json.encode<Error>(error)}")
-            1u8
-        }
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    if std.sys.Env.arg(0) is .None || std.sys.Env.arg(0) is .Some("--help") || std.sys.Env.arg(0) is .Some("-h") {
+        std.sys.Stdio.write_out("${usage()}\n") ?? ()
+        return 0u8
     }
-}
-
-pub fn main() -> u8 {
-    provide { tls.Unaudited, http.Client.Host } {
-        let cli = match parse_cli() {
-            .Some(value) => value,
-            .None => {
-                std.sys.Stdio.eprintln(usage())
-                return 2u8
-            }
-        }
-        match cli.fixture {
-            .Some(path) => run_fixture(cli, path),
-            .None => run_live(cli),
-        }
+    let cli = parse_cli() ?? {
+        std.sys.Stdio.eprintln(usage())
+        return 2u8
+    }
+    if cli.fixture is .Some(path) { return run_fixture(cli, path) }
+    if cli.operation != "capabilities" || !valid_arity(cli) {
+        std.sys.Stdio.eprintln("Offline only. Supply --fixture FILE before the provider. See bible_sdk --help.")
+        return 2u8
+    }
+    provide { http.Client.Stub(.empty()) } {
+        let result = dispatch_fixture(cli) ?? return 1u8
+        std.sys.Stdio.write_out("${std.json.encode<std.json.Value>(result)}\n") ?? return 1u8
+        0u8
     }
 }

@@ -653,7 +653,7 @@ test "bible-api uses explicit verse_end even when the hosted tftp fallback also 
             tftp,
             [
                 ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 5, "Synthetic cinco."),
-                ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 6, "Synthetic seis oito."),
+                ba_test_verse_json_with_end("JHN", "Synthetic Portuguese Gospel", 4, 6, .Some(6u64), "Synthetic seis oito."),
                 ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 9, "Synthetic nove."),
                 ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 10, "Synthetic dez."),
                 ba_test_verse_json("JHN", "Synthetic Portuguese Gospel", 4, 11, "Synthetic onze."),
@@ -1349,6 +1349,7 @@ test "bible-api rejects malformed and conflicting chapter data without caching f
             zero_verse,
             empty_book,
             reversed_end,
+            ba_test_chapter_response(web, [r#"{"book_id":"JHN","book":"Synthetic Gospel","chapter":3,"verse":1,"verse_end":null,"text":"Synthetic."}"#]),
             "not json",
             "",
             ba_test_chapter_response(invalid_locale_translation, [valid_verse.clone()]),

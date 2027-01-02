@@ -33,10 +33,6 @@ pub struct Error {
     pub required_declaration: Option<str> = .None,
 }
 
-pub fn Error.is_retryable(err: Error) -> bool {
-    err.code is .Network | .RateLimit
-}
-
 pub fn invalid_reference(message: str) -> Error {
     Error { code: .InvalidReference, message: message.clone() }
 }

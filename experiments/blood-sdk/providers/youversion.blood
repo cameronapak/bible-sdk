@@ -13,17 +13,12 @@ namespace bible_sdk
 // - YouVersion's TypeScript transport retries transient failures and follows
 //   Retry-After on 429. This experiment makes one attempt per request and maps
 //   429 to rate_limit; callers can decide whether to retry after reviewing access.
-// - The layer keeps the required `needs { http.Client }` row. Because it cannot
-//   use std.sys.Clock under that signature, daily-verse year validation against
-//   the runtime's current year is not enforced here: dates are validated as real
-//   Gregorian dates, day-of-year is calculated from the requested date's year,
-//   and the response's day is checked against that value. The TypeScript adapter
-//   rejects dates outside the runtime's current year because the endpoint has no
-//   year parameter.
+// - Daily-verse dates must be in the runtime's current local year, matching the
+//   TypeScript adapter, because the endpoint has no year parameter.
 
 priv const yv_max_safe: u64 = 9_007_199_254_740_991u64
 priv const yv_max_safe_plus_one: u64 = 9_007_199_254_740_992u64
-priv const yv_api_key_header: str = "X-YVP-App-Key"
+priv const yv_public_app_key_header: str = "X-YVP-App-Key"
 priv const yv_sdk_header: str = "X-YVP-Sdk"
 priv const yv_sdk_value: str = "BibleSDK=0.1.0"
 
@@ -77,8 +72,8 @@ priv fn yv_path_encode(value: str) -> str {
     url_encode(value)
 }
 
-priv fn yv_require_api_key(api_key: str) -> () fails { Error } {
-    if api_key.trim().len() == 0u64 {
+priv fn yv_require_public_app_key(public_app_key: str) -> () fails { Error } {
+    if public_app_key.trim().len() == 0u64 {
         fail authentication("The YouVersion provider needs a public app key.")
     }
 }
@@ -191,10 +186,10 @@ priv enum YvFetch {
     Failed { status: Option<u16>, error: Error },
 }
 
-priv fn yv_request_outcome(api_key: str, url: str) -> YvFetch needs { http.Client } {
+priv fn yv_request_outcome(public_app_key: str, url: str) -> YvFetch needs { http.Client } {
     let req: http.ClientRequest = http.ClientRequest.get(url)
     try {
-        req.headers.set(yv_api_key_header, api_key)?
+        req.headers.set(yv_public_app_key_header, public_app_key)?
         req.headers.set(yv_sdk_header, yv_sdk_value)?
     } catch {
         http.InvalidHeader.EmptyName
@@ -230,8 +225,8 @@ priv fn yv_request_outcome(api_key: str, url: str) -> YvFetch needs { http.Clien
     YvFetch.Ok(.Some(value))
 }
 
-priv fn yv_get_json(api_key: str, url: str) -> Option<std.json.Value> needs { http.Client } fails { Error } {
-    match yv_request_outcome(api_key, url) {
+priv fn yv_get_json(public_app_key: str, url: str) -> Option<std.json.Value> needs { http.Client } fails { Error } {
+    match yv_request_outcome(public_app_key, url) {
         .Ok(value) => value,
         .Failed { error, .. } => fail error,
     }
@@ -313,7 +308,7 @@ priv fn yv_language_name(tag: str) -> Option<str> {
         "bn" => "Bengali", "ca" => "Catalan", "cs" => "Czech", "da" => "Danish",
         "de" => "German", "el" => "Greek", "en" => "English", "es" => "Spanish",
         "et" => "Estonian", "eu" => "Basque", "fa" => "Persian", "fi" => "Finnish",
-        "fr" => "French", "gl" => "Galician", "gu" => "Gujarati", "ha" => "Hausa",
+        "fil" => "Filipino", "fr" => "French", "gl" => "Galician", "gu" => "Gujarati", "ha" => "Hausa",
         "he" => "Hebrew", "hi" => "Hindi", "hr" => "Croatian", "hu" => "Hungarian",
         "id" => "Indonesian", "ig" => "Igbo", "it" => "Italian", "ja" => "Japanese",
         "ka" => "Georgian", "kk" => "Kazakh", "km" => "Khmer", "kn" => "Kannada",
@@ -436,8 +431,8 @@ priv fn yv_attribution_of(bible: YvBible) -> Option<str> {
     .None
 }
 
-priv fn yv_load_bible(api_key: str, api: str, version_id: str) -> YvBible needs { http.Client } fails { Error } {
-    let maybe: Option<std.json.Value> = yv_get_json(api_key, "${api}/bibles/${version_id}")?
+priv fn yv_load_bible(public_app_key: str, api: str, version_id: str) -> YvBible needs { http.Client } fails { Error } {
+    let maybe: Option<std.json.Value> = yv_get_json(public_app_key, "${api}/bibles/${version_id}")?
     let value: std.json.Value = yv_required_value(maybe)?
     yv_decode_bible(value, version_id)?
 }
@@ -445,14 +440,16 @@ priv fn yv_load_bible(api_key: str, api: str, version_id: str) -> YvBible needs 
 priv fn yv_decode_book(value: std.json.Value) -> BibleBook fails { Error } {
     let id: str = string_field(value, "id")?
     let title: str = string_field(value, "title")?
+    if id.len() == 0u64 {
+        fail invalid_data()
+    }
     BibleBook { id, title }
 }
 
 priv fn yv_decode_chapter(value: std.json.Value) -> BibleChapter fails { Error } {
     let id: str = string_field(value, "id")?
     let passage_id: str = string_field(value, "passage_id")?
-    let number: u64 = 0u64
-    if id.len() == 0u64 {
+    if id.len() == 0u64 || passage_id.len() == 0u64 {
         fail invalid_data()
     }
     let parsed: u64 = 0u64
@@ -467,8 +464,10 @@ priv fn yv_decode_chapter(value: std.json.Value) -> BibleChapter fails { Error }
         }
         parsed = parsed * 10u64 + digit
     }
-    number = parsed
-    BibleChapter { passage_id, number: .Some(number) }
+    if parsed == 0u64 {
+        fail invalid_data()
+    }
+    BibleChapter { passage_id, number: .Some(parsed) }
 }
 
 priv fn yv_number_from_text(value: str) -> u64 {
@@ -515,16 +514,6 @@ priv fn yv_decode_passage(value: std.json.Value) -> YvPassage fails { Error } {
     let reference: str = string_field(value, "reference")?
     let content: str = string_field(value, "content")?
     YvPassage { id, reference, content }
-}
-
-priv fn yv_load_passage(api_key: str, url: str, expected_id: str) -> YvPassage needs { http.Client } fails { Error } {
-    let maybe: Option<std.json.Value> = yv_get_json(api_key, url)?
-    let value: std.json.Value = yv_required_value(maybe)?
-    let passage: YvPassage = yv_decode_passage(value)?
-    if passage.id != expected_id {
-        fail invalid_data()
-    }
-    passage
 }
 
 priv fn yv_find_byte(value: str, needle: u8, from: u64) -> Option<u64> {
@@ -1118,6 +1107,14 @@ priv fn yv_reference_name(label: str) -> Option<str> {
     .None
 }
 
+priv fn yv_current_year() -> i64 needs { std.sys.Clock } {
+    let timestamp: std.time.Timestamp = std.time.Timestamp { ns: std.time.wall_ns() }
+    let now: std.time.DateTime = std.time.local(timestamp) catch {
+        std.sys.IoError { .. } => return std.time.utc(timestamp).date.year.to_i64(),
+    }
+    now.date.year.to_i64()
+}
+
 priv fn yv_day_of_year(date: std.time.Date) -> u64 {
     let year: i64 = date.year.to_i64()
     let leap: bool = (year % 4i64 == 0i64)
@@ -1311,7 +1308,7 @@ priv fn yv_passage_from_maybe(maybe: Option<std.json.Value>, expected_id: str) -
 }
 
 priv fn yv_load_part(
-    api_key: str,
+    public_app_key: str,
     api: str,
     version_id: str,
     part: YvPart,
@@ -1324,7 +1321,7 @@ priv fn yv_load_part(
     let encoded_id: str = yv_path_encode(part.id)
     let text_url: str = "${api}/bibles/${version_id}/passages/${encoded_id}?format=text&include_headings=false&include_notes=false"
     let html_url: str = "${api}/bibles/${version_id}/passages/${encoded_id}?format=html&include_headings=false&include_notes=true"
-    let plain_fetch: YvFetch = yv_request_outcome(api_key, text_url)
+    let plain_fetch: YvFetch = yv_request_outcome(public_app_key, text_url)
     match plain_fetch {
         .Ok(maybe) => {
             let plain_outcome: Result<YvPassage, Error> = try { yv_passage_from_maybe(maybe, part.id)? }
@@ -1332,7 +1329,7 @@ priv fn yv_load_part(
                 .Ok(text) => {
                     let need_html: bool = part.verify || include_notes
                     if need_html {
-                        let html_fetch: YvFetch = yv_request_outcome(api_key, html_url)
+                        let html_fetch: YvFetch = yv_request_outcome(public_app_key, html_url)
                         match html_fetch {
                             .Ok(html_maybe) => {
                                 let html_outcome: Result<YvPassage, Error> = try { yv_passage_from_maybe(html_maybe, part.id)? }
@@ -1376,7 +1373,7 @@ priv fn yv_load_part(
                 return YvPartResult.Failed { error }
             }
             let plain_error: Error = error.clone()
-            let html_fetch: YvFetch = yv_request_outcome(api_key, html_url)
+            let html_fetch: YvFetch = yv_request_outcome(public_app_key, html_url)
             match html_fetch {
                 .Failed { error: html_error, .. } => {
                     if html_error.code == .InvalidResponse {
@@ -1430,15 +1427,11 @@ priv fn yv_load_part(
 }
 
 priv fn yv_load_book_intro(
-    api_key: str,
-    api: str,
-    version_id: str,
+    public_app_key: str,
+    book_url: str,
     book_id: str,
 ) -> Option<str> needs { http.Client } fails { Error } {
-    let maybe: Option<std.json.Value> = yv_get_json(
-        api_key,
-        "${api}/bibles/${version_id}/books/${book_id}",
-    )?
+    let maybe = yv_get_json(public_app_key, book_url)?
     let info: std.json.Value = yv_required_value(maybe)?
     if !info.is_object() {
         fail invalid_data()
@@ -1475,15 +1468,13 @@ priv fn yv_load_book_intro(
 }
 
 priv fn yv_build_passage(
-    api_key: str,
+    public_app_key: str,
     api_host: Option<str>,
     api: str,
     version_id: str,
     bible: YvBible,
     requested_passage_id: str,
-    passage_id: str,
-    reference: str,
-    text: str,
+    passage: YvPassage,
     notes: Option<Vec<Note>>,
     attribution_text: str,
 ) -> ScripturePassage {
@@ -1505,7 +1496,7 @@ priv fn yv_build_passage(
         source_language: .Some(bible.language_tag.clone()),
     }
     let host: str = yv_selected_host(api_host)
-    let font_href: str = "https://${host}/v1/fonts/1/stylesheet?app_key=${url_encode(api_key)}"
+    let font_href: str = "https://${host}/v1/fonts/1/stylesheet?app_key=${url_encode(public_app_key)}"
     let stylesheets: Vec<Stylesheet> = [
         Stylesheet {
             kind: .Bible,
@@ -1528,6 +1519,21 @@ priv fn yv_build_passage(
             stylesheets,
         }),
     }
+    let notes_out: Option<Vec<Note>> = match notes {
+        .None => .None,
+        .Some(list) => {
+            let converted: Vec<Note> = Vec.with_capacity<Note>(list.len())
+            for i in 0..list.len() {
+                let note: Note = list[i].clone()
+                converted.push(Note {
+                    passage_id: note.passage_id,
+                    offset: utf16_offset(passage.content, note.offset),
+                    text: note.text,
+                })
+            }
+            .Some(converted)
+        },
+    }
     ScripturePassage {
         provider: "youversion",
         source: PassageSource {
@@ -1536,10 +1542,10 @@ priv fn yv_build_passage(
             urls: .None,
         },
         requested_passage_id: requested_passage_id.clone(),
-        passage_id: passage_id.clone(),
-        reference: reference.clone(),
-        text: text.clone(),
-        notes: notes.clone(),
+        passage_id: passage.id.clone(),
+        reference: passage.reference.clone(),
+        text: passage.content.clone(),
+        notes: notes_out,
         version: version_out,
         attribution: Attribution {
             text: attribution_text.clone(),
@@ -1557,24 +1563,24 @@ priv fn yv_build_passage(
 }
 
 priv fn yv_get_intro_passage(
-    api_key: str,
+    public_app_key: str,
     api_host: Option<str>,
     api: str,
     version_id: str,
-    passage_id: str,
     book: str,
     options: GetPassageOptions,
 ) -> ScripturePassage needs { http.Client } fails { Error } {
+    let passage_id = "${book}.INTRO"
     let encoded: str = yv_path_encode(passage_id)
     let base: str = "${api}/bibles/${version_id}/passages/${encoded}"
     let text_maybe: Option<std.json.Value> = yv_get_json(
-        api_key,
+        public_app_key,
         "${base}?format=text&include_headings=false&include_notes=false",
     )?
     let text: YvPassage = yv_passage_from_maybe(text_maybe, passage_id)?
     let notes: Option<Vec<Note>> = if options.include_notes {
         let markup_maybe: Option<std.json.Value> = yv_get_json(
-            api_key,
+            public_app_key,
             "${base}?format=html&include_headings=false&include_notes=true",
         )?
         let markup: YvPassage = yv_passage_from_maybe(markup_maybe, passage_id)?
@@ -1599,27 +1605,25 @@ priv fn yv_get_intro_passage(
     if text.reference.trim().len() == 0u64 {
         fail invalid_response("YouVersion returned an empty passage reference.")
     }
-    let bible: YvBible = yv_load_bible(api_key, api, version_id)?
+    let bible: YvBible = yv_load_bible(public_app_key, api, version_id)?
     let attribution_text: str = match yv_attribution_of(bible) {
         .Some(value) => value,
         .None => fail unavailable("This Bible version has no display attribution."),
     }
     yv_build_passage(
-        api_key,
+        public_app_key,
         api_host,
         api,
         version_id,
         bible,
         passage_id,
-        passage_id,
-        text.reference,
-        text.content,
+        YvPassage { id: passage_id.clone(), reference: text.reference, content: text.content },
         notes,
         attribution_text,
     )
 }
 
-pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSource needs { http.Client } {
+pub layer BibleSource.YouVersion(public_app_key: str, api_host: Option<str>): BibleSource needs { http.Client, std.sys.Clock } {
     fn id() -> str { "youversion" }
     fn default_version_id() -> str { "3034" }
     fn cross_chapter() -> bool { true }
@@ -1627,7 +1631,7 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
     fn introductions() -> bool { true }
 
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
-        yv_require_api_key(api_key)?
+        yv_require_public_app_key(public_app_key)?
         let api: str = yv_api_base(api_host)?
         let versions: Vec<BibleVersion> = Vec.new<BibleVersion>()
         let seen: Vec<str> = Vec.new<str>()
@@ -1644,7 +1648,7 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
                 },
                 .None => (),
             }
-            let maybe: Option<std.json.Value> = yv_get_json(api_key, url)?
+            let maybe: Option<std.json.Value> = yv_get_json(public_app_key, url)?
             let list: YvList = yv_decode_list(maybe)?
             for i in 0..list.items.len() {
                 versions.push(yv_decode_summary(list.items[i])?)
@@ -1673,10 +1677,10 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
     }
 
     fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
-        yv_require_api_key(api_key)?
+        yv_require_public_app_key(public_app_key)?
         yv_validate_version_id(version_id)?
         let api: str = yv_api_base(api_host)?
-        let maybe: Option<std.json.Value> = yv_get_json(api_key, "${api}/bibles/${version_id}/books")?
+        let maybe: Option<std.json.Value> = yv_get_json(public_app_key, "${api}/bibles/${version_id}/books")?
         let list: YvList = yv_decode_list(maybe)?
         let books: Vec<BibleBook> = Vec.with_capacity<BibleBook>(list.items.len())
         for i in 0..list.items.len() {
@@ -1687,14 +1691,12 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
 
     fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
         validate_book_id(book_id)?
-        yv_require_api_key(api_key)?
+        yv_require_public_app_key(public_app_key)?
         yv_validate_version_id(version_id)?
         let api: str = yv_api_base(api_host)?
-        let chapters_maybe: Option<std.json.Value> = yv_get_json(
-            api_key,
-            "${api}/bibles/${version_id}/books/${book_id}/chapters",
-        )?
-        let intro: Option<str> = yv_load_book_intro(api_key, api, version_id, book_id)?
+        let book_url = "${api}/bibles/${version_id}/books/${book_id}"
+        let chapters_maybe = yv_get_json(public_app_key, "${book_url}/chapters")?
+        let intro = yv_load_book_intro(public_app_key, book_url, book_id)?
         let list: YvList = yv_decode_list(chapters_maybe)?
         let chapters: Vec<BibleChapter> = Vec.with_capacity<BibleChapter>(list.items.len() + 1u64)
         if intro is .Some(passage_id) {
@@ -1711,21 +1713,20 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
 
     fn get_passage(version_id: str, passage_id: str, options: GetPassageOptions) -> ScripturePassage fails { Error } {
         if intro_book(passage_id) is .Some(book) {
-            yv_require_api_key(api_key)?
+            yv_require_public_app_key(public_app_key)?
             yv_validate_version_id(version_id)?
             let api: str = yv_api_base(api_host)?
             return yv_get_intro_passage(
-                api_key,
+                public_app_key,
                 api_host,
                 api,
                 version_id,
-                passage_id,
                 book,
                 options,
             )?
         }
         let range: PassageRange = parse_passage_id(passage_id, true)?
-        yv_require_api_key(api_key)?
+        yv_require_public_app_key(public_app_key)?
         yv_validate_version_id(version_id)?
         let api: str = yv_api_base(api_host)?
         let slices: Vec<ChapterSlice> = chapter_slices(range)
@@ -1733,7 +1734,7 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
         for i in 0..slices.len() {
             let slice: ChapterSlice = slices[i]
             let verses_url: str = "${api}/bibles/${version_id}/books/${range.book}/chapters/${slice.chapter}/verses"
-            let maybe: Option<std.json.Value> = yv_get_json(api_key, verses_url)?
+            let maybe: Option<std.json.Value> = yv_get_json(public_app_key, verses_url)?
             let list: YvList = yv_decode_list(maybe)?
             let numbers: Vec<u64> = yv_decode_verse_numbers(list.items)?
             validate_verses(numbers, slice.first, slice.last)?
@@ -1791,7 +1792,7 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
         for pi in 0..parts.len() {
             let part: YvPart = parts[pi].clone()
             let loaded: YvPartResult = yv_load_part(
-                api_key,
+                public_app_key,
                 api,
                 version_id,
                 part,
@@ -1809,7 +1810,7 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
                 .Failed { error } => fail error,
             }
         }
-        let bible: YvBible = yv_load_bible(api_key, api, version_id)?
+        let bible: YvBible = yv_load_bible(public_app_key, api, version_id)?
         let attribution_text: str = match yv_attribution_of(bible) {
             .Some(text) => text,
             .None => fail unavailable("This Bible version has no display attribution."),
@@ -1849,25 +1850,23 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
         }
         let notes_option: Option<Vec<Note>> = if options.include_notes { .Some(notes) } else { .None }
         yv_build_passage(
-            api_key,
+            public_app_key,
             api_host,
             api,
             version_id,
             bible,
-            passage_id.clone(),
-            final_passage_id,
-            reference_text,
-            text,
+            passage_id,
+            YvPassage { id: final_passage_id, reference: reference_text, content: text },
             notes_option,
             attribution_text,
         )
     }
 
     fn get_usage(version_id: str) -> VersionUsage fails { Error } {
-        yv_require_api_key(api_key)?
+        yv_require_public_app_key(public_app_key)?
         yv_validate_version_id(version_id)?
         let api: str = yv_api_base(api_host)?
-        let bible: YvBible = yv_load_bible(api_key, api, version_id)?
+        let bible: YvBible = yv_load_bible(public_app_key, api, version_id)?
         let notice: str = match yv_attribution_of(bible) {
             .Some(text) => text,
             .None => "Check the publisher notice before display.",
@@ -1897,11 +1896,14 @@ pub layer BibleSource.YouVersion(api_key: str, api_host: Option<str>): BibleSour
 
     fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
         let date_value: std.time.Date = validate_calendar_date(date)?
+        if date_value.year.to_i64() != yv_current_year() {
+            fail unsupported("YouVersion's daily verse API has no year parameter. Only dates in the runtime's current year are supported.")
+        }
         let day: u64 = yv_day_of_year(date_value)
-        yv_require_api_key(api_key)?
+        yv_require_public_app_key(public_app_key)?
         let api: str = yv_api_base(api_host)?
         let url: str = "${api}/verse-of-the-days/${day}"
-        let maybe: Option<std.json.Value> = yv_get_json(api_key, url)?
+        let maybe: Option<std.json.Value> = yv_get_json(public_app_key, url)?
         let value: std.json.Value = yv_required_value(maybe)?
         let returned_day: u64 = u64_field(value, "day")?
         if returned_day != day {

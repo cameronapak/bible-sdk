@@ -39,135 +39,61 @@ pub fn now_ms() -> u64 needs { std.sys.Clock } {
     if ns <= 0i64 { 0u64 } else { ns.to_u64() / 1_000_000u64 }
 }
 
-priv fn is_html_space(byte: u8) -> bool {
-    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' || byte == '\x0c'
-}
-
-priv fn find_byte(value: str, from: u64, needle: u8) -> Option<u64> {
-    if from >= value.len() { return .None }
-    for i in from..value.len() {
-        if value.byte(i) == needle { return .Some(i) }
+/// Converts a UTF-8 byte index in `text` to a UTF-16 code-unit offset, matching
+/// JavaScript string indices used by the TypeScript SDK.
+pub fn utf16_offset(text: str, byte_offset: u64) -> u64 {
+    let limit: u64 = std.num.min<u64>(byte_offset, text.len())
+    let i: u64 = 0u64
+    let units: u64 = 0u64
+    while i < limit {
+        let byte: u8 = text.byte(i)
+        let width: u64 = if byte < 0x80u8 {
+            1u64
+        } else if byte < 0xe0u8 {
+            2u64
+        } else if byte < 0xf0u8 {
+            3u64
+        } else {
+            4u64
+        }
+        if i + width > limit {
+            break
+        }
+        i += width
+        units += if width == 4u64 { 2u64 } else { 1u64 }
     }
-    .None
+    units
 }
 
-priv fn find_tag_end(value: str, from: u64) -> u64 {
-    find_byte(value, from, '>') ?? value.len()
-}
-
-priv fn find_ascii_ci(value: str, needle: str, from: u64) -> Option<u64> {
-    let length: u64 = needle.len()
-    if length == 0 { return .Some(from) }
-    if from + length > value.len() { return .None }
-    let limit: u64 = value.len() - length
-    for i in from..=limit {
-        if std.text.eq_ignore_ascii_case(value[i..i + length], needle) { return .Some(i) }
+/// Walk the parser's bounded tree in document order. Never treat markup inside
+/// comments, raw text or attributes as a publisher link.
+priv fn notice_content(source: str) -> (str, Vec<str>) {
+    let text: str = ""
+    let links = Vec.new<str>()
+    let tree = html.parse(std.bytes.of_str(source)) ?? return (text, links)
+    let nodes = tree.nodes()
+    let pending: Vec<u64> = [0u64]
+    while pending.len() > 0u64 {
+        let id = pending.pop() ?? break
+        let node = nodes[id]
+        if node.tag == "script" || node.tag == "style" || node.tag == "template" { continue }
+        if node.kind == .Text { text.push(node.text) }
+        if node.tag == "a" && tree.attr(id, "href") is .Some(link) {
+            links.push(link.to_owned())
+        }
+        for i in 0..node.children.len() {
+            pending.push(node.children[node.children.len() - 1u64 - i])
+        }
     }
-    .None
+    (text, links)
 }
 
-/// Extracts readable text from untrusted HTML, dropping script/style bodies and tags and
-/// decoding WHATWG character references. This is for notices and metadata, not Scripture HTML.
 pub fn plain_text_from_html(source: str) -> str {
-    let out: str = ""
-    let i: u64 = 0u64
-    let skip: u8 = 0u8 // 0 = text, 1 = script, 2 = style
-    while i < source.len() {
-        let byte: u8 = source.byte(i)
-        if byte == '<' {
-            if i + 4u64 <= source.len() && std.text.eq_ignore_ascii_case(source[i..i + 4u64], "<!--") {
-                let end: u64 = find_ascii_ci(source, "-->", i + 4u64) ?? source.len()
-                i = if end + 3u64 <= source.len() { end + 3u64 } else { source.len() }
-                continue
-            }
-            let close = find_tag_end(source, i + 1u64)
-            let tag: str = source[i + 1u64..close]
-            let trimmed: str = tag.trim()
-            let closing: bool = trimmed.starts_with("/")
-            let name_source: str = if closing { trimmed[1u64..].clone() } else { trimmed.clone() }
-            let name_start: u64 = 0u64
-            while name_start < name_source.len() && is_html_space(name_source.byte(name_start)) {
-                name_start += 1u64
-            }
-            let name_end: u64 = name_start
-            while name_end < name_source.len()
-                && !is_html_space(name_source.byte(name_end))
-                && name_source.byte(name_end) != '/' {
-                name_end += 1u64
-            }
-            let name: str = name_source[name_start..name_end]
-            if std.text.eq_ignore_ascii_case(name, "script") {
-                if closing { skip = 0u8 } else { skip = 1u8 }
-            } else if std.text.eq_ignore_ascii_case(name, "style") {
-                if closing { skip = 0u8 } else { skip = 2u8 }
-            }
-            i = if close < source.len() { close + 1u64 } else { source.len() }
-        } else {
-            let next: u64 = find_byte(source, i, '<') ?? source.len()
-            if skip == 0u8 {
-                let text: str = source[i..next].clone()
-                if text.len() != 0 {
-                    let decoded: str = html.decode_entities(text)
-                    out.push(decoded)
-                }
-            }
-            i = next
-        }
-    }
-    out
+    notice_content(source).0
 }
 
-/// Extracts href attribute values from HTML, keeping decoding and URL filtering to the caller.
 pub fn html_hrefs(source: str) -> Vec<str> {
-    let links: Vec<str> = Vec.new<str>()
-    let i: u64 = 0u64
-    while i < source.len() {
-        let found: u64 = find_ascii_ci(source, "<a", i) ?? break
-        let after_a: u64 = found + 2u64
-        if after_a >= source.len() || (!is_html_space(source.byte(after_a)) && source.byte(after_a) != '>') {
-            i = after_a
-            continue
-        }
-        let close: u64 = find_tag_end(source, after_a)
-        let tag: str = source[after_a..close].clone()
-        let lower: str = std.text.ascii_lower_str(tag)
-        let rel = try {
-            lower.find("href")?
-        } catch {
-            std.NotFound { .. } => {
-                i = if close < source.len() { close + 1u64 } else { source.len() }
-                continue
-            },
-        }
-        let at: u64 = rel + 4u64
-        while at < tag.len() && is_html_space(tag.byte(at)) { at += 1u64 }
-        if at >= tag.len() || tag.byte(at) != '=' {
-            i = if close < source.len() { close + 1u64 } else { source.len() }
-            continue
-        }
-        at += 1u64
-        while at < tag.len() && is_html_space(tag.byte(at)) { at += 1u64 }
-        if at >= tag.len() {
-            i = if close < source.len() { close + 1u64 } else { source.len() }
-            continue
-        }
-        let quote: u8 = tag.byte(at)
-        let (value_start, value_end): (u64, u64) = if quote == '"' || quote == '\'' {
-            let start: u64 = at + 1u64
-            let end = find_byte(tag, start, quote)
-            (start, end ?? tag.len())
-        } else {
-            let end = at
-            while end < tag.len() && !is_html_space(tag.byte(end)) && tag.byte(end) != '>' { end += 1u64 }
-            (at, end)
-        }
-        if value_end > value_start {
-            let raw: str = tag[value_start..value_end].clone()
-            links.push(html.decode_entities(raw))
-        }
-        i = if close < source.len() { close + 1u64 } else { source.len() }
-    }
-    links
+    notice_content(source).1
 }
 
 pub fn is_http_url(value: str) -> bool {
@@ -179,3 +105,25 @@ pub fn is_http_url(value: str) -> bool {
     }
     parsed.username().len() == 0 && parsed.password().len() == 0
 }
+
+pub fn canonical_language(lower: str) -> (str, Option<str>) {
+    if lower == "bh" { return ("bho", .None) }
+    if lower == "in" { return ("id", .None) }
+    if lower == "iw" { return ("he", .None) }
+    if lower == "ji" { return ("yi", .None) }
+    if lower == "jw" { return ("jv", .None) }
+    if lower == "mo" { return ("ro", .None) }
+    if lower == "sh" { return ("sr", .Some("Latn")) }
+    if lower == "tl" { return ("fil", .None) }
+    if lower == "tw" { return ("ak", .None) }
+    if lower.len() == 3u64 {
+        // All alias keys have three letters. Avoid splitting the entire table per edition.
+        let at = LANGUAGE_ALIASES.find("${lower}=") ?? return (lower.clone(), .None)
+        let tail = LANGUAGE_ALIASES[at + 4u64..]
+        let end = tail.find(",") ?? tail.len()
+        return (tail[0..end].clone(), .None)
+    }
+    (lower.clone(), .None)
+}
+
+priv const LANGUAGE_ALIASES: str = "aam=aas,aar=aa,abk=ab,adp=dz,afr=af,agp=apf,ais=ami,ajp=apc,ajt=aeb,aju=jrb,aka=ak,alb=sq,als=sq,amh=am,ara=ar,arb=ar,arg=an,arm=hy,asd=snz,asm=as,aue=ktz,ava=av,ave=ae,aym=ay,ayr=ay,ayx=nun,aze=az,azj=az,bak=ba,bam=bm,baq=eu,baz=nvo,bcc=bal,bcl=bik,bel=be,ben=bn,bgm=bcg,bhk=fbl,bic=bir,bih=bho,bis=bi,bjd=drl,bjq=bzc,bkb=ebk,blg=iba,bod=bo,bos=bs,bre=br,btb=beb,bul=bg,bur=my,bxk=luy,bxr=bua,cat=ca,ccq=rki,ces=cs,cha=ch,che=ce,chi=zh,chu=cu,chv=cv,cjr=mom,cka=cmr,cld=syr,cls=sa,cmk=xch,cmn=zh,cnr=sr,cor=kw,cos=co,coy=pij,cqu=quh,cre=cr,cwd=cr,cym=cy,cze=cs,daf=dnj,dan=da,dap=njz,dek=sqm,deu=de,dgo=doi,dhd=mwr,dik=din,diq=zza,dit=dif,div=dv,djl=dze,dkl=aqd,drh=mn,drr=kzk,drw=fa,dud=uth,duj=dwu,dut=nl,dwl=dbt,dzo=dz,ekk=et,ell=el,elp=amq,emk=man,eng=en,epo=eo,esk=ik,est=et,eus=eu,ewe=ee,fao=fo,fas=fa,fat=ak,fij=fj,fin=fi,fra=fr,fre=fr,fry=fy,fuc=ff,ful=ff,gav=dev,gaz=om,gbc=wny,gbo=grb,geo=ka,ger=de,gfx=vaj,ggn=gvr,ggo=esg,ggr=gtu,gio=aou,gla=gd,gle=ga,glg=gl,gli=kzk,glv=gv,gno=gon,gom=kok,gre=el,grn=gn,gti=nyc,gug=gn,guj=gu,guv=duz,gya=gba,hat=ht,hau=ha,hbs=sr,hdn=hai,hea=hmn,heb=he,her=hz,him=srx,hin=hi,hmo=ho,hrr=jal,hrv=hr,hun=hu,hye=hy,ibi=opa,ibo=ig,ice=is,ido=io,iii=ii,ike=iu,iku=iu,ile=ie,ill=ilm,ilw=gal,ina=ia,ind=id,ipk=ik,isl=is,ita=it,izi=eza,jar=jgk,jav=jv,jaw=jv,jeg=oyb,jpn=ja,kal=kl,kan=kn,kas=ks,kat=ka,kau=kr,kaz=kk,kdv=zkd,kgc=tdf,kgd=ncq,kgh=kml,kgm=plu,khk=mn,khm=km,kik=ki,kin=rw,kir=ky,kmr=ku,knc=kr,kng=kg,koj=kwv,kom=kv,kon=kg,kor=ko,kpp=jkm,kpv=kv,krm=bmf,ktr=dtp,kua=kj,kur=ku,kvs=gdj,kwq=yam,kxe=tvd,kxl=kru,kzh=dgl,kzj=dtp,kzt=dtp,lak=ksp,lao=lo,lat=la,lav=lv,lbk=bnc,leg=enl,lii=raq,lim=li,lin=ln,lit=lt,llo=ngt,lmm=rmx,ltz=lb,lub=lu,lug=lg,lvs=lv,mac=mk,mah=mh,mal=ml,mao=mi,mar=mr,may=ms,meg=cir,mgx=jbk,mhr=chm,mkd=mk,mlg=mg,mlt=mt,mnt=wnn,mof=xnt,mol=ro,mon=mn,mri=mi,msa=ms,mst=mry,mup=raj,mwd=dmw,mwj=vaj,mya=my,myd=aog,myt=mry,nad=xny,nau=na,nav=nv,nbf=nru,nbl=nr,nbx=gll,ncp=kdz,nde=nd,ndo=ng,nep=ne,nld=nl,nln=azd,nlr=nrk,nno=nn,nns=nbr,nnx=ngv,nob=nb,nom=cbr,noo=dtd,nor=no,npi=ne,nte=eko,nts=pij,nxu=bpp,nya=ny,oci=oc,ojg=oj,oji=oj,ori=or,orm=om,ory=or,oss=os,oun=vaj,pan=pa,pat=kxr,pbu=ps,pcr=adx,per=fa,pes=fa,pli=pi,plt=mg,pmc=huw,pmk=crr,pmu=phr,pnb=lah,pol=pl,por=pt,ppa=bfy,ppr=lcq,prp=gu,prs=fa,pry=prt,pus=ps,puz=pub,que=qu,quz=qu,rmr=emx,rmy=rom,roh=rm,ron=ro,rum=ro,run=rn,rus=ru,sag=sg,san=sa,sap=aqt,sca=hle,scc=sr,scr=hr,sgl=isk,sin=si,skk=oyb,slk=sk,slo=sk,slv=sl,smd=kmb,sme=se,smo=sm,sna=sn,snb=iba,snd=sd,som=so,sot=st,spa=es,spy=kln,sqi=sq,src=sc,srd=sc,srp=sr,ssw=ss,sul=sgd,sum=ulw,sun=su,swa=sw,swc=sw,swe=sv,swh=sw,szd=umi,tah=ty,tam=ta,tat=tt,tdu=dtp,tel=te,tgg=bjp,tgk=tg,tgl=fil,tha=th,thc=tpo,thw=ola,thx=oyb,tib=bo,tid=itd,tie=ras,tir=ti,tkk=twm,tlw=weo,tmk=tdg,tmp=tyj,tne=kak,tnf=fa,ton=to,tpw=tpn,tsf=taj,tsn=tn,tso=ts,ttq=tmh,tuk=tk,tur=tr,twi=ak,uig=ug,ukr=uk,umu=del,unp=wro,uok=ema,urd=ur,uzb=uz,uzn=uz,ven=ve,vie=vi,vol=vo,wel=cy,wgw=wgb,wit=nol,wiw=nwo,wln=wa,wol=wo,xba=cax,xho=xh,xia=acn,xkh=waw,xpe=kpe,xrq=dmw,xsj=suj,xsl=den,xss=zko,ybd=rki,ydd=yi,yen=ynq,yid=yi,yiy=yrm,yma=lrr,ymt=mtm,yor=yo,yos=zom,yuu=yug,zai=zap,zha=za,zho=zh,zir=scv,zkb=kjh,zsm=ms,zul=zu,zyb=za"

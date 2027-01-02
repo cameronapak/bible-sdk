@@ -4,7 +4,7 @@
 // `blood build --release` in experiments/blood-sdk.
 
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -28,8 +28,9 @@ const { createBibleApiProvider } = await import(join(dist, "providers/bible-api.
 
 const dayOfYear = (year, month, day) => Math.round((Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / 86_400_000) + 1;
 const today = new Date();
-const calendarDate = `${today.getUTCFullYear()}-01-06`;
-const calendarDay = dayOfYear(today.getUTCFullYear(), 1, 6);
+const calendarYear = today.getFullYear();
+const calendarDate = `${calendarYear}-01-06`;
+const calendarDay = dayOfYear(calendarYear, 1, 6);
 
 function route(pathOrTarget, body, options = {}) {
   const key = options.target ? "target" : "path";
@@ -54,9 +55,9 @@ const aoTranslation = {
   id: "syn_ao",
   name: "Synthetic Bible",
   shortName: "SYN",
-  language: "en",
-  languageName: "English",
-  languageEnglishName: "English",
+  language: "tam",
+  languageName: "Tamil",
+  languageEnglishName: "Tamil",
   license: publicDomain,
   licenseUrl: "https://example.test/ao-license",
   website: "https://example.test/ao",
@@ -72,7 +73,7 @@ const aoChapter = {
     number: 3,
     content: [
       { type: "heading", content: ["Synthetic heading"] },
-      { type: "verse", number: 16, content: ["Synthetic verse sixteen.", { noteId: 1 }, " Continued."] },
+      { type: "verse", number: 16, content: ["Synthetic café 🕊 sixteen.", { noteId: 1 }, " Continued."] },
       { type: "verse", number: 17, content: ["Synthetic verse seventeen."] },
     ],
     footnotes: [{ noteId: 1, text: "Synthetic footnote." }],
@@ -101,7 +102,7 @@ const apiBible = {
   nameLocal: null,
   abbreviation: "SYN",
   abbreviationLocal: null,
-  language: { id: "eng", name: "English", scriptDirection: "ltr" },
+  language: { id: "swh", name: "Swahili", scriptDirection: "ltr" },
   copyright: "Synthetic copyright notice.",
   info: '<p>Synthetic publisher <a href="https://example.test/api-bible-publisher">information</a></p>',
 };
@@ -117,7 +118,7 @@ const apiBibleIntroContent = () => ({
         type: "tag",
         name: "para",
         attrs: { style: "ip" },
-        items: [{ type: "text", text: "Synthetic introduction body.", attrs: {} }],
+        items: [{ type: "text", text: "Synthetic introduction 文 🕊.", attrs: {} }],
       },
       {
         type: "tag",
@@ -140,7 +141,7 @@ const apiBibleIntroContent = () => ({
 
 const apiBibleContent = (includeNotes, chapter = false) => {
   const items = [
-    { type: "text", text: "Synthetic verse sixteen. ", attrs: { verseId: "JHN.3.16" } },
+    { type: "text", text: "Synthetic café 🕊 sixteen. ", attrs: { verseId: "JHN.3.16" } },
   ];
   if (includeNotes) {
     items.push({
@@ -174,10 +175,10 @@ const fetchRestrictions = {
 
 const fetchManifest = {
   licenses: { public: { name: "Public domain", restrictions: fetchRestrictions } },
-  languages: { eng: { local: "English", english: "English" } },
+  languages: { tgl: { local: "Filipino", english: "Filipino" } },
   book_names_english: { jhn: "John" },
   bibles: {
-    eng_syn: {
+    tgl_syn: {
       name: { local: "Synthetic Bible", local_abbrev: "SYN", english: "Synthetic Bible", english_abbrev: "SYN" },
       year: 2026,
       books_ot: [],
@@ -194,7 +195,7 @@ const fetchManifest = {
 };
 
 const fetchChapter3 = Array.from({ length: 18 }, () => []);
-fetchChapter3[16] = ["Synthetic verse sixteen. "];
+fetchChapter3[16] = ["Synthetic café 🕊 sixteen. "];
 fetchChapter3[17] = ["Synthetic verse ", { type: "note", contents: "Synthetic footnote." }, "seventeen."];
 const fetchTxt = { book: "jhn", name: { normal: "Synthetic John" }, contents: [[], [], [], fetchChapter3] };
 
@@ -237,14 +238,14 @@ const providers = [
     }),
     routes: [
       route("/v1/bibles", {
-        data: [{ id: 9001, localized_title: "Synthetic Bible", localized_abbreviation: "SYN", language_tag: "en" }],
+        data: [{ id: 9001, localized_title: "Synthetic Bible", localized_abbreviation: "SYN", language_tag: "fil" }],
         next_page_token: null,
       }),
       route("/v1/bibles/9001", {
         id: 9001,
         localized_title: "Synthetic Bible",
         localized_abbreviation: "SYN",
-        language_tag: "en",
+        language_tag: "fil",
         copyright: "Synthetic copyright notice.",
         publisher_url: "https://example.test/youversion-publisher",
         promotional_content: null,
@@ -262,29 +263,29 @@ const providers = [
       route(youVersionTextTarget, {
         id: "JHN.3.16-17",
         reference: "Synthetic John 3:16-17",
-        content: "Synthetic verse sixteen. Synthetic verse seventeen.",
+        content: "Synthetic café 🕊 sixteen. Synthetic verse seventeen.",
       }, { target: true }),
       route(youVersionHtmlTarget, {
         id: "JHN.3.16-17",
         reference: "Synthetic John 3:16-17",
         content:
-          '<span class="yv-v" v="16"></span>Synthetic verse sixteen.<span class="yv-n f">Synthetic footnote.</span> Synthetic verse seventeen.',
+          '<span class="yv-v" v="16"></span>Synthetic café 🕊 sixteen.<span class="yv-n f">Synthetic footnote.</span> Synthetic verse seventeen.',
       }, { target: true }),
       route(youVersionIntroTextTarget, {
         id: "JHN.INTRO1",
         reference: "Introduction to Synthetic John",
-        content: "Synthetic introduction body.",
+        content: "Synthetic introduction 文 🕊.",
       }, { target: true }),
       route(youVersionIntroHtmlTarget, {
         id: "JHN.INTRO1",
         reference: "Introduction to Synthetic John",
         content:
-          '<p>Synthetic introduction body.<span class="yv-n fe"><span class="fr">1 </span><span class="ft">Synthetic introduction endnote.</span></span></p>',
+          '<p>Synthetic introduction 文 🕊.<span class="yv-n fe"><span class="fr">1 </span><span class="ft">Synthetic introduction endnote.</span></span></p>',
       }, { target: true }),
       route("/v1/bibles/9001/passages/JHN.3.16?format=text&include_headings=false&include_notes=false", {
         id: "JHN.3.16",
         reference: "Synthetic John 3:16",
-        content: "Synthetic verse sixteen.",
+        content: "Synthetic café 🕊 sixteen.",
       }, { target: true }),
       route(`/v1/verse-of-the-days/${calendarDay}`, { day: calendarDay, passage_id: "JHN.3.16" }),
     ],
@@ -345,7 +346,7 @@ const providers = [
   {
     key: "fetch-bible",
     bloodName: "fetch-bible",
-    version: "eng_syn",
+    version: "tgl_syn",
     notes: true,
     daily: false,
     spec: "openapi/fetch-bible/openapi.json",
@@ -356,8 +357,8 @@ const providers = [
     }),
     routes: [
       route("/manifest.json", fetchManifest),
-      route("/bibles/eng_syn/extra.json", { book_names: { jhn: { normal: "Synthetic John" } } }),
-      route("/bibles/eng_syn/txt/jhn.json", fetchTxt),
+      route("/bibles/tgl_syn/extra.json", { book_names: { jhn: { normal: "Synthetic John" } } }),
+      route("/bibles/tgl_syn/txt/jhn.json", fetchTxt),
     ],
   },
   {
@@ -375,7 +376,7 @@ const providers = [
       route("/data/syn/JHN/3", {
         translation: bibleApiTranslation,
         verses: [
-          { book_id: "JHN", book: "Synthetic John", chapter: 3, verse: 16, text: "Synthetic verse sixteen." },
+          { book_id: "JHN", book: "Synthetic John", chapter: 3, verse: 16, text: "Synthetic café 🕊 sixteen." },
           { book_id: "JHN", book: "Synthetic John", chapter: 3, verse: 17, text: "Synthetic verse seventeen." },
         ],
       }),
@@ -486,13 +487,63 @@ function operations(provider) {
       ts: (client) => client.getVerseOfTheDay({ versionId: provider.version, date: calendarDate, calendarSource: "provider" }),
     });
   }
-  return [...list, ...(provider.extraOperations ?? [])];
+  // The Blood CLI checks usage guidance before fetching Scripture, so the
+  // TypeScript side calls getUsage on the same client to compare like requests.
+  return [...list, ...(provider.extraOperations ?? [])].map((operation) => {
+    if (operation.blood[0] !== "passage" && operation.blood[0] !== "verse-of-day") return operation;
+    const invoke = operation.ts;
+    return {
+      ...operation,
+      ts: async (client) => {
+        await client.getUsage({ versionId: provider.version });
+        return invoke(client);
+      },
+    };
+  });
 }
 
 function openApiPatterns(specPath) {
   const spec = JSON.parse(readFileSync(join(root, specPath), "utf8"));
   const base = (spec.servers?.[0]?.url ?? "/").replace(/^https?:\/\/[^/]+/, "").replace(/\/$/, "");
   return Object.keys(spec.paths).map((path) => new RegExp(`^${base}${path.replace(/\{[^}]+\}/g, "[^/]+")}$`));
+}
+
+if (!tsOnly) {
+  const tempDir = mkdtempSync(join(tmpdir(), "blood-sdk-permission-"));
+  const path = join(tempDir, "fixture.json");
+  const run = (status, ...args) => {
+    const result = spawnSync(bloodBin, ["--fixture", path, "ao-lab", ...args], { encoding: "utf8" });
+    assert.equal(result.status, status, result.stderr || result.stdout);
+    return JSON.parse(result.stdout);
+  };
+  try {
+    const fixture = JSON.parse(readFileSync(join(here, "example.json"), "utf8"));
+    writeFileSync(path, JSON.stringify(fixture));
+    const read = ["passage", "JHN.3.16", "syn", "--verify", "--require", "offline"];
+    const allowed = run(0, ...read);
+    assert.equal(allowed.value.text, "Synthetic example.");
+    assert(allowed.value.attribution.urls.includes("https://example.test/license"));
+    assert.equal(allowed.requests.length, 2);
+    for (const args of [["passage", "JHN.INTRO"], ["passage", "bad"], ["verse-of-day", "2026-02-29"], ["passage", "JHN.3", "--require", "typo"]]) {
+      assert.deepEqual(run(1, ...args).requests, []);
+    }
+    // Leave the chapter accessible, but remove the catalog's grant.
+    const catalog = JSON.parse(fixture.routes[0].body);
+    delete catalog.translations[0].license;
+    fixture.routes[0].body = JSON.stringify(catalog);
+    writeFileSync(path, JSON.stringify(fixture));
+    const guidance = run(3, "usage", "syn", "--use", "offline");
+    assert.equal(guidance.value.status, "unknown");
+    assert(guidance.value.sources.length && guidance.value.cache.reason);
+    for (const args of [read, ["verse-of-day", calendarDate, "syn", "--require", "offline"]]) {
+      const blocked = run(1, ...args);
+      assert.equal(blocked.value, undefined);
+      assert.deepEqual(blocked.requests.map(({ url }) => new URL(url).pathname), [fixture.routes[0].path]);
+    }
+    console.log("Offline example, invalid inputs and withdrawn grant: passed");
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 let failures = 0;
@@ -557,11 +608,11 @@ for (const provider of providers) {
   }
 }
 
-if (tsOnly) {
-  console.log("\nTypeScript-only fixture pass complete.");
-} else if (failures) {
+if (failures) {
   console.error(`\n${failures} provider-operation comparisons failed.`);
   process.exitCode = 1;
+} else if (tsOnly) {
+  console.log("\nTypeScript-only fixture pass complete.");
 } else {
   console.log("\nAll provider operations match the TypeScript adapters and their OpenAPI paths.");
 }

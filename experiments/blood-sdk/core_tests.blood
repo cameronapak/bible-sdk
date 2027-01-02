@@ -105,6 +105,13 @@ test "HTML helpers preserve text and link values for notices" {
     assert hrefs.len() == 2u64
     assert hrefs[0] == "https://example.org/a?x=1&y=2"
     assert hrefs[1] == "/rel"
+    assert plain_text_from_html(r#"<p title="x > y">Notice</p>"#) == "Notice"
+    let tricky = html_hrefs(r#"<a title="x > y" data-href="https://wrong.example/" href="https://right.example/a?x=1&amp;y=2">A</a>"#)
+    assert tricky.len() == 1u64
+    assert tricky[0] == "https://right.example/a?x=1&y=2"
+    let notice = r#"© 出版者<!-- <a href='fake'> -->🕊<script><a href='wrong'></a></script><a href='/real'>版</a>"#
+    assert plain_text_from_html(notice) == "© 出版者🕊版"
+    assert html_hrefs(notice) == ["/real"]
     assert url_encode("a b/c?d") == "a%20b%2Fc%3Fd"
     assert normalize_base_url("https://example.org/mount/")? == "https://example.org/mount"
     assert !is_http_url("https://user:pass@example.org/")
@@ -188,13 +195,15 @@ pub layer BibleSource.CoreTest: BibleSource {
     }
     fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
         let _ = date
-        fail unsupported("Not used in this test.")
+        DailyVerseReference { passage_id: "bad", source_url: "https://example.test/calendar" }
     }
     fn clear_cache() {}
 }
 
 test "provider facade defaults versions, validates IDs, and controls notes" {
     provide { BibleSource.CoreTest } {
+        let daily = try get_verse_of_the_day("2026-01-01")
+        assert daily.err() is .Some(error) && error.code == .InvalidResponse
         assert default_version_id() == "test"
         assert supports_introductions()
         assert list_books()?[0u64].id == "JHN"

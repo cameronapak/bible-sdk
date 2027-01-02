@@ -81,65 +81,8 @@ pub fn u64_field(value: std.json.Value, key: str) -> u64 fails { Error } {
     u64_value(field(value, key)?)?
 }
 
-pub fn optional_u64(value: std.json.Value) -> Option<u64> fails { Error } {
-    if value.is_null() { return .None }
-    match value.as_u64() {
-        .Some(number) => .Some(number),
-        .None => fail invalid_data(),
-    }
-}
-
-pub fn optional_u64_field(value: std.json.Value, key: str) -> Option<u64> fails { Error } {
-    match optional_field(value, key) {
-        .Some(found) => optional_u64(found)?,
-        .None => .None,
-    }
-}
-
-pub fn i64_value(value: std.json.Value) -> i64 fails { Error } {
-    match value.as_i64() {
-        .Some(number) => number,
-        .None => fail invalid_data(),
-    }
-}
-
-pub fn i64_field(value: std.json.Value, key: str) -> i64 fails { Error } {
-    i64_value(field(value, key)?)?
-}
-
-pub fn optional_i64(value: std.json.Value) -> Option<i64> fails { Error } {
-    if value.is_null() { return .None }
-    match value.as_i64() {
-        .Some(number) => .Some(number),
-        .None => fail invalid_data(),
-    }
-}
-
-pub fn bool_value(value: std.json.Value) -> bool fails { Error } {
-    match value.as_bool() {
-        .Some(flag) => flag,
-        .None => fail invalid_data(),
-    }
-}
-
-pub fn optional_bool(value: std.json.Value) -> Option<bool> fails { Error } {
-    if value.is_null() { return .None }
-    match value.as_bool() {
-        .Some(flag) => .Some(flag),
-        .None => fail invalid_data(),
-    }
-}
-
 pub fn json_string(value: str) -> std.json.Value {
     std.json.Value.Str { value: value.clone() }
-}
-
-pub fn json_u64(value: u64) -> std.json.Value {
-    std.json.Value.from_u64(value)
-}
-
-pub fn json_i64(value: i64) -> std.json.Value {
-    std.json.Value.from_i64(value)
 }
 
 pub fn json_bool(value: bool) -> std.json.Value {

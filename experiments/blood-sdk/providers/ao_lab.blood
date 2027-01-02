@@ -144,7 +144,7 @@ priv struct AoSelectionResult {
     priv resolved_id: str,
 }
 
-@derive(std.Eq, std.Show)
+@derive(std.Eq, std.Show, Copy)
 priv struct AoDecodedLicense {
     priv valid: bool,
     priv attribution_required: bool,
@@ -195,7 +195,7 @@ priv struct AoRenderedLine {
     priv parts: Vec<AoPart>,
 }
 
-@derive(std.Eq, std.Show)
+@derive(std.Eq, std.Show, Copy)
 priv struct AoLineMeta {
     priv descriptive: bool,
     priv poem: Option<f64>,
@@ -447,13 +447,11 @@ priv fn ao_json_equal(a: std.json.Value, b: std.json.Value) -> bool {
                 return false
             }
             for i in 0..a_keys.len() {
-                let matched: bool = false
-                for j in 0..b_keys.len() {
+                let matched = for j in 0..b_keys.len() {
                     if b_keys[j] == a_keys[i] && ao_json_equal(a_vals[i], b_vals[j]) {
-                        matched = true
-                        break
+                        break true
                     }
-                }
+                } else { false }
                 if !matched {
                     return false
                 }
@@ -541,26 +539,6 @@ priv fn ao_valid_language_tag(tag: str) -> bool {
     true
 }
 
-priv const AO_LANG_3: [(str, str); 98] = [
-    ("eng", "en"), ("heb", "he"), ("spa", "es"), ("por", "pt"), ("fra", "fr"), ("fre", "fr"),
-    ("deu", "de"), ("ger", "de"), ("zho", "zh"), ("chi", "zh"), ("cmn", "zh"), ("jpn", "ja"),
-    ("kor", "ko"), ("rus", "ru"), ("ara", "ar"), ("hin", "hi"), ("ind", "id"), ("tgl", "fil"),
-    ("swh", "sw"), ("amh", "am"), ("mya", "my"), ("bur", "my"), ("khm", "km"), ("lao", "lo"),
-    ("tha", "th"), ("ukr", "uk"), ("vie", "vi"), ("ita", "it"), ("nld", "nl"), ("dut", "nl"),
-    ("pol", "pl"), ("tur", "tr"), ("ell", "el"), ("gre", "el"), ("lat", "la"), ("yor", "yo"),
-    ("ibo", "ig"), ("hau", "ha"), ("zul", "zu"), ("xho", "xh"), ("afr", "af"), ("sot", "st"),
-    ("tsn", "tn"), ("tso", "ts"), ("ven", "ve"), ("ssw", "ss"), ("nbl", "nr"), ("fry", "fy"),
-    ("ltz", "lb"), ("cat", "ca"), ("eus", "eu"), ("glg", "gl"), ("cym", "cy"), ("wel", "cy"),
-    ("gle", "ga"), ("gla", "gd"), ("bre", "br"), ("isl", "is"), ("ice", "is"), ("mkd", "mk"),
-    ("srp", "sr"), ("hrv", "hr"), ("bos", "bs"), ("slv", "sl"), ("slk", "sk"), ("slo", "sk"),
-    ("ces", "cs"), ("cze", "cs"), ("bul", "bg"), ("ron", "ro"), ("rum", "ro"), ("hun", "hu"),
-    ("fin", "fi"), ("swe", "sv"), ("nor", "no"), ("dan", "da"), ("est", "et"), ("lav", "lv"),
-    ("lit", "lt"), ("bel", "be"), ("kat", "ka"), ("geo", "ka"), ("hye", "hy"), ("arm", "hy"),
-    ("aze", "az"), ("kaz", "kk"), ("uzb", "uz"), ("tuk", "tk"), ("kir", "ky"), ("tgk", "tg"),
-    ("pus", "ps"), ("fas", "fa"), ("per", "fa"), ("urd", "ur"), ("ben", "bn"), ("pan", "pa"),
-    ("guj", "gu"), ("mar", "mr"),
-]
-
 priv fn ao_language_primary(tag: str) -> str {
     let dash: Option<u64> = ao_find_byte_opt(tag, '-')
     let primary: str = match dash {
@@ -568,18 +546,7 @@ priv fn ao_language_primary(tag: str) -> str {
         .None => tag.clone(),
     }
     let lower: str = std.text.ascii_lower_str(primary)
-    if lower == "iw" { return "he" }
-    if lower == "in" { return "id" }
-    if lower == "ji" { return "yi" }
-    if lower == "jw" { return "jv" }
-    if lower == "mo" { return "ro" }
-    for i in 0..AO_LANG_3.len() {
-        let entry = AO_LANG_3[i]
-        if lower == entry.0 {
-            return entry.1.clone()
-        }
-    }
-    lower
+    canonical_language(lower).0
 }
 
 priv fn ao_all_alpha(value: str) -> bool {
@@ -867,7 +834,7 @@ priv fn ao_abbreviation(short_name: Option<str>, id: str) -> str {
 priv fn ao_endpoint(base_url: Option<str>) -> str fails { Error } {
     match base_url {
         .None => AO_BASE_URL.clone(),
-        .Some(value) => normalize_base_url(value.clone())?,
+        .Some(value) => normalize_base_url(value)?,
     }
 }
 
@@ -886,7 +853,10 @@ priv fn ao_status_error(status: u16) -> Error {
 
 priv fn ao_client_error(err: http.ClientError) -> Error {
     match err {
-        .Request { .. } => network("Bible provider request failed (network)."),
+        .Request { kind, .. } => match kind {
+            http.RequestError.Timeout { .. } => timeout("Bible provider request timed out."),
+            _ => network("Bible provider request failed (network)."),
+        },
         .Response { status, .. } => ao_status_error(status),
     }
 }
@@ -967,10 +937,10 @@ priv fn ao_decode_rights(raw: std.json.Value) -> AoRights fails { Error } {
 }
 
 priv fn ao_catalog_version(entry: AoCatalogEntry) -> BibleVersion {
-    let abbreviation: str = ao_abbreviation(entry.short_name.clone(), entry.id.clone())
-    let language_name: Option<str> = match ao_opt_nonempty(entry.language_english_name.clone()) {
+    let abbreviation: str = ao_abbreviation(entry.short_name, entry.id)
+    let language_name: Option<str> = match ao_opt_nonempty(entry.language_english_name) {
         .Some(value) => .Some(value),
-        .None => match ao_opt_nonempty(entry.language_name.clone()) {
+        .None => match ao_opt_nonempty(entry.language_name) {
             .Some(value) => .Some(value),
             .None => .Some(entry.language.clone()),
         },
@@ -979,7 +949,7 @@ priv fn ao_catalog_version(entry: AoCatalogEntry) -> BibleVersion {
         id: entry.id.clone(),
         abbreviation,
         title: entry.name.clone(),
-        language: .Some(ao_language_primary(entry.language.clone())),
+        language: .Some(ao_language_primary(entry.language)),
         language_name,
     }
 }
@@ -1503,12 +1473,12 @@ priv fn ao_books_entries(
 }
 
 priv fn ao_chapter_version(translation: AoChapterTranslation) -> BibleVersion {
-    let abbreviation: str = ao_abbreviation(translation.short_name.clone(), translation.id.clone())
+    let abbreviation: str = ao_abbreviation(translation.short_name, translation.id)
     BibleVersion {
         id: translation.id.clone(),
         abbreviation,
         title: translation.name.clone(),
-        language: .Some(ao_language_primary(translation.language.clone())),
+        language: .Some(ao_language_primary(translation.language)),
         language_name: .Some(translation.language.clone()),
     }
 }
@@ -1538,7 +1508,7 @@ priv fn ao_verify_chapter_strict(
     }
     let raw_translation = ao_required(raw, "translation")?
     let rights: AoRights = ao_decode_rights(raw_translation)?
-    let version: BibleVersion = ao_chapter_version(payload.translation.clone())
+    let version: BibleVersion = ao_chapter_version(payload.translation)
     let terms: AoTermsResult = ao_terms(version, rights, hosted)
     let book_bad: bool = match book_translation {
         .Some(tid) => tid != version_id,
@@ -1657,31 +1627,31 @@ priv fn ao_translation_equal(a: AoChapterTranslation, b: AoChapterTranslation) -
     if a.language != b.language {
         return false
     }
-    if !ao_opt_str_equal(a.website.clone(), b.website.clone()) {
+    if !ao_opt_str_equal(a.website, b.website) {
         return false
     }
-    if !ao_opt_str_equal(a.short_name.clone(), b.short_name.clone()) {
+    if !ao_opt_str_equal(a.short_name, b.short_name) {
         return false
     }
     if !ao_opt_direction_equal(a.text_direction, b.text_direction) {
         return false
     }
-    if !ao_opt_str_equal(a.license_notice.clone(), b.license_notice.clone()) {
+    if !ao_opt_str_equal(a.license_notice, b.license_notice) {
         return false
     }
-    if !ao_opt_str_equal(a.license_notes.clone(), b.license_notes.clone()) {
+    if !ao_opt_str_equal(a.license_notes, b.license_notes) {
         return false
     }
-    if !ao_json_option_equal(a.license.clone(), b.license.clone()) {
+    if !ao_json_option_equal(a.license, b.license) {
         return false
     }
-    if !ao_opt_vec_str_equal(a.catalog_links.clone(), b.catalog_links.clone()) {
+    if !ao_opt_vec_str_equal(a.catalog_links, b.catalog_links) {
         return false
     }
-    if !ao_opt_str_equal(a.license_label.clone(), b.license_label.clone()) {
+    if !ao_opt_str_equal(a.license_label, b.license_label) {
         return false
     }
-    if !ao_opt_str_equal(a.reading_conditions.clone(), b.reading_conditions.clone()) {
+    if !ao_opt_str_equal(a.reading_conditions, b.reading_conditions) {
         return false
     }
     true
@@ -1691,20 +1661,20 @@ priv fn ao_chapter_catalog_mismatch(translation: AoChapterTranslation, edition: 
     if translation.name != edition.version.title {
         return true
     }
-    if ao_canonical_language(translation.language.clone()) != ao_canonical_language(edition.source_language.clone()) {
+    if ao_canonical_language(translation.language) != ao_canonical_language(edition.source_language) {
         return true
     }
-    if !ao_json_option_equal(translation.license.clone(), edition.rights.license.clone()) {
+    if !ao_json_option_equal(translation.license, edition.rights.license) {
         return true
     }
     match edition.rights.license_url.clone() {
         .Some(url) => if url != translation.license_url { return true },
         .None => return true,
     }
-    if ao_opt_str_or_empty(translation.license_notice.clone()) != ao_opt_str_or_empty(edition.rights.license_notice.clone()) {
+    if ao_opt_str_or_empty(translation.license_notice) != ao_opt_str_or_empty(edition.rights.license_notice) {
         return true
     }
-    if ao_opt_str_or_empty(translation.license_notes.clone()) != ao_opt_str_or_empty(edition.rights.license_notes.clone()) {
+    if ao_opt_str_or_empty(translation.license_notes) != ao_opt_str_or_empty(edition.rights.license_notes) {
         return true
     }
     false
@@ -1712,7 +1682,7 @@ priv fn ao_chapter_catalog_mismatch(translation: AoChapterTranslation, edition: 
 
 priv fn ao_catalog_links(rights: AoRights, translation: AoChapterTranslation) -> Vec<str> {
     let links: Vec<str> = []
-    match ao_opt_nonempty(rights.website.clone()) {
+    match ao_opt_nonempty(rights.website) {
         .Some(website) => {
             let same_as_translation: bool = match translation.website.clone() {
                 .Some(value) => value == website,
@@ -1747,8 +1717,8 @@ priv fn ao_edition(
         fail unavailable("Unknown Free Use Bible API edition.")
     }
     let entry: AoCatalogEntry = matches[0].clone()
-    let rights: AoRights = ao_decode_rights(entry.raw.clone())?
-    let version: BibleVersion = ao_catalog_version(entry.clone())
+    let rights: AoRights = ao_decode_rights(entry.raw)?
+    let version: BibleVersion = ao_catalog_version(entry)
     AoEdition { version, rights, source_language: entry.language.clone() }
 }
 
@@ -1766,7 +1736,7 @@ priv fn ao_load_selection_part(
         return ao_chapter_payload(cache, endpoint, false, version_id, book, chapter, hosted)?
     }
     let edition: AoEdition = ao_edition(cache, endpoint, verify_passage, version_id)?
-    let terms: AoTermsResult = ao_terms(edition.version.clone(), edition.rights.clone(), hosted)
+    let terms: AoTermsResult = ao_terms(edition.version, edition.rights, hosted)
     match terms.passage_issue.clone() {
         .Some(issue) => fail unsupported(issue),
         .None => {},
@@ -1779,10 +1749,10 @@ priv fn ao_load_selection_part(
         fail noncommercial_required("${label}: Confirm a noncommercial purpose for this reading.")
     }
     let payload: AoChapterPayload = ao_chapter_payload(cache, endpoint, true, version_id, book, chapter, hosted)?
-    if ao_chapter_catalog_mismatch(payload.translation.clone(), edition.clone()) {
+    if ao_chapter_catalog_mismatch(payload.translation, edition) {
         fail invalid_response("The edition or credit changed since the catalog check.")
     }
-    let links: Vec<str> = ao_catalog_links(edition.rights.clone(), payload.translation.clone())
+    let links: Vec<str> = ao_catalog_links(edition.rights, payload.translation)
     payload.translation.catalog_links = .Some(links)
     payload.translation.license_label = terms.license_label
     payload.translation.reading_conditions = terms.reading_conditions
@@ -1821,10 +1791,7 @@ priv fn ao_decode_license(value: Option<std.json.Value>) -> AoDecodedLicense {
                             if !vs[i].is_str() {
                                 bad = true
                             } else {
-                                let text: str = match vs[i].as_str() {
-                                    .Some(value) => value,
-                                    .None => "",
-                                }
+                                let text: str = vs[i].as_str() ?? ""
                                 if key == "attribution" {
                                     if attribution is .Some(_) {
                                         bad = true
@@ -2042,7 +2009,7 @@ priv fn ao_cc_parse(license_url: str) -> AoCCInfo {
         .Ok(value) => value,
         .Err(_) => return AoCCInfo { cc: .None, label: .None },
     }
-    let host: str = std.text.ascii_lower_str(url.host.clone())
+    let host: str = std.text.ascii_lower_str(url.host)
     let is_cc_host: bool = host == "creativecommons.org"
         || host == "www.creativecommons.org"
         || host == "creativecommons.org."
@@ -2050,7 +2017,7 @@ priv fn ao_cc_parse(license_url: str) -> AoCCInfo {
     if !is_cc_host {
         return AoCCInfo { cc: .None, label: .None }
     }
-    let lower_path: str = std.text.ascii_lower_str(url.path.clone())
+    let lower_path: str = std.text.ascii_lower_str(url.path)
     let code: Option<str> = ao_cc_code(lower_path.clone())
     match code.clone() {
         .None => AoCCInfo { cc: .None, label: .None },
@@ -2058,7 +2025,7 @@ priv fn ao_cc_parse(license_url: str) -> AoCCInfo {
             let details: Option<AoCCDetails> = ao_cc_details(lower_path)
             let label: Option<str> = match details {
                 .Some(value) => {
-                    let text: str = "CC ${std.text.ascii_upper_str(cc.clone())} ${value.version}"
+                    let text: str = "CC ${std.text.ascii_upper_str(cc)} ${value.version}"
                     match value.jurisdiction {
                         .Some(jurisdiction) => {
                             text.push(" ")
@@ -2133,10 +2100,10 @@ priv fn ao_grant(reason: str, conditions: str) -> UsageDecision {
 }
 
 priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTermsResult {
-    let license_url_text: Option<str> = ao_opt_nonempty(item.license_url.clone())
-    let website_text: Option<str> = ao_opt_nonempty(item.website.clone())
-    let license_notice_text: Option<str> = ao_opt_nonempty(item.license_notice.clone())
-    let license_notes_text: Option<str> = ao_opt_nonempty(item.license_notes.clone())
+    let license_url_text: Option<str> = ao_opt_nonempty(item.license_url)
+    let website_text: Option<str> = ao_opt_nonempty(item.website)
+    let license_notice_text: Option<str> = ao_opt_nonempty(item.license_notice)
+    let license_notes_text: Option<str> = ao_opt_nonempty(item.license_notes)
 
     let links: Vec<UsageSource> = []
     match license_url_text.clone() {
@@ -2159,12 +2126,12 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
     if lexham {
         links.push(usage_source("Lexham license", AO_LEXHAM_LICENSE))
     }
-    let raw_commercial: Option<str> = ao_license_field_str(item.license.clone(), "commercialUse")
-    let raw_derivatives: Option<str> = ao_license_field_str(item.license.clone(), "derivatives")
-    let raw_attribution: Option<str> = ao_license_field_str(item.license.clone(), "attribution")
-    let raw_copyleft: Option<bool> = ao_license_field_bool(item.license.clone(), "copyleft")
+    let raw_commercial: Option<str> = ao_license_field_str(item.license, "commercialUse")
+    let raw_derivatives: Option<str> = ao_license_field_str(item.license, "derivatives")
+    let raw_attribution: Option<str> = ao_license_field_str(item.license, "attribution")
+    let raw_copyleft: Option<bool> = ao_license_field_bool(item.license, "copyleft")
 
-    let restriction: Option<UsageDecision> = if ao_opt_str_equals(raw_commercial.clone(), "not-allowed") {
+    let restriction: Option<UsageDecision> = if ao_opt_str_equals(raw_commercial, "not-allowed") {
         let reason: str = if lexham {
             "AO Lab excludes commercial use. The Lexham license allows some sales, but confirm the exact edition, attribution and reporting rules before relying on it."
         } else {
@@ -2174,8 +2141,8 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
     } else {
         .None
     }
-    let no_derivatives: bool = ao_opt_str_equals(raw_derivatives.clone(), "not-allowed")
-    let cc_info: AoCCInfo = ao_cc_parse(ao_opt_str_or_empty(item.license_url.clone()))
+    let no_derivatives: bool = ao_opt_str_equals(raw_derivatives, "not-allowed")
+    let cc_info: AoCCInfo = ao_cc_parse(ao_opt_str_or_empty(item.license_url))
     let cc_code: Option<str> = cc_info.cc.clone()
     let license_label: Option<str> = cc_info.label.clone()
     let incomplete_cc: bool = cc_code.is_some() && license_label.is_none()
@@ -2184,7 +2151,7 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
     if restriction.is_some() {
         ao_append_space(mut obligations, "Noncommercial only.")
     }
-    if ao_opt_str_equals(raw_attribution.clone(), "required") {
+    if ao_opt_str_equals(raw_attribution, "required") {
         ao_append_space(mut obligations, "Give attribution.")
     }
     if ao_opt_bool_true(raw_copyleft) {
@@ -2202,7 +2169,7 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
         ao_append_space(mut obligations, "Use unchanged copies. Check the edition license before creating or distributing adaptations.")
     }
 
-    let title_trimmed: str = version.title.clone().trim()
+    let title_trimmed: str = version.title.trim()
     let credit_name: str = if title_trimmed.len() > 0u64 {
         title_trimmed.clone()
     } else {
@@ -2213,7 +2180,7 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
     ao_append_space(mut attribution, "Credit ${credit_name} and ${host_name}.")
     ao_append_space(mut attribution, "Keep the edition notice and license links below the text.")
     if obligations.len() > 0u64 {
-        ao_append_space(mut attribution, obligations.clone())
+        ao_append_space(mut attribution, obligations)
     }
     if hosted && !no_derivatives {
         ao_append_space(mut attribution, "Rename any altered translation.")
@@ -2231,7 +2198,7 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
         let usage: VersionUsage = local_usage(
             "helloao",
             AO_REVIEWED_AT,
-            version.clone(),
+            version,
             attribution,
             links,
             "",
@@ -2245,14 +2212,14 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
         }
     }
 
-    let qualification: Option<AoQualification> = ao_territory(version.id.clone())
+    let qualification: Option<AoQualification> = ao_territory(version.id)
     match qualification.clone() {
         .Some(value) => links.push(value.link.clone()),
         .None => {},
     }
-    let query_license: str = ao_opt_str_or_empty(item.license_url.clone())
+    let query_license: str = ao_opt_str_or_empty(item.license_url)
     let url_usable: bool = license_url_text.is_some() && is_http_url(query_license)
-    let hold: Option<UsageDecision> = ao_unresolved(version.id.clone())
+    let hold: Option<UsageDecision> = ao_unresolved(version.id)
     let documented: bool = title_trimmed.len() > 0u64 && url_usable && hold.is_none()
     let passage_issue: Option<str> = match website_text.clone() {
         .Some(site) => if !is_http_url(site) {
@@ -2262,7 +2229,7 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
         },
         .None => .None,
     }
-    let decoded_license: AoDecodedLicense = ao_decode_license(item.license.clone())
+    let decoded_license: AoDecodedLicense = ao_decode_license(item.license)
     let conflict: bool = if decoded_license.valid {
         if decoded_license.public_domain {
             cc_code.is_some()
@@ -2307,9 +2274,9 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
         } else {
             "Publisher credit is optional. Bible SDK shows ${version.title} and the Free Use Bible API source. Rename any altered translation."
         }
-        let cache_grant: UsageDecision = ao_grant("No provider expiry. ${REFRESH_CATALOG}", conditions.clone())
+        let cache_grant: UsageDecision = ao_grant("No provider expiry. ${REFRESH_CATALOG}", conditions)
         let ai: AiUsage = if conditions.len() > 0u64 {
-            ao_review_ai(conditions.clone())
+            ao_review_ai(conditions)
         } else {
             AiUsage {
                 prompt: usage_decision(.Allowed, "Use the text in model context. Rename any altered translation."),
@@ -2319,9 +2286,9 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
         let usage: VersionUsage = VersionUsage {
             provider: "helloao",
             version: version.clone(),
-            commercial: ao_grant("AO Lab identifies this edition as public domain.", conditions.clone()),
-            offline: ao_grant("Download or self-host the translation.", conditions.clone()),
-            redistribution: .Some(ao_grant("Share unchanged text with its credit and source links.", conditions.clone())),
+            commercial: ao_grant("AO Lab identifies this edition as public domain.", conditions),
+            offline: ao_grant("Download or self-host the translation.", conditions),
+            redistribution: .Some(ao_grant("Share unchanged text with its credit and source links.", conditions)),
             cache: CacheUsage { status: cache_grant.status, reason: cache_grant.reason },
             ai,
             attribution: attribution_text,
@@ -2347,13 +2314,13 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
             .None => {},
         }
         if obligations.len() > 0u64 {
-            ao_append_space(mut terms, obligations.clone())
+            ao_append_space(mut terms, obligations)
         }
         ao_append_space(mut terms, "Keep notices, source and license links with unchanged excerpts. Indicate changes and do not restrict recipients’ rights.")
         if conditions.len() > 0u64 {
-            ao_append_space(mut terms, conditions.clone())
+            ao_append_space(mut terms, conditions)
         }
-        let credited: UsageDecision = usage_decision(.Conditional, terms.clone())
+        let credited: UsageDecision = usage_decision(.Conditional, terms)
         let commercial: UsageDecision = match restriction.clone() {
             .Some(value) => value,
             .None => credited.clone(),
@@ -2361,7 +2328,7 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
         let cache_reason: str = "${terms} ${REFRESH_CATALOG}"
         let reading: str = ""
         if obligations.len() > 0u64 {
-            ao_append_space(mut reading, obligations.clone())
+            ao_append_space(mut reading, obligations)
         }
         match qualification.clone() {
             .Some(value) => ao_append_space(mut reading, value.reason),
@@ -2400,7 +2367,7 @@ priv fn ao_terms(version: BibleVersion, item: AoRights, hosted: bool) -> AoTerms
     if conflict {
         review = usage_decision(.Conflicting, "The catalog and edition terms disagree. Resolve the discrepancy before use.")
     } else if hold is .Some(value) {
-        review = usage_decision(value.status, value.reason.clone())
+        review = usage_decision(value.status, value.reason)
     } else if incomplete_cc {
         review = usage_decision(.Unknown, "Verify the edition’s Creative Commons license link before use.")
     } else if license_notice_text.is_some() || license_notes_text.is_some() {
@@ -2456,7 +2423,7 @@ priv fn ao_select(
     noncommercial: bool,
 ) -> AoSelectionResult needs { http.Client } fails { Error } {
     let range: PassageRange = parse_passage_id(passage_id, true)?
-    let slices: Vec<ChapterSlice> = chapter_slices(range.clone())
+    let slices: Vec<ChapterSlice> = chapter_slices(range)
     let parts: Vec<AoSelectedPart> = Vec.with_capacity<AoSelectedPart>(slices.len())
     let urls: Vec<str> = []
     let resolved_slices: Vec<ResolvedSlice> = []
@@ -2477,7 +2444,7 @@ priv fn ao_select(
         )?
         if parts.len() > 0u64 {
             if payload.name != parts[0].payload.name.clone()
-                || !ao_translation_equal(payload.translation.clone(), parts[0].payload.translation.clone()) {
+                || !ao_translation_equal(payload.translation, parts[0].payload.translation.clone()) {
                 fail invalid_response("Chapter edition or attribution changed within the passage.")
             }
         }
@@ -2491,11 +2458,11 @@ priv fn ao_select(
         parts.push(AoSelectedPart { payload, chapter, first, last })
     }
     let resolved_result: ResolvedPassage = resolved_passage(
-        passage_id.clone(),
-        range.clone(),
+        passage_id,
+        range,
         resolved_slices.view_of(),
     )
-    let reference: str = passage_reference(parts[0].payload.name.clone(), resolved_result.range.clone())
+    let reference: str = passage_reference(parts[0].payload.name.clone(), resolved_result.range)
     let source_urls: Option<Vec<str>> = if range.end_chapter is .Some(_) {
         .Some(urls.clone())
     } else {
@@ -2614,16 +2581,16 @@ priv fn ao_join_parts(parts: [AoPart]) -> str {
     for i in 0..parts.len() {
         match parts[i] {
             .Text { text, .. } => {
-                let trimmed: str = text.clone().trim()
+                let trimmed: str = text.trim()
                 if trimmed.len() == 0u64 {
                     continue
                 }
                 joined.push(ao_separator(previous, trimmed))
-                joined.push(trimmed.clone())
+                joined.push(trimmed)
                 previous = trimmed
             },
             .Heading { text } => {
-                joined.push(text.clone())
+                joined.push(text)
             },
             .Note { note_id } => {
                 joined.push("\u{E000}")
@@ -2691,7 +2658,7 @@ priv fn ao_find_marks(text: str) -> Vec<AoMark> {
 }
 
 priv fn ao_strip_marks(text: str) -> str {
-    let marks: Vec<AoMark> = ao_find_marks(text.clone())
+    let marks: Vec<AoMark> = ao_find_marks(text)
     if marks.len() == 0u64 {
         return text.clone()
     }
@@ -2710,7 +2677,7 @@ priv fn ao_strip_marks(text: str) -> str {
 }
 
 priv fn ao_mark_verse(text: str, verse: u64) -> str {
-    let marks: Vec<AoMark> = ao_find_marks(text.clone())
+    let marks: Vec<AoMark> = ao_find_marks(text)
     if marks.len() == 0u64 {
         return text.clone()
     }
@@ -2752,7 +2719,7 @@ priv fn ao_build_passage(
     selection: AoSelectionResult,
     requested_passage_id: str,
     include_notes: bool,
-) -> ScripturePassage fails { Error } {
+) -> ScripturePassage {
     let plain: str = ""
     let notes: Vec<Note> = []
     for pi in 0..selection.parts.len() {
@@ -2816,7 +2783,7 @@ priv fn ao_build_passage(
                             text.push(marked_verse)
                             skip_reset = true
                         } else {
-                            let previous: str = ao_strip_marks(text.clone())
+                            let previous: str = ao_strip_marks(text)
                             if previous.len() > 0u64 {
                                 if paragraph {
                                     text.push("\n\n")
@@ -2868,7 +2835,7 @@ priv fn ao_build_passage(
                 plain.push(marked[index..mark.start].clone())
             }
             index = mark.end
-            match ao_parse_u64_digits(mark.id.clone()) {
+            match ao_parse_u64_digits(mark.id) {
                 .Some(note_id) => {
                     let found_note: Option<str> = ao_lookup_footnote(
                         selection.parts[pi].payload.footnotes.view_of(),
@@ -2897,17 +2864,21 @@ priv fn ao_build_passage(
             plain.push(marked[index..marked.len()].clone())
         }
     }
+    for ni in 0..notes.len() {
+        let byte_offset: u64 = notes[ni].offset
+        notes[ni].offset = utf16_offset(plain, byte_offset)
+    }
     let translation: AoChapterTranslation = selection.parts[0].payload.translation.clone()
-    let attribution: AoAttributionText = ao_passage_attribution(translation.clone())
+    let attribution: AoAttributionText = ao_passage_attribution(translation)
     let version: PassageVersion = PassageVersion {
         id: translation.id.clone(),
-        abbreviation: ao_abbreviation(translation.short_name.clone(), translation.id.clone()),
+        abbreviation: ao_abbreviation(translation.short_name, translation.id),
         title: translation.name.clone(),
-        language: .Some(ao_language_primary(translation.language.clone())),
+        language: .Some(ao_language_primary(translation.language)),
         source_language: .Some(translation.language.clone()),
     }
     let licenses: Vec<License> = []
-    let has_license: bool = ao_license_present(translation.license.clone())
+    let has_license: bool = ao_license_present(translation.license)
     if translation.license_url.len() > 0u64 || has_license {
         let restrictions: Option<std.json.Value> = if has_license {
             translation.license.clone()
@@ -3028,7 +2999,7 @@ priv fn ao_sort_candidates(
         let chapter_text: str = ao_number_text(verses[index].chapter)
         let verse_text: str = ao_number_text(verses[index].verse)
         let key: str = "${prefix}|${book} ${chapter_text}:${verse_text}"
-        let hash: u64 = ao_hash_key(key.clone())
+        let hash: u64 = ao_hash_key(key)
         items.push(AoSortItem { index, key, hash })
     }
     for i in 1..items.len() {
@@ -3111,16 +3082,7 @@ priv fn ao_pick_verse_of_day(calendar: AoCalendar, date: str) -> Option<AoCalend
             .None => false,
         }
         let matches_dates: bool = match calendar.holidays[hi].dates.clone() {
-            .Some(dates) => {
-                let hit: bool = false
-                for i in 0..dates.len() {
-                    if dates[i] == date {
-                        hit = true
-                        break
-                    }
-                }
-                hit
-            },
+            .Some(dates) => dates.contains(date),
             .None => false,
         }
         if matches_month_day || matches_dates {
@@ -3137,16 +3099,7 @@ priv fn ao_pick_verse_of_day(calendar: AoCalendar, date: str) -> Option<AoCalend
             for i in 0..in_use.len() {
                 let index: u64 = in_use[i]
                 let has_category: bool = match calendar.verses[index].categories.clone() {
-                    .Some(categories) => {
-                        let hit: bool = false
-                        for k in 0..categories.len() {
-                            if categories[k] == holiday_id {
-                                hit = true
-                                break
-                            }
-                        }
-                        hit
-                    },
+                    .Some(categories) => categories.contains(holiday_id),
                     .None => false,
                 }
                 if has_category {
@@ -3235,7 +3188,7 @@ pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleS
     fn introductions() -> bool { false }
 
     fn list_versions() -> Vec<BibleVersion> fails { Error } {
-        let endpoint: str = ao_endpoint(base_url.clone())?
+        let endpoint: str = ao_endpoint(base_url)?
         let entries: Vec<AoCatalogEntry> = ao_catalog_entries(cache, endpoint, verify_passage)?
         let versions: Vec<BibleVersion> = Vec.with_capacity<BibleVersion>(entries.len())
         for i in 0..entries.len() {
@@ -3245,7 +3198,7 @@ pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleS
     }
 
     fn list_books(version_id: str) -> Vec<BibleBook> fails { Error } {
-        let endpoint: str = ao_endpoint(base_url.clone())?
+        let endpoint: str = ao_endpoint(base_url)?
         let entries: Vec<AoBookEntry> = ao_books_entries(cache, endpoint, verify_passage, version_id)?
         let books: Vec<BibleBook> = Vec.with_capacity<BibleBook>(entries.len())
         for i in 0..entries.len() {
@@ -3256,7 +3209,7 @@ pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleS
 
     fn list_chapters(version_id: str, book_id: str) -> Vec<BibleChapter> fails { Error } {
         validate_book_id(book_id)?
-        let endpoint: str = ao_endpoint(base_url.clone())?
+        let endpoint: str = ao_endpoint(base_url)?
         let entries: Vec<AoBookEntry> = ao_books_entries(cache, endpoint, verify_passage, version_id)?
         let found: Option<AoBookEntry> = .None
         for i in 0..entries.len() {
@@ -3284,20 +3237,20 @@ pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleS
         if intro_book(passage_id) is .Some(_) {
             fail unsupported_introduction()
         }
-        let endpoint: str = ao_endpoint(base_url.clone())?
+        let endpoint: str = ao_endpoint(base_url)?
         let selection: AoSelectionResult = ao_select(
             cache,
             endpoint,
             verify_passage,
             version_id,
-            passage_id.clone(),
+            passage_id,
             options.noncommercial,
         )?
-        ao_build_passage(selection, passage_id, options.include_notes)?
+        ao_build_passage(selection, passage_id, options.include_notes)
     }
 
     fn get_usage(version_id: str) -> VersionUsage fails { Error } {
-        let endpoint: str = ao_endpoint(base_url.clone())?
+        let endpoint: str = ao_endpoint(base_url)?
         let edition: AoEdition = ao_edition(cache, endpoint, verify_passage, version_id)?
         let hosted: bool = endpoint == AO_BASE_URL
         let terms: AoTermsResult = ao_terms(edition.version, edition.rights, hosted)
@@ -3306,9 +3259,9 @@ pub layer BibleSource.AOLab(verify_passage: bool, base_url: Option<str>): BibleS
 
     fn get_verse_of_the_day(date: str) -> DailyVerseReference fails { Error } {
         let _date: std.time.Date = validate_calendar_date(date)?
-        let endpoint: str = ao_endpoint(base_url.clone())?
+        let endpoint: str = ao_endpoint(base_url)?
         let url: str = "${endpoint}/d/verse-of-the-day/verses.json"
-        let raw: std.json.Value = ao_get_json(url.clone())?
+        let raw: std.json.Value = ao_get_json(url)?
         let calendar: AoCalendar = ao_decode_calendar(raw)?
         let selected_option: Option<AoCalendarVerse> = ao_pick_verse_of_day(calendar, date)?
         let selected: AoCalendarVerse = match selected_option {

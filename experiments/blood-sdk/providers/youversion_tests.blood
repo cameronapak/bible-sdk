@@ -78,7 +78,7 @@ priv fn yv_list_versions_error(code: ErrorCode) needs { BibleSource } {
 }
 
 test "youversion layer exposes the provider contract" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         assert BibleSource.id() == "youversion"
         assert BibleSource.default_version_id() == "3034"
         assert BibleSource.cross_chapter()
@@ -90,24 +90,24 @@ test "youversion layer exposes the provider contract" {
 }
 
 test "youversion rejects missing or blank app keys before any request" {
-    provide { BibleSource.YouVersion("", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         assert BibleSource.id() == "youversion"
         yv_list_versions_error(.Authentication)
         yv_books_error("3034", .Authentication)
-        match try BibleSource.get_verse_of_the_day("2028-01-01") {
+        match try BibleSource.get_verse_of_the_day("1970-01-01") {
             .Ok(_) => assert false,
             .Err(error) => assert error.code == .Authentication,
         }
         assert http.ClientStubCtrl.request_count() == 0u64
     }
-    provide { BibleSource.YouVersion("   ", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("   ", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_list_versions_error(.Authentication)
         assert http.ClientStubCtrl.request_count() == 0u64
     }
 }
 
 test "youversion lists paged versions with exact query and headers" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
             200,
@@ -133,7 +133,7 @@ test "youversion lists paged versions with exact query and headers" {
 }
 
 test "youversion rejects a repeated catalog page token" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
             200,
@@ -150,7 +150,7 @@ test "youversion rejects a repeated catalog page token" {
 }
 
 test "youversion encodes page tokens like URLSearchParams" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
             200,
@@ -168,7 +168,7 @@ test "youversion encodes page tokens like URLSearchParams" {
 }
 
 test "youversion reads empty 204 collections as empty lists" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles?language_ranges%5B%5D=*&page_size=99&fields%5B%5D=id&fields%5B%5D=localized_abbreviation&fields%5B%5D=localized_title&fields%5B%5D=language_tag",
             204,
@@ -184,7 +184,7 @@ test "youversion reads empty 204 collections as empty lists" {
 }
 
 test "youversion lists books and chapters and validates identifiers" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books",
             200,
@@ -229,7 +229,7 @@ test "youversion lists books and chapters and validates identifiers" {
 }
 
 test "youversion reads a book introduction with endnotes and a canonical passage ID" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/111/passages/GEN.INTRO?format=text&include_headings=false&include_notes=false",
             200,
@@ -271,7 +271,7 @@ test "youversion reads a book introduction with endnotes and a canonical passage
 }
 
 test "youversion rejects introduction IDs from another book" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/111/passages/GEN.INTRO?format=text&include_headings=false&include_notes=false",
             200,
@@ -281,8 +281,45 @@ test "youversion rejects introduction IDs from another book" {
     }
 }
 
+test "youversion rejects empty book and chapter identifiers" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get("/v1/bibles/3034/books", 200, r#"{"data":[{"id":"","title":"Synthetic"}]}"#)
+        let books: Result<Vec<BibleBook>, Error> = try BibleSource.list_books("3034")
+        match books {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+    }
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters",
+            200,
+            r#"{"data":[{"id":"3","passage_id":""}]}"#,
+        )
+        yv_stub_get("/v1/bibles/3034/books/JHN", 200, r#"{"id":"JHN","intro":null}"#)
+        let chapters: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("3034", "JHN")
+        match chapters {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+    }
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
+        yv_stub_get(
+            "/v1/bibles/3034/books/JHN/chapters",
+            200,
+            r#"{"data":[{"id":"0","passage_id":"JHN.0"}]}"#,
+        )
+        yv_stub_get("/v1/bibles/3034/books/JHN", 200, r#"{"id":"JHN","intro":null}"#)
+        let chapters: Result<Vec<BibleChapter>, Error> = try BibleSource.list_chapters("3034", "JHN")
+        match chapters {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .InvalidResponse,
+        }
+    }
+}
+
 test "youversion rejects malformed hosts before fetching" {
-    provide { BibleSource.YouVersion("test-key", .Some("bad host")), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .Some("bad host")), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_list_versions_error(.Unavailable)
         yv_books_error("3034", .Unavailable)
         assert http.ClientStubCtrl.request_count() == 0u64
@@ -290,7 +327,7 @@ test "youversion rejects malformed hosts before fetching" {
 }
 
 test "youversion reads single-chapter text, attribution, display, and instructions" {
-    provide { BibleSource.YouVersion("test&key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test&key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/JHN/chapters/3/verses",
             200,
@@ -366,7 +403,7 @@ test "youversion reads single-chapter text, attribution, display, and instructio
 }
 
 test "youversion uses promotional content when copyright is blank and rejects missing attribution" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/JHN/chapters/3/verses",
             200,
@@ -386,7 +423,7 @@ test "youversion uses promotional content when copyright is blank and rejects mi
         assert with_promo.attribution.text == "Synthetic promotional credit"
         assert with_promo.attribution.urls.len() == 0u64
     }
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/JHN/chapters/3/verses",
             200,
@@ -407,7 +444,7 @@ test "youversion uses promotional content when copyright is blank and rejects mi
 }
 
 test "youversion places footnotes and endnotes at matching Scripture offsets" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/JHN/chapters/3/verses",
             200,
@@ -465,7 +502,7 @@ test "youversion places footnotes and endnotes at matching Scripture offsets" {
 }
 
 test "youversion decodes entities and places nothing when HTML and text disagree" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/JHN/chapters/3/verses",
             200,
@@ -504,7 +541,7 @@ test "youversion decodes entities and places nothing when HTML and text disagree
         if entity_passage.notes is .Some(notes) {
             assert notes.len() == 1u64
             assert notes[0u64].text == "Note"
-            assert notes[0u64].offset == 7u64
+            assert notes[0u64].offset == 5u64 // God’s
         } else {
             assert false
         }
@@ -522,7 +559,7 @@ test "youversion decodes entities and places nothing when HTML and text disagree
 }
 
 test "youversion recovers a listed note-only single verse after text 404" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3254/books/MAT/chapters/17/verses",
             200,
@@ -576,7 +613,7 @@ test "youversion recovers a listed note-only single verse after text 404" {
 
 test "youversion rejects unconfirmed note-only fallback HTML" {
     // Text 404 with a wrong marker, extra Scripture, non-note class, or combined marker.
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3254/books/MAT/chapters/17/verses",
             200,
@@ -663,7 +700,7 @@ test "youversion rejects unconfirmed note-only fallback HTML" {
 }
 
 test "youversion verifies cross-chapter passages with marked HTML and offsets notes" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/ISA/chapters/52/verses",
             200,
@@ -746,7 +783,7 @@ test "youversion verifies cross-chapter passages with marked HTML and offsets no
 
 test "youversion rejects incomplete or contradictory cross-chapter verification" {
     // Missing endpoint verse -> unavailable before passages.
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/ISA/chapters/52/verses",
             200,
@@ -760,7 +797,7 @@ test "youversion rejects incomplete or contradictory cross-chapter verification"
         yv_passage_error("3034", "ISA.52.13-53.2", GetPassageOptions {}, .Unavailable)
     }
     // Descending/duplicate verse numbering -> invalid_response.
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/ISA/chapters/52/verses",
             200,
@@ -769,7 +806,7 @@ test "youversion rejects incomplete or contradictory cross-chapter verification"
         yv_passage_error("3034", "ISA.52.13-53.2", GetPassageOptions {}, .InvalidResponse)
     }
     // Page token in cross-chapter verse listing -> invalid_response.
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/ISA/chapters/52/verses",
             200,
@@ -778,7 +815,7 @@ test "youversion rejects incomplete or contradictory cross-chapter verification"
         yv_passage_error("3034", "ISA.52.13-53.2", GetPassageOptions {}, .InvalidResponse)
     }
     // HTML markers disagree with the verse list -> invalid_response.
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/ISA/chapters/52/verses",
             200,
@@ -803,46 +840,35 @@ test "youversion rejects incomplete or contradictory cross-chapter verification"
     }
 }
 
-test "youversion returns daily verse references and validates the day response" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
-        yv_stub_get(
-            "/v1/verse-of-the-days/60",
-            200,
-            r#"{"day":60,"passage_id":"JHN.3.16","image_id":null}"#,
-        )
+test "youversion returns current-year daily verse references and validates the day response" {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/verse-of-the-days/365",
             200,
             r#"{"day":365,"passage_id":"PSA.1.1","image_id":null}"#,
         )
-        yv_stub_get(
-            "/v1/verse-of-the-days/366",
-            200,
-            r#"{"day":366,"passage_id":"JHN.3.17","image_id":null}"#,
-        )
         yv_stub_get("/v1/verse-of-the-days/1", 200, r#"{"day":2,"passage_id":"JHN.3.16"}"#)
         yv_stub_get("/v1/verse-of-the-days/2", 200, r#"{"day":2,"passage_id":""}"#)
-        let leap: DailyVerseReference = BibleSource.get_verse_of_the_day("2028-02-29")?
-        assert leap.passage_id == "JHN.3.16"
-        assert leap.source_url == "https://api.youversion.com/v1/verse-of-the-days/60"
-        let end_of_year: DailyVerseReference = BibleSource.get_verse_of_the_day("2027-12-31")?
+        let end_of_year: DailyVerseReference = BibleSource.get_verse_of_the_day("1970-12-31")?
         assert end_of_year.passage_id == "PSA.1.1"
         assert end_of_year.source_url == "https://api.youversion.com/v1/verse-of-the-days/365"
-        let leap_end: DailyVerseReference = BibleSource.get_verse_of_the_day("2028-12-31")?
-        assert leap_end.passage_id == "JHN.3.17"
-        assert leap_end.source_url == "https://api.youversion.com/v1/verse-of-the-days/366"
-        let wrong_day: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2028-01-01")
+        let wrong_year: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2028-01-01")
+        match wrong_year {
+            .Ok(_) => assert false,
+            .Err(error) => assert error.code == .Unsupported,
+        }
+        let wrong_day: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("1970-01-01")
         match wrong_day {
             .Ok(_) => assert false,
             .Err(error) => assert error.code == .InvalidResponse,
         }
-        let empty_id: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2028-01-02")
+        let empty_id: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("1970-01-02")
         match empty_id {
             .Ok(_) => assert false,
             .Err(error) => assert error.code == .InvalidResponse,
         }
         let before: u64 = http.ClientStubCtrl.request_count()
-        let invalid_date: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("2027-02-29")
+        let invalid_date: Result<DailyVerseReference, Error> = try BibleSource.get_verse_of_the_day("1970-02-29")
         match invalid_date {
             .Ok(_) => assert false,
             .Err(error) => assert error.code == .InvalidReference,
@@ -850,10 +876,29 @@ test "youversion returns daily verse references and validates the day response" 
         assert http.ClientStubCtrl.request_count() == before
         yv_check_headers("test-key")
     }
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.seconds(1_830_297_600))
+        yv_stub_get(
+            "/v1/verse-of-the-days/60",
+            200,
+            r#"{"day":60,"passage_id":"JHN.3.16","image_id":null}"#,
+        )
+        yv_stub_get(
+            "/v1/verse-of-the-days/366",
+            200,
+            r#"{"day":366,"passage_id":"JHN.3.17","image_id":null}"#,
+        )
+        let leap: DailyVerseReference = BibleSource.get_verse_of_the_day("2028-02-29")?
+        assert leap.passage_id == "JHN.3.16"
+        assert leap.source_url == "https://api.youversion.com/v1/verse-of-the-days/60"
+        let leap_end: DailyVerseReference = BibleSource.get_verse_of_the_day("2028-12-31")?
+        assert leap_end.passage_id == "JHN.3.17"
+        assert leap_end.source_url == "https://api.youversion.com/v1/verse-of-the-days/366"
+    }
 }
 
 test "youversion returns the public usage policy and current attribution" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034",
             200,
@@ -931,7 +976,7 @@ test "youversion returns the public usage policy and current attribution" {
 }
 
 test "youversion usage uses promotional content and fallback notices" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034",
             200,
@@ -952,7 +997,7 @@ test "youversion usage uses promotional content and fallback notices" {
 }
 
 test "youversion usage uses local guidance for a custom host" {
-    provide { BibleSource.YouVersion("test-key", .Some("mirror.example")), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .Some("mirror.example")), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034",
             200,
@@ -983,7 +1028,7 @@ test "youversion usage uses local guidance for a custom host" {
 }
 
 test "youversion rejects malformed metadata before exposing it" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         let ids: [str; 9] = ["4101", "4102", "4103", "4104", "4105", "4106", "4107", "4108", "4109"]
         let bodies: [str; 9] = [
             r#"{"id":3034.5,"localized_title":"Synthetic","localized_abbreviation":"SYN","language_tag":"en"}"#,
@@ -1012,7 +1057,7 @@ test "youversion rejects malformed metadata before exposing it" {
 }
 
 test "youversion maps HTTP, transport, and schema failures" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         let ids: [str; 7] = ["5101", "5102", "5103", "5104", "5105", "5106", "5107"]
         let statuses: [u16; 7] = [401u16, 403u16, 429u16, 404u16, 422u16, 400u16, 503u16]
         let codes: [ErrorCode; 7] = [.Authentication, .Authentication, .RateLimit, .Unavailable, .Unavailable, .Unavailable, .Network]
@@ -1044,7 +1089,7 @@ test "youversion maps HTTP, transport, and schema failures" {
 }
 
 test "youversion checks explicit single-chapter markers when notes are requested" {
-    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()) } {
+    provide { BibleSource.YouVersion("test-key", .None), http.Client.Stub(.empty()), std.sys.Clock.Fixed } {
         yv_stub_get(
             "/v1/bibles/3034/books/JHN/chapters/3/verses",
             200,
